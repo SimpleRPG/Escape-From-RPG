@@ -3725,6 +3725,127 @@ function equipLootItemFromSource(item){
   return true;
 }
 
+/*
+ * ルート1件の回収。従来はルート行のクリックハンドラ内にあった処理を
+ * 関数化したもの（情報バーの「回収」とドラッグの落下処理が共用する）。
+ * バッグに入らない時は理由をログに出して false を返す。
+ */
+function collectLootItemFromSource(item){
+  if(
+    !openContainer ||
+    !Array.isArray(openContainer.loot)
+  ){
+    return false;
+  }
+
+  const index=openLoot.indexOf(item);
+
+  if(index<0){
+    return false;
+  }
+
+  if(!backpackCanFit(item)){
+    logMessage("バッグに空きがなくて回収できません");
+    return false;
+  }
+
+  if(!addToBackpack(item)){
+    return false;
+  }
+
+  removeLootFromSource(item);
+  openLoot.splice(index,1);
+
+  openContainer.revealedLootCount=Math.max(
+    0,
+    (Number(openContainer.revealedLootCount)||0)-1
+  );
+
+  persist();
+  renderInventory();
+  renderLootPanel();
+
+  return true;
+}
+
+/*
+ * アイテムをルート側へ戻す時の共通挿入。コンテナ側に容量制限は
+ * 無い（既存のコンテナは出す専用で、受け入れ側の上限を持たない）。
+ * 戻した品は自分で入れたものなので、調査済み範囲の末尾に割り当てて
+ * 即座に判明状態で見えるようにする。
+ */
+function insertItemIntoOpenLoot(item){
+  const source=openContainer;
+
+  source.loot.push(item);
+
+  const revealedCount=Math.max(
+    0,
+    Math.min(
+      openLoot.length,
+      Number(source.revealedLootCount)||0
+    )
+  );
+
+  openLoot.splice(revealedCount,0,item);
+  source.revealedLootCount=revealedCount+1;
+}
+
+function returnBagItemToLootSource(item){
+  if(
+    !openContainer ||
+    !Array.isArray(openContainer.loot)
+  ){
+    return false;
+  }
+
+  const index=player.loot.indexOf(item);
+
+  if(index<0){
+    return false;
+  }
+
+  player.loot.splice(index,1);
+  insertItemIntoOpenLoot(item);
+
+  persist();
+  renderInventory();
+  renderLootPanel();
+
+  return true;
+}
+
+function returnEquipmentToLootSource(slot){
+  if(
+    !openContainer ||
+    !Array.isArray(openContainer.loot)
+  ){
+    return false;
+  }
+
+  const item=save.equipment?.[slot];
+
+  if(!item){
+    return false;
+  }
+
+  // バッグ自体は探索中に外せない（既存のタップ移動と同じ規則）。
+  if(slot==="backpack"){
+    logMessage("バッグは探索中に外せません");
+    return false;
+  }
+
+  insertItemIntoOpenLoot(cloneItem(item));
+  save.equipment[slot]=null;
+
+  refreshBackpackCapacity();
+  persist();
+  renderInventory();
+  renderLootPanel();
+
+  return true;
+}
+
 function toggleWeaponSlot(slot){
   if(slot!==1 && slot!==2)return;
   activeWeaponSlot=slot;
@@ -6889,9 +7010,70 @@ function renderInventory(){
       ?.classList.add("efrSelected");
   }
 
+  refreshItemStripValidity();
+
   window.EFRPet?.mountPetIcons?.(
     inventoryPanel
   );
+}
+
+/*
+ * 装備を外してバッグへ戻す共通処理。cell 指定時はそのマスへ、
+ * 無指定時は自動配置する。入らない場合は装備を変えず false。
+ * バッグ自体は探索中に外せない（従来規則）。
+ */
+function unequipEquipmentToBag(slot,cell){
+  const item=save.equipment?.[slot];
+
+  if(!item){
+    return false;
+  }
+
+  if(slot==="backpack"){
+    logMessage("バッグは探索中に外せません");
+    return false;
+  }
+
+  const candidate=cloneItem(item);
+
+  player.loot.push(candidate);
+
+  const index=player.loot.length-1;
+
+  let moved;
+
+  if(cell){
+    moved=!!window.EFRGrid?.move?.(
+      player.loot,
+      player.backpackCapacity,
+      index,
+      Number(cell.x),
+      Number(cell.y)
+    );
+  }else{
+    try{
+      inventoryGridLayout(
+        player.loot,
+        player.backpackCapacity
+      );
+      moved=true;
+    }catch(error){
+      moved=false;
+    }
+  }
+
+  if(!moved){
+    player.loot.pop();
+    inventoryGridFlash();
+    return false;
+  }
+
+  save.equipment[slot]=null;
+
+  persist();
+  renderInventory();
+
+  return true;
 }
 
 function moveSelectedEquipmentToCell(cell){
@@ -6904,37 +7086,18 @@ function moveSelectedEquipmentToCell(cell){
     return;
   }
 
-  if(slot==="backpack"){
-    logMessage("バッグは探索中に外せません");
-    return;
+  const moved=unequipEquipmentToBag(
+    slot,
+    {
+      x:Number(cell.dataset.gridCellX),
+      y:Number(cell.dataset.gridCellY)
+    }
+  );
+
+  if(moved){
+    inventoryEquipSelection=null;
+    renderInventory();
   }
-
-  const candidate=cloneItem(item);
-
-  player.loot.push(candidate);
-
-  const index=player.loot.length-1;
-
-  const moved=
-    window.EFRGrid?.move?.(
-      player.loot,
-      player.backpackCapacity,
-      index,
-      Number(cell.dataset.gridCellX),
-      Number(cell.dataset.gridCellY)
-    );
-
-  if(!moved){
-    player.loot.pop();
-    inventoryGridFlash();
-    return;
-  }
-
-  save.equipment[slot]=null;
-  inventoryEquipSelection=null;
-
-  persist();
-  renderInventory();
 }
 
 function tryEquipSelectedToSlot(item,slot){
@@ -6967,6 +7130,890 @@ function tryEquipSelectedToSlot(item,slot){
   if(slot!==natural)return false;
 
   return equipItem(item);
+}
+
+/*
+ * 選択中アイテムの情報バー（ルート／バッグ／装備共通）。
+ *
+ * 役割分担：タップ＝選択してこのバーを出す、ドラッグ＝移動、
+ * 長押し＝詳細モーダル（efr_raid_inventory.js の従来動作）。
+ * タイル側は表示専用に寄せ、アクションはバーへ集約する。
+ * バーのボタンは既存の移動関数をそのまま呼ぶ（規則は複製しない）。
+ */
+let itemStripSelection=null;
+
+function itemStripStatParts(item){
+  const parts=[];
+
+  if(!item)return parts;
+
+  const rarityLabel=lootRarityLabel(item);
+
+  if(rarityLabel)parts.push(rarityLabel);
+
+  if(
+    item.kind==="weapon" ||
+    item.kind==="firearm" ||
+    item.magicStaff
+  ){
+    const damage=Number(item.damage||0);
+
+    if(damage>0){
+      parts.push("攻撃 "+Math.round(damage));
+    }
+  }
+
+  if(item.kind==="armor"){
+    parts.push("軽減 "+Number(item.reduction||0));
+  }
+
+  if(item.kind==="backpack"){
+    parts.push(
+      "容量 "+
+      Number(item.capacity ?? item.baseCapacity ?? 0)
+    );
+  }
+
+  if(Number(item.maxDurability||0)>0){
+    parts.push(
+      "耐久 "+
+      Math.max(0,Math.round(Number(item.durability)||0))+
+      "/"+Number(item.maxDurability)
+    );
+  }
+
+  if(item.kind==="heal" && Number(item.value||0)>0){
+    parts.push("回復 +"+Math.round(Number(item.value)));
+  }
+
+  if(Number(item.foodRestore||0)>0){
+    parts.push("食料 +"+Number(item.foodRestore));
+  }
+
+  if(Number(item.waterRestore||0)>0){
+    parts.push("水分 +"+Number(item.waterRestore));
+  }
+
+  const size=
+    window.EFRGrid?.size?.(item) ||
+    [1,1];
+
+  parts.push(size[0]+"×"+size[1]+"マス");
+
+  const weight=itemWeight(item);
+
+  if(weight>0){
+    parts.push(weight.toFixed(1)+"kg");
+  }
+
+  const value=lootItemValue(item);
+
+  if(value>0){
+    parts.push(value+"G");
+  }
+
+  return parts;
+}
+
+function itemStripSelectionValid(selection){
+  if(!selection || !selection.item){
+    return false;
+  }
+
+  if(selection.surface==="loot"){
+    return openLoot.includes(selection.item);
+  }
+
+  if(selection.surface==="bag"){
+    return player.loot.includes(selection.item);
+  }
+
+  if(selection.surface==="equip"){
+    return save.equipment?.[selection.slot]===
+      selection.item;
+  }
+
+  return false;
+}
+
+function setItemStripSelection(selection){
+  itemStripSelection=
+    selection && itemStripSelectionValid(selection)
+      ? selection
+      : null;
+
+  renderItemStrip();
+}
+
+function clearItemStripSelection(){
+  if(!itemStripSelection){
+    return;
+  }
+
+  itemStripSelection=null;
+  renderItemStrip();
+}
+
+function refreshItemStripValidity(){
+  if(
+    itemStripSelection &&
+    !itemStripSelectionValid(itemStripSelection)
+  ){
+    itemStripSelection=null;
+  }
+
+  renderItemStrip();
+}
+
+function itemStripNaturalSlot(item){
+  const natural=equipmentSlotForItem(item);
+
+  if(natural==="weapon"){
+    return "weapon"+activeWeaponSlot;
+  }
+
+  return natural;
+}
+
+function renderItemStrip(){
+  const strip=
+    document.getElementById("efrItemStrip");
+
+  if(!strip){
+    return;
+  }
+
+  const selection=itemStripSelection;
+
+  if(!itemStripSelectionValid(selection)){
+    itemStripSelection=null;
+    strip.classList.add("hidden");
+    strip.innerHTML="";
+    return;
+  }
+
+  const item=selection.item;
+  const actions=[];
+
+  if(selection.surface==="loot"){
+    actions.push(["collect","回収"]);
+
+    if(equipmentSlotForItem(item)){
+      actions.push(["equip","装備"]);
+    }
+  }
+
+  if(selection.surface==="bag"){
+    if(equipmentSlotForItem(item)){
+      actions.push(["equip","装備"]);
+    }
+
+    if(
+      item.kind==="heal" ||
+      item.kind==="mpRestore" ||
+      item.kind==="throwable" ||
+      item.kind==="placeable" ||
+      item.lantern===true
+    ){
+      actions.push([
+        "use",
+        item.lantern===true
+          ? (item.lit ? "消す" : "灯す")
+          : "使用"
+      ]);
+    }
+
+    if(
+      openContainer &&
+      Array.isArray(openContainer.loot)
+    ){
+      actions.push(["toLoot","ルートへ戻す"]);
+    }
+  }
+
+  if(selection.surface==="equip"){
+    if(
+      (
+        selection.slot==="weapon1" ||
+        selection.slot==="weapon2"
+      ) &&
+      selection.slot!=="weapon"+activeWeaponSlot
+    ){
+      actions.push(["weaponUse","使用"]);
+    }
+
+    if(selection.slot!=="backpack"){
+      actions.push(["unequip","外す"]);
+
+      if(
+        openContainer &&
+        Array.isArray(openContainer.loot)
+      ){
+        actions.push(["toLoot","ルートへ戻す"]);
+      }
+    }
+  }
+
+  if(
+    item.kind==="weapon" ||
+    item.kind==="firearm" ||
+    item.magicStaff ||
+    item.kind==="armor" ||
+    item.kind==="backpack" ||
+    item.kind==="weaponPart"
+  ){
+    actions.push(["detail","詳細"]);
+  }
+
+  const amount=
+    Number(item.amount||0)>1
+      ? " ×"+Number(item.amount)
+      : "";
+
+  strip.innerHTML=`
+    <div class="efrItemStripMain">
+      ${itemIconMarkup(item,true)}
+      <div class="efrItemStripText">
+        <strong>${inventoryItemName(item)}${amount}</strong>
+        <small>${itemStripStatParts(item).join(" / ")}</small>
+      </div>
+    </div>
+    <div class="efrItemStripActions">
+      ${actions.map(([action,label])=>`
+        <button
+          type="button"
+          data-strip-action="${action}"
+        >${label}</button>
+      `).join("")}
+      <button
+        type="button"
+        data-strip-action="close"
+        aria-label="閉じる"
+      >×</button>
+    </div>
+  `;
+
+  strip.classList.remove("hidden");
+}
+
+const itemStripEl=
+  document.getElementById("efrItemStrip");
+
+if(itemStripEl){
+  itemStripEl.addEventListener("click",event=>{
+    const button=
+      event.target.closest("[data-strip-action]");
+
+    if(!button){
+      return;
+    }
+
+    const selection=itemStripSelection;
+
+    if(!itemStripSelectionValid(selection)){
+      return;
+    }
+
+    const action=button.dataset.stripAction;
+    const item=selection.item;
+
+    if(action==="close"){
+      clearItemStripSelection();
+      return;
+    }
+
+    if(action==="detail"){
+      // コンテナ側の品は type:"loot"（バッグ前提の添字）を渡さない。
+      // 詳細の表示は item 本体で完結し、パーツ着脱は対象外になる。
+      const source=
+        selection.surface==="equip"
+          ? {type:"equipment",slot:selection.slot}
+          : selection.surface==="bag"
+            ? {
+                type:"loot",
+                index:player.loot.indexOf(item)
+              }
+            : {type:"container"};
+
+      if(
+        item.kind==="weapon" ||
+        item.kind==="firearm" ||
+        item.magicStaff
+      ){
+        window.EFRHub?.openWeaponDetail?.(
+          item,
+          source
+        );
+      }else{
+        window.EFRHub?.openItemDetail?.(
+          item,
+          source
+        );
+      }
+
+      return;
+    }
+
+    let done=false;
+
+    if(action==="collect"){
+      done=collectLootItemFromSource(item);
+    }else if(action==="equip"){
+      done=
+        selection.surface==="loot"
+          ? equipLootItemFromSource(item)
+          : tryEquipSelectedToSlot(
+              item,
+              itemStripNaturalSlot(item)
+            );
+    }else if(action==="use"){
+      const index=player.loot.indexOf(item);
+
+      if(index>=0){
+        useInventoryItem(index);
+        done=true;
+      }
+    }else if(action==="unequip"){
+      done=unequipEquipmentToBag(
+        selection.slot,
+        null
+      );
+    }else if(action==="toLoot"){
+      done=
+        selection.surface==="equip"
+          ? returnEquipmentToLootSource(
+              selection.slot
+            )
+          : returnBagItemToLootSource(item);
+    }else if(action==="weaponUse"){
+      toggleWeaponSlot(
+        Number(selection.slot.slice(-1))
+      );
+      done=true;
+    }
+
+    if(done){
+      clearItemStripSelection();
+    }else{
+      renderItemStrip();
+    }
+  });
+}
+
+/*
+ * アイテムのドラッグ移動（ルート／バッグ／装備間）。
+ *
+ * Pointer Events で指にゴーストを追従させ、落下先をハイライトする。
+ * 閾値（10px）を超えるまではドラッグを開始しないため、通常のタップ
+ * （選択・ボタン）は従来どおり動く。実際の移動規則は上の移動関数へ
+ * 委譲し、失敗時はゴーストが消えるだけ（スナップバック）で、
+ * 理由は各移動関数がログに出す。
+ */
+let itemDragState=null;
+let itemDragSuppressClickUntil=0;
+const ITEM_DRAG_THRESHOLD_PX=10;
+
+function itemDragSourceAt(target){
+  if(!(target instanceof Element)){
+    return null;
+  }
+
+  // タイル内のボタンはボタンの仕事を優先する。
+  if(target.closest("button")){
+    return null;
+  }
+
+  const lootRow=
+    target.closest("#lootContents .lootItem");
+
+  if(lootRow && lootContents.contains(lootRow)){
+    const index=Number(lootRow.dataset.lootIndex);
+    const item=openLoot[index];
+
+    if(!item){
+      return null;
+    }
+
+    const revealedCount=
+      openContainer && Array.isArray(openContainer.loot)
+        ? Math.max(
+            0,
+            Math.min(
+              openLoot.length,
+              Number(openContainer.revealedLootCount)||0
+            )
+          )
+        : openLoot.length;
+
+    if(index>=revealedCount){
+      return null;
+    }
+
+    return {
+      surface:"loot",
+      item,
+      element:lootRow
+    };
+  }
+
+  const bagItemEl=
+    target.closest(
+      "#inventoryContents .efrSlotItem"
+    );
+
+  if(
+    bagItemEl &&
+    inventoryContentsEl.contains(bagItemEl)
+  ){
+    const index=
+      Number(bagItemEl.dataset.gridItemIndex);
+    const item=player.loot[index];
+
+    if(!item){
+      return null;
+    }
+
+    return {
+      surface:"bag",
+      item,
+      element:bagItemEl
+    };
+  }
+
+  const slotEl=
+    target.closest(
+      "#equipmentSlots .equipmentSlot"
+    );
+
+  if(slotEl && equipmentSlotsEl.contains(slotEl)){
+    const slot=slotEl.dataset.equipSlot;
+    const item=save.equipment?.[slot];
+
+    if(!item){
+      return null;
+    }
+
+    return {
+      surface:"equip",
+      item,
+      slot,
+      element:slotEl
+    };
+  }
+
+  return null;
+}
+
+function itemDragTargetAt(clientX,clientY,source){
+  const el=
+    typeof document.elementFromPoint==="function"
+      ? document.elementFromPoint(clientX,clientY)
+      : null;
+
+  if(!(el instanceof Element)){
+    return null;
+  }
+
+  const slotEl=
+    el.closest("#equipmentSlots .equipmentSlot");
+
+  if(slotEl && equipmentSlotsEl.contains(slotEl)){
+    if(source.surface==="equip"){
+      return null;
+    }
+
+    const slot=slotEl.dataset.equipSlot;
+    const natural=
+      equipmentSlotForItem(source.item);
+
+    if(!natural){
+      return null;
+    }
+
+    const compatible=
+      natural==="weapon"
+        ? (
+            slot==="weapon1" ||
+            slot==="weapon2"
+          )
+        : slot===natural;
+
+    return compatible
+      ? {type:"equipSlot",slot,element:slotEl}
+      : null;
+  }
+
+  if(
+    openContainer &&
+    Array.isArray(openContainer.loot) &&
+    (
+      source.surface==="bag" ||
+      source.surface==="equip"
+    ) &&
+    el.closest("#lootContents") &&
+    lootContents.contains(el)
+  ){
+    return {
+      type:"lootSource",
+      element:lootContents
+    };
+  }
+
+  const cellEl=
+    el.closest(
+      "#inventoryContents .efrSlotCell"
+    );
+  const bagArea=
+    el.closest("#inventoryContents");
+
+  if(
+    bagArea &&
+    inventoryContentsEl.contains(bagArea)
+  ){
+    if(source.surface==="loot"){
+      return {
+        type:"bagCollect",
+        element:cellEl || bagArea
+      };
+    }
+
+    if(source.surface==="equip"){
+      return {
+        type:"bagFromEquip",
+        cell:
+          cellEl
+            ? {
+                x:Number(cellEl.dataset.gridCellX),
+                y:Number(cellEl.dataset.gridCellY)
+              }
+            : null,
+        element:cellEl || bagArea
+      };
+    }
+
+    if(source.surface==="bag" && cellEl){
+      return {
+        type:"bagMove",
+        cell:{
+          x:Number(cellEl.dataset.gridCellX),
+          y:Number(cellEl.dataset.gridCellY)
+        },
+        element:cellEl
+      };
+    }
+  }
+
+  return null;
+}
+
+function performItemDrop(source,target){
+  if(!target){
+    return false;
+  }
+
+  if(target.type==="equipSlot"){
+    return source.surface==="loot"
+      ? equipLootItemFromSource(source.item)
+      : tryEquipSelectedToSlot(
+          source.item,
+          target.slot
+        );
+  }
+
+  if(target.type==="bagCollect"){
+    return collectLootItemFromSource(source.item);
+  }
+
+  if(target.type==="bagFromEquip"){
+    return unequipEquipmentToBag(
+      source.slot,
+      target.cell
+    );
+  }
+
+  if(target.type==="bagMove"){
+    const index=player.loot.indexOf(source.item);
+
+    if(index<0){
+      return false;
+    }
+
+    const moved=!!window.EFRGrid?.move?.(
+      player.loot,
+      player.backpackCapacity,
+      index,
+      target.cell.x,
+      target.cell.y
+    );
+
+    if(moved){
+      persist();
+      renderInventory();
+    }
+
+    return moved;
+  }
+
+  if(target.type==="lootSource"){
+    return source.surface==="equip"
+      ? returnEquipmentToLootSource(source.slot)
+      : returnBagItemToLootSource(source.item);
+  }
+
+  return false;
+}
+
+function beginItemDrag(state,event){
+  state.dragging=true;
+
+  // 長押し詳細（efr_raid_inventory.js）のタイマを止める。
+  // 自前の pointercancel ハンドラと区別するため印を付ける。
+  const cancelEvent=
+    new Event("pointercancel",{bubbles:true});
+
+  cancelEvent.efrSynthetic=true;
+  inventoryPanel.dispatchEvent(cancelEvent);
+
+  const rect=
+    state.source.element.getBoundingClientRect();
+  const ghost=
+    state.source.element.cloneNode(true);
+
+  ghost.classList.add("efrDragGhost");
+  ghost.style.width=rect.width+"px";
+  ghost.style.height=rect.height+"px";
+  ghost.style.left=rect.left+"px";
+  ghost.style.top=rect.top+"px";
+
+  document.body.appendChild(ghost);
+
+  state.ghost=ghost;
+  state.offsetX=event.clientX-rect.left;
+  state.offsetY=event.clientY-rect.top;
+
+  try{
+    state.source.element.setPointerCapture?.(
+      event.pointerId
+    );
+  }catch(error){
+    // 捕捉できなくてもドラッグ自体は継続する。
+  }
+
+  state.source.element.classList.add(
+    "efrDragging"
+  );
+}
+
+function moveItemDrag(state,event){
+  if(state.ghost){
+    state.ghost.style.left=
+      (event.clientX-state.offsetX)+"px";
+    state.ghost.style.top=
+      (event.clientY-state.offsetY)+"px";
+  }
+
+  const target=itemDragTargetAt(
+    event.clientX,
+    event.clientY,
+    state.source
+  );
+
+  if(
+    state.highlightEl &&
+    state.highlightEl!==target?.element
+  ){
+    state.highlightEl.classList.remove(
+      "efrDropHighlight"
+    );
+    state.highlightEl=null;
+  }
+
+  if(target && state.highlightEl!==target.element){
+    target.element.classList.add(
+      "efrDropHighlight"
+    );
+    state.highlightEl=target.element;
+  }
+
+  state.currentTarget=target;
+}
+
+function endItemDrag(state,commit){
+  if(state.highlightEl){
+    state.highlightEl.classList.remove(
+      "efrDropHighlight"
+    );
+    state.highlightEl=null;
+  }
+
+  if(state.ghost){
+    state.ghost.remove();
+    state.ghost=null;
+  }
+
+  state.source.element.classList.remove(
+    "efrDragging"
+  );
+
+  if(commit && state.dragging){
+    performItemDrop(
+      state.source,
+      state.currentTarget
+    );
+
+    itemDragSuppressClickUntil=
+      Date.now()+350;
+  }
+}
+
+if(inventoryPanel){
+  inventoryPanel.addEventListener(
+    "pointerdown",
+    event=>{
+      if(
+        event.button!==undefined &&
+        event.button>0
+      ){
+        return;
+      }
+
+      const source=itemDragSourceAt(event.target);
+
+      if(!source){
+        return;
+      }
+
+      itemDragState={
+        source,
+        pointerId:event.pointerId,
+        startX:event.clientX,
+        startY:event.clientY,
+        dragging:false,
+        ghost:null,
+        highlightEl:null,
+        currentTarget:null,
+        offsetX:0,
+        offsetY:0
+      };
+    }
+  );
+
+  window.addEventListener(
+    "pointermove",
+    event=>{
+      const state=itemDragState;
+
+      if(
+        !state ||
+        event.pointerId!==state.pointerId
+      ){
+        return;
+      }
+
+      if(!state.dragging){
+        const dist=Math.hypot(
+          event.clientX-state.startX,
+          event.clientY-state.startY
+        );
+
+        if(dist<ITEM_DRAG_THRESHOLD_PX){
+          return;
+        }
+
+        beginItemDrag(state,event);
+      }
+
+      event.preventDefault();
+      moveItemDrag(state,event);
+    },
+    {passive:false}
+  );
+
+  // バッグ側の pointerup 選択処理より先に落下を処理する。
+  inventoryPanel.addEventListener(
+    "pointerup",
+    event=>{
+      const state=itemDragState;
+
+      if(
+        !state ||
+        event.pointerId!==state.pointerId
+      ){
+        return;
+      }
+
+      itemDragState=null;
+
+      if(state.dragging){
+        event.preventDefault();
+        event.stopPropagation();
+        endItemDrag(state,true);
+      }
+    },
+    {capture:true}
+  );
+
+  // パネルの外で離した場合は落下させずに片付ける。
+  window.addEventListener(
+    "pointerup",
+    event=>{
+      const state=itemDragState;
+
+      if(
+        !state ||
+        event.pointerId!==state.pointerId
+      ){
+        return;
+      }
+
+      itemDragState=null;
+
+      if(state.dragging){
+        endItemDrag(state,false);
+      }
+    }
+  );
+
+  window.addEventListener(
+    "pointercancel",
+    event=>{
+      if(event.efrSynthetic){
+        return;
+      }
+
+      const state=itemDragState;
+
+      if(!state){
+        return;
+      }
+
+      if(
+        event.pointerId!==undefined &&
+        state.pointerId!==undefined &&
+        event.pointerId!==state.pointerId
+      ){
+        return;
+      }
+
+      itemDragState=null;
+
+      if(state.dragging){
+        endItemDrag(state,false);
+      }
+    }
+  );
+
+  // ドラッグ直後の click（選択・装備ボタンの誤発）を抑える。
+  inventoryPanel.addEventListener(
+    "click",
+    event=>{
+      if(Date.now()<itemDragSuppressClickUntil){
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    },
+    {capture:true}
+  );
 }
 
 if(inventoryBtn && inventoryPanel){
@@ -7014,6 +8061,11 @@ function bindInventoryGridEvents(){
       ){
         inventoryGridSelection=index;
         inventoryEquipSelection=null;
+
+        setItemStripSelection({
+          surface:"bag",
+          item:player.loot[index]
+        });
 
         inventoryContentsEl
           .querySelectorAll(".efrSlotItem")
@@ -7149,6 +8201,18 @@ if(equipmentSlotsEl){
 
       if(equipped){
         inventoryGridSelection=null;
+      }
+
+      if(inventoryEquipSelection){
+        setItemStripSelection({
+          surface:"equip",
+          slot,
+          item:equipped
+        });
+      }else if(
+        itemStripSelection?.surface==="equip"
+      ){
+        clearItemStripSelection();
       }
 
       renderInventory();
@@ -7846,6 +8910,8 @@ function renderLootPanel(){
       ? "lootItem efrLootCell"
       : "lootItem";
 
+    row.dataset.lootIndex=String(index);
+
     const info=document.createElement("div");
 
     const revealed=
@@ -7939,62 +9005,42 @@ function renderLootPanel(){
     info.appendChild(name);
     info.appendChild(detail);
 
-    const actions=document.createElement("div");
-    actions.className="lootActions";
-
-    const equipmentSlot=
-      revealed
-        ? equipmentSlotForItem(item)
-        : null;
-
-    if(equipmentSlot){
-      const equipButton=document.createElement("button");
-
-      equipButton.type="button";
-      equipButton.textContent="装備";
-
-      equipButton.addEventListener("click",event=>{
-        event.stopPropagation();
-        equipLootItemFromSource(item);
-      });
-
-      actions.appendChild(equipButton);
-    }
-
     if(revealed){
       row.classList.add("efrLootTappable");
 
+      if(
+        itemStripSelection?.surface==="loot" &&
+        itemStripSelection.item===item
+      ){
+        row.classList.add("efrSelected");
+      }
+
+      // タイルは表示専用。タップ＝選択して情報バーを出し、
+      // アクション（回収・装備）は情報バー側に集約する。
       row.addEventListener("click",()=>{
-        if(!backpackCanFit(item)){
-          logMessage("バッグに空きがなくて回収できません");
-          return;
-        }
+        setItemStripSelection({
+          surface:"loot",
+          item
+        });
 
-        if(addToBackpack(item)){
-          removeLootFromSource(item);
-          openLoot.splice(index,1);
+        lootContents
+          .querySelectorAll(".lootItem.efrSelected")
+          .forEach(el=>{
+            el.classList.remove("efrSelected");
+          });
 
-          if(progressiveSource){
-            openContainer.revealedLootCount=Math.max(
-              0,
-              (Number(openContainer.revealedLootCount)||0)-1
-            );
-          }
-
-          persist();
-          renderInventory();
-          renderLootPanel();
-        }
+        row.classList.add("efrSelected");
       });
     }
 
     row.appendChild(info);
-    if(actions.childElementCount)row.appendChild(actions);
 
     lootContents.appendChild(row);
   });
 
   window.EFRPet?.mountPetIcons?.(lootPanel);
+
+  refreshItemStripValidity();
 }
 
 function autoCollectThreshold(){
@@ -9156,6 +10202,16 @@ window.EFRGame={
   setAim:(x,y)=>efrSetAim(x,y),
   attack,
   equipItem,
+  itemMoves:{
+    collectLootItem:collectLootItemFromSource,
+    equipLootItem:equipLootItemFromSource,
+    equipBagItemToSlot:tryEquipSelectedToSlot,
+    unequipToBag:unequipEquipmentToBag,
+    returnBagItemToLoot:returnBagItemToLootSource,
+    returnEquipmentToLoot:returnEquipmentToLootSource
+  },
+  setItemStripSelection,
+  clearItemStripSelection,
   toggleWeaponSlot,
   equippedWeapon,
   equippedArmor,

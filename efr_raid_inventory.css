@@ -973,3 +973,92 @@ button:active{
   font-size:10px;
   color:#8daea5;
 }
+
+/* 選択中アイテムの情報バー＋ドラッグ移動（2026-11-28） */
+#inventoryPanel .efrItemStrip{
+  flex:0 0 auto;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:6px 10px;
+  background:#171d26;
+  border-top:1px solid #d8a23a;
+  color:#e8e4da;
+}
+
+#inventoryPanel .efrItemStrip.hidden{
+  display:none;
+}
+
+.efrItemStripMain{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+}
+
+.efrItemStripText{
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+}
+
+.efrItemStripText strong{
+  font-size:13px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+.efrItemStripText small{
+  font-size:11px;
+  color:#a7b0ae;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+.efrItemStripActions{
+  display:flex;
+  gap:5px;
+  flex:0 0 auto;
+}
+
+.efrItemStripActions button{
+  min-height:32px;
+  padding:4px 10px;
+  font-size:12px;
+}
+
+/* ドラッグ対象タイルはスクロールと競合させない */
+#inventoryPanel .efrSlotItem,
+#inventoryPanel .equipmentSlot,
+#lootContents .lootItem{
+  touch-action:none;
+}
+
+#lootContents .lootItem.efrSelected{
+  outline:2px solid rgba(216,162,58,.82);
+  outline-offset:-2px;
+  box-shadow:0 0 0 1px rgba(216,162,58,.20) inset;
+}
+
+.efrDragGhost{
+  position:fixed;
+  z-index:9999;
+  pointer-events:none;
+  opacity:.85;
+  margin:0;
+  box-shadow:0 8px 24px rgba(0,0,0,.55);
+}
+
+.efrDragging{
+  opacity:.35;
+}
+
+.efrDropHighlight{
+  outline:2px solid #d8a23a !important;
+  outline-offset:-2px;
+  background:rgba(216,162,58,.14) !important;
+}
