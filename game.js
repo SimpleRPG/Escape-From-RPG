@@ -6845,31 +6845,9 @@ function renderInventory(){
                       ? "弾薬"
                       : "アイテム";
 
-        const action=
-          item.kind==="heal" ||
-          item.kind==="mpRestore" ||
-          item.kind==="throwable" ||
-          item.kind==="placeable" ||
-          item.lantern===true
-            ? `
-              <button
-                type="button"
-                data-use-item="${index}"
-              >${item.lantern===true?(item.lit?"消す":"灯す"):"使用"}</button>
-            `
-            : (
-              (isWeaponItem(item) || item.magicStaff ||
-              item.kind==="armor" ||
-              item.kind==="backpack")
-            )
-              ? `
-                <button
-                  type="button"
-                  data-equip-item="${index}"
-                >装備</button>
-              `
-              : "";
-
+        // タイルは表示専用（ルートグリッドと同じ扱い）。装備・使用・
+        // 保管などのアクションは、タップで選択した時に情報バー
+        // （#efrItemStrip）へ集約する。
         return `
           <div class="efrSlotItemBody">
             ${itemIconMarkup(item,true)}
@@ -6887,8 +6865,6 @@ function renderInventory(){
                 ? `<b class="efrSlotAmount">${itemChargesLabel(item)}</b>`
                 : ""
             }
-            ${action}
-            ${item.kind==="key" && !running ? `<button type="button" data-store-key="${index}">保管</button>` : ""}
           </div>
         `;
       }
@@ -6928,29 +6904,15 @@ function renderInventory(){
                           ? "鍵"
                           : "アイテム";
 
-            const action=
-              item.kind==="heal" ||
-              item.kind==="mpRestore" ||
-              item.kind==="throwable" ||
-              item.kind==="placeable" ||
-              item.lantern===true
-                ? `<button type="button" data-use-item="${index}">${item.lantern===true?(item.lit?"消す":"灯す"):"使用"}</button>`
-                : (
-                  (isWeaponItem(item) || item.magicStaff ||
-                  item.kind==="armor" ||
-                  item.kind==="backpack")
-                )
-                  ? `<button type="button" data-equip-item="${index}">装備</button>`
-                  : "";
-
+            // グリッド版と同じく行は表示専用。タップで選択し、
+            // アクションは情報バーへ集約する（data-bag-index で
+            // bindInventoryGridEvents が選択を拾う）。
             return `
-              <div class="inventoryItem">
+              <div class="inventoryItem" data-bag-index="${index}">
                 <span>
                   ${name}
                   <small>${type}${value>0 ? ` / ${value}G` : ""}</small>
                 </span>
-                ${action}
-            ${item.kind==="key" && !running ? `<button type="button" data-store-key="${index}">保管</button>` : ""}
               </div>
             `;
           }).join("")
@@ -7329,6 +7291,12 @@ function renderItemStrip(){
     ){
       actions.push(["toLoot","ルートへ戻す"]);
     }
+
+    // 鍵の保管は拠点（探索外）でのみ。旧タイル内「保管」ボタンの
+    // 集約先として、バッグ選択時はこちらに出す。
+    if(item.kind==="key" && !running){
+      actions.push(["storeKey","保管"]);
+    }
   }
 
   if(selection.surface==="equip"){
@@ -7485,6 +7453,12 @@ if(itemStripEl){
               selection.slot
             )
           : returnBagItemToLootSource(item);
+    }else if(action==="storeKey"){
+      const index=player.loot.indexOf(item);
+
+      if(index>=0){
+        done=storeInventoryKey(index);
+      }
     }else if(action==="weaponUse"){
       toggleWeaponSlot(
         Number(selection.slot.slice(-1))
@@ -8082,6 +8056,47 @@ function bindInventoryGridEvents(){
       return;
     }
 
+    // EFRGrid が無い環境のフォールバック行（.inventoryItem）も
+    // グリッド版と同じくタップで選択し、情報バーへ集約する。
+    const rowEl=
+      event.target.closest(
+        ".inventoryItem[data-bag-index]"
+      );
+
+    if(rowEl){
+      const index=Number(
+        rowEl.dataset.bagIndex
+      );
+
+      if(
+        Number.isInteger(index) &&
+        player.loot[index]
+      ){
+        inventoryGridSelection=index;
+        inventoryEquipSelection=null;
+
+        setItemStripSelection({
+          surface:"bag",
+          item:player.loot[index]
+        });
+
+        inventoryContentsEl
+          .querySelectorAll(
+            ".inventoryItem[data-bag-index]"
+          )
+          .forEach(el=>{
+            el.classList.toggle(
+              "efrSelected",
+              Number(
+                el.dataset.bagIndex
+              )===index
+            );
+          });
+      }
+
+      return;
+    }
+
     const cell=
       event.target.closest(".efrSlotCell");
 
@@ -8244,30 +8259,9 @@ if(raidHudEl){
   });
 }
 
-if(inventoryContentsEl){
-  bindTapDelegate(
-    inventoryContentsEl,
-    "[data-equip-item],[data-use-item],[data-store-key]",
-    button=>{
-      if(button.hasAttribute("data-store-key")){storeInventoryKey(Number(button.dataset.storeKey));return;}
-      if(button.hasAttribute("data-equip-item")){
-        const index=
-          Number(button.dataset.equipItem);
-
-        const item=player.loot[index];
-
-        if(!item)return;
-
-        equipItem(item);
-        return;
-      }
-
-      useInventoryItem(
-        Number(button.dataset.useItem)
-      );
-    }
-  );
-}
+// バッグタイル内の旧ボタン（data-equip-item / data-use-item /
+// data-store-key）への委譲ハンドラは廃止した。タイルは表示専用に
+// なり、装備・使用・保管は情報バー（data-strip-action）へ集約済み。
 
 function itemLabel(item){
   if(typeof item==="string")return item;
