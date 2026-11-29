@@ -7165,6 +7165,7 @@ function itemIconMarkup(item,revealed=true){
     morningstar:'<path d="M7 25L18 14"/><circle cx="23" cy="9" r="5"/><path d="M23 3v3m0 6v3M17 9h3m6 0h3"/>',
     naginata:'<path d="M5 27L20 10"/><path d="M18 4c5 1 8 4 9 9-5-1-8-4-9-9z"/>',
     goggles:'<path d="M4 13h24v8H4z"/><circle cx="11" cy="17" r="3"/><circle cx="21" cy="17" r="3"/><path d="M4 15l-2-3m30 1l-2 2"/>',
+    axeLarge:'<path d="M6 27L17 9"/><path d="M13 5c6-4 12-2 16 4-6 3-12 2-16-4z"/><path d="M17 9l10-2"/>',
     // ===== /装備シェイプ =====
     item:'<path d="M6 9l10-5 10 5v15l-10 5-10-5z"/><path d="M6 9l10 5 10-5M16 14v15"/>'
   };

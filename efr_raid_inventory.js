@@ -195,7 +195,8 @@
       !(
         item.kind==="armor" ||
         item.kind==="backpack" ||
-        item.kind==="weaponPart"
+        item.kind==="weaponPart" ||
+        item.kind==="material"
       )
     ){
       return null;

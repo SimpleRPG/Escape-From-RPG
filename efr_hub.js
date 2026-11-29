@@ -727,6 +727,10 @@
       x?.kind==="weaponPart";
   }
 
+  function isMaterialDetailItem(x){
+    return x?.kind==="material";
+  }
+
   function rarityDetailName(item,rarity){
     if(item?.kind==="weaponPart"){
       return window.EFRBaseParts?.rarityName?.(rarity)||"コモン";
@@ -744,7 +748,7 @@
   }
 
   function openItemDetail(item,source){
-    if(!item || !isRarityDetailItem(item)){
+    if(!item || !(isRarityDetailItem(item) || isMaterialDetailItem(item))){
       return false;
     }
 
@@ -788,7 +792,7 @@
 
     const item=itemDetailSource?.item;
 
-    if(!modal || !item || !isRarityDetailItem(item)){
+    if(!modal || !item || !(isRarityDetailItem(item) || isMaterialDetailItem(item))){
       closeItemDetail();
       return;
     }
@@ -814,9 +818,11 @@
           ? "武器パーツ"
           : kindName(item)
       ],
-      ["レア度",
-        `${rarityDetailName(item,rarity)} (${rarity}/5)`
-      ],
+      ...(isMaterialDetailItem(item)
+        ? []
+        : [["レア度",
+          `${rarityDetailName(item,rarity)} (${rarity}/5)`
+        ]]),
       ["占有",
         `${size[0]}×${size[1]}マス`
       ]
@@ -908,6 +914,27 @@
       }
     }
 
+    // 素材の使い道（消費先の一覧。データは efr_material_uses.js）
+    if(isMaterialDetailItem(item)){
+      const uses=
+        window.EFRMaterialUseList?.(itemName(item)) || [];
+
+      if(uses.length){
+        const MAX_USE_ROWS=10;
+        for(const label of uses.slice(0,MAX_USE_ROWS)){
+          rows.push(["使い道",label]);
+        }
+        if(uses.length>MAX_USE_ROWS){
+          rows.push([
+            "使い道",
+            `他${uses.length-MAX_USE_ROWS}件`
+          ]);
+        }
+      }else{
+        rows.push(["使い道","使い道なし"]);
+      }
+    }
+
     modal.innerHTML=`
       <div
         class="efrWeaponDetailWindow"
@@ -922,8 +949,10 @@
           <div>
             <h2>${esc(itemName(item))}</h2>
             <p>
-              レア度
-              ${esc(rarityDetailName(item,rarity))}
+              ${isMaterialDetailItem(item)
+                ? "素材"
+                : `レア度
+              ${esc(rarityDetailName(item,rarity))}`}
             </p>
           </div>
           <button
@@ -1898,7 +1927,7 @@
         return;
       }
 
-      if(isRarityDetailItem(item)){
+      if(isRarityDetailItem(item) || isMaterialDetailItem(item)){
         itemDetailLongPress=false;
 
         clearTimeout(itemDetailTimer);
