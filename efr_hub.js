@@ -11,6 +11,8 @@
   let wheelJobId=null;
   let wheelNodeId=null;
   let wheelFocusSector=null;
+  let wheelPanX=0;
+  let wheelPanY=0;
   let lastRenderedTab=null;
   let shopMode="buy";
   let shopCategory="all";
@@ -1963,6 +1965,72 @@
       clearTimeout(petDetailTimer);
     });
 
+    // スキルホイールのドラッグパン。セクターフォーカスで拡大すると
+    // 端のノードが viewBox の外に出て見えなくなるため、ホイールを
+    // ドラッグして見渡せるようにする。しきい値未満の動きは通常の
+    // タップとして扱い、ドラッグだった場合だけ直後の pointerup /
+    // click によるアクション発火を止める（window の capture で
+    // パネル側の pointerup ハンドラより先に受ける）。
+    let wheelDrag=null;
+    let wheelDragSuppressClickUntil=0;
+
+    panel.addEventListener("pointerdown",e=>{
+      const svg=e.target.closest?.(".efrWheelSvg");
+      if(!svg||e.button>0)return;
+      wheelDrag={
+        pointerId:e.pointerId,
+        startX:e.clientX,
+        startY:e.clientY,
+        baseX:wheelPanX,
+        baseY:wheelPanY,
+        moved:false,
+        svg
+      };
+    });
+
+    window.addEventListener("pointermove",e=>{
+      if(!wheelDrag||e.pointerId!==wheelDrag.pointerId)return;
+      const rect=wheelDrag.svg.getBoundingClientRect();
+      const unit=rect.width>0?360/rect.width:1;
+      const dx=(e.clientX-wheelDrag.startX)*unit;
+      const dy=(e.clientY-wheelDrag.startY)*unit;
+      if(!wheelDrag.moved&&Math.hypot(dx,dy)<6)return;
+      wheelDrag.moved=true;
+      wheelPanX=Math.max(-170,Math.min(170,wheelDrag.baseX+dx));
+      wheelPanY=Math.max(-170,Math.min(170,wheelDrag.baseY+dy));
+      const g=wheelDrag.svg.querySelector(".efrWheelPanGroup");
+      if(g){
+        const t=wheelViewTransform();
+        if(t)g.setAttribute("transform",t);
+        else g.removeAttribute("transform");
+      }
+    });
+
+    const endWheelDrag=e=>{
+      if(!wheelDrag||e.pointerId!==wheelDrag.pointerId)return;
+      const wasDrag=wheelDrag.moved;
+      wheelDrag=null;
+      if(wasDrag){
+        wheelDragSuppressClickUntil=Date.now()+600;
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    };
+
+    window.addEventListener("pointerup",endWheelDrag,{capture:true});
+    window.addEventListener("pointercancel",endWheelDrag,{capture:true});
+
+    window.addEventListener("click",e=>{
+      if(
+        Date.now()<wheelDragSuppressClickUntil &&
+        e.target.closest?.(".efrWheelSvg")
+      ){
+        wheelDragSuppressClickUntil=0;
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    },{capture:true});
+
     let lastPanelActivation=0;
 
     const handlePanelTapCore=e=>{
@@ -2542,6 +2610,8 @@
         wheelJobId=action.dataset.job||wheelJobId;
         wheelNodeId=null;
         wheelFocusSector=null;
+        wheelPanX=0;
+        wheelPanY=0;
         render();
         return;
       }
@@ -2563,6 +2633,8 @@
       if(type==="wheelSector"){
         const s=action.dataset.sector||null;
         wheelFocusSector=wheelFocusSector===s?null:s;
+        wheelPanX=0;
+        wheelPanY=0;
         render();
         return;
       }
@@ -3367,6 +3439,22 @@
     };
   }
 
+  // ホイール全体の表示変換。セクターフォーカスの拡大移動に、
+  // ドラッグパン（wheelPanX/Y）を合成する。フォーカスなし＆パンなし
+  // のときは空文字（変換なし）。
+  function wheelViewTransform(){
+    let tx=0, ty=0, k=1;
+    if(wheelFocusSector&&WHEEL_SECTOR_CENTERS[wheelFocusSector]!==undefined){
+      const c=WHEEL_SECTOR_CENTERS[wheelFocusSector]*Math.PI/180;
+      const px=180+104*Math.cos(c), py=180+104*Math.sin(c);
+      k=1.65;
+      tx=180-k*px;
+      ty=180-k*py;
+    }
+    if(k===1&&wheelPanX===0&&wheelPanY===0)return "";
+    return `translate(${(tx+wheelPanX).toFixed(1)} ${(ty+wheelPanY).toFixed(1)}) scale(${k})`;
+  }
+
   function wheelNodeState(a,job,node){
     if(job?.wheel?.[node.id])return "owned";
     const pres=a?.jobNodePrereqs?.(wheelJobId,node)||[];
@@ -3430,7 +3518,9 @@
       if(node.ring===4){
         const pts=[];
         for(let i=0;i<6;i++){
-          const ang=Math.PI/6*i-Math.PI/2;
+          // 正六角形は60°（π/3）刻み。π/6だと右半分だけに点が集まり、
+          // 閉じると扇形（くさび形）に潰れる。
+          const ang=Math.PI/3*i-Math.PI/2;
           pts.push(`${(pos.x+17*Math.cos(ang)).toFixed(1)},${(pos.y+17*Math.sin(ang)).toFixed(1)}`);
         }
         shape=`<polygon class="efrWheelNodeShape" points="${pts.join(" ")}"/>`;
@@ -3444,13 +3534,8 @@
       return `<g class="efrWheelNode ${state}${selected?" selected":""}" data-action="wheelNode" data-node="${esc(node.id)}" role="button" aria-label="${esc(node.name)}">${shape}<text class="efrWheelNodeGlyph" x="${pos.x.toFixed(1)}" y="${(pos.y+3).toFixed(1)}">${glyph}</text></g>`;
     };
 
-    let transform="";
-    if(wheelFocusSector&&WHEEL_SECTOR_CENTERS[wheelFocusSector]!==undefined){
-      const c=WHEEL_SECTOR_CENTERS[wheelFocusSector]*Math.PI/180;
-      const px=180+104*Math.cos(c), py=180+104*Math.sin(c);
-      const k=1.65;
-      transform=` transform="translate(${(180-k*px).toFixed(1)} ${(180-k*py).toFixed(1)}) scale(${k})"`;
-    }
+    const transformValue=wheelViewTransform();
+    const transform=transformValue?` transform="${transformValue}"`:"";
 
     const ownedCount=def.nodes.filter(n=>job.wheel?.[n.id]).length;
     const respecCost=a?.respecCostForJob?.(jobId)||0;
@@ -3501,7 +3586,7 @@
         </div>
 
         <svg class="efrWheelSvg" viewBox="0 0 360 360" role="group" aria-label="${esc(WHEEL_JOB_NAMES[jobId]||jobId)}のスキルホイール">
-          <g${transform}>
+          <g class="efrWheelPanGroup"${transform}>
             ${["a","b","c"].map(wedge).join("")}
             ${lines}
             ${def.nodes.map(nodeMarkup).join("")}

@@ -2458,6 +2458,10 @@ button:disabled{
   width:100%;
   max-width:380px;
   margin:0 auto;
+  /* ドラッグパンのため、ホイール上ではブラウザのスクロール／
+     ジェスチャにポインタを渡さない */
+  touch-action:none;
+  cursor:grab;
 }
 
 .efrWheelWedge{
