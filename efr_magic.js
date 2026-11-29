@@ -61,7 +61,27 @@
     {id:"attackDown",name:"アタックダウン",cost:16,cast:.85,power:0,kind:"debuff",effect:"attackDown"},
     {id:"blind",name:"ブラインド",cost:18,cast:.9,power:0,kind:"debuff",effect:"blind"},
     {id:"regen",name:"リジェネ",cost:22,cast:1.0,power:40,kind:"support",effect:"regen"},
-    {id:"barrier",name:"バリア",cost:24,cast:1.1,power:30,kind:"support",effect:"barrier"}
+    {id:"barrier",name:"バリア",cost:24,cast:1.1,power:30,kind:"support",effect:"barrier"},
+    // ===== スペル追加（合計40種化）: 攻撃9・回復2・支援4・弱体4 =====
+    {id:"flameBurst",name:"フレイムバースト",cost:26,cast:1.3,power:48,kind:"attack"},
+    {id:"frostLance",name:"フロストランス",cost:28,cast:1.4,power:44,kind:"attack"},
+    {id:"thunderBolt",name:"サンダーボルト",cost:36,cast:1.8,power:66,kind:"attack"},
+    {id:"rockBlast",name:"ロックブラスト",cost:24,cast:1.2,power:40,kind:"attack"},
+    {id:"galeBlade",name:"ゲイルブレード",cost:14,cast:.6,power:22,kind:"attack"},
+    {id:"starFall",name:"スターフォール",cost:48,cast:2.6,power:100,kind:"attack"},
+    {id:"shadowBolt",name:"シャドウボルト",cost:32,cast:1.5,power:58,kind:"attack"},
+    {id:"holyLance",name:"ホーリーランス",cost:38,cast:1.9,power:72,kind:"attack"},
+    {id:"aquaJet",name:"アクアジェット",cost:20,cast:.9,power:32,kind:"attack"},
+    {id:"greaterHeal",name:"グレーターヒール",cost:34,cast:1.6,power:65,kind:"heal"},
+    {id:"refresh",name:"リフレッシュ",cost:26,cast:1.2,power:55,kind:"support",effect:"regen"},
+    {id:"protection",name:"プロテクション",cost:26,cast:1.2,power:45,kind:"support",effect:"barrier"},
+    {id:"quickness",name:"クイックネス",cost:20,cast:.9,power:0,kind:"support",effect:"speedUp"},
+    {id:"enchant",name:"エンチャント",cost:22,cast:1.0,power:0,kind:"support",effect:"attackUp"},
+    {id:"safetyBarrier",name:"セーフティバリア",cost:18,cast:.9,power:0,kind:"support",effect:"defenseUp"},
+    {id:"venom",name:"ヴェノム",cost:26,cast:1.1,power:9,kind:"debuff",effect:"poison"},
+    {id:"weakness",name:"ウィークネス",cost:22,cast:1.0,power:0,kind:"debuff",effect:"attackDown"},
+    {id:"armorBreak",name:"アーマーブレイク",cost:24,cast:1.1,power:0,kind:"debuff",effect:"defenseDown"},
+    {id:"frostBind",name:"フロストバインド",cost:28,cast:1.3,power:0,kind:"debuff",effect:"freeze"}
   ];
 
   SPELLS.push(...EXTRA_SPELLS);
@@ -329,7 +349,26 @@
     attackDown:"#7a86e8",
     blind:"#8a90b8",
     regen:"#57cc6e",
-    barrier:"#ffe08a"
+    barrier:"#ffe08a",
+    flameBurst:"#ff7847",
+    frostLance:"#9adcff",
+    thunderBolt:"#f5e663",
+    rockBlast:"#c98d4e",
+    galeBlade:"#b5f0c0",
+    starFall:"#ffd9f2",
+    shadowBolt:"#9a6ae0",
+    holyLance:"#fff3b0",
+    aquaJet:"#4ecbe8",
+    greaterHeal:"#8ff0c8",
+    refresh:"#6ee7a0",
+    protection:"#ffe9a8",
+    quickness:"#7df0c8",
+    enchant:"#ffc46b",
+    safetyBarrier:"#8fd0ff",
+    venom:"#a8e063",
+    weakness:"#8a94e8",
+    armorBreak:"#f08ad8",
+    frostBind:"#7ae0fa"
   });
 
   function modifyOutgoingDamage(damage,attacker=G()?.player){
