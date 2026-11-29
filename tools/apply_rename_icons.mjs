@@ -3,7 +3,8 @@
  * 使い方: node tools/apply_rename_icons.mjs
  * 前提: tools/gen_rename_map.mjs で tools/rename_map.json を生成済みであること。
  * 処理:
- *  1. 全 *.js 内の "旧名" を "新名" へ置換（ID・内部キーは不変、表示名のみ）。
+ *  1. 全 *.js 内の "現在の名前（prev）" を "最終名（new）" へ置換
+ *     （ID・内部キーは不変、表示名のみ。prev=new の項目は置換なし）。
  *  2. game.js の itemIconKey exact マップへ、生成ブロック（マーカー付き）で
  *     全装備分の 名前→アイコンキー を登録する。
  *  3. game.js の shapes 辞書へ、不足している武器形状（刀・槍・鎌など）を
@@ -15,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const map = JSON.parse(readFileSync(join(ROOT, "tools", "rename_map.json"), "utf8"));
-const renames = map.filter(e => !e.iconOnly && e.old !== e.new);
+const renames = map.filter(e => !e.iconOnly && e.prev && e.prev !== e.new);
 
 // ---- 1. 改名置換 ----
 const jsFiles = readdirSync(ROOT).filter(f => f.endsWith(".js"));
@@ -26,7 +27,7 @@ for (const f of jsFiles) {
   let changed = 0;
   for (const e of renames) {
     for (const q of ['"', "'"]) {
-      const needle = q + e.old + q;
+      const needle = q + e.prev + q;
       const parts = src.split(needle);
       if (parts.length > 1) {
         changed += parts.length - 1;
@@ -40,12 +41,12 @@ for (const f of jsFiles) {
     console.log(`renamed in ${f}: ${changed}`);
   }
 }
-// 置換漏れ確認
+// 置換漏れ確認（置換前の名前 prev が引用符付きで残っていないこと）
 for (const e of renames) {
   for (const f of jsFiles) {
     const src = readFileSync(join(ROOT, f), "utf8");
-    if (src.includes('"' + e.old + '"') || src.includes("'" + e.old + "'")) {
-      throw new Error(`old name remains: ${e.old} in ${f}`);
+    if (src.includes('"' + e.prev + '"') || src.includes("'" + e.prev + "'")) {
+      throw new Error(`prev name remains: ${e.prev} in ${f}`);
     }
   }
 }

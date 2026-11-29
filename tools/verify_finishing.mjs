@@ -5,9 +5,10 @@
  *  1. 全 *.js の node --check
  *  2. 全装備名（カタログ＋C.weapons）が itemIconKey の exact 登録を持ち、
  *     解決先キーが shapes 辞書に実在し、汎用フォールバックでないこと
- *  3. 改名後の旧名が残っていないこと／レシピ生成物・ルート表の名前が
- *     カタログ等へ全件解決すること
+ *  3. 改名で消えたはずの名前（原名 old／中間名 prev）が残っていないこと／
+ *     レシピ生成物・ルート表の名前がカタログ等へ全件解決すること
  *  4. 消費先のある素材すべてに使い道リストが引けること（コスト側を再解析して照合）
+ *  5. 近接・防具の最終名に接頭辞（語彙バンク）が残っていないこと（銃器は対象外）
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -53,8 +54,17 @@ check(`equipment icon resolution (${allEquipment.length} items)`, badIcon.length
 // 3. 改名の残存と名前解決
 const map = JSON.parse(read("tools/rename_map.json"));
 const allSrc = jsFiles.map(f => read(f)).join("\n");
-const remaining = map.filter(e => !e.iconOnly && (allSrc.includes('"' + e.old + '"') || allSrc.includes("'" + e.old + "'")));
-check("no old names remain", remaining.length === 0, remaining.map(e => e.old).slice(0, 5).join(","));
+// 消えたはずの名前: 原名 old（最終名と異なる場合）と中間名 prev（最終名と異なる場合）
+const remaining = [];
+for (const e of map) {
+  if (e.iconOnly) continue;
+  for (const gone of [e.old, e.prev]) {
+    if (gone && gone !== e.new && (allSrc.includes('"' + gone + '"') || allSrc.includes("'" + gone + "'"))) {
+      remaining.push(gone);
+    }
+  }
+}
+check("no superseded names remain", remaining.length === 0, remaining.slice(0, 5).join(","));
 
 const integration = read("efr_base_integration.js");
 const catalogSet = new Set(catalogNames);
@@ -99,6 +109,20 @@ const missingUses = [...costMaterials].filter(n => !(usesData[n] && usesData[n].
 check(`materials with costs have uses (${costMaterials.size} materials)`, missingUses.length === 0, missingUses.slice(0, 8).join(","));
 const emptyEntries = Object.entries(usesData).filter(([, v]) => !v.length);
 check("no empty use lists", emptyEntries.length === 0);
+
+// 5. 接頭辞の残存チェック（近接・防具のみ。銃器のメーカー造語は接頭辞ではないので対象外）
+const PREFIX_BANK = [
+  "樫の", "青竹の", "手打ちの", "山仕事の", "鍛冶の", "皮巻きの", "野戦の", "素仕上げの",
+  "鍛鉄の", "真鍮の", "黒染めの", "荒打ちの", "実戦の", "軍払い下げの", "重厚の", "銀装の",
+  "名工の", "業物の", "秘伝の", "古刀の", "龍紋の", "月影の", "疾風の", "岩鉄の",
+  "作業場の", "手縫いの", "支給品の", "布補強の", "革張りの", "中古の",
+  "工房製の", "防護仕立ての", "鉄板入りの", "現場用の", "軍支給の", "重ね縫いの",
+  "特注の", "複合素材の", "多層構造の", "職人仕立ての", "改良型の", "高密度の",
+];
+const prefixLeft = map
+  .filter(e => e.category === "melee" || e.category.startsWith("armor:"))
+  .filter(e => PREFIX_BANK.some(p => e.new.startsWith(p)));
+check("no prefix remains in melee/armor names", prefixLeft.length === 0, prefixLeft.map(e => e.new).slice(0, 5).join(","));
 
 console.log(`\nverify_finishing: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
