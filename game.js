@@ -574,7 +574,134 @@ const equipmentCatalog=[
   {name:"戦斧",kind:"weapon",damage:52,range:46,cooldown:0.7,knockback:18,weight:3.0,durability:70,maxDurability:70,slots:2},
   {name:"モーニングスター",kind:"weapon",damage:48,range:44,cooldown:0.8,knockback:20,weight:3.2,durability:75,maxDurability:75,slots:2},
   {name:"大剣",kind:"weapon",damage:58,range:56,cooldown:0.95,knockback:16,weight:3.6,durability:80,maxDurability:80,slots:2},
-  {name:"薙刀",kind:"weapon",damage:44,range:62,cooldown:0.65,knockback:10,weight:2.4,durability:75,maxDurability:75,slots:2}
+  {name:"薙刀",kind:"weapon",damage:44,range:62,cooldown:0.65,knockback:10,weight:2.4,durability:75,maxDurability:75,slots:2},
+
+  // ===== 装備大量追加（近接武器 +40） =====
+  {name:"木刀",kind:"weapon",damage:20,range:46,cooldown:0.38,knockback:8,weight:1.4,durability:70,maxDurability:70,slots:1},
+  {name:"竹刀",kind:"weapon",damage:16,range:48,cooldown:0.3,knockback:6,weight:1,durability:60,maxDurability:60,slots:1},
+  {name:"警棒",kind:"weapon",damage:24,range:42,cooldown:0.32,knockback:10,weight:1.1,durability:90,maxDurability:90,slots:1},
+  {name:"包丁",kind:"weapon",damage:18,range:40,cooldown:0.24,knockback:4,weight:0.6,durability:55,maxDurability:55,slots:1},
+  {name:"肉切り包丁",kind:"weapon",damage:27,range:42,cooldown:0.34,knockback:6,weight:1,durability:65,maxDurability:65,slots:1},
+  {name:"鉈",kind:"weapon",damage:29,range:44,cooldown:0.45,knockback:10,weight:1.6,durability:75,maxDurability:75,slots:1},
+  {name:"剪定鋏",kind:"weapon",damage:22,range:40,cooldown:0.28,knockback:4,weight:0.9,durability:60,maxDurability:60,slots:1},
+  {name:"バール",kind:"weapon",damage:31,range:46,cooldown:0.5,knockback:14,weight:2,durability:95,maxDurability:95,slots:2},
+  {name:"金槌",kind:"weapon",damage:33,range:42,cooldown:0.55,knockback:16,weight:2.2,durability:85,maxDurability:85,slots:2},
+  {name:"鎌",kind:"weapon",damage:30,range:48,cooldown:0.4,knockback:8,weight:1.5,durability:70,maxDurability:70,slots:2},
+  {name:"草刈り鎌",kind:"weapon",damage:36,range:50,cooldown:0.45,knockback:10,weight:1.8,durability:75,maxDurability:75,slots:2},
+  {name:"サバイバルナイフ",kind:"weapon",damage:28,range:42,cooldown:0.26,knockback:6,weight:0.8,durability:80,maxDurability:80,slots:1},
+  {name:"ボウイナイフ",kind:"weapon",damage:34,range:44,cooldown:0.3,knockback:8,weight:1.1,durability:85,maxDurability:85,slots:1},
+  {name:"タントー",kind:"weapon",damage:32,range:42,cooldown:0.27,knockback:6,weight:0.9,durability:85,maxDurability:85,slots:1},
+  {name:"ダガー",kind:"weapon",damage:30,range:40,cooldown:0.22,knockback:4,weight:0.7,durability:75,maxDurability:75,slots:1},
+  {name:"ククリ",kind:"weapon",damage:40,range:46,cooldown:0.42,knockback:12,weight:1.7,durability:90,maxDurability:90,slots:2},
+  {name:"脇差",kind:"weapon",damage:38,range:48,cooldown:0.32,knockback:8,weight:1.3,durability:90,maxDurability:90,slots:1},
+  {name:"竹槍",kind:"weapon",damage:34,range:68,cooldown:0.5,knockback:8,weight:1.8,durability:65,maxDurability:65,slots:2},
+  {name:"打刀",kind:"weapon",damage:47,range:54,cooldown:0.42,knockback:10,weight:1.8,durability:95,maxDurability:95,slots:2},
+  {name:"日本刀",kind:"weapon",damage:52,range:55,cooldown:0.45,knockback:12,weight:1.9,durability:100,maxDurability:100,slots:2},
+  {name:"軍刀",kind:"weapon",damage:49,range:54,cooldown:0.44,knockback:10,weight:1.8,durability:95,maxDurability:95,slots:2},
+  {name:"居合刀",kind:"weapon",damage:55,range:56,cooldown:0.4,knockback:10,weight:1.7,durability:95,maxDurability:95,slots:2},
+  {name:"太刀",kind:"weapon",damage:58,range:57,cooldown:0.48,knockback:12,weight:2,durability:100,maxDurability:100,slots:2},
+  {name:"レイピア",kind:"weapon",damage:44,range:58,cooldown:0.3,knockback:6,weight:1.4,durability:85,maxDurability:85,slots:2},
+  {name:"エストック",kind:"weapon",damage:50,range:60,cooldown:0.38,knockback:8,weight:1.6,durability:90,maxDurability:90,slots:2},
+  {name:"三叉槍",kind:"weapon",damage:48,range:70,cooldown:0.55,knockback:10,weight:2.2,durability:80,maxDurability:80,slots:2},
+  {name:"ハルバード",kind:"weapon",damage:62,range:66,cooldown:0.7,knockback:14,weight:3,durability:90,maxDurability:90,slots:2},
+  {name:"グレイブ",kind:"weapon",damage:60,range:68,cooldown:0.62,knockback:12,weight:2.6,durability:90,maxDurability:90,slots:2},
+  {name:"ウォークラブ",kind:"weapon",damage:56,range:48,cooldown:0.6,knockback:20,weight:3,durability:95,maxDurability:95,slots:2},
+  {name:"パルチザン",kind:"weapon",damage:66,range:70,cooldown:0.66,knockback:12,weight:2.7,durability:95,maxDurability:95,slots:2},
+  {name:"野太刀",kind:"weapon",damage:70,range:62,cooldown:0.6,knockback:14,weight:2.8,durability:100,maxDurability:100,slots:2},
+  {name:"斬馬刀",kind:"weapon",damage:76,range:64,cooldown:0.68,knockback:16,weight:3.2,durability:100,maxDurability:100,slots:2},
+  {name:"クレイモア",kind:"weapon",damage:74,range:60,cooldown:0.72,knockback:16,weight:3.4,durability:105,maxDurability:105,slots:2},
+  {name:"ツヴァイヘンダー",kind:"weapon",damage:84,range:62,cooldown:0.8,knockback:18,weight:3.8,durability:110,maxDurability:110,slots:2},
+  {name:"スパイククラブ",kind:"weapon",damage:64,range:48,cooldown:0.65,knockback:22,weight:3.3,durability:100,maxDurability:100,slots:2},
+  {name:"フレイル",kind:"weapon",damage:68,range:52,cooldown:0.7,knockback:20,weight:3.1,durability:95,maxDurability:95,slots:2},
+  {name:"戦鎚",kind:"weapon",damage:72,range:46,cooldown:0.75,knockback:24,weight:3.6,durability:105,maxDurability:105,slots:2},
+  {name:"両手戦鎚",kind:"weapon",damage:88,range:50,cooldown:0.9,knockback:28,weight:4.4,durability:110,maxDurability:110,slots:2},
+  {name:"大金槌",kind:"weapon",damage:80,range:48,cooldown:0.85,knockback:26,weight:4.2,durability:105,maxDurability:105,slots:2},
+  {name:"チェーンソー",kind:"weapon",damage:95,range:50,cooldown:0.5,knockback:14,weight:4.5,durability:90,maxDurability:90,slots:2},
+
+  // ===== 装備大量追加（防具 +60） =====
+  {name:"作業用ヘルメット",kind:"armor",slotType:"head",reduction:2,weight:1.2,durability:70,maxDurability:70,slots:1},
+  {name:"防塵マスク",kind:"armor",slotType:"head",reduction:1,weight:0.6,durability:50,maxDurability:50,slots:1,contaminationResistance:0.5},
+  {name:"登山ヘルメット",kind:"armor",slotType:"head",reduction:3,weight:1.3,durability:80,maxDurability:80,slots:1},
+  {name:"狩猟帽",kind:"armor",slotType:"head",reduction:2,weight:1,durability:70,maxDurability:70,slots:1},
+  {name:"バイザーキャップ",kind:"armor",slotType:"head",reduction:1,weight:0.5,durability:50,maxDurability:50,slots:1},
+  {name:"医療用キャップ",kind:"armor",slotType:"head",reduction:1,weight:0.4,durability:40,maxDurability:40,slots:1},
+  {name:"防寒フード",kind:"armor",slotType:"head",reduction:2,weight:1.1,durability:70,maxDurability:70,slots:1},
+  {name:"革の頭巾",kind:"armor",slotType:"head",reduction:2,weight:1.2,durability:80,maxDurability:80,slots:1},
+  {name:"タクティカルゴーグル",kind:"armor",slotType:"head",reduction:2,weight:0.7,durability:70,maxDurability:70,slots:1},
+  {name:"防音ヘッドセット",kind:"armor",slotType:"head",reduction:1,weight:0.8,durability:70,maxDurability:70,slots:1},
+  {name:"溶接マスク",kind:"armor",slotType:"head",reduction:3,weight:1.8,durability:90,maxDurability:90,slots:1},
+  {name:"消防ヘルメット",kind:"armor",slotType:"head",reduction:4,weight:1.9,durability:100,maxDurability:100,slots:1},
+  {name:"警備ヘルメット",kind:"armor",slotType:"head",reduction:4,weight:1.8,durability:100,maxDurability:100,slots:1},
+  {name:"鎖頭巾",kind:"armor",slotType:"head",reduction:4,weight:2,durability:100,maxDurability:100,slots:1},
+  {name:"防弾ヘルメット",kind:"armor",slotType:"head",reduction:5,weight:2.1,durability:110,maxDurability:110,slots:1},
+  {name:"鉄兜",kind:"armor",slotType:"head",reduction:6,weight:2.6,durability:110,maxDurability:110,slots:1},
+  {name:"夜視ゴーグル",kind:"armor",slotType:"head",reduction:1,weight:1,durability:80,maxDurability:80,slots:1,description:"暗所での視界を助けるゴーグル。"},
+  {name:"フルフェイスヘルメット",kind:"armor",slotType:"head",reduction:6,weight:2.4,durability:120,maxDurability:120,slots:1},
+  {name:"重装ヘルメット",kind:"armor",slotType:"head",reduction:7,weight:3,durability:130,maxDurability:130,slots:1},
+  {name:"アサルトヘルメット",kind:"armor",slotType:"head",reduction:7,weight:2.8,durability:130,maxDurability:130,slots:1},
+  {name:"作業着",kind:"armor",slotType:"chest",reduction:2,weight:2,durability:70,maxDurability:70,slots:2},
+  {name:"医療用白衣",kind:"armor",slotType:"chest",reduction:1,weight:1.2,durability:50,maxDurability:50,slots:2},
+  {name:"革ジャケット",kind:"armor",slotType:"chest",reduction:3,weight:2.8,durability:90,maxDurability:90,slots:2},
+  {name:"防寒コート",kind:"armor",slotType:"chest",reduction:3,weight:3.2,durability:90,maxDurability:90,slots:2},
+  {name:"狩猟ベスト",kind:"armor",slotType:"chest",reduction:3,weight:2.4,durability:90,maxDurability:90,slots:2},
+  {name:"ライダースジャケット",kind:"armor",slotType:"chest",reduction:4,weight:3,durability:100,maxDurability:100,slots:2},
+  {name:"消防服",kind:"armor",slotType:"chest",reduction:5,weight:4,durability:110,maxDurability:110,slots:2},
+  {name:"チェーンメイル",kind:"armor",slotType:"chest",reduction:6,weight:5,durability:120,maxDurability:120,slots:2},
+  {name:"防刃ベスト",kind:"armor",slotType:"chest",reduction:6,weight:3.6,durability:110,maxDurability:110,slots:2},
+  {name:"防弾チョッキ",kind:"armor",slotType:"chest",reduction:7,weight:4.2,durability:120,maxDurability:120,slots:2},
+  {name:"プレートキャリア",kind:"armor",slotType:"chest",reduction:8,weight:5.2,durability:130,maxDurability:130,slots:2},
+  {name:"迷彩アーマー",kind:"armor",slotType:"chest",reduction:8,weight:4.8,durability:130,maxDurability:130,slots:2},
+  {name:"ケブラーベスト",kind:"armor",slotType:"chest",reduction:7,weight:3.8,durability:120,maxDurability:120,slots:2},
+  {name:"カーボンアーマー",kind:"armor",slotType:"chest",reduction:9,weight:4.4,durability:140,maxDurability:140,slots:2},
+  {name:"爆発物処理スーツ",kind:"armor",slotType:"chest",reduction:10,weight:7,durability:150,maxDurability:150,slots:2},
+  {name:"工兵アーマー",kind:"armor",slotType:"chest",reduction:10,weight:6.4,durability:150,maxDurability:150,slots:2},
+  {name:"重装アーマー",kind:"armor",slotType:"chest",reduction:11,weight:7.2,durability:160,maxDurability:160,slots:2},
+  {name:"セラミックアーマー",kind:"armor",slotType:"chest",reduction:11,weight:6,durability:150,maxDurability:150,slots:2},
+  {name:"突撃アーマー",kind:"armor",slotType:"chest",reduction:12,weight:6.8,durability:160,maxDurability:160,slots:2},
+  {name:"チタンアーマー",kind:"armor",slotType:"chest",reduction:12,weight:6.2,durability:170,maxDurability:170,slots:2},
+  {name:"作業ズボン",kind:"armor",slotType:"legs",reduction:2,weight:1.4,durability:70,maxDurability:70,slots:1},
+  {name:"登山パンツ",kind:"armor",slotType:"legs",reduction:3,weight:1.5,durability:80,maxDurability:80,slots:1},
+  {name:"革のレギンス",kind:"armor",slotType:"legs",reduction:3,weight:1.8,durability:90,maxDurability:90,slots:1},
+  {name:"防寒ズボン",kind:"armor",slotType:"legs",reduction:3,weight:1.9,durability:90,maxDurability:90,slots:1},
+  {name:"狩猟ズボン",kind:"armor",slotType:"legs",reduction:3,weight:1.7,durability:90,maxDurability:90,slots:1},
+  {name:"膝当てセット",kind:"armor",slotType:"legs",reduction:3,weight:1.2,durability:80,maxDurability:80,slots:1},
+  {name:"ライダースパンツ",kind:"armor",slotType:"legs",reduction:4,weight:2,durability:100,maxDurability:100,slots:1},
+  {name:"消防ズボン",kind:"armor",slotType:"legs",reduction:4,weight:2.4,durability:100,maxDurability:100,slots:1},
+  {name:"タクティカルパンツ",kind:"armor",slotType:"legs",reduction:4,weight:1.8,durability:100,maxDurability:100,slots:1},
+  {name:"チェーンレギンス",kind:"armor",slotType:"legs",reduction:5,weight:3,durability:110,maxDurability:110,slots:1},
+  {name:"防刃レギンス",kind:"armor",slotType:"legs",reduction:5,weight:2.2,durability:110,maxDurability:110,slots:1},
+  {name:"ケブラーレギンス",kind:"armor",slotType:"legs",reduction:5,weight:2.1,durability:110,maxDurability:110,slots:1},
+  {name:"迷彩レギンス",kind:"armor",slotType:"legs",reduction:5,weight:2.3,durability:110,maxDurability:110,slots:1},
+  {name:"プレートレギンス",kind:"armor",slotType:"legs",reduction:6,weight:3.4,durability:120,maxDurability:120,slots:1},
+  {name:"防弾レギンス",kind:"armor",slotType:"legs",reduction:6,weight:2.8,durability:120,maxDurability:120,slots:1},
+  {name:"カーボンレギンス",kind:"armor",slotType:"legs",reduction:6,weight:2.6,durability:130,maxDurability:130,slots:1},
+  {name:"工兵レギンス",kind:"armor",slotType:"legs",reduction:6,weight:3.2,durability:130,maxDurability:130,slots:1},
+  {name:"重装レギンス",kind:"armor",slotType:"legs",reduction:7,weight:3.8,durability:140,maxDurability:140,slots:1},
+  {name:"セラミックレギンス",kind:"armor",slotType:"legs",reduction:7,weight:3.3,durability:140,maxDurability:140,slots:1},
+  {name:"チタンレギンス",kind:"armor",slotType:"legs",reduction:7,weight:3.1,durability:150,maxDurability:150,slots:1},
+
+  // ===== 装備大量追加（バックパック +21） =====
+  {name:"ウエストポーチ",kind:"backpack",slotType:"backpack",capacity:8,slots:2},
+  {name:"折りたたみバッグ",kind:"backpack",slotType:"backpack",capacity:9,slots:2},
+  {name:"ショルダーバッグ",kind:"backpack",slotType:"backpack",capacity:10,slots:2},
+  {name:"トートバッグ",kind:"backpack",slotType:"backpack",capacity:10,slots:2},
+  {name:"デイパック",kind:"backpack",slotType:"backpack",capacity:12,slots:2},
+  {name:"レザーバッグ",kind:"backpack",slotType:"backpack",capacity:14,slots:2},
+  {name:"スカウトパック",kind:"backpack",slotType:"backpack",capacity:15,slots:2},
+  {name:"ボストンバッグ",kind:"backpack",slotType:"backpack",capacity:16,slots:2},
+  {name:"キャンバスリュック",kind:"backpack",slotType:"backpack",capacity:16,slots:2},
+  {name:"医療リュック",kind:"backpack",slotType:"backpack",capacity:18,slots:2},
+  {name:"ハイキングリュック",kind:"backpack",slotType:"backpack",capacity:20,slots:3},
+  {name:"工事用バッグ",kind:"backpack",slotType:"backpack",capacity:22,slots:3},
+  {name:"パトロールパック",kind:"backpack",slotType:"backpack",capacity:22,slots:3},
+  {name:"防水ドライバッグ",kind:"backpack",slotType:"backpack",capacity:24,slots:3},
+  {name:"登山リュック",kind:"backpack",slotType:"backpack",capacity:26,slots:3},
+  {name:"軍用リュック",kind:"backpack",slotType:"backpack",capacity:28,slots:3},
+  {name:"フレームリュック",kind:"backpack",slotType:"backpack",capacity:30,slots:3},
+  {name:"サバイバルパック",kind:"backpack",slotType:"backpack",capacity:32,slots:3},
+  {name:"遠征リュック",kind:"backpack",slotType:"backpack",capacity:34,slots:3},
+  {name:"エクスペディションパック",kind:"backpack",slotType:"backpack",capacity:38,slots:3},
+  {name:"タイタンパック",kind:"backpack",slotType:"backpack",capacity:40,slots:3},
 ];
 
 function catalogItem(name){
@@ -4260,6 +4387,169 @@ const INVENTORY_GRID_SPECS=Object.freeze({
   "宝石":[1,1],
   "金塊":[1,1],
   "極秘文書":[1,1],
+
+  // 装備大量追加分
+  "木刀":[1,2],
+  "竹刀":[1,2],
+  "警棒":[1,2],
+  "包丁":[1,2],
+  "肉切り包丁":[1,2],
+  "鉈":[1,2],
+  "剪定鋏":[1,2],
+  "バール":[1,3],
+  "金槌":[1,3],
+  "鎌":[1,3],
+  "草刈り鎌":[1,3],
+  "サバイバルナイフ":[1,2],
+  "ボウイナイフ":[1,2],
+  "タントー":[1,2],
+  "ダガー":[1,2],
+  "ククリ":[1,3],
+  "脇差":[1,2],
+  "竹槍":[1,4],
+  "打刀":[1,3],
+  "日本刀":[1,3],
+  "軍刀":[1,3],
+  "居合刀":[1,3],
+  "太刀":[1,3],
+  "レイピア":[1,3],
+  "エストック":[1,4],
+  "三叉槍":[1,4],
+  "ハルバード":[1,4],
+  "グレイブ":[1,4],
+  "ウォークラブ":[1,3],
+  "パルチザン":[1,4],
+  "野太刀":[1,4],
+  "斬馬刀":[1,4],
+  "クレイモア":[1,4],
+  "ツヴァイヘンダー":[1,4],
+  "スパイククラブ":[1,3],
+  "フレイル":[1,3],
+  "戦鎚":[1,3],
+  "両手戦鎚":[1,3],
+  "大金槌":[1,3],
+  "チェーンソー":[1,3],
+  "小型ハンドガン":[3,2],
+  "旧式ハンドガン":[3,2],
+  "大型ハンドガン":[3,2],
+  "リボルバーハンドガン":[3,2],
+  "精密ハンドガン":[3,2],
+  "連射ハンドガン":[3,2],
+  "小型SMG":[3,2],
+  "旧式SMG":[3,2],
+  "大型SMG":[3,2],
+  "消音SMG":[3,2],
+  "精密SMG":[3,2],
+  "戦術SMG":[3,2],
+  "短銃身ショットガン":[3,2],
+  "狩猟ショットガン":[3,2],
+  "大容量ショットガン":[3,2],
+  "連射ショットガン":[3,2],
+  "精密ショットガン":[3,2],
+  "戦術ショットガン":[3,2],
+  "小型アサルトライフル":[3,2],
+  "旧式アサルトライフル":[3,2],
+  "大型アサルトライフル":[3,2],
+  "精密アサルトライフル":[3,2],
+  "消音アサルトライフル":[3,2],
+  "バーストアサルトライフル":[3,2],
+  "戦術アサルトライフル":[3,2],
+  "小型マークスマンライフル":[3,2],
+  "狩猟マークスマンライフル":[3,2],
+  "大型マークスマンライフル":[3,2],
+  "精密マークスマンライフル":[3,2],
+  "戦術マークスマンライフル":[3,2],
+  "小型スナイパーライフル":[3,2],
+  "消音スナイパーライフル":[3,2],
+  "大型スナイパーライフル":[3,2],
+  "精密スナイパーライフル":[3,2],
+  "対物スナイパーライフル":[3,2],
+  "小型ボルトアクション":[3,2],
+  "狩猟ボルトアクション":[3,2],
+  "旧式ボルトアクション":[3,2],
+  "大型ボルトアクション":[3,2],
+  "精密ボルトアクション":[3,2],
+  "作業用ヘルメット":[2,2],
+  "防塵マスク":[2,2],
+  "登山ヘルメット":[2,2],
+  "狩猟帽":[2,2],
+  "バイザーキャップ":[2,2],
+  "医療用キャップ":[2,2],
+  "防寒フード":[2,2],
+  "革の頭巾":[2,2],
+  "タクティカルゴーグル":[2,2],
+  "防音ヘッドセット":[2,2],
+  "溶接マスク":[2,2],
+  "消防ヘルメット":[2,2],
+  "警備ヘルメット":[2,2],
+  "鎖頭巾":[2,2],
+  "防弾ヘルメット":[2,2],
+  "鉄兜":[2,2],
+  "夜視ゴーグル":[2,2],
+  "フルフェイスヘルメット":[2,2],
+  "重装ヘルメット":[2,2],
+  "アサルトヘルメット":[2,2],
+  "作業着":[3,2],
+  "医療用白衣":[3,2],
+  "革ジャケット":[3,2],
+  "防寒コート":[3,2],
+  "狩猟ベスト":[3,2],
+  "ライダースジャケット":[3,2],
+  "消防服":[3,2],
+  "チェーンメイル":[3,2],
+  "防刃ベスト":[3,2],
+  "防弾チョッキ":[3,2],
+  "プレートキャリア":[3,2],
+  "迷彩アーマー":[3,2],
+  "ケブラーベスト":[3,2],
+  "カーボンアーマー":[3,2],
+  "爆発物処理スーツ":[3,2],
+  "工兵アーマー":[3,2],
+  "重装アーマー":[3,2],
+  "セラミックアーマー":[3,2],
+  "突撃アーマー":[3,2],
+  "チタンアーマー":[3,2],
+  "作業ズボン":[2,2],
+  "登山パンツ":[2,2],
+  "革のレギンス":[2,2],
+  "防寒ズボン":[2,2],
+  "狩猟ズボン":[2,2],
+  "膝当てセット":[2,2],
+  "ライダースパンツ":[2,2],
+  "消防ズボン":[2,2],
+  "タクティカルパンツ":[2,2],
+  "チェーンレギンス":[2,2],
+  "防刃レギンス":[2,2],
+  "ケブラーレギンス":[2,2],
+  "迷彩レギンス":[2,2],
+  "プレートレギンス":[2,2],
+  "防弾レギンス":[2,2],
+  "カーボンレギンス":[2,2],
+  "工兵レギンス":[2,2],
+  "重装レギンス":[2,2],
+  "セラミックレギンス":[2,2],
+  "チタンレギンス":[2,2],
+  "ウエストポーチ":[2,2],
+  "折りたたみバッグ":[2,2],
+  "ショルダーバッグ":[2,2],
+  "トートバッグ":[2,2],
+  "デイパック":[2,2],
+  "レザーバッグ":[2,2],
+  "スカウトパック":[2,2],
+  "ボストンバッグ":[2,2],
+  "キャンバスリュック":[2,2],
+  "医療リュック":[2,2],
+  "ハイキングリュック":[2,2],
+  "工事用バッグ":[2,2],
+  "パトロールパック":[2,2],
+  "防水ドライバッグ":[2,2],
+  "登山リュック":[2,2],
+  "軍用リュック":[2,2],
+  "フレームリュック":[2,2],
+  "サバイバルパック":[2,2],
+  "遠征リュック":[2,2],
+  "エクスペディションパック":[2,2],
+  "タイタンパック":[2,2],
 
   // 設計図
   "設計図":[1,1]
@@ -8401,6 +8691,49 @@ function catalogLootItem(name){
   );
 }
 
+// 装備大量追加分：既存カテゴリの出現枠の中で、新規装備へ帯域重み付きで
+// 振り替えるためのプールと振り替え処理。カテゴリ全体の出現率は変えない。
+const EXPANDED_LOOT_POOLS={
+  melee:[{name:"木刀",band:1},{name:"竹刀",band:1},{name:"警棒",band:1},{name:"包丁",band:1},{name:"肉切り包丁",band:1},{name:"鉈",band:1},{name:"剪定鋏",band:1},{name:"バール",band:2},{name:"金槌",band:2},{name:"鎌",band:2},{name:"草刈り鎌",band:2},{name:"サバイバルナイフ",band:2},{name:"ボウイナイフ",band:2},{name:"タントー",band:2},{name:"ダガー",band:2},{name:"ククリ",band:2},{name:"脇差",band:2},{name:"竹槍",band:2},{name:"打刀",band:3},{name:"日本刀",band:3},{name:"軍刀",band:3},{name:"居合刀",band:3},{name:"太刀",band:3},{name:"レイピア",band:3},{name:"エストック",band:3},{name:"三叉槍",band:3},{name:"ハルバード",band:3},{name:"グレイブ",band:3},{name:"ウォークラブ",band:3},{name:"パルチザン",band:4},{name:"野太刀",band:4},{name:"斬馬刀",band:4},{name:"クレイモア",band:4},{name:"ツヴァイヘンダー",band:4},{name:"スパイククラブ",band:4},{name:"フレイル",band:4},{name:"戦鎚",band:4},{name:"両手戦鎚",band:5},{name:"大金槌",band:5},{name:"チェーンソー",band:5}],
+  head:[{name:"作業用ヘルメット",band:1},{name:"防塵マスク",band:1},{name:"登山ヘルメット",band:1},{name:"狩猟帽",band:1},{name:"バイザーキャップ",band:1},{name:"医療用キャップ",band:1},{name:"防寒フード",band:2},{name:"革の頭巾",band:2},{name:"タクティカルゴーグル",band:2},{name:"防音ヘッドセット",band:2},{name:"溶接マスク",band:2},{name:"消防ヘルメット",band:2},{name:"警備ヘルメット",band:3},{name:"鎖頭巾",band:3},{name:"防弾ヘルメット",band:3},{name:"鉄兜",band:3},{name:"夜視ゴーグル",band:4},{name:"フルフェイスヘルメット",band:4},{name:"重装ヘルメット",band:4},{name:"アサルトヘルメット",band:5}],
+  chest:[{name:"作業着",band:1},{name:"医療用白衣",band:1},{name:"革ジャケット",band:1},{name:"防寒コート",band:2},{name:"狩猟ベスト",band:2},{name:"ライダースジャケット",band:2},{name:"消防服",band:2},{name:"チェーンメイル",band:3},{name:"防刃ベスト",band:3},{name:"防弾チョッキ",band:3},{name:"プレートキャリア",band:3},{name:"迷彩アーマー",band:4},{name:"ケブラーベスト",band:4},{name:"カーボンアーマー",band:4},{name:"爆発物処理スーツ",band:4},{name:"工兵アーマー",band:4},{name:"重装アーマー",band:5},{name:"セラミックアーマー",band:5},{name:"突撃アーマー",band:5},{name:"チタンアーマー",band:5}],
+  legs:[{name:"作業ズボン",band:1},{name:"登山パンツ",band:1},{name:"革のレギンス",band:1},{name:"防寒ズボン",band:2},{name:"狩猟ズボン",band:2},{name:"膝当てセット",band:2},{name:"ライダースパンツ",band:2},{name:"消防ズボン",band:2},{name:"タクティカルパンツ",band:3},{name:"チェーンレギンス",band:3},{name:"防刃レギンス",band:3},{name:"ケブラーレギンス",band:3},{name:"迷彩レギンス",band:3},{name:"プレートレギンス",band:4},{name:"防弾レギンス",band:4},{name:"カーボンレギンス",band:4},{name:"工兵レギンス",band:4},{name:"重装レギンス",band:5},{name:"セラミックレギンス",band:5},{name:"チタンレギンス",band:5}],
+  backpack:[{name:"ウエストポーチ",band:1},{name:"折りたたみバッグ",band:1},{name:"ショルダーバッグ",band:1},{name:"トートバッグ",band:1},{name:"デイパック",band:1},{name:"レザーバッグ",band:2},{name:"スカウトパック",band:2},{name:"ボストンバッグ",band:2},{name:"キャンバスリュック",band:2},{name:"医療リュック",band:2},{name:"ハイキングリュック",band:3},{name:"工事用バッグ",band:3},{name:"パトロールパック",band:3},{name:"防水ドライバッグ",band:3},{name:"登山リュック",band:3},{name:"軍用リュック",band:4},{name:"フレームリュック",band:4},{name:"サバイバルパック",band:4},{name:"遠征リュック",band:4},{name:"エクスペディションパック",band:4},{name:"タイタンパック",band:5}]
+};
+
+function expandedLootSubstitute(item){
+  if(!item || typeof item!=="object")return item;
+
+  let pool=null;
+
+  if(item.kind==="weapon" && !item.magicStaff){
+    pool=EXPANDED_LOOT_POOLS.melee;
+  }else if(item.kind==="armor"){
+    pool=EXPANDED_LOOT_POOLS[item.slotType];
+  }else if(item.kind==="backpack"){
+    pool=EXPANDED_LOOT_POOLS.backpack;
+  }
+
+  if(!pool || !pool.length)return item;
+  if(Math.random()>=0.55)return item;
+
+  let total=0;
+  for(const entry of pool)total+=6-entry.band;
+
+  let roll=Math.random()*total;
+  let picked=pool[pool.length-1];
+
+  for(const entry of pool){
+    roll-=6-entry.band;
+    if(roll<0){
+      picked=entry;
+      break;
+    }
+  }
+
+  return catalogItem(picked.name) || item;
+}
+
 // 貴重品の階層化：単一の「貴重品」(2スロット・価値密度が低く判断が
 // 動かない)を1スロット4品目に分割し、重さと価格帯に差をつける。
 // 売却価格の正本は efr_base_integration.js の VALUABLE_BASE_VALUES。
@@ -8632,6 +8965,11 @@ function generateContainerLoot(container){
 
   addRareKeyLoot(loot);
   addLockedAreaLoot(container,loot);
+
+  // 装備大量追加分：同カテゴリの新規装備へ一部を振り替える
+  for(let i=0;i<loot.length;i++){
+    loot[i]=expandedLootSubstitute(loot[i]);
+  }
 
   for(let i=0;i<loot.length;i++){
     loot[i]=applyGeneratedLootRarity(loot[i]);
