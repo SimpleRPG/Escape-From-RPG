@@ -96,7 +96,7 @@
         {"ガラス":2,"ケーブル":2,"プラスチック":1,"抵抗器":2,"リード線":1},
         {"電子部品":3,"ケーブル":2,"金属部品":1,"コンデンサ":2,"ダイオード":1,"記録ユニット":1,"石英":1},
         {"加工金属":2,"電子制御部品":1,"精密機械部品":1,"制御基板":1,"光ファイバー":1,"シリコンウェハ":1,"硫酸":1,"錫材":1,"電源ユニット":1,"塩酸":1},
-        {"加工金属":2,"センサーユニット":1,"回路基板":1,"強化素材":1,"演算ユニット":1,"通信ユニット":1,"水晶":1,"アメジスト":1,"翡翠":1,"金材":1,"GPSモジュール":1,"エメラルド":1,"音響ユニット":1}
+        {"加工金属":2,"センサーユニット":1,"回路基板":1,"強化素材":1,"演算ユニット":1,"通信ユニット":1,"水晶":1,"アメジスト":1,"翡翠":1,"金材":1,"GPSモジュール":1,"エメラルド":1,"音響ユニット":1,"プラチナ材":1}
       ]
     }
   };
@@ -431,7 +431,7 @@
     {name:"電子制御部品",facility:"workbench",level:3,researchable:false,cost:{"マイクロチップ":1,"半導体":1,"トランジスタ":1,"コネクタ":1},make:()=>materialItem("電子制御部品",.4,1)},
     {name:"センサーユニット",facility:"workbench",level:4,researchable:false,cost:{"センサー":1,"コネクタ":1,"絶縁材":1},make:()=>materialItem("センサーユニット",.5,1)},
     {name:"光学ユニット",facility:"workbench",level:5,researchable:false,cost:{"光学部品":1,"レンズ":1,"研磨材":1},make:()=>materialItem("光学ユニット",.5,1)},
-    {name:"高性能電池",facility:"workbench",level:3,researchable:false,cost:{"電池セル":2,"バッテリー":1},make:()=>materialItem("高性能電池",.8,2)},
+    {name:"高性能電池",facility:"workbench",level:3,researchable:false,cost:{"電池セル":2,"バッテリー":1,"コバルト鉱石":1},make:()=>materialItem("高性能電池",.8,2)},
     {name:"化学試薬セット",facility:"workbench",level:4,researchable:false,cost:{"化学薬品":1,"試薬":2,"サンプル容器":1},make:()=>materialItem("化学試薬セット",.6,1)},
     {name:"医療繊維素材",facility:"workbench",level:3,researchable:false,cost:{"滅菌ガーゼ":2,"医療テープ":1,"強化布":1},make:()=>materialItem("医療繊維素材",.4,1)},
     {name:"合成補強材",facility:"workbench",level:4,researchable:false,cost:{"合成皮革":1,"強化布":1,"樹脂":1},make:()=>materialItem("合成補強材",.7,1)},
@@ -439,6 +439,7 @@
     {name:"工具鋼",facility:"workbench",level:3,researchable:false,cost:{"加工金属":1,"鉄くず":2},make:()=>materialItem("工具鋼",1,1)},
 
     // 売却専用だった素材の加工先（2026-11-14 バランス調整）
+    {name:"銅板",facility:"workbench",level:1,researchable:false,cost:{"銅鉱石":2},make:()=>materialItem("銅板",.8,1)},
     {name:"金属板",facility:"workbench",level:1,researchable:false,cost:{"アルミ片":2,"鉄くず":1},make:()=>materialItem("金属板",1,1)},
     {name:"絶縁材",facility:"workbench",level:1,researchable:false,cost:{"ゴム片":2,"樹脂":1},make:()=>materialItem("絶縁材",.5,1)},
     {name:"歯車",facility:"workbench",level:2,researchable:false,cost:{"鉄くず":2,"スプリング":1},make:()=>materialItem("歯車",.6,1)},
@@ -468,7 +469,7 @@
     {name:"サーボユニット",facility:"workbench",level:4,researchable:false,cost:{"サーボモーター":1,"駆動ユニット":1},make:()=>materialItem("サーボユニット",1,1)},
     {name:"演算ユニット",facility:"workbench",level:5,researchable:false,cost:{"マイクロチップ":2,"制御基板":1,"シリコンウェハ":1},make:()=>materialItem("演算ユニット",0.4,1)},
     {name:"記録ユニット",facility:"workbench",level:3,researchable:false,cost:{"基板材":1,"ダイオード":2,"コネクタ":1},make:()=>materialItem("記録ユニット",0.3,1)},
-    {name:"照明ユニット",facility:"workbench",level:2,researchable:false,cost:{"LEDランプ":2,"ガラス":1,"スイッチ":1},make:()=>materialItem("照明ユニット",0.5,1)},
+    {name:"照明ユニット",facility:"workbench",level:2,researchable:false,cost:{"LEDランプ":2,"ガラス":1,"スイッチ":1,"ソケット":1},make:()=>materialItem("照明ユニット",0.5,1)},
     {name:"皮革シート",facility:"workbench",level:2,researchable:false,cost:{"牛革":2,"木材接着剤":1},make:()=>materialItem("皮革シート",0.6,1)},
     {name:"補強ベルト",facility:"workbench",level:2,researchable:false,cost:{"革":1,"ベルト材":1,"金属部品":1},make:()=>materialItem("補強ベルト",0.5,1)},
     {name:"防弾布材",facility:"workbench",level:4,researchable:false,cost:{"ケブラー繊維":2,"強化布":1},make:()=>materialItem("防弾布材",0.6,1)},
@@ -501,6 +502,7 @@
     {name:"錬成：アルミ片",facility:"alchemy",level:2,researchable:false,cost:{"ボーキサイト":2},description:"ボーキサイト2個からアルミ片2個を錬成する。",make:()=>({...materialItem("アルミ片"),amount:2})},
     {name:"錬成：銀材",facility:"alchemy",level:3,researchable:false,cost:{"銀鉱石":2},description:"銀鉱石2個から銀材1個を錬成する。",make:()=>materialItem("銀材")},
     {name:"錬成：金材",facility:"alchemy",level:4,researchable:false,cost:{"金鉱石":2},description:"金鉱石2個から金材1個を錬成する。",make:()=>materialItem("金材")},
+    {name:"錬成：プラチナ材",facility:"alchemy",level:5,researchable:false,cost:{"プラチナ塊":1,"金材":1},description:"プラチナ塊と金材からプラチナ材1個を錬成する。",make:()=>materialItem("プラチナ材")},
 
 
     {name:"9mm弾",facility:"workbench",level:1,cost:{"火薬":1,"鉄くず":1,"ネジ":1},make:()=>({name:"9mm",kind:"ammo",ammoType:"9mm",ammoLevel:1,ammoUnitWeight:.008,amount:12,weight:.096,slots:1})},
