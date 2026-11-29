@@ -13,6 +13,7 @@
   let wheelFocusSector=null;
   let wheelPanX=0;
   let wheelPanY=0;
+  let wheelZoom=1;
   let lastRenderedTab=null;
   let shopMode="buy";
   let shopCategory="all";
@@ -1971,12 +1972,45 @@
     // タップとして扱い、ドラッグだった場合だけ直後の pointerup /
     // click によるアクション発火を止める（window の capture で
     // パネル側の pointerup ハンドラより先に受ける）。
+    // 2本指のときはピンチズーム：指の間の点の下にあるホイール座標を
+    // 固定点として記録し、その点が指の間に留まるよう倍率とパンを
+    // 解く。ピンチ中・ピンチ直後はパンと同じ仕組みでタップを抑止する。
     let wheelDrag=null;
     let wheelDragSuppressClickUntil=0;
+    const wheelPointers=new Map();
+    let wheelPinch=null;
+
+    const applyWheelTransform=svg=>{
+      const g=svg?.querySelector(".efrWheelPanGroup");
+      if(!g)return;
+      const t=wheelViewTransform();
+      if(t)g.setAttribute("transform",t);
+      else g.removeAttribute("transform");
+    };
 
     panel.addEventListener("pointerdown",e=>{
       const svg=e.target.closest?.(".efrWheelSvg");
       if(!svg||e.button>0)return;
+      wheelPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(wheelPointers.size===2){
+        const pts=[...wheelPointers.values()];
+        const rect=svg.getBoundingClientRect();
+        const unit=rect.width>0?360/rect.width:1;
+        const midX=((pts[0].x+pts[1].x)/2-rect.left)*unit;
+        const midY=((pts[0].y+pts[1].y)/2-rect.top)*unit;
+        const k=wheelFocusK()*wheelZoom;
+        const {tx,ty}=wheelFocusTranslate(k);
+        wheelPinch={
+          startDist:Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)),
+          startZoom:wheelZoom,
+          anchorX:(midX-tx-wheelPanX)/k,
+          anchorY:(midY-ty-wheelPanY)/k,
+          svg
+        };
+        if(wheelDrag)wheelDrag.moved=true;
+        return;
+      }
+      if(wheelPointers.size!==1)return;
       wheelDrag={
         pointerId:e.pointerId,
         startX:e.clientX,
@@ -1989,6 +2023,30 @@
     });
 
     window.addEventListener("pointermove",e=>{
+      if(wheelPointers.has(e.pointerId)){
+        wheelPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      }
+      if(wheelPinch){
+        if(!wheelPointers.has(e.pointerId))return;
+        const pts=[...wheelPointers.values()];
+        if(pts.length<2)return;
+        const rect=wheelPinch.svg.getBoundingClientRect();
+        const unit=rect.width>0?360/rect.width:1;
+        const dist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+        wheelZoom=Math.max(
+          WHEEL_ZOOM_MIN,
+          Math.min(WHEEL_ZOOM_MAX,wheelPinch.startZoom*dist/wheelPinch.startDist)
+        );
+        const k=wheelFocusK()*wheelZoom;
+        const {tx,ty}=wheelFocusTranslate(k);
+        const midX=((pts[0].x+pts[1].x)/2-rect.left)*unit;
+        const midY=((pts[0].y+pts[1].y)/2-rect.top)*unit;
+        const lim=wheelPanLimit();
+        wheelPanX=Math.max(-lim,Math.min(lim,midX-k*wheelPinch.anchorX-tx));
+        wheelPanY=Math.max(-lim,Math.min(lim,midY-k*wheelPinch.anchorY-ty));
+        applyWheelTransform(wheelPinch.svg);
+        return;
+      }
       if(!wheelDrag||e.pointerId!==wheelDrag.pointerId)return;
       const rect=wheelDrag.svg.getBoundingClientRect();
       const unit=rect.width>0?360/rect.width:1;
@@ -1996,17 +2054,39 @@
       const dy=(e.clientY-wheelDrag.startY)*unit;
       if(!wheelDrag.moved&&Math.hypot(dx,dy)<6)return;
       wheelDrag.moved=true;
-      wheelPanX=Math.max(-170,Math.min(170,wheelDrag.baseX+dx));
-      wheelPanY=Math.max(-170,Math.min(170,wheelDrag.baseY+dy));
-      const g=wheelDrag.svg.querySelector(".efrWheelPanGroup");
-      if(g){
-        const t=wheelViewTransform();
-        if(t)g.setAttribute("transform",t);
-        else g.removeAttribute("transform");
-      }
+      const lim=wheelPanLimit();
+      wheelPanX=Math.max(-lim,Math.min(lim,wheelDrag.baseX+dx));
+      wheelPanY=Math.max(-lim,Math.min(lim,wheelDrag.baseY+dy));
+      applyWheelTransform(wheelDrag.svg);
     });
 
     const endWheelDrag=e=>{
+      const hadPointer=wheelPointers.delete(e.pointerId);
+      if(wheelPinch&&hadPointer){
+        const svg=wheelPinch.svg;
+        wheelPinch=null;
+        wheelDragSuppressClickUntil=Date.now()+600;
+        e.stopPropagation();
+        e.preventDefault();
+        // 残った指はパンとして引き継ぐ（現在位置で再アンカーし、
+        // 続きの動きで表示が飛ばないようにする。moved 扱いで
+        // 指を離したときのタップ発火も抑止する）。
+        if(wheelPointers.size===1){
+          const [pid,pt]=[...wheelPointers.entries()][0];
+          wheelDrag={
+            pointerId:pid,
+            startX:pt.x,
+            startY:pt.y,
+            baseX:wheelPanX,
+            baseY:wheelPanY,
+            moved:true,
+            svg
+          };
+        }else{
+          wheelDrag=null;
+        }
+        return;
+      }
       if(!wheelDrag||e.pointerId!==wheelDrag.pointerId)return;
       const wasDrag=wheelDrag.moved;
       wheelDrag=null;
@@ -2612,6 +2692,7 @@
         wheelFocusSector=null;
         wheelPanX=0;
         wheelPanY=0;
+        wheelZoom=1;
         render();
         return;
       }
@@ -2635,6 +2716,7 @@
         wheelFocusSector=wheelFocusSector===s?null:s;
         wheelPanX=0;
         wheelPanY=0;
+        wheelZoom=1;
         render();
         return;
       }
@@ -3439,20 +3521,45 @@
     };
   }
 
-  // ホイール全体の表示変換。セクターフォーカスの拡大移動に、
-  // ドラッグパン（wheelPanX/Y）を合成する。フォーカスなし＆パンなし
-  // のときは空文字（変換なし）。
-  function wheelViewTransform(){
-    let tx=0, ty=0, k=1;
-    if(wheelFocusSector&&WHEEL_SECTOR_CENTERS[wheelFocusSector]!==undefined){
-      const c=WHEEL_SECTOR_CENTERS[wheelFocusSector]*Math.PI/180;
-      const px=180+104*Math.cos(c), py=180+104*Math.sin(c);
-      k=1.65;
-      tx=180-k*px;
-      ty=180-k*py;
+  // ピンチズームの倍率範囲（ユーザーが付けられる倍率分）。
+  // 総倍率はフォーカス倍率（1.65）× wheelZoom になる。下限0.5は
+  // フォーカス中でも総倍率0.825まで引いて全体を眺められる値、
+  // 上限2.5は未フォーカスでもノードを十分大きく見られる値。
+  const WHEEL_ZOOM_MIN=0.5;
+  const WHEEL_ZOOM_MAX=2.5;
+
+  // セクターフォーカス自体の倍率（フォーカスなしは1）。
+  function wheelFocusK(){
+    return wheelFocusSector&&WHEEL_SECTOR_CENTERS[wheelFocusSector]!==undefined
+      ? 1.65
+      : 1;
+  }
+
+  // 総倍率 k のとき、フォーカス対象を中心へ寄せる平行移動量。
+  // フォーカスなしは {0,0}。
+  function wheelFocusTranslate(k){
+    if(!(wheelFocusSector&&WHEEL_SECTOR_CENTERS[wheelFocusSector]!==undefined)){
+      return {tx:0,ty:0};
     }
+    const c=WHEEL_SECTOR_CENTERS[wheelFocusSector]*Math.PI/180;
+    const px=180+104*Math.cos(c), py=180+104*Math.sin(c);
+    return {tx:180-k*px, ty:180-k*py};
+  }
+
+  // パンのクランプ量。ズームで拡大した分だけ見渡す範囲が要るため、
+  // 倍率に応じて広げる（倍率1では従来どおり±170）。
+  function wheelPanLimit(){
+    return 170*Math.max(1,wheelZoom);
+  }
+
+  // ホイール全体の表示変換。セクターフォーカスの拡大移動に、
+  // ピンチズーム（wheelZoom）とドラッグパン（wheelPanX/Y）を合成する。
+  // 変換なし（総倍率1＆パンなし）のときは空文字。
+  function wheelViewTransform(){
+    const k=wheelFocusK()*wheelZoom;
+    const {tx,ty}=wheelFocusTranslate(k);
     if(k===1&&wheelPanX===0&&wheelPanY===0)return "";
-    return `translate(${(tx+wheelPanX).toFixed(1)} ${(ty+wheelPanY).toFixed(1)}) scale(${k})`;
+    return `translate(${(tx+wheelPanX).toFixed(1)} ${(ty+wheelPanY).toFixed(1)}) scale(${k.toFixed(3)})`;
   }
 
   function wheelNodeState(a,job,node){
