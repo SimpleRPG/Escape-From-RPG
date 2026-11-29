@@ -645,7 +645,6 @@
     {name:"鎖頭巾",facility:"workshop",level:3,cost:{"金属板":3,"ボルト":4,"鉄くず":3,"チェーン":1},make:()=>({name:"鎖頭巾",kind:"armor",slotType:"head",reduction:4,durability:100,maxDurability:100,slots:1,weight:2})},
     {name:"防弾ヘルメット",facility:"workshop",level:3,cost:{"金属板":3,"ボルト":4,"鉄くず":3,"ケブラー繊維":1},make:()=>({name:"防弾ヘルメット",kind:"armor",slotType:"head",reduction:5,durability:110,maxDurability:110,slots:1,weight:2.1})},
     {name:"鉄兜",facility:"workshop",level:3,cost:{"金属板":3,"ボルト":4,"鉄くず":3,"鋼材":1},make:()=>({name:"鉄兜",kind:"armor",slotType:"head",reduction:6,durability:110,maxDurability:110,slots:1,weight:2.6})},
-    {name:"夜視ゴーグル",facility:"workshop",level:4,cost:{"電子部品":4,"布":4,"ケーブル":4,"カメラモジュール":1,"電池セル":1},make:()=>({name:"夜視ゴーグル",kind:"armor",slotType:"head",reduction:1,durability:80,maxDurability:80,slots:1,weight:1,description:"暗所での視界を助けるゴーグル。"})},
     {name:"フルフェイスヘルメット",facility:"workshop",level:4,cost:{"金属板":4,"ボルト":5,"鉄くず":4,"カーボン繊維":1},make:()=>({name:"フルフェイスヘルメット",kind:"armor",slotType:"head",reduction:6,durability:120,maxDurability:120,slots:1,weight:2.4})},
     {name:"重装ヘルメット",facility:"workshop",level:4,cost:{"金属板":4,"ボルト":5,"鉄くず":4,"装甲板":1},make:()=>({name:"重装ヘルメット",kind:"armor",slotType:"head",reduction:7,durability:130,maxDurability:130,slots:1,weight:3})},
     {name:"アサルトヘルメット",facility:"workshop",level:5,cost:{"金属板":5,"ボルト":6,"鉄くず":5,"チタン合金材":1,"通信モジュール":1},make:()=>({name:"アサルトヘルメット",kind:"armor",slotType:"head",reduction:7,durability:130,maxDurability:130,slots:1,weight:2.8})},
