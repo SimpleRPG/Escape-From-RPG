@@ -1,0 +1,1150 @@
+[
+ {
+  "old": "木刀",
+  "new": "鍛冶の木刀",
+  "category": "melee",
+  "band": 1,
+  "icon": "katana"
+ },
+ {
+  "old": "竹刀",
+  "new": "素仕上げの竹刀",
+  "category": "melee",
+  "band": 1,
+  "icon": "katana"
+ },
+ {
+  "old": "警棒",
+  "new": "野戦の警棒",
+  "category": "melee",
+  "band": 1,
+  "icon": "tonfa"
+ },
+ {
+  "old": "包丁",
+  "new": "鍛冶の包丁",
+  "category": "melee",
+  "band": 1,
+  "icon": "knife"
+ },
+ {
+  "old": "肉切り包丁",
+  "new": "山仕事の肉切り包丁",
+  "category": "melee",
+  "band": 1,
+  "icon": "knife"
+ },
+ {
+  "old": "鉈",
+  "new": "野戦の鉈",
+  "category": "melee",
+  "band": 1,
+  "icon": "machete"
+ },
+ {
+  "old": "剪定鋏",
+  "new": "樫の剪定鋏",
+  "category": "melee",
+  "band": 1,
+  "icon": "shears"
+ },
+ {
+  "old": "バール",
+  "new": "軍払い下げのバール",
+  "category": "melee",
+  "band": 2,
+  "icon": "crowbar"
+ },
+ {
+  "old": "金槌",
+  "new": "銀装の金槌",
+  "category": "melee",
+  "band": 2,
+  "icon": "hammer"
+ },
+ {
+  "old": "鎌",
+  "new": "真鍮の鎌",
+  "category": "melee",
+  "band": 2,
+  "icon": "sickle"
+ },
+ {
+  "old": "草刈り鎌",
+  "new": "銀装の草刈り鎌",
+  "category": "melee",
+  "band": 2,
+  "icon": "sickle"
+ },
+ {
+  "old": "サバイバルナイフ",
+  "new": "鍛鉄のサバイバルナイフ",
+  "category": "melee",
+  "band": 2,
+  "icon": "knife"
+ },
+ {
+  "old": "ボウイナイフ",
+  "new": "重厚のボウイナイフ",
+  "category": "melee",
+  "band": 2,
+  "icon": "knife"
+ },
+ {
+  "old": "タントー",
+  "new": "荒打ちのタントー",
+  "category": "melee",
+  "band": 2,
+  "icon": "knife"
+ },
+ {
+  "old": "ダガー",
+  "new": "重厚のダガー",
+  "category": "melee",
+  "band": 2,
+  "icon": "knife"
+ },
+ {
+  "old": "ククリ",
+  "new": "黒染めのククリ",
+  "category": "melee",
+  "band": 2,
+  "icon": "machete"
+ },
+ {
+  "old": "脇差",
+  "new": "鍛鉄の脇差",
+  "category": "melee",
+  "band": 2,
+  "icon": "katana"
+ },
+ {
+  "old": "竹槍",
+  "new": "荒打ちの竹槍",
+  "category": "melee",
+  "band": 2,
+  "icon": "spear"
+ },
+ {
+  "old": "打刀",
+  "new": "疾風の打刀",
+  "category": "melee",
+  "band": 3,
+  "icon": "katana"
+ },
+ {
+  "old": "日本刀",
+  "new": "業物の日本刀",
+  "category": "melee",
+  "band": 3,
+  "icon": "katana"
+ },
+ {
+  "old": "軍刀",
+  "new": "月影の軍刀",
+  "category": "melee",
+  "band": 3,
+  "icon": "katana"
+ },
+ {
+  "old": "居合刀",
+  "new": "疾風の居合刀",
+  "category": "melee",
+  "band": 3,
+  "icon": "katana"
+ },
+ {
+  "old": "太刀",
+  "new": "月影の太刀",
+  "category": "melee",
+  "band": 3,
+  "icon": "katana"
+ },
+ {
+  "old": "レイピア",
+  "new": "月影のレイピア",
+  "category": "melee",
+  "band": 3,
+  "icon": "shortsword"
+ },
+ {
+  "old": "エストック",
+  "new": "龍紋のエストック",
+  "category": "melee",
+  "band": 3,
+  "icon": "shortsword"
+ },
+ {
+  "old": "三叉槍",
+  "new": "名工の三叉槍",
+  "category": "melee",
+  "band": 3,
+  "icon": "spear"
+ },
+ {
+  "old": "ハルバード",
+  "new": "月影のハルバード",
+  "category": "melee",
+  "band": 3,
+  "icon": "halberd"
+ },
+ {
+  "old": "グレイブ",
+  "new": "名工のグレイブ",
+  "category": "melee",
+  "band": 3,
+  "icon": "halberd"
+ },
+ {
+  "old": "ウォークラブ",
+  "new": "月影のウォークラブ",
+  "category": "melee",
+  "band": 3,
+  "icon": "club"
+ },
+ {
+  "old": "パルチザン",
+  "new": "名工のパルチザン『暁月』",
+  "category": "melee",
+  "band": 4,
+  "icon": "halberd"
+ },
+ {
+  "old": "野太刀",
+  "new": "名工の野太刀『黒曜』",
+  "category": "melee",
+  "band": 4,
+  "icon": "katana"
+ },
+ {
+  "old": "斬馬刀",
+  "new": "月影の斬馬刀『雷霆』",
+  "category": "melee",
+  "band": 4,
+  "icon": "katana"
+ },
+ {
+  "old": "クレイモア",
+  "new": "月影のクレイモア『暁月』",
+  "category": "melee",
+  "band": 4,
+  "icon": "greatsword"
+ },
+ {
+  "old": "ツヴァイヘンダー",
+  "new": "業物のツヴァイヘンダー『疾風』",
+  "category": "melee",
+  "band": 4,
+  "icon": "greatsword"
+ },
+ {
+  "old": "スパイククラブ",
+  "new": "龍紋のスパイククラブ『暁月』",
+  "category": "melee",
+  "band": 4,
+  "icon": "club"
+ },
+ {
+  "old": "フレイル",
+  "new": "月影のフレイル『疾風』",
+  "category": "melee",
+  "band": 4,
+  "icon": "flail"
+ },
+ {
+  "old": "戦鎚",
+  "new": "月影の戦鎚『朧月』",
+  "category": "melee",
+  "band": 4,
+  "icon": "warhammer"
+ },
+ {
+  "old": "両手戦鎚",
+  "new": "秘伝の両手戦鎚『疾風』",
+  "category": "melee",
+  "band": 5,
+  "icon": "warhammer"
+ },
+ {
+  "old": "大金槌",
+  "new": "龍紋の大金槌『烈火』",
+  "category": "melee",
+  "band": 5,
+  "icon": "hammer"
+ },
+ {
+  "old": "チェーンソー",
+  "new": "秘伝のチェーンソー『烈火』",
+  "category": "melee",
+  "band": 5,
+  "icon": "chainsaw"
+ },
+ {
+  "old": "小型ハンドガン",
+  "new": "ゼファー HG-11",
+  "category": "firearm",
+  "band": 1,
+  "icon": "pistol"
+ },
+ {
+  "old": "旧式ハンドガン",
+  "new": "レイヴン HG-12",
+  "category": "firearm",
+  "band": 1,
+  "icon": "pistol"
+ },
+ {
+  "old": "大型ハンドガン",
+  "new": "ヴァルグ HG-23",
+  "category": "firearm",
+  "band": 2,
+  "icon": "pistol"
+ },
+ {
+  "old": "リボルバーハンドガン",
+  "new": "タラント HG-24",
+  "category": "firearm",
+  "band": 2,
+  "icon": "pistol"
+ },
+ {
+  "old": "精密ハンドガン",
+  "new": "ヴェスパー HG-25",
+  "category": "firearm",
+  "band": 2,
+  "icon": "pistol"
+ },
+ {
+  "old": "連射ハンドガン",
+  "new": "ケストレル HG-26",
+  "category": "firearm",
+  "band": 2,
+  "icon": "pistol"
+ },
+ {
+  "old": "小型SMG",
+  "new": "フェンリス SMG-11",
+  "category": "firearm",
+  "band": 1,
+  "icon": "smg"
+ },
+ {
+  "old": "旧式SMG",
+  "new": "ガルーダ SMG-22",
+  "category": "firearm",
+  "band": 2,
+  "icon": "smg"
+ },
+ {
+  "old": "大型SMG",
+  "new": "オルカ SMG-23",
+  "category": "firearm",
+  "band": 2,
+  "icon": "smg"
+ },
+ {
+  "old": "消音SMG",
+  "new": "ブレイズ SMG-34・疾風",
+  "category": "firearm",
+  "band": 3,
+  "icon": "smg"
+ },
+ {
+  "old": "精密SMG",
+  "new": "ファルコン SMG-35・朧月",
+  "category": "firearm",
+  "band": 3,
+  "icon": "smg"
+ },
+ {
+  "old": "戦術SMG",
+  "new": "コバルト SMG-36・雪華",
+  "category": "firearm",
+  "band": 3,
+  "icon": "smg"
+ },
+ {
+  "old": "短銃身ショットガン",
+  "new": "レイヴン SG-21",
+  "category": "firearm",
+  "band": 2,
+  "icon": "shotgun"
+ },
+ {
+  "old": "狩猟ショットガン",
+  "new": "シルフィー SG-22",
+  "category": "firearm",
+  "band": 2,
+  "icon": "shotgun"
+ },
+ {
+  "old": "大容量ショットガン",
+  "new": "タラント SG-33・紅蓮",
+  "category": "firearm",
+  "band": 3,
+  "icon": "shotgun"
+ },
+ {
+  "old": "連射ショットガン",
+  "new": "ヴェスパー SG-34・雷霆",
+  "category": "firearm",
+  "band": 3,
+  "icon": "shotgun"
+ },
+ {
+  "old": "精密ショットガン",
+  "new": "ケストレル SG-35・雪華",
+  "category": "firearm",
+  "band": 3,
+  "icon": "shotgun"
+ },
+ {
+  "old": "戦術ショットガン",
+  "new": "ストリガ SG-46『残月』",
+  "category": "firearm",
+  "band": 4,
+  "icon": "shotgun"
+ },
+ {
+  "old": "小型アサルトライフル",
+  "new": "ブレイズ AR-21",
+  "category": "firearm",
+  "band": 2,
+  "icon": "rifle"
+ },
+ {
+  "old": "旧式アサルトライフル",
+  "new": "ファルコン AR-22",
+  "category": "firearm",
+  "band": 2,
+  "icon": "rifle"
+ },
+ {
+  "old": "大型アサルトライフル",
+  "new": "ハヴォック AR-33・疾風",
+  "category": "firearm",
+  "band": 3,
+  "icon": "rifle"
+ },
+ {
+  "old": "精密アサルトライフル",
+  "new": "オニキス AR-34・雪華",
+  "category": "firearm",
+  "band": 3,
+  "icon": "rifle"
+ },
+ {
+  "old": "消音アサルトライフル",
+  "new": "ゼファー AR-35・紅蓮",
+  "category": "firearm",
+  "band": 3,
+  "icon": "rifle"
+ },
+ {
+  "old": "バーストアサルトライフル",
+  "new": "ノクス AR-46『白夜』",
+  "category": "firearm",
+  "band": 4,
+  "icon": "rifle"
+ },
+ {
+  "old": "戦術アサルトライフル",
+  "new": "ヴァルグ AR-47『暁月』",
+  "category": "firearm",
+  "band": 4,
+  "icon": "rifle"
+ },
+ {
+  "old": "小型マークスマンライフル",
+  "new": "グランツ MR-31・雷霆",
+  "category": "firearm",
+  "band": 3,
+  "icon": "marksman"
+ },
+ {
+  "old": "狩猟マークスマンライフル",
+  "new": "ストリガ MR-32・残月",
+  "category": "firearm",
+  "band": 3,
+  "icon": "marksman"
+ },
+ {
+  "old": "大型マークスマンライフル",
+  "new": "ケストレル MR-43『雪華』",
+  "category": "firearm",
+  "band": 4,
+  "icon": "marksman"
+ },
+ {
+  "old": "精密マークスマンライフル",
+  "new": "ミストラル MR-44『雪華』",
+  "category": "firearm",
+  "band": 4,
+  "icon": "marksman"
+ },
+ {
+  "old": "戦術マークスマンライフル",
+  "new": "ガルーダ MR-45『蒼玉』",
+  "category": "firearm",
+  "band": 4,
+  "icon": "marksman"
+ },
+ {
+  "old": "小型スナイパーライフル",
+  "new": "ファルコン SR-31・残月",
+  "category": "firearm",
+  "band": 3,
+  "icon": "sniper"
+ },
+ {
+  "old": "消音スナイパーライフル",
+  "new": "ハヴォック SR-42『黒曜』",
+  "category": "firearm",
+  "band": 4,
+  "icon": "sniper"
+ },
+ {
+  "old": "大型スナイパーライフル",
+  "new": "オニキス SR-43『烈火』",
+  "category": "firearm",
+  "band": 4,
+  "icon": "sniper"
+ },
+ {
+  "old": "精密スナイパーライフル",
+  "new": "コバルト SR-54『疾風』",
+  "category": "firearm",
+  "band": 5,
+  "icon": "sniper"
+ },
+ {
+  "old": "対物スナイパーライフル",
+  "new": "ノクス SR-55『蒼玉』",
+  "category": "firearm",
+  "band": 5,
+  "icon": "sniper"
+ },
+ {
+  "old": "小型ボルトアクション",
+  "new": "シルフィー BA-41『朧月』",
+  "category": "firearm",
+  "band": 4,
+  "icon": "bolt"
+ },
+ {
+  "old": "狩猟ボルトアクション",
+  "new": "グランツ BA-42『雪華』",
+  "category": "firearm",
+  "band": 4,
+  "icon": "bolt"
+ },
+ {
+  "old": "旧式ボルトアクション",
+  "new": "ストリガ BA-43『暁月』",
+  "category": "firearm",
+  "band": 4,
+  "icon": "bolt"
+ },
+ {
+  "old": "大型ボルトアクション",
+  "new": "ケストレル BA-54『疾風』",
+  "category": "firearm",
+  "band": 5,
+  "icon": "bolt"
+ },
+ {
+  "old": "精密ボルトアクション",
+  "new": "ミストラル BA-55『金剛』",
+  "category": "firearm",
+  "band": 5,
+  "icon": "bolt"
+ },
+ {
+  "old": "作業用ヘルメット",
+  "new": "作業場の作業用ヘルメット",
+  "category": "armor:head",
+  "band": 1,
+  "icon": "helmetLight"
+ },
+ {
+  "old": "防塵マスク",
+  "new": "作業場の防塵マスク",
+  "category": "armor:head",
+  "band": 1,
+  "icon": "gasMask"
+ },
+ {
+  "old": "登山ヘルメット",
+  "new": "作業場の登山ヘルメット",
+  "category": "armor:head",
+  "band": 1,
+  "icon": "helmetLight"
+ },
+ {
+  "old": "狩猟帽",
+  "new": "手縫いの狩猟帽",
+  "category": "armor:head",
+  "band": 1,
+  "icon": "helmetLight"
+ },
+ {
+  "old": "バイザーキャップ",
+  "new": "手縫いのバイザーキャップ",
+  "category": "armor:head",
+  "band": 1,
+  "icon": "helmetLight"
+ },
+ {
+  "old": "医療用キャップ",
+  "new": "支給品の医療用キャップ",
+  "category": "armor:head",
+  "band": 1,
+  "icon": "helmetLight"
+ },
+ {
+  "old": "防寒フード",
+  "new": "現場用の防寒フード",
+  "category": "armor:head",
+  "band": 2,
+  "icon": "helmetLight"
+ },
+ {
+  "old": "革の頭巾",
+  "new": "工房製の革の頭巾",
+  "category": "armor:head",
+  "band": 2,
+  "icon": "helmetLight"
+ },
+ {
+  "old": "タクティカルゴーグル",
+  "new": "工房製のタクティカルゴーグル",
+  "category": "armor:head",
+  "band": 2,
+  "icon": "goggles"
+ },
+ {
+  "old": "防音ヘッドセット",
+  "new": "重ね縫いの防音ヘッドセット",
+  "category": "armor:head",
+  "band": 2,
+  "icon": "goggles"
+ },
+ {
+  "old": "溶接マスク",
+  "new": "現場用の溶接マスク",
+  "category": "armor:head",
+  "band": 2,
+  "icon": "gasMask"
+ },
+ {
+  "old": "消防ヘルメット",
+  "new": "現場用の消防ヘルメット",
+  "category": "armor:head",
+  "band": 2,
+  "icon": "helmet"
+ },
+ {
+  "old": "警備ヘルメット",
+  "new": "改良型の警備ヘルメット",
+  "category": "armor:head",
+  "band": 3,
+  "icon": "helmet"
+ },
+ {
+  "old": "鎖頭巾",
+  "new": "複合素材の鎖頭巾",
+  "category": "armor:head",
+  "band": 3,
+  "icon": "helmetLight"
+ },
+ {
+  "old": "防弾ヘルメット",
+  "new": "改良型の防弾ヘルメット",
+  "category": "armor:head",
+  "band": 3,
+  "icon": "helmet"
+ },
+ {
+  "old": "鉄兜",
+  "new": "職人仕立ての鉄兜",
+  "category": "armor:head",
+  "band": 3,
+  "icon": "helmet"
+ },
+ {
+  "old": "夜視ゴーグル",
+  "new": "多層構造の夜視ゴーグル",
+  "category": "armor:head",
+  "band": 3,
+  "icon": "goggles"
+ },
+ {
+  "old": "フルフェイスヘルメット",
+  "new": "職人仕立てのフルフェイスヘルメット『守護』",
+  "category": "armor:head",
+  "band": 4,
+  "icon": "helmetArmor"
+ },
+ {
+  "old": "重装ヘルメット",
+  "new": "高密度の重装ヘルメット『鉄壁』",
+  "category": "armor:head",
+  "band": 4,
+  "icon": "helmetArmor"
+ },
+ {
+  "old": "アサルトヘルメット",
+  "new": "特注のアサルトヘルメット『守護』",
+  "category": "armor:head",
+  "band": 5,
+  "icon": "helmetTactical"
+ },
+ {
+  "old": "作業着",
+  "new": "手縫いの作業着",
+  "category": "armor:chest",
+  "band": 1,
+  "icon": "armorLight"
+ },
+ {
+  "old": "医療用白衣",
+  "new": "支給品の医療用白衣",
+  "category": "armor:chest",
+  "band": 1,
+  "icon": "armorLight"
+ },
+ {
+  "old": "革ジャケット",
+  "new": "中古の革ジャケット",
+  "category": "armor:chest",
+  "band": 1,
+  "icon": "armorLight"
+ },
+ {
+  "old": "防寒コート",
+  "new": "防護仕立ての防寒コート",
+  "category": "armor:chest",
+  "band": 2,
+  "icon": "armorLight"
+ },
+ {
+  "old": "狩猟ベスト",
+  "new": "重ね縫いの狩猟ベスト",
+  "category": "armor:chest",
+  "band": 2,
+  "icon": "armorLight"
+ },
+ {
+  "old": "ライダースジャケット",
+  "new": "現場用のライダースジャケット",
+  "category": "armor:chest",
+  "band": 2,
+  "icon": "armorLight"
+ },
+ {
+  "old": "消防服",
+  "new": "防護仕立ての消防服",
+  "category": "armor:chest",
+  "band": 2,
+  "icon": "armorLight"
+ },
+ {
+  "old": "チェーンメイル",
+  "new": "特注のチェーンメイル",
+  "category": "armor:chest",
+  "band": 3,
+  "icon": "vest"
+ },
+ {
+  "old": "防刃ベスト",
+  "new": "改良型の防刃ベスト",
+  "category": "armor:chest",
+  "band": 3,
+  "icon": "vest"
+ },
+ {
+  "old": "防弾チョッキ",
+  "new": "職人仕立ての防弾チョッキ",
+  "category": "armor:chest",
+  "band": 3,
+  "icon": "vest"
+ },
+ {
+  "old": "プレートキャリア",
+  "new": "多層構造のプレートキャリア",
+  "category": "armor:chest",
+  "band": 3,
+  "icon": "vest"
+ },
+ {
+  "old": "迷彩アーマー",
+  "new": "多層構造の迷彩アーマー『金剛』",
+  "category": "armor:chest",
+  "band": 4,
+  "icon": "armorHeavy"
+ },
+ {
+  "old": "ケブラーベスト",
+  "new": "多層構造のケブラーベスト『岩牢』",
+  "category": "armor:chest",
+  "band": 4,
+  "icon": "armorHeavy"
+ },
+ {
+  "old": "カーボンアーマー",
+  "new": "特注のカーボンアーマー『岩牢』",
+  "category": "armor:chest",
+  "band": 4,
+  "icon": "armorHeavy"
+ },
+ {
+  "old": "爆発物処理スーツ",
+  "new": "高密度の爆発物処理スーツ『岩牢』",
+  "category": "armor:chest",
+  "band": 4,
+  "icon": "armorHeavy"
+ },
+ {
+  "old": "工兵アーマー",
+  "new": "多層構造の工兵アーマー『不抜』",
+  "category": "armor:chest",
+  "band": 4,
+  "icon": "armorHeavy"
+ },
+ {
+  "old": "重装アーマー",
+  "new": "多層構造の重装アーマー『不抜』",
+  "category": "armor:chest",
+  "band": 5,
+  "icon": "armorHeavy"
+ },
+ {
+  "old": "セラミックアーマー",
+  "new": "複合素材のセラミックアーマー『不抜』",
+  "category": "armor:chest",
+  "band": 5,
+  "icon": "armorHeavy"
+ },
+ {
+  "old": "突撃アーマー",
+  "new": "多層構造の突撃アーマー『守護』",
+  "category": "armor:chest",
+  "band": 5,
+  "icon": "armorHeavy"
+ },
+ {
+  "old": "チタンアーマー",
+  "new": "複合素材のチタンアーマー『岩牢』",
+  "category": "armor:chest",
+  "band": 5,
+  "icon": "armorHeavy"
+ },
+ {
+  "old": "作業ズボン",
+  "new": "革張りの作業ズボン",
+  "category": "armor:legs",
+  "band": 1,
+  "icon": "bootsLight"
+ },
+ {
+  "old": "登山パンツ",
+  "new": "手縫いの登山パンツ",
+  "category": "armor:legs",
+  "band": 1,
+  "icon": "bootsLight"
+ },
+ {
+  "old": "革のレギンス",
+  "new": "作業場の革のレギンス",
+  "category": "armor:legs",
+  "band": 1,
+  "icon": "bootsLight"
+ },
+ {
+  "old": "防寒ズボン",
+  "new": "工房製の防寒ズボン",
+  "category": "armor:legs",
+  "band": 2,
+  "icon": "bootsLight"
+ },
+ {
+  "old": "狩猟ズボン",
+  "new": "重ね縫いの狩猟ズボン",
+  "category": "armor:legs",
+  "band": 2,
+  "icon": "bootsLight"
+ },
+ {
+  "old": "膝当てセット",
+  "new": "軍支給の膝当てセット",
+  "category": "armor:legs",
+  "band": 2,
+  "icon": "bootsLight"
+ },
+ {
+  "old": "ライダースパンツ",
+  "new": "現場用のライダースパンツ",
+  "category": "armor:legs",
+  "band": 2,
+  "icon": "bootsLight"
+ },
+ {
+  "old": "消防ズボン",
+  "new": "現場用の消防ズボン",
+  "category": "armor:legs",
+  "band": 2,
+  "icon": "bootsLight"
+ },
+ {
+  "old": "タクティカルパンツ",
+  "new": "複合素材のタクティカルパンツ",
+  "category": "armor:legs",
+  "band": 3,
+  "icon": "boots"
+ },
+ {
+  "old": "チェーンレギンス",
+  "new": "特注のチェーンレギンス",
+  "category": "armor:legs",
+  "band": 3,
+  "icon": "boots"
+ },
+ {
+  "old": "防刃レギンス",
+  "new": "高密度の防刃レギンス",
+  "category": "armor:legs",
+  "band": 3,
+  "icon": "boots"
+ },
+ {
+  "old": "ケブラーレギンス",
+  "new": "複合素材のケブラーレギンス",
+  "category": "armor:legs",
+  "band": 3,
+  "icon": "boots"
+ },
+ {
+  "old": "迷彩レギンス",
+  "new": "複合素材の迷彩レギンス",
+  "category": "armor:legs",
+  "band": 3,
+  "icon": "boots"
+ },
+ {
+  "old": "プレートレギンス",
+  "new": "特注のプレートレギンス『岩牢』",
+  "category": "armor:legs",
+  "band": 4,
+  "icon": "bootsTactical"
+ },
+ {
+  "old": "防弾レギンス",
+  "new": "特注の防弾レギンス『鉄壁』",
+  "category": "armor:legs",
+  "band": 4,
+  "icon": "bootsTactical"
+ },
+ {
+  "old": "カーボンレギンス",
+  "new": "職人仕立てのカーボンレギンス『守護』",
+  "category": "armor:legs",
+  "band": 4,
+  "icon": "bootsTactical"
+ },
+ {
+  "old": "工兵レギンス",
+  "new": "特注の工兵レギンス『静寂』",
+  "category": "armor:legs",
+  "band": 4,
+  "icon": "bootsTactical"
+ },
+ {
+  "old": "重装レギンス",
+  "new": "職人仕立ての重装レギンス『堅牢』",
+  "category": "armor:legs",
+  "band": 5,
+  "icon": "bootsTactical"
+ },
+ {
+  "old": "セラミックレギンス",
+  "new": "高密度のセラミックレギンス『守護』",
+  "category": "armor:legs",
+  "band": 5,
+  "icon": "bootsTactical"
+ },
+ {
+  "old": "チタンレギンス",
+  "new": "職人仕立てのチタンレギンス『鉄壁』",
+  "category": "armor:legs",
+  "band": 5,
+  "icon": "bootsTactical"
+ },
+ {
+  "old": "ウエストポーチ",
+  "new": "ウエストポーチ",
+  "category": "backpack",
+  "band": 0,
+  "icon": "packSmall",
+  "iconOnly": true
+ },
+ {
+  "old": "折りたたみバッグ",
+  "new": "折りたたみバッグ",
+  "category": "backpack",
+  "band": 0,
+  "icon": "packSmall",
+  "iconOnly": true
+ },
+ {
+  "old": "ショルダーバッグ",
+  "new": "ショルダーバッグ",
+  "category": "backpack",
+  "band": 0,
+  "icon": "packSmall",
+  "iconOnly": true
+ },
+ {
+  "old": "トートバッグ",
+  "new": "トートバッグ",
+  "category": "backpack",
+  "band": 0,
+  "icon": "packSmall",
+  "iconOnly": true
+ },
+ {
+  "old": "デイパック",
+  "new": "デイパック",
+  "category": "backpack",
+  "band": 0,
+  "icon": "packSmall",
+  "iconOnly": true
+ },
+ {
+  "old": "レザーバッグ",
+  "new": "レザーバッグ",
+  "category": "backpack",
+  "band": 0,
+  "icon": "pack",
+  "iconOnly": true
+ },
+ {
+  "old": "スカウトパック",
+  "new": "スカウトパック",
+  "category": "backpack",
+  "band": 0,
+  "icon": "pack",
+  "iconOnly": true
+ },
+ {
+  "old": "ボストンバッグ",
+  "new": "ボストンバッグ",
+  "category": "backpack",
+  "band": 0,
+  "icon": "pack",
+  "iconOnly": true
+ },
+ {
+  "old": "キャンバスリュック",
+  "new": "キャンバスリュック",
+  "category": "backpack",
+  "band": 0,
+  "icon": "pack",
+  "iconOnly": true
+ },
+ {
+  "old": "医療リュック",
+  "new": "医療リュック",
+  "category": "backpack",
+  "band": 0,
+  "icon": "pack",
+  "iconOnly": true
+ },
+ {
+  "old": "ハイキングリュック",
+  "new": "ハイキングリュック",
+  "category": "backpack",
+  "band": 0,
+  "icon": "pack",
+  "iconOnly": true
+ },
+ {
+  "old": "工事用バッグ",
+  "new": "工事用バッグ",
+  "category": "backpack",
+  "band": 0,
+  "icon": "pack",
+  "iconOnly": true
+ },
+ {
+  "old": "パトロールパック",
+  "new": "パトロールパック",
+  "category": "backpack",
+  "band": 0,
+  "icon": "pack",
+  "iconOnly": true
+ },
+ {
+  "old": "防水ドライバッグ",
+  "new": "防水ドライバッグ",
+  "category": "backpack",
+  "band": 0,
+  "icon": "pack",
+  "iconOnly": true
+ },
+ {
+  "old": "登山リュック",
+  "new": "登山リュック",
+  "category": "backpack",
+  "band": 0,
+  "icon": "packLarge",
+  "iconOnly": true
+ },
+ {
+  "old": "軍用リュック",
+  "new": "軍用リュック",
+  "category": "backpack",
+  "band": 0,
+  "icon": "packLarge",
+  "iconOnly": true
+ },
+ {
+  "old": "フレームリュック",
+  "new": "フレームリュック",
+  "category": "backpack",
+  "band": 0,
+  "icon": "packLarge",
+  "iconOnly": true
+ },
+ {
+  "old": "サバイバルパック",
+  "new": "サバイバルパック",
+  "category": "backpack",
+  "band": 0,
+  "icon": "packLarge",
+  "iconOnly": true
+ },
+ {
+  "old": "遠征リュック",
+  "new": "遠征リュック",
+  "category": "backpack",
+  "band": 0,
+  "icon": "packLarge",
+  "iconOnly": true
+ },
+ {
+  "old": "エクスペディションパック",
+  "new": "エクスペディションパック",
+  "category": "backpack",
+  "band": 0,
+  "icon": "packLarge",
+  "iconOnly": true
+ },
+ {
+  "old": "タイタンパック",
+  "new": "タイタンパック",
+  "category": "backpack",
+  "band": 0,
+  "icon": "packLarge",
+  "iconOnly": true
+ }
+]
