@@ -2744,23 +2744,28 @@
         case "firearm":
           addUpgradeCost(cost,"電子部品",Math.ceil(target/3));
           addUpgradeCost(cost,"ボルト",Math.ceil(target/5));
+          addUpgradeCost(cost,"潤滑剤",Math.ceil(target/5));
           break;
         case "bow":
           addUpgradeCost(cost,"木材",Math.ceil(target/2));
           addUpgradeCost(cost,"革",Math.ceil(target/4));
+          addUpgradeCost(cost,"麻縄",Math.ceil(target/4));
           break;
         case "magic":
           addUpgradeCost(cost,"木材",Math.ceil(target/3));
           addUpgradeCost(cost,"接着剤",Math.ceil(target/4));
+          addUpgradeCost(cost,"水晶",Math.ceil(target/5));
           break;
         case "armor":
           addUpgradeCost(cost,"布",Math.ceil(target/3));
           addUpgradeCost(cost,"革",Math.ceil(target/4));
+          addUpgradeCost(cost,"断熱シート",Math.ceil(target/5));
           break;
         case "backpack":
           addUpgradeCost(cost,"布",Math.ceil(target/2));
           addUpgradeCost(cost,"革",Math.ceil(target/3));
           addUpgradeCost(cost,"電子部品",Math.ceil(target/4));
+          addUpgradeCost(cost,"補強ストラップ",Math.ceil(target/4));
           break;
         case "weaponPart":
           addUpgradeCost(cost,"電子部品",Math.ceil(target/3));
@@ -2774,6 +2779,7 @@
         case "firearm":
           addUpgradeCost(cost,"電子部品",target);
           addUpgradeCost(cost,"ボルト",Math.ceil(target/2));
+          addUpgradeCost(cost,"制御基板",Math.ceil(target/3));
           break;
         case "bow":
           addUpgradeCost(cost,"木材",target+1);
@@ -2786,11 +2792,13 @@
         case "armor":
           addUpgradeCost(cost,"布",target);
           addUpgradeCost(cost,"革",target);
+          addUpgradeCost(cost,"防弾布材",Math.ceil(target/3));
           break;
         case "backpack":
           addUpgradeCost(cost,"布",target);
           addUpgradeCost(cost,"革",target);
           addUpgradeCost(cost,"電子部品",Math.ceil(target/2));
+          addUpgradeCost(cost,"金属フレーム",Math.ceil(target/3));
           break;
         case "weaponPart":
           addUpgradeCost(cost,"電子部品",target);
@@ -2808,14 +2816,14 @@
     const n=Math.max(2,Math.min(10,Math.floor(Number(targetLevel)||2)));
     const table={
       2:{"高品質金属":2,"接着剤":1},
-      3:{"高品質金属":3,"加工金属":1},
-      4:{"加工金属":2,"精密機械部品":1},
-      5:{"精密機械部品":2,"強化素材":1},
-      6:{"加工金属":2,"強化素材":1,"回路基板":1},
-      7:{"強化素材":2,"回路基板":1,"光学ユニット":1},
-      8:{"強化素材":2,"回路基板":2,"光学ユニット":1},
-      9:{"強化素材":3,"回路基板":2,"光学ユニット":2},
-      10:{"強化素材":4,"回路基板":3,"光学ユニット":2}
+      3:{"高品質金属":3,"加工金属":1,"真鍮材":1},
+      4:{"加工金属":2,"精密機械部品":1,"鋼材":1},
+      5:{"精密機械部品":2,"強化素材":1,"バネ鋼材":1},
+      6:{"加工金属":2,"強化素材":1,"回路基板":1,"駆動ユニット":1},
+      7:{"強化素材":2,"回路基板":1,"光学ユニット":1,"統合センサー":1},
+      8:{"強化素材":2,"回路基板":2,"光学ユニット":1,"サーボユニット":1},
+      9:{"強化素材":3,"回路基板":2,"光学ユニット":2,"チタン合金材":1},
+      10:{"強化素材":4,"回路基板":3,"光学ユニット":2,"装甲板":1}
     };
     return adjustEquipmentUpgradeCost(table[n]||{},item,n,"level");
   }
@@ -2827,10 +2835,10 @@
   function equipmentRarityCost(targetRarity,item){
     const n=Math.max(2,Math.min(5,Math.floor(Number(targetRarity)||2)));
     const table={
-      2:{"高品質金属":6,"接着剤":2,"電子部品":1},
-      3:{"高品質金属":4,"加工金属":2,"精密機械部品":1},
-      4:{"精密機械部品":2,"電子制御部品":2,"強化素材":1},
-      5:{"強化素材":3,"回路基板":2,"光学ユニット":1}
+      2:{"高品質金属":6,"接着剤":2,"電子部品":1,"皮革シート":1},
+      3:{"高品質金属":4,"加工金属":2,"精密機械部品":1,"青銅材":1},
+      4:{"精密機械部品":2,"電子制御部品":2,"強化素材":1,"複合繊維材":1},
+      5:{"強化素材":3,"回路基板":2,"光学ユニット":1,"演算ユニット":1}
     };
     return adjustEquipmentUpgradeCost(table[n]||{},item,n,"rarity");
   }
