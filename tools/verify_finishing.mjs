@@ -9,6 +9,8 @@
  *     レシピ生成物・ルート表の名前がカタログ等へ全件解決すること
  *  4. 消費先のある素材すべてに使い道リストが引けること（コスト側を再解析して照合）
  *  5. 近接・防具の最終名に接頭辞（語彙バンク）が残っていないこと（銃器は対象外）
+ *  6. 全装備名に『銘』・「・銘」が残っていないこと（v3: 銘の全面撤去）。
+ *     銘の語彙は tools/gen_rename_map.mjs の MEI_* バンクから読み取る。
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -123,6 +125,16 @@ const prefixLeft = map
   .filter(e => e.category === "melee" || e.category.startsWith("armor:"))
   .filter(e => PREFIX_BANK.some(p => e.new.startsWith(p)));
 check("no prefix remains in melee/armor names", prefixLeft.length === 0, prefixLeft.map(e => e.new).slice(0, 5).join(","));
+
+// 6. 銘の残存チェック（全装備名。銘バンクは gen_rename_map.mjs の MEI_* から取得）
+const genSrc = read("tools/gen_rename_map.mjs");
+const MEI_BANK = new Set();
+for (const m of genSrc.matchAll(/const MEI_\w+ = \[([^\]]*)\]/g)) {
+  for (const w of m[1].matchAll(/"([^"]+)"/g)) MEI_BANK.add(w[1]);
+}
+const meiLeft = allEquipment.filter(n =>
+  [...MEI_BANK].some(mei => n.includes("『" + mei + "』") || n.includes("・" + mei)));
+check(`no mei remains in equipment names (bank: ${MEI_BANK.size} words)`, MEI_BANK.size > 0 && meiLeft.length === 0, meiLeft.slice(0, 5).join(","));
 
 console.log(`\nverify_finishing: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
