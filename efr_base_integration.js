@@ -14,10 +14,10 @@
       unlock:1,
       cost:[
         {"鉄くず":3},
-        {"高品質金属":2,"金属部品":1},
-        {"加工金属":2,"精密機械部品":1},
-        {"強化素材":2,"回路基板":1},
-        {"強化素材":3,"回路基板":2}
+        {"木材":4,"布":2},
+        {"木材":4,"金属板":2,"金属部品":1},
+        {"加工金属":2,"木材":3,"革":2},
+        {"加工金属":3,"木材":3,"強化素材":1,"回路基板":1}
       ]
     },
     shop:{
@@ -33,10 +33,10 @@
       max:5,
       unlock:1,
       cost:[
-        {"鉄くず":3},
-        {"高品質金属":2,"金属部品":1},
-        {"加工金属":2,"精密機械部品":1},
-        {"強化素材":2,"回路基板":1,"駆動ユニット":1}
+        {"鉄くず":3,"木材":2},
+        {"鉄くず":4,"金属板":2,"金属部品":1},
+        {"加工金属":2,"金属パイプ":1,"精密機械部品":1},
+        {"加工金属":3,"鉄くず":3,"強化素材":1,"駆動ユニット":1}
       ]
     },
     workshop:{
@@ -45,11 +45,10 @@
       max:5,
       unlock:2,
       cost:[
-        {"鉄くず":3},
-        {"高品質金属":2,"金属部品":1},
-        {"加工金属":2,"精密機械部品":1},
-        {"強化素材":2,"回路基板":1},
-        {"強化素材":3,"回路基板":2}
+        {"木材":4,"鉄くず":2},
+        {"木材":4,"高品質金属":2,"金属部品":1},
+        {"加工金属":2,"木材":3,"精密機械部品":1},
+        {"加工金属":3,"木材":3,"強化素材":1,"回路基板":1}
       ]
     },
     maintenance:{
@@ -58,11 +57,10 @@
       max:5,
       unlock:2,
       cost:[
-        {"鉄くず":3},
-        {"高品質金属":2,"金属部品":1},
+        {"鉄くず":4,"金属板":1},
+        {"鉄くず":4,"歯車":2,"金属部品":1},
         {"加工金属":2,"精密機械部品":1,"工具鋼":1},
-        {"強化素材":2,"回路基板":1},
-        {"強化素材":3,"回路基板":2}
+        {"加工金属":3,"鉄くず":3,"強化素材":1,"回路基板":1}
       ]
     },
     medical:{
@@ -71,10 +69,10 @@
       max:5,
       unlock:2,
       cost:[
-        {"鉄くず":3},
-        {"高品質金属":2,"金属部品":1},
-        {"加工金属":2,"精密機械部品":1},
-        {"強化素材":2,"回路基板":1,"医療キット素材":1}
+        {"布":3,"プラスチック":2},
+        {"医療素材":3,"滅菌ガーゼ":2,"金属部品":1},
+        {"医療繊維素材":1,"医療素材":3,"精密機械部品":1},
+        {"加工金属":2,"医療素材":2,"医療キット素材":1,"化学試薬セット":1}
       ]
     },
     kitchen:{
@@ -83,11 +81,10 @@
       max:5,
       unlock:1,
       cost:[
-        {"鉄くず":3},
-        {"高品質金属":2,"金属部品":1},
-        {"加工金属":2,"精密機械部品":1},
-        {"強化素材":2,"回路基板":1},
-        {"強化素材":3,"回路基板":2}
+        {"木材":3,"鉄くず":2},
+        {"金属板":2,"ガラス":2,"金属部品":1},
+        {"加工金属":2,"木材":3,"精密機械部品":1},
+        {"加工金属":3,"木材":2,"高品質金属":2,"強化素材":1}
       ]
     },
     research:{
@@ -96,10 +93,10 @@
       max:5,
       unlock:1,
       cost:[
-        {"鉄くず":3},
-        {"高品質金属":2,"金属部品":1},
-        {"加工金属":2,"精密機械部品":1},
-        {"強化素材":2,"回路基板":1,"センサーユニット":1}
+        {"ガラス":2,"ケーブル":2,"プラスチック":1},
+        {"電子部品":3,"ケーブル":2,"金属部品":1},
+        {"加工金属":2,"電子制御部品":1,"精密機械部品":1},
+        {"加工金属":2,"センサーユニット":1,"回路基板":1,"強化素材":1}
       ]
     }
   };
@@ -110,10 +107,10 @@
     max:5,
     unlock:2,
     cost:[
-      {"鉄くず":3},
-      {"高品質金属":2,"金属部品":1},
-      {"加工金属":2,"精密機械部品":1},
-      {"強化素材":2,"回路基板":1}
+      {"ガラス":3,"鉄くず":2},
+      {"ガラス":2,"化学薬品":2,"金属部品":1},
+      {"加工金属":2,"精密機械部品":1,"試薬":1},
+      {"加工金属":3,"化学試薬セット":1,"強化素材":1}
     ]
   };
 
@@ -393,10 +390,10 @@
     {name:"薙刀",facility:"workshop",level:4,cost:{"木材":2,"高品質金属":2,"鉄くず":2},make:()=>({name:"薙刀",kind:"weapon",damage:44,range:62,cooldown:0.65,knockback:10,weight:2.4,durability:75,maxDurability:75,slots:2})},
 
     /* --- 銃器 --- */
-    {name:"ハンドガン",facility:"workshop",level:1,cost:{"鉄くず":5,"高品質金属":1,"ネジ":3},make:()=>({name:"ハンドガン",kind:"firearm",damage:28,range:250,cooldown:.32,magSize:12,ammoType:"9mm",weight:1.4,durability:70,maxDurability:70,ammo:0,mods:[],slots:2})},
-    {name:"SMG",facility:"workshop",level:2,cost:{"鉄くず":6,"高品質金属":2,"ネジ":4,"電子部品":1},make:()=>({name:"SMG",kind:"firearm",damage:18,range:260,cooldown:.11,magSize:30,ammoType:"9mm",weight:2.8,durability:90,maxDurability:90,ammo:0,mods:[],slots:3})},
-    {name:"ショットガン",facility:"workshop",level:2,cost:{"鉄くず":6,"高品質金属":2,"木材":2,"ネジ":4,"金属パイプ":1},make:()=>({name:"ショットガン",kind:"firearm",damage:52,range:190,cooldown:.8,magSize:6,ammoType:"12ゲージ",pellets:6,weight:4.2,durability:80,maxDurability:80,ammo:0,mods:[],slots:3})},
-    {name:"アサルトライフル",facility:"workshop",level:3,cost:{"鉄くず":7,"高品質金属":4,"電子部品":2,"ネジ":5,"金属パイプ":2},make:()=>({name:"アサルトライフル",kind:"firearm",damage:24,range:300,cooldown:.14,magSize:30,ammoType:"5.56mm",weight:3.6,durability:100,maxDurability:100,ammo:0,mods:[],slots:3})},
+    {name:"ハンドガン",facility:"workshop",level:1,cost:{"鉄くず":3,"金属板":1,"高品質金属":1,"ネジ":3},make:()=>({name:"ハンドガン",kind:"firearm",damage:28,range:250,cooldown:.32,magSize:12,ammoType:"9mm",weight:1.4,durability:70,maxDurability:70,ammo:0,mods:[],slots:2})},
+    {name:"SMG",facility:"workshop",level:2,cost:{"鉄くず":4,"金属パイプ":1,"高品質金属":2,"ネジ":4,"電子部品":1},make:()=>({name:"SMG",kind:"firearm",damage:18,range:260,cooldown:.11,magSize:30,ammoType:"9mm",weight:2.8,durability:90,maxDurability:90,ammo:0,mods:[],slots:3})},
+    {name:"ショットガン",facility:"workshop",level:2,cost:{"鉄くず":4,"金属板":1,"高品質金属":2,"木材":2,"ネジ":4,"金属パイプ":1},make:()=>({name:"ショットガン",kind:"firearm",damage:52,range:190,cooldown:.8,magSize:6,ammoType:"12ゲージ",pellets:6,weight:4.2,durability:80,maxDurability:80,ammo:0,mods:[],slots:3})},
+    {name:"アサルトライフル",facility:"workshop",level:3,cost:{"鉄くず":5,"高品質金属":4,"電子部品":2,"ネジ":5,"金属パイプ":2},make:()=>({name:"アサルトライフル",kind:"firearm",damage:24,range:300,cooldown:.14,magSize:30,ammoType:"5.56mm",weight:3.6,durability:100,maxDurability:100,ammo:0,mods:[],slots:3})},
     {name:"マークスマンライフル",facility:"workshop",level:3,cost:{"鉄くず":10,"高品質金属":5,"電子部品":2,"ボルト":4},make:()=>({name:"マークスマンライフル",kind:"firearm",damage:48,range:420,cooldown:.55,magSize:10,ammoType:"7.62mm",weight:4.4,durability:110,maxDurability:110,ammo:0,mods:[],slots:3})},
     {name:"スナイパーライフル",facility:"workshop",level:3,cost:{"鉄くず":12,"高品質金属":5,"電子部品":2,"ボルト":5,"工具鋼":1},make:()=>({name:"スナイパーライフル",kind:"firearm",damage:95,range:650,cooldown:1.15,magSize:5,ammoType:"7.62mm",weight:6.2,durability:115,maxDurability:115,ammo:0,mods:[],slots:3})},
     {name:"ボルトアクション",facility:"workshop",level:3,cost:{"鉄くず":14,"高品質金属":6,"木材":2,"ボルト":6,"工具鋼":1},make:()=>({name:"ボルトアクション",kind:"firearm",damage:125,range:720,cooldown:1.45,magSize:4,ammoType:"7.62mm",weight:6.8,durability:120,maxDurability:120,ammo:0,mods:[],slots:3})},
@@ -430,15 +427,16 @@
     {name:"絶縁配線",facility:"workbench",level:2,researchable:false,cost:{"銅線":2,"絶縁材":1,"ケーブル":1},make:()=>materialItem("絶縁配線",.6,1)},
     {name:"金属部品",facility:"workbench",level:1,researchable:false,cost:{"金属板":1,"ボルト":2},make:()=>materialItem("金属部品",1,1)},
     {name:"精密機械部品",facility:"workbench",level:3,researchable:false,cost:{"精密部品":1,"軸受":1,"歯車":1},make:()=>materialItem("精密機械部品",.8,1)},
-    {name:"駆動ユニット",facility:"workbench",level:3,researchable:false,cost:{"モーター":1,"歯車":1,"ケーブル":1},make:()=>materialItem("駆動ユニット",1.2,2)},
-    {name:"電子制御部品",facility:"workbench",level:3,researchable:false,cost:{"マイクロチップ":1,"半導体":1,"トランジスタ":1},make:()=>materialItem("電子制御部品",.4,1)},
+    {name:"駆動ユニット",facility:"workbench",level:3,researchable:false,cost:{"モーター":1,"歯車":1,"ケーブル":1,"軸受":1},make:()=>materialItem("駆動ユニット",1.2,2)},
+    {name:"電子制御部品",facility:"workbench",level:3,researchable:false,cost:{"マイクロチップ":1,"半導体":1,"トランジスタ":1,"コネクタ":1},make:()=>materialItem("電子制御部品",.4,1)},
     {name:"センサーユニット",facility:"workbench",level:4,researchable:false,cost:{"センサー":1,"コネクタ":1,"絶縁材":1},make:()=>materialItem("センサーユニット",.5,1)},
     {name:"光学ユニット",facility:"workbench",level:5,researchable:false,cost:{"光学部品":1,"レンズ":1,"研磨材":1},make:()=>materialItem("光学ユニット",.5,1)},
     {name:"高性能電池",facility:"workbench",level:3,researchable:false,cost:{"電池セル":2,"バッテリー":1},make:()=>materialItem("高性能電池",.8,2)},
     {name:"化学試薬セット",facility:"workbench",level:4,researchable:false,cost:{"化学薬品":1,"試薬":2,"サンプル容器":1},make:()=>materialItem("化学試薬セット",.6,1)},
     {name:"医療繊維素材",facility:"workbench",level:3,researchable:false,cost:{"滅菌ガーゼ":2,"医療テープ":1,"強化布":1},make:()=>materialItem("医療繊維素材",.4,1)},
     {name:"合成補強材",facility:"workbench",level:4,researchable:false,cost:{"合成皮革":1,"強化布":1,"樹脂":1},make:()=>materialItem("合成補強材",.7,1)},
-    {name:"強化素材",facility:"workbench",level:5,researchable:false,cost:{"加工金属":1,"強化布":1,"樹脂":1,"工具鋼":1},make:()=>materialItem("強化素材",1,2)},
+    {name:"強化素材",facility:"workbench",level:4,researchable:false,cost:{"加工金属":1,"強化布":1,"樹脂":1,"工具鋼":1},make:()=>materialItem("強化素材",1,2)},
+    {name:"工具鋼",facility:"workbench",level:3,researchable:false,cost:{"加工金属":1,"鉄くず":2},make:()=>materialItem("工具鋼",1,1)},
 
     // 売却専用だった素材の加工先（2026-11-14 バランス調整）
     {name:"金属板",facility:"workbench",level:1,researchable:false,cost:{"アルミ片":2,"鉄くず":1},make:()=>materialItem("金属板",1,1)},
