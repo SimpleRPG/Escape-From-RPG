@@ -152,6 +152,11 @@ button:active{
   display:flex;
   align-items:center;
   justify-content:flex-end;
+  /* 照準ドラッグの開始面：これが無いと単指ドラッグをブラウザが
+     スクロールジェスチャとして奪い、約0.3秒で pointercancel が
+     発火して照準が解除される（beginEFRLook はバー右半分でも
+     照準を開始するため）。#game 側は元から none 指定あり。 */
+  touch-action:none;
 }
 
 .stickArea{
@@ -5649,6 +5654,9 @@ body:has(#raidPanel:not(.hidden)) #raidPanel .hud button.inventoryButton{
   align-items:center;
   justify-content:center;
   overflow:hidden;
+  /* 照準ドラッグ開始面のため、ラップ側でもブラウザの
+     ジェスチャ奪取（pointercancel）を防ぐ。 */
+  touch-action:none;
 }
 /* 探索中はCanvasを表示ボックスいっぱいに広げる。内部アスペクトは
    JS側の動的リサイズで表示アスペクトに合わせるため、16:9に縛らない。
