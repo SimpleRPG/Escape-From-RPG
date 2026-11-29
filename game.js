@@ -331,6 +331,9 @@ function resolveEnemyDamage(target,damage,opts){
   // 解毒の心得（錬金術師）: 自分への継続ダメージ（毒・燃焼）を軽減
   if(target===player && opts?.dot){
     damage=(Number(damage)||0)*jobWheelEffects().dotTakenMultiplier;
+    // 防具オプション（耐毒・耐熱）: 継続ダメージをさらに軽減
+    damage*=
+      window.EFREquipmentOptions?.dotTakenMult?.(target) ?? 1;
   }
 
   const hpBefore=Math.max(0,Number(target.hp)||0);
@@ -389,6 +392,11 @@ function resolveEnemyDamage(target,damage,opts){
   if(Number(target.hp||0)<=0 && !target.dead){
     target.dead=true;
     if(hpBefore>0)gainPlayerXP(20,"enemy");
+
+    // 防具オプション（応急処置）: 敵撃破時にHP回復
+    if(target!==player){
+      window.EFREquipmentOptions?.onEnemyKilled?.(target);
+    }
 
     // 延焼：バーン魔法の炎で燃えたまま死んだ敵から、近くの敵へ50%で燃え移る
     // （ファイアの弱バーンや、燃え移った炎そのものからは広がらない）
@@ -1266,6 +1274,14 @@ function updateSurvival(dt){
   }
 
   applySurvivalMaxHp();
+
+  // 防具オプション（再生）: HP自然回復
+  const optRegen=
+    window.EFREquipmentOptions?.statBonuses?.().hpRegenPerSec || 0;
+  if(optRegen>0 && player.hp>0 && player.hp<player.maxHp){
+    player.hp=Math.min(player.maxHp,player.hp+optRegen*elapsed);
+  }
+
   syncSurvivalSave();
 
   survivalPersistTimer+=elapsed;
@@ -2412,10 +2428,16 @@ function applyCharacterGrowth(){
   const skills=save.player?.skills||{};
   const wheelFx=jobWheelEffects();
 
+  // 装備オプション（体力増強・大容量）の合算ボーナス
+  const optBonuses=
+    window.EFREquipmentOptions?.statBonuses?.() ||
+    {maxHpBonus:0,maxMpBonus:0};
+
   player.baseMaxHp=
     100+
     Math.max(0,Number(skills.survival||0))*5+
-    wheelFx.maxHpBonus;
+    wheelFx.maxHpBonus+
+    (optBonuses.maxHpBonus||0);
   player.maxHp=player.baseMaxHp;
 
   player.baseMaxMP=100;
@@ -2423,7 +2445,8 @@ function applyCharacterGrowth(){
   player.maxMP=
     player.baseMaxMP+
     Math.max(0,Number(skills.magic||0))*10+
-    wheelFx.maxMpBonus;
+    wheelFx.maxMpBonus+
+    (optBonuses.maxMpBonus||0);
 
   player.baseBackpackCapacity=4;
 
@@ -3402,6 +3425,9 @@ function equippedWeapon(slot=activeWeaponSlot){
     applyWeaponProgression(result);
   }
 
+  // 装備オプションの静的ステータス補正（ダメージ・間隔・射程など）
+  window.EFREquipmentOptions?.applyStatMods?.(result);
+
   return result;
 }
 
@@ -3489,7 +3515,9 @@ function backpackCapacityForItem(item){
 
 function refreshBackpackCapacity(){
   player.backpackCapacity=
-    backpackCapacityForItem(equippedBackpack());
+    backpackCapacityForItem(equippedBackpack())+
+    // 防具オプション（収納拡張）
+    (window.EFREquipmentOptions?.statBonuses?.().bagBonus || 0);
 
   // マス容量とは別に、装備・携行品全体の重量上限を持つ。
   // バッグ容量1マスにつき2kgを基準とし、最低20kgを確保する。
@@ -4878,6 +4906,12 @@ function normalizeAmmoAmount(item){
 }
 
 function itemWeight(item){
+  // 装備オプション（軽量化）: 武器・防具の重量を軽減する
+  return itemWeightBase(item)*
+    (window.EFREquipmentOptions?.weightMultFor?.(item) ?? 1);
+}
+
+function itemWeightBase(item){
   if(!item)return 0;
 
   if(item.kind==="ammo"){
@@ -4989,7 +5023,11 @@ function weightSpeedMultiplier(){
 
   if(ratio<=1)return 1;
 
-  return Math.max(.5,1-.5*(ratio-1)*(1-jobWheelEffects().weightPenaltyRelief));
+  // 防具オプション（荷重分散）: 重量による速度低下をさらに緩和
+  const optRelief=
+    window.EFREquipmentOptions?.weightPenaltyRelief?.() || 0;
+
+  return Math.max(.5,1-.5*(ratio-1)*(1-jobWheelEffects().weightPenaltyRelief)*(1-optRelief));
 }
 
 function backpackWeightCapacity(){
@@ -8349,6 +8387,11 @@ function applyGeneratedLootRarity(item){
     applyBackpackProgression(item);
   }
 
+  // 装備オプション：武器と防具にだけ、レア度に応じた個数を付与する。
+  if(isWeaponItem(item) || isArmorItem(item)){
+    window.EFREquipmentOptions?.ensureOptions?.(item);
+  }
+
   return item;
 }
 
@@ -9779,7 +9822,8 @@ function attack(){
           return;
         }
 
-        const amount=1+Math.floor(Math.random()*2);
+        const amount=(1+Math.floor(Math.random()*2))*
+          (window.EFREquipmentOptions?.activeWeaponMods?.()?.woodcut ? 2 : 1);
         const wood={
           name:"木材",
           kind:"material",
@@ -9846,10 +9890,13 @@ function attack(){
       return;
     }
 
-    savedWeapon.durability=Math.max(
-      0,
-      durability-1
-    );
+    // 装備オプション（堅牢）: 耐久消費を確率で無効化
+    if(!window.EFREquipmentOptions?.durabilitySaveRoll?.(savedWeapon)){
+      savedWeapon.durability=Math.max(
+        0,
+        durability-1
+      );
+    }
   }
 
   /*
@@ -9865,9 +9912,24 @@ function attack(){
   const unseenMult=(!target.alerted && (Number(target.detection)||0)<1)
     ? jobWheelEffects().unseenDamageMultiplier
     : 1;
+  // 装備オプション: 状況補正とクリティカル
+  const optDamage=
+    window.EFREquipmentOptions?.modifyOutgoingHit?.(
+      weapon,
+      target,
+      baseDamage
+    ) ?? baseDamage;
   const attackResult=resolveEnemyDamage(
     target,
-    (window.EFRMagic?.modifyOutgoingDamage?.(baseDamage,player) ?? baseDamage)*unseenMult
+    (window.EFRMagic?.modifyOutgoingDamage?.(optDamage,player) ?? optDamage)*unseenMult
+  );
+
+  // 装備オプション: 吸血・状態異常付与・解体屋
+  window.EFREquipmentOptions?.afterOutgoingHit?.(
+    weapon,
+    target,
+    attackResult?.applied || 0,
+    !!attackResult?.killed
   );
 
   if(attackResult?.killed && weapon?.kind==="weapon"){
@@ -9925,7 +9987,9 @@ function consumeMeleeDurability(){
   const sw=save.equipment["weapon"+activeWeaponSlot];
   if(sw && (sw.maxDurability || sw.durability!=null)){
     const cur=Number(sw.durability ?? sw.maxDurability ?? 100);
-    if(cur>0)sw.durability=Math.max(0,cur-1);
+    if(cur>0 && !window.EFREquipmentOptions?.durabilitySaveRoll?.(sw)){
+      sw.durability=Math.max(0,cur-1);
+    }
   }
 }
 
@@ -9964,9 +10028,21 @@ function useMeleeSpecial(){
 
   let specialHitAwarded=false;
   const hit=(e,mult,kb)=>{
+    const optDmg=
+      window.EFREquipmentOptions?.modifyOutgoingHit?.(
+        weapon,
+        e,
+        dmgBase*mult
+      ) ?? dmgBase*mult;
     const hitResult=resolveEnemyDamage(
       e,
-      window.EFRMagic?.modifyOutgoingDamage?.(dmgBase*mult,player) ?? dmgBase*mult
+      window.EFRMagic?.modifyOutgoingDamage?.(optDmg,player) ?? optDmg
+    );
+    window.EFREquipmentOptions?.afterOutgoingHit?.(
+      weapon,
+      e,
+      hitResult?.applied || 0,
+      !!hitResult?.killed
     );
     if(hitResult?.applied>0 && !specialHitAwarded){
       specialHitAwarded=true;
@@ -10073,7 +10149,12 @@ function useMeleeSpecial(){
   // 残影（近接キーストーン）: 技の直後2秒は検知が溜まらない
   if(wheelFx.detectionFreezeOnSpecial)player.detectionFreezeUntil=performance.now()+2000;
   consumeMeleeDurability();
-  emitNoise(player.x,player.y,120,"melee");
+  emitNoise(
+    player.x,
+    player.y,
+    120*(window.EFREquipmentOptions?.activeWeaponMods?.()?.noiseMult ?? 1),
+    "melee"
+  );
   logMessage(spec.name+"！");
 }
 
@@ -10090,9 +10171,21 @@ function processMeleeCombo(dt){
   const target=meleeFindTarget(weapon);
   if(target){
     const dmgBase=characterWeaponDamage(weapon);
+    const optDmg=
+      window.EFREquipmentOptions?.modifyOutgoingHit?.(
+        weapon,
+        target,
+        dmgBase*.8
+      ) ?? dmgBase*.8;
     const comboResult=resolveEnemyDamage(
       target,
-      window.EFRMagic?.modifyOutgoingDamage?.(dmgBase*.8,player) ?? dmgBase*.8
+      window.EFRMagic?.modifyOutgoingDamage?.(optDmg,player) ?? optDmg
+    );
+    window.EFREquipmentOptions?.afterOutgoingHit?.(
+      weapon,
+      target,
+      comboResult?.applied || 0,
+      !!comboResult?.killed
     );
     if(comboResult?.applied>0 && !combo.xpAwarded){
       combo.xpAwarded=true;
@@ -10319,6 +10412,8 @@ window.EFRGame={
   respecCostForJob,
   respecJobWheel,
   emitNoise,
+  raidPhaseKey:()=>raidPhaseKey,
+  currentDayStateId,
   playerXpToNextLevel,
   getCharacterSkills:()=>CHARACTER_SKILLS,
   getCharacterSkillLevel:characterSkillLevel,
@@ -11079,6 +11174,13 @@ function applyEnemyAttackToPlayer(enemy,rawDamage){
     }
   }
 
+  // 防具オプション: %軽減・回避・反射・不屈
+  incomingDamage=
+    window.EFREquipmentOptions?.modifyIncomingHit?.(
+      incomingDamage,
+      enemy
+    ) ?? incomingDamage;
+
   player.hp-=incomingDamage;
 
   window.EFRDurability?.damageArmor?.(
@@ -11602,7 +11704,7 @@ function update(dt){
     movePlayer(
       dx/Math.max(1,length)*scale,
       dy/Math.max(1,length)*scale,
-      player.speed*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*dt
+      player.speed*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*dt
     );
 
     noiseStepTimer-=dt;
@@ -11611,7 +11713,7 @@ function update(dt){
       emitNoise(
         player.x,
         player.y,
-        70,
+        70*(window.EFREquipmentOptions?.armorNoiseMult?.()??1),
         "movement"
       );
       noiseStepTimer=.55;

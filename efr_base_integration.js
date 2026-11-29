@@ -3098,6 +3098,9 @@
     w.rarity=target;
     refreshArmorStats(w);
 
+    // 装備オプション: 上がったレア度に応じた個数まで補充する
+    window.EFREquipmentOptions?.topUpOptions?.(w);
+
     a.persist?.();
     a.renderInventory?.();
     window.EFRHub?.render?.();
@@ -3236,6 +3239,9 @@
 
     w.rarity=target;
     refreshWeaponStats(w);
+
+    // 装備オプション: 上がったレア度に応じた個数まで補充する
+    window.EFREquipmentOptions?.topUpOptions?.(w);
 
     a.persist?.();
     a.renderInventory?.();

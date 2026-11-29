@@ -98,6 +98,11 @@
 
       const before=Number(armor.durability);
 
+      // 装備オプション（堅牢）: 耐久消費を確率で無効化
+      if(window.EFREquipmentOptions?.durabilitySaveRoll?.(armor)){
+        continue;
+      }
+
       armor.durability=Math.max(
         0,
         before-Math.max(1,Number(amount)||1)
@@ -170,6 +175,10 @@
       if(!isUsable(armor))continue;
 
       reduction+=Number(armor.reduction||0);
+
+      // 装備オプション（装甲増し）: その部位の固定軽減を加算
+      reduction+=
+        window.EFREquipmentOptions?.flatReductionFor?.(armor) || 0;
     }
 
     // 盾は武器枠のどちらかに装備していれば、部位を問わず被弾を軽減する

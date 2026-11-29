@@ -433,8 +433,23 @@
     if(!target)return;
 
     if(spell.kind==="attack"){
-      const damage=modifyOutgoingDamage(spell.power,g?.player);
-      applyMagicDamage(target,damage);
+      const staff=activeStaffItem(g);
+      const base=modifyOutgoingDamage(spell.power,g?.player);
+      // 装備オプション（杖）: 状況補正とクリティカル
+      const damage=
+        window.EFREquipmentOptions?.modifyOutgoingHit?.(
+          staff,
+          target,
+          base
+        ) ?? base;
+      const applied=applyMagicDamage(target,damage);
+      // 装備オプション（杖）: 吸血・MP吸収
+      window.EFREquipmentOptions?.afterOutgoingHit?.(
+        staff,
+        target,
+        applied || 0,
+        Number(target.hp||0)<=0
+      );
       applyElementalRider(spell,target,damage);
       return;
     }
@@ -493,7 +508,11 @@
     }
 
     if(effect==="freeze"){
-      target.freezeTimer=2;
+      // 装備オプション（凍結強化）: 凍結時間を延ばす
+      const freezeBoost=
+        window.EFREquipmentOptions?.activeWeaponMods?.()
+          ?.freezeBoost || 0;
+      target.freezeTimer=2*(1+freezeBoost);
       return;
     }
 
@@ -555,7 +574,9 @@
         if(!enemy || enemy.dead || enemy===target)continue;
 
         if(
-          Math.hypot(enemy.x-target.x,enemy.y-target.y)<=60
+          Math.hypot(enemy.x-target.x,enemy.y-target.y)<=
+          // 装備オプション（範囲拡大）: 爆発範囲を広げる
+          60*(window.EFREquipmentOptions?.activeWeaponMods?.()?.aoeMult ?? 1)
         ){
           applyMagicDamage(
             enemy,
@@ -571,8 +592,12 @@
     if(spell.id==="fire"){
       // 弱いバーン（専用のバーン魔法より短く弱い。燃えていれば上書きしない）
       if(!(Number(target.burnTimer||0)>0)){
-        target.burnTimer=2;
-        target.burnDamage=4;
+        // 装備オプション（燃焼強化）: 継続時間とダメージを伸ばす
+        const burnBoost=
+          window.EFREquipmentOptions?.activeWeaponMods?.()
+            ?.burnBoost || 0;
+        target.burnTimer=2*(1+burnBoost);
+        target.burnDamage=Math.round(4*(1+burnBoost));
         target.burnTick=.5;
         target.burnSource="weak";
       }
@@ -587,7 +612,11 @@
       }
 
       if(!(Number(target.slowTimer||0)>0)){
-        target.slowTimer=2;
+        // 装備オプション（凍結強化）: 鈍足時間を延ばす
+        const freezeBoost=
+          window.EFREquipmentOptions?.activeWeaponMods?.()
+            ?.freezeBoost || 0;
+        target.slowTimer=2*(1+freezeBoost);
         target.slowMultiplier=.7;
       }
       return;
@@ -605,7 +634,10 @@
     // 凍っている敵からは広く強く伝播する（氷＝水分のイメージ）
     const frozen=Number(source.freezeTimer||0)>0;
     const reach=frozen ? 170 : 115;
-    const jumps=frozen ? 3 : 2;
+    // 装備オプション（連鎖増幅）: 跳躍回数を増やす
+    const jumps=(frozen ? 3 : 2)+
+      (window.EFREquipmentOptions?.activeWeaponMods?.()
+        ?.chainBonus || 0);
     const ratio=frozen ? .7 : .4;
     const chainDamage=Math.max(
       1,
@@ -646,6 +678,19 @@
     if(!g)return;
     const delta=Math.max(0,Number(dt)||0);
 
+    // 装備オプション（集中）: プレイヤーの静止時間を追跡する
+    const pl=g.player;
+    if(pl){
+      if(pl._optLastX===pl.x && pl._optLastY===pl.y){
+        pl._optStillSeconds=
+          (Number(pl._optStillSeconds)||0)+delta;
+      }else{
+        pl._optStillSeconds=0;
+        pl._optLastX=pl.x;
+        pl._optLastY=pl.y;
+      }
+    }
+
     for(const target of magicTargets(g,true)){
       for(const key of [
         "attackUpTimer",
@@ -659,7 +704,15 @@
         "regenTimer"
       ]){
         const remaining=Number(target[key]||0);
-        if(remaining>0)target[key]=Math.max(0,remaining-delta);
+        if(remaining>0){
+          // 防具オプション（耐寒）: プレイヤーの鈍足・凍結は短く切れる
+          const coldMult=
+            target===g.player &&
+            (key==="slowTimer" || key==="freezeTimer")
+              ? (window.EFREquipmentOptions?.coldDurationMult?.() ?? 1)
+              : 1;
+          target[key]=Math.max(0,remaining-delta/coldMult);
+        }
       }
 
       const burnRemaining=Math.max(0,Number(target.burnTimer)||0);
@@ -1275,8 +1328,17 @@ function clearProjectiles(){
     ensureStaff(staff);
 
     const nodes=normalizeConstruction(construction);
-    const cost=constructionCost(nodes);
-    let cast=constructionCastTime(nodes);
+    // 装備オプション（杖）: MPコストと詠唱時間の補正
+    const optMods=
+      window.EFREquipmentOptions?.activeWeaponMods?.();
+    const cost=Math.max(
+      1,
+      Math.round(
+        constructionCost(nodes)*(optMods?.mpCostMult ?? 1)
+      )
+    );
+    let cast=constructionCastTime(nodes)*
+      (optMods?.cooldownMult ?? 1);
     // メテオの真髄（魔法キーストーン）: 高コスト魔法の詠唱 −30%
     if(cost>=30 && g.jobWheelEffects?.()?.meteorMastery)cast*=0.7;
 
@@ -2224,7 +2286,7 @@ function clearProjectiles(){
     const p=g.player;
     if(!p||typeof p.mp!=="number"||typeof p.maxMP!=="number")return false;
     if(p.mp>=p.maxMP)return false;
-    mageRegenSeconds+=(g.jobWheelEffects?.()?.mpRegenMultiplier||1);
+    mageRegenSeconds+=(g.jobWheelEffects?.()?.mpRegenMultiplier||1)*(window.EFREquipmentOptions?.statBonuses?.().mpRegenMult ?? 1);
     if(mageRegenSeconds<3)return false;
     mageRegenSeconds=0;
     p.mp=Math.min(p.maxMP,p.mp+1);

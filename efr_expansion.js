@@ -589,6 +589,9 @@
       Math.random
     );
 
+    // 装備オプション: 武器（近接・銃器）にレア度に応じた個数を付与
+    window.EFREquipmentOptions?.ensureOptions?.(result);
+
     return result;
   };
   function rand(a,b){return a+Math.random()*(b-a)}
@@ -976,7 +979,9 @@
   }
 
   function randomShotAngle(w){
-    const spread=currentSpread(w);
+    // 装備オプション（精密加工・大口径化）: 拡散倍率
+    const spread=currentSpread(w)*
+      (window.EFREquipmentOptions?.modsFor?.(w)?.spreadMult ?? 1);
 
     return assistedAimCenter(w)+
       (Math.random()*2-1)*spread;
@@ -1264,14 +1269,24 @@
         ?1
         :consumeMagazineAmmoLevel(savedWeapon);
 
+    const optMods=
+      window.EFREquipmentOptions?.modsFor?.(w);
+
     if(!window.EFRTraining?.isActive?.()){
+      // 装備オプション（節弾）: 確率で弾を消費しない
+      const ammoSaved=
+        !!(optMods?.ammoSave && Math.random()<optMods.ammoSave);
+
       if(savedWeapon){
-        savedWeapon.ammo=Math.max(0,ammo-1);
-        savedWeapon.durability=Math.max(0,durability-1);
+        if(!ammoSaved)savedWeapon.ammo=Math.max(0,ammo-1);
+        // 装備オプション（堅牢）: 耐久消費を確率で無効化
+        if(!window.EFREquipmentOptions?.durabilitySaveRoll?.(savedWeapon)){
+          savedWeapon.durability=Math.max(0,durability-1);
+        }
       }
 
-      w.ammo=Math.max(0,ammo-1);
-      w.durability=Math.max(0,durability-1);
+      if(!ammoSaved)w.ammo=Math.max(0,ammo-1);
+      w.durability=Math.max(0,Number(w.durability||0)-1);
     }
 
     // 最終弾を撃って空になったら、その場で自動リロードを開始する
@@ -1293,7 +1308,8 @@
       C.aim.spreadState=Math.min(
         1,
         (Number(C.aim.spreadState)||0)+
-        profile.fireKick
+        // 装備オプション（制動）: ブレの蓄積を抑える
+        profile.fireKick*(optMods?.recoilMult ?? 1)
       );
     }
 
@@ -1302,7 +1318,7 @@
     a.emitNoise?.(
       p.x,
       p.y,
-      gunshotNoiseRadius(w)*(a.jobWheelEffects?.()?.noiseMultiplier||1),
+      gunshotNoiseRadius(w)*(a.jobWheelEffects?.()?.noiseMultiplier||1)*(optMods?.noiseMult ?? 1),
       "gunshot"
     );
 
@@ -1341,12 +1357,23 @@
         traveled:0,
         damage:pelletDamage,
         falloffStart:falloff.start,
-        falloffFloor:falloff.floor,
+        // 装備オプション（遠距離適性）: 距離減衰の下限を引き上げる
+        falloffFloor:Math.min(
+          1,
+          falloff.floor+
+          (1-falloff.floor)*(optMods?.falloffBoost || 0)
+        ),
         ammoLevel:shotAmmoLevel,
         owner:"player",
         radius:isBow?2.2:1.5,
         isBow,
-        color:isBow?"#e2dfc8":"#ffe49a"
+        color:isBow?"#e2dfc8":"#ffe49a",
+        // 装備オプション（貫通・衝撃弾・吸血・状態異常）の伝播用
+        optSource:w,
+        optPierce:optMods?.pierce
+          ? {...optMods.pierce}
+          : null,
+        optHitSet:null
       });
     }
     C.shake=Math.min(10,C.shake+(w.name.includes("スナイパー")?7:2));
@@ -1405,8 +1432,10 @@
       savedWeapon.ammo||0
     );
 
-    const magSize=Number(
-      savedWeapon.magSize||1
+    // 装備オプション（拡張マガジン・大口径化）: 装弾数補正
+    const magSize=Math.floor(
+      Number(savedWeapon.magSize||1)*
+      (window.EFREquipmentOptions?.magMultFor?.(savedWeapon) ?? 1)
     );
 
     const need=Math.max(
@@ -1519,10 +1548,14 @@
       savedWeapon.ammo||0
     );
 
-    const magSize=Number(
-      savedWeapon.magSize||
-      w.magSize||
-      1
+    // 装備オプション（拡張マガジン・大口径化）: 装弾数補正
+    const magSize=Math.floor(
+      Number(
+        savedWeapon.magSize||
+        w.magSize||
+        1
+      )*
+      (window.EFREquipmentOptions?.magMultFor?.(savedWeapon) ?? 1)
     );
 
     const need=Math.max(
@@ -1542,7 +1575,7 @@
       return false;
     }
 
-    const duration=reloadDuration(w)*(a.jobWheelEffects?.()?.reloadMultiplier||1);
+    const duration=reloadDuration(w)*(a.jobWheelEffects?.()?.reloadMultiplier||1)*(window.EFREquipmentOptions?.modsFor?.(w)?.reloadMult ?? 1);
 
     C.reloadState={
       slot,
@@ -1931,6 +1964,9 @@
             const targetRadius=(Number(target.r)||12)+radius;
             if(Math.hypot(target.x-nextX,target.y-nextY)>targetRadius)continue;
 
+            // 装備オプション（貫通）: 既に貫通で当てた敵は再ヒットさせない
+            if(projectile.optHitSet?.has(target))continue;
+
             // Keep the established stealth rule: a successful hit breaks concealment.
             if((a.player?.petStealthTimer||0)>0)a.player.petStealthTimer=0;
             const rangedDamage=
@@ -1941,7 +1977,22 @@
             ) ?? rangedDamage)*((!target.alerted && (Number(target.detection)||0)<1)
               ? (a.jobWheelEffects?.()?.unseenDamageMultiplier||1)
               : 1);
-            const result=a.resolveEnemyDamage?.(target,outgoingDamage);
+            // 装備オプション: 状況補正とクリティカル
+            const optDamage=
+              window.EFREquipmentOptions?.modifyOutgoingHit?.(
+                projectile.optSource,
+                target,
+                outgoingDamage
+              ) ?? outgoingDamage;
+            const result=a.resolveEnemyDamage?.(target,optDamage);
+
+            // 装備オプション: 吸血・状態異常付与・解体屋
+            window.EFREquipmentOptions?.afterOutgoingHit?.(
+              projectile.optSource,
+              target,
+              result?.applied || 0,
+              !!result?.killed
+            );
 
             if(
               result?.killed &&
@@ -1957,7 +2008,36 @@
               tone(75,.045,"square",.035);
             }
 
-            remove=true;
+            // 装備オプション（衝撃弾）: 固定ノックバック
+            const optModsHit=
+              window.EFREquipmentOptions?.modsFor?.(
+                projectile.optSource
+              );
+            if(
+              !target.dead &&
+              optModsHit?.knockbackFlat &&
+              !a.blocked?.({x:target.x+projectile.vx*optModsHit.knockbackFlat,y:target.y+projectile.vy*optModsHit.knockbackFlat,r:target.r})
+            ){
+              target.x+=projectile.vx*optModsHit.knockbackFlat;
+              target.y+=projectile.vy*optModsHit.knockbackFlat;
+            }
+
+            // 装備オプション（貫通）: 残り貫通回数があれば弾を消さない
+            if(
+              projectile.optPierce &&
+              projectile.optPierce.count>0
+            ){
+              projectile.optPierce.count--;
+              projectile.damage=Math.max(
+                1,
+                Math.round(
+                  projectile.damage*projectile.optPierce.ratio
+                )
+              );
+              (projectile.optHitSet ??= new Set()).add(target);
+            }else{
+              remove=true;
+            }
             break;
           }
           if(remove)break;
@@ -1997,6 +2077,12 @@
               reducedDamage=(Number(target.hp)||0)-1;
               a.logMessage?.("不死の霊薬が身を守った");
             }
+            // 防具オプション: %軽減・回避・反射・不屈
+            reducedDamage=
+              window.EFREquipmentOptions?.modifyIncomingHit?.(
+                reducedDamage,
+                projectile.ownerEntity
+              ) ?? reducedDamage;
             target.hp-=reducedDamage;
             window.EFRDurability?.damageArmor?.(1,hitSlot);
             window.EFRDurability?.damageShield?.(1);

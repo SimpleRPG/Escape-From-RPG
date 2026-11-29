@@ -892,6 +892,22 @@
       ]);
     }
 
+    // 装備オプション（武器・防具のみ）
+    if(
+      Array.isArray(item.options) &&
+      item.options.length
+    ){
+      for(
+        const desc of
+        window.EFREquipmentOptions?.describe?.(item) || []
+      ){
+        rows.push([
+          "オプション",
+          `${desc.name}：${desc.desc}`
+        ]);
+      }
+    }
+
     modal.innerHTML=`
       <div
         class="efrWeaponDetailWindow"
@@ -1590,7 +1606,14 @@
           weapon.weight ||
           0
         ).toFixed(1)}kg`
-      ]
+      ],
+      // 装備オプション
+      ...(
+        window.EFREquipmentOptions?.describe?.(weapon) || []
+      ).map(d=>[
+        "オプション",
+        `${d.name}：${d.desc}`
+      ])
     ];
 
     modal.innerHTML=`
