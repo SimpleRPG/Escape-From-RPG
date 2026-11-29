@@ -81,7 +81,50 @@
     {id:"venom",name:"ヴェノム",cost:26,cast:1.1,power:9,kind:"debuff",effect:"poison"},
     {id:"weakness",name:"ウィークネス",cost:22,cast:1.0,power:0,kind:"debuff",effect:"attackDown"},
     {id:"armorBreak",name:"アーマーブレイク",cost:24,cast:1.1,power:0,kind:"debuff",effect:"defenseDown"},
-    {id:"frostBind",name:"フロストバインド",cost:28,cast:1.3,power:0,kind:"debuff",effect:"freeze"}
+    {id:"frostBind",name:"フロストバインド",cost:28,cast:1.3,power:0,kind:"debuff",effect:"freeze"},
+    // ===== スペル追加第2弾（+40種、合計80種）: 攻撃18・回復4・支援8・弱体10 =====
+    // effect:"blast" は着弾点の周囲へ半分の範囲ダメージ、"chain" は近傍の敵へ伝播、
+    // "drain" は与ダメージの30%を術者が回復する（applySpellEffect／applyElementalRiderで処理）。
+    {id:"ember",name:"エンバー",cost:8,cast:.4,power:12,kind:"attack"},
+    {id:"fireball",name:"ファイアボール",cost:30,cast:1.5,power:42,kind:"attack",effect:"blast",radius:55},
+    {id:"inferno",name:"インフェルノ",cost:50,cast:2.8,power:88,kind:"attack",effect:"blast",radius:70},
+    {id:"iceShard",name:"アイスシャード",cost:12,cast:.5,power:18,kind:"attack"},
+    {id:"blizzard",name:"ブリザード",cost:46,cast:2.4,power:78,kind:"attack",effect:"blast",radius:65},
+    {id:"spark",name:"スパーク",cost:9,cast:.4,power:13,kind:"attack"},
+    {id:"thunderStorm",name:"サンダーストーム",cost:44,cast:2.2,power:62,kind:"attack",effect:"chain"},
+    {id:"plasmaBolt",name:"プラズマボルト",cost:40,cast:2.0,power:78,kind:"attack"},
+    {id:"stoneSpike",name:"ストーンスパイク",cost:26,cast:1.3,power:46,kind:"attack"},
+    {id:"quake",name:"クエイク",cost:42,cast:2.2,power:70,kind:"attack",effect:"blast",radius:60},
+    {id:"windCutter",name:"ウィンドカッター",cost:16,cast:.7,power:26,kind:"attack"},
+    {id:"tempest",name:"テンペスト",cost:34,cast:1.7,power:50,kind:"attack",effect:"chain"},
+    {id:"tidalWave",name:"タイダルウェーブ",cost:38,cast:1.9,power:64,kind:"attack",effect:"blast",radius:60},
+    {id:"drainLife",name:"ドレインライフ",cost:30,cast:1.5,power:40,kind:"attack",effect:"drain"},
+    {id:"soulDrain",name:"ソウルドレイン",cost:46,cast:2.3,power:68,kind:"attack",effect:"drain"},
+    {id:"divineRay",name:"ディバインレイ",cost:44,cast:2.1,power:84,kind:"attack"},
+    {id:"comet",name:"コメット",cost:60,cast:3.2,power:130,kind:"attack",effect:"blast",radius:75},
+    {id:"voidBolt",name:"ヴォイドボルト",cost:28,cast:1.35,power:50,kind:"attack"},
+    {id:"minorHeal",name:"マイナーヒール",cost:8,cast:.5,power:14,kind:"heal"},
+    {id:"blessedHeal",name:"ブレスドヒール",cost:28,cast:1.4,power:50,kind:"heal"},
+    {id:"grandHeal",name:"グランドヒール",cost:48,cast:2.2,power:95,kind:"heal"},
+    {id:"sanctuary",name:"サンクチュアリ",cost:58,cast:2.8,power:130,kind:"heal"},
+    {id:"rejuvenation",name:"リジュビネーション",cost:16,cast:.8,power:30,kind:"support",effect:"regen"},
+    {id:"vigor",name:"ヴィガー",cost:30,cast:1.3,power:70,kind:"support",effect:"regen"},
+    {id:"ward",name:"ウォード",cost:14,cast:.7,power:18,kind:"support",effect:"barrier"},
+    {id:"manaShield",name:"マナシールド",cost:30,cast:1.25,power:55,kind:"support",effect:"barrier"},
+    {id:"aegis",name:"イージス",cost:34,cast:1.4,power:70,kind:"support",effect:"barrier"},
+    {id:"battleCry",name:"バトルクライ",cost:10,cast:.5,power:0,kind:"support",effect:"attackUp"},
+    {id:"swiftStep",name:"スウィフトステップ",cost:12,cast:.6,power:0,kind:"support",effect:"speedUp"},
+    {id:"ironSkin",name:"アイアンスキン",cost:24,cast:1.1,power:0,kind:"support",effect:"defenseUp"},
+    {id:"ignite",name:"イグナイト",cost:24,cast:1.0,power:16,kind:"debuff",effect:"burn"},
+    {id:"wildfire",name:"ワイルドファイア",cost:34,cast:1.5,power:24,kind:"debuff",effect:"burn"},
+    {id:"toxin",name:"トキシン",cost:30,cast:1.3,power:12,kind:"debuff",effect:"poison"},
+    {id:"miasma",name:"ミアズマ",cost:38,cast:1.6,power:15,kind:"debuff",effect:"poison"},
+    {id:"frostbite",name:"フロストバイト",cost:16,cast:.8,power:0,kind:"debuff",effect:"freeze"},
+    {id:"deepFreeze",name:"ディープフリーズ",cost:34,cast:1.5,power:0,kind:"debuff",effect:"freeze"},
+    {id:"heavySlow",name:"ヘビースロー",cost:22,cast:1.0,power:0,kind:"debuff",effect:"slow"},
+    {id:"curse",name:"カース",cost:28,cast:1.3,power:0,kind:"debuff",effect:"attackDown"},
+    {id:"shatter",name:"シャッター",cost:30,cast:1.3,power:0,kind:"debuff",effect:"defenseDown"},
+    {id:"dazzle",name:"ダズル",cost:24,cast:1.1,power:0,kind:"debuff",effect:"blind"}
   ];
 
   SPELLS.push(...EXTRA_SPELLS);
@@ -368,7 +411,47 @@
     venom:"#a8e063",
     weakness:"#8a94e8",
     armorBreak:"#f08ad8",
-    frostBind:"#7ae0fa"
+    frostBind:"#7ae0fa",
+    ember:"#ff9a5c",
+    fireball:"#ff6a33",
+    inferno:"#ff4d2e",
+    iceShard:"#b8e6ff",
+    blizzard:"#d6f4ff",
+    spark:"#fff3a0",
+    thunderStorm:"#e8d84a",
+    plasmaBolt:"#c8f06a",
+    stoneSpike:"#e0aa5e",
+    quake:"#b87f3e",
+    windCutter:"#c4f5cd",
+    tempest:"#8fe8a8",
+    tidalWave:"#3ea8e0",
+    drainLife:"#b04ae0",
+    soulDrain:"#8a2be2",
+    divineRay:"#fff8c8",
+    comet:"#ffb347",
+    voidBolt:"#6a4ae0",
+    minorHeal:"#a8e6c8",
+    blessedHeal:"#7df0bc",
+    grandHeal:"#5ce8b0",
+    sanctuary:"#c8ffe8",
+    rejuvenation:"#4ad66e",
+    vigor:"#3ec95e",
+    ward:"#ffeeb0",
+    manaShield:"#ffd94a",
+    aegis:"#fff0a0",
+    battleCry:"#ffb84d",
+    swiftStep:"#5ce8c0",
+    ironSkin:"#a8c8e8",
+    ignite:"#ff5c33",
+    wildfire:"#ff3300",
+    toxin:"#6ee63a",
+    miasma:"#5cb85c",
+    frostbite:"#a8ecff",
+    deepFreeze:"#4ac8f0",
+    heavySlow:"#8a6ae0",
+    curse:"#7a5ae8",
+    shatter:"#f06ad8",
+    dazzle:"#c8ccd8"
   });
 
   function modifyOutgoingDamage(damage,attacker=G()?.player){
@@ -490,6 +573,17 @@
         Number(target.hp||0)<=0
       );
       applyElementalRider(spell,target,damage);
+      if(spell.effect==="drain"){
+        // 吸収: 与ダメージの30%を術者が回復する
+        const pl=g?.player;
+        const drained=Math.round((Number(applied)||0)*.3);
+        if(pl && drained>0){
+          pl.hp=Math.min(
+            Math.max(0,Number(pl.maxHp)||100),
+            Math.max(0,Number(pl.hp)||0)+drained
+          );
+        }
+      }
       return;
     }
 
@@ -604,6 +698,33 @@
 
   function applyElementalRider(spell,target,damage){
     if(!isEnemyTarget(target))return;
+
+    if(spell.effect==="blast"){
+      // 範囲爆発: 着弾点の周囲にも半分のダメージ（メテオと同じ型）
+      const g=G();
+
+      for(const enemy of g?.enemies||[]){
+        if(!enemy || enemy.dead || enemy===target)continue;
+
+        if(
+          Math.hypot(enemy.x-target.x,enemy.y-target.y)<=
+          (Number(spell.radius)||55)*
+          (window.EFREquipmentOptions?.activeWeaponMods?.()?.aoeMult ?? 1)
+        ){
+          applyMagicDamage(
+            enemy,
+            Math.max(1,Math.round(damage*.5))
+          );
+        }
+      }
+      return;
+    }
+
+    if(spell.effect==="chain"){
+      // 連鎖: ライトニングと同じ伝播処理を再利用する
+      if(!target.dead)chainLightning(target,damage);
+      return;
+    }
 
     if(spell.id==="meteor"){
       // 着弾点の周囲にも半分のダメージ
