@@ -233,7 +233,7 @@
  },
  {
   "old": "パルチザン",
-  "prev": "パルチザン『暁月』",
+  "prev": "パルチザン",
   "new": "パルチザン",
   "category": "melee",
   "band": 4,
@@ -241,7 +241,7 @@
  },
  {
   "old": "野太刀",
-  "prev": "野太刀『黒曜』",
+  "prev": "野太刀",
   "new": "野太刀",
   "category": "melee",
   "band": 4,
@@ -249,7 +249,7 @@
  },
  {
   "old": "斬馬刀",
-  "prev": "斬馬刀『雷霆』",
+  "prev": "斬馬刀",
   "new": "斬馬刀",
   "category": "melee",
   "band": 4,
@@ -257,7 +257,7 @@
  },
  {
   "old": "クレイモア",
-  "prev": "クレイモア『暁月』",
+  "prev": "クレイモア",
   "new": "クレイモア",
   "category": "melee",
   "band": 4,
@@ -265,7 +265,7 @@
  },
  {
   "old": "ツヴァイヘンダー",
-  "prev": "ツヴァイヘンダー『疾風』",
+  "prev": "ツヴァイヘンダー",
   "new": "ツヴァイヘンダー",
   "category": "melee",
   "band": 4,
@@ -273,7 +273,7 @@
  },
  {
   "old": "スパイククラブ",
-  "prev": "スパイククラブ『暁月』",
+  "prev": "スパイククラブ",
   "new": "スパイククラブ",
   "category": "melee",
   "band": 4,
@@ -281,7 +281,7 @@
  },
  {
   "old": "フレイル",
-  "prev": "フレイル『疾風』",
+  "prev": "フレイル",
   "new": "フレイル",
   "category": "melee",
   "band": 4,
@@ -289,7 +289,7 @@
  },
  {
   "old": "戦鎚",
-  "prev": "戦鎚『朧月』",
+  "prev": "戦鎚",
   "new": "戦鎚",
   "category": "melee",
   "band": 4,
@@ -297,7 +297,7 @@
  },
  {
   "old": "両手戦鎚",
-  "prev": "両手戦鎚『疾風』",
+  "prev": "両手戦鎚",
   "new": "両手戦鎚",
   "category": "melee",
   "band": 5,
@@ -305,7 +305,7 @@
  },
  {
   "old": "大金槌",
-  "prev": "大金槌『烈火』",
+  "prev": "大金槌",
   "new": "大金槌",
   "category": "melee",
   "band": 5,
@@ -313,7 +313,7 @@
  },
  {
   "old": "チェーンソー",
-  "prev": "チェーンソー『烈火』",
+  "prev": "チェーンソー",
   "new": "チェーンソー",
   "category": "melee",
   "band": 5,
@@ -322,7 +322,7 @@
  {
   "old": "小型ハンドガン",
   "prev": "ゼファー HG-11",
-  "new": "ゼファー HG-11",
+  "new": "Glock 26",
   "category": "firearm",
   "band": 1,
   "icon": "pistol"
@@ -330,7 +330,7 @@
  {
   "old": "旧式ハンドガン",
   "prev": "レイヴン HG-12",
-  "new": "レイヴン HG-12",
+  "new": "M1911",
   "category": "firearm",
   "band": 1,
   "icon": "pistol"
@@ -338,7 +338,7 @@
  {
   "old": "大型ハンドガン",
   "prev": "ヴァルグ HG-23",
-  "new": "ヴァルグ HG-23",
+  "new": "デザートイーグル",
   "category": "firearm",
   "band": 2,
   "icon": "pistol"
@@ -346,7 +346,7 @@
  {
   "old": "リボルバーハンドガン",
   "prev": "タラント HG-24",
-  "new": "タラント HG-24",
+  "new": "コルト・パイソン",
   "category": "firearm",
   "band": 2,
   "icon": "pistol"
@@ -354,7 +354,7 @@
  {
   "old": "精密ハンドガン",
   "prev": "ヴェスパー HG-25",
-  "new": "ヴェスパー HG-25",
+  "new": "CZ 75",
   "category": "firearm",
   "band": 2,
   "icon": "pistol"
@@ -362,7 +362,7 @@
  {
   "old": "連射ハンドガン",
   "prev": "ケストレル HG-26",
-  "new": "ケストレル HG-26",
+  "new": "Glock 18",
   "category": "firearm",
   "band": 2,
   "icon": "pistol"
@@ -370,7 +370,7 @@
  {
   "old": "小型SMG",
   "prev": "フェンリス SMG-11",
-  "new": "フェンリス SMG-11",
+  "new": "MAC-10",
   "category": "firearm",
   "band": 1,
   "icon": "smg"
@@ -378,7 +378,7 @@
  {
   "old": "旧式SMG",
   "prev": "ガルーダ SMG-22",
-  "new": "ガルーダ SMG-22",
+  "new": "トンプソン",
   "category": "firearm",
   "band": 2,
   "icon": "smg"
@@ -386,31 +386,31 @@
  {
   "old": "大型SMG",
   "prev": "オルカ SMG-23",
-  "new": "オルカ SMG-23",
+  "new": "UMP45",
   "category": "firearm",
   "band": 2,
   "icon": "smg"
  },
  {
   "old": "消音SMG",
-  "prev": "ブレイズ SMG-34・疾風",
-  "new": "ブレイズ SMG-34",
+  "prev": "ブレイズ SMG-34",
+  "new": "MP5SD",
   "category": "firearm",
   "band": 3,
   "icon": "smg"
  },
  {
   "old": "精密SMG",
-  "prev": "ファルコン SMG-35・朧月",
-  "new": "ファルコン SMG-35",
+  "prev": "ファルコン SMG-35",
+  "new": "MP5",
   "category": "firearm",
   "band": 3,
   "icon": "smg"
  },
  {
   "old": "戦術SMG",
-  "prev": "コバルト SMG-36・雪華",
-  "new": "コバルト SMG-36",
+  "prev": "コバルト SMG-36",
+  "new": "ベクター",
   "category": "firearm",
   "band": 3,
   "icon": "smg"
@@ -418,7 +418,7 @@
  {
   "old": "短銃身ショットガン",
   "prev": "レイヴン SG-21",
-  "new": "レイヴン SG-21",
+  "new": "モスバーグ 500",
   "category": "firearm",
   "band": 2,
   "icon": "shotgun"
@@ -426,39 +426,39 @@
  {
   "old": "狩猟ショットガン",
   "prev": "シルフィー SG-22",
-  "new": "シルフィー SG-22",
+  "new": "M870",
   "category": "firearm",
   "band": 2,
   "icon": "shotgun"
  },
  {
   "old": "大容量ショットガン",
-  "prev": "タラント SG-33・紅蓮",
-  "new": "タラント SG-33",
+  "prev": "タラント SG-33",
+  "new": "Saiga-12",
   "category": "firearm",
   "band": 3,
   "icon": "shotgun"
  },
  {
   "old": "連射ショットガン",
-  "prev": "ヴェスパー SG-34・雷霆",
-  "new": "ヴェスパー SG-34",
+  "prev": "ヴェスパー SG-34",
+  "new": "AA-12",
   "category": "firearm",
   "band": 3,
   "icon": "shotgun"
  },
  {
   "old": "精密ショットガン",
-  "prev": "ケストレル SG-35・雪華",
-  "new": "ケストレル SG-35",
+  "prev": "ケストレル SG-35",
+  "new": "ベネリ M4",
   "category": "firearm",
   "band": 3,
   "icon": "shotgun"
  },
  {
   "old": "戦術ショットガン",
-  "prev": "ストリガ SG-46『残月』",
-  "new": "ストリガ SG-46",
+  "prev": "ストリガ SG-46",
+  "new": "SPAS-12",
   "category": "firearm",
   "band": 4,
   "icon": "shotgun"
@@ -466,7 +466,7 @@
  {
   "old": "小型アサルトライフル",
   "prev": "ブレイズ AR-21",
-  "new": "ブレイズ AR-21",
+  "new": "AKS-74U",
   "category": "firearm",
   "band": 2,
   "icon": "rifle"
@@ -474,167 +474,167 @@
  {
   "old": "旧式アサルトライフル",
   "prev": "ファルコン AR-22",
-  "new": "ファルコン AR-22",
+  "new": "AK-47",
   "category": "firearm",
   "band": 2,
   "icon": "rifle"
  },
  {
   "old": "大型アサルトライフル",
-  "prev": "ハヴォック AR-33・疾風",
-  "new": "ハヴォック AR-33",
+  "prev": "ハヴォック AR-33",
+  "new": "SCAR-H",
   "category": "firearm",
   "band": 3,
   "icon": "rifle"
  },
  {
   "old": "精密アサルトライフル",
-  "prev": "オニキス AR-34・雪華",
-  "new": "オニキス AR-34",
+  "prev": "オニキス AR-34",
+  "new": "HK416",
   "category": "firearm",
   "band": 3,
   "icon": "rifle"
  },
  {
   "old": "消音アサルトライフル",
-  "prev": "ゼファー AR-35・紅蓮",
-  "new": "ゼファー AR-35",
+  "prev": "ゼファー AR-35",
+  "new": "AS Val",
   "category": "firearm",
   "band": 3,
   "icon": "rifle"
  },
  {
   "old": "バーストアサルトライフル",
-  "prev": "ノクス AR-46『白夜』",
-  "new": "ノクス AR-46",
+  "prev": "ノクス AR-46",
+  "new": "M16",
   "category": "firearm",
   "band": 4,
   "icon": "rifle"
  },
  {
   "old": "戦術アサルトライフル",
-  "prev": "ヴァルグ AR-47『暁月』",
-  "new": "ヴァルグ AR-47",
+  "prev": "ヴァルグ AR-47",
+  "new": "M4A1",
   "category": "firearm",
   "band": 4,
   "icon": "rifle"
  },
  {
   "old": "小型マークスマンライフル",
-  "prev": "グランツ MR-31・雷霆",
-  "new": "グランツ MR-31",
+  "prev": "グランツ MR-31",
+  "new": "SR-25",
   "category": "firearm",
   "band": 3,
   "icon": "marksman"
  },
  {
   "old": "狩猟マークスマンライフル",
-  "prev": "ストリガ MR-32・残月",
-  "new": "ストリガ MR-32",
+  "prev": "ストリガ MR-32",
+  "new": "M14",
   "category": "firearm",
   "band": 3,
   "icon": "marksman"
  },
  {
   "old": "大型マークスマンライフル",
-  "prev": "ケストレル MR-43『雪華』",
-  "new": "ケストレル MR-43",
+  "prev": "ケストレル MR-43",
+  "new": "Mk 14 EBR",
   "category": "firearm",
   "band": 4,
   "icon": "marksman"
  },
  {
   "old": "精密マークスマンライフル",
-  "prev": "ミストラル MR-44『雪華』",
-  "new": "ミストラル MR-44",
+  "prev": "ミストラル MR-44",
+  "new": "PSG-1",
   "category": "firearm",
   "band": 4,
   "icon": "marksman"
  },
  {
   "old": "戦術マークスマンライフル",
-  "prev": "ガルーダ MR-45『蒼玉』",
-  "new": "ガルーダ MR-45",
+  "prev": "ガルーダ MR-45",
+  "new": "SVD",
   "category": "firearm",
   "band": 4,
   "icon": "marksman"
  },
  {
   "old": "小型スナイパーライフル",
-  "prev": "ファルコン SR-31・残月",
-  "new": "ファルコン SR-31",
+  "prev": "ファルコン SR-31",
+  "new": "M24",
   "category": "firearm",
   "band": 3,
   "icon": "sniper"
  },
  {
   "old": "消音スナイパーライフル",
-  "prev": "ハヴォック SR-42『黒曜』",
-  "new": "ハヴォック SR-42",
+  "prev": "ハヴォック SR-42",
+  "new": "VSS",
   "category": "firearm",
   "band": 4,
   "icon": "sniper"
  },
  {
   "old": "大型スナイパーライフル",
-  "prev": "オニキス SR-43『烈火』",
-  "new": "オニキス SR-43",
+  "prev": "オニキス SR-43",
+  "new": "AWP",
   "category": "firearm",
   "band": 4,
   "icon": "sniper"
  },
  {
   "old": "精密スナイパーライフル",
-  "prev": "コバルト SR-54『疾風』",
-  "new": "コバルト SR-54",
+  "prev": "コバルト SR-54",
+  "new": "M200",
   "category": "firearm",
   "band": 5,
   "icon": "sniper"
  },
  {
   "old": "対物スナイパーライフル",
-  "prev": "ノクス SR-55『蒼玉』",
-  "new": "ノクス SR-55",
+  "prev": "ノクス SR-55",
+  "new": "バレットM82",
   "category": "firearm",
   "band": 5,
   "icon": "sniper"
  },
  {
   "old": "小型ボルトアクション",
-  "prev": "シルフィー BA-41『朧月』",
-  "new": "シルフィー BA-41",
+  "prev": "シルフィー BA-41",
+  "new": "M700",
   "category": "firearm",
   "band": 4,
   "icon": "bolt"
  },
  {
   "old": "狩猟ボルトアクション",
-  "prev": "グランツ BA-42『雪華』",
-  "new": "グランツ BA-42",
+  "prev": "グランツ BA-42",
+  "new": "ウィンチェスター M70",
   "category": "firearm",
   "band": 4,
   "icon": "bolt"
  },
  {
   "old": "旧式ボルトアクション",
-  "prev": "ストリガ BA-43『暁月』",
-  "new": "ストリガ BA-43",
+  "prev": "ストリガ BA-43",
+  "new": "Kar98k",
   "category": "firearm",
   "band": 4,
   "icon": "bolt"
  },
  {
   "old": "大型ボルトアクション",
-  "prev": "ケストレル BA-54『疾風』",
-  "new": "ケストレル BA-54",
+  "prev": "ケストレル BA-54",
+  "new": "モシン・ナガン",
   "category": "firearm",
   "band": 5,
   "icon": "bolt"
  },
  {
   "old": "精密ボルトアクション",
-  "prev": "ミストラル BA-55『金剛』",
-  "new": "ミストラル BA-55",
+  "prev": "ミストラル BA-55",
+  "new": "M40",
   "category": "firearm",
   "band": 5,
   "icon": "bolt"
@@ -777,7 +777,7 @@
  },
  {
   "old": "フルフェイスヘルメット",
-  "prev": "フルフェイスヘルメット『守護』",
+  "prev": "フルフェイスヘルメット",
   "new": "フルフェイスヘルメット",
   "category": "armor:head",
   "band": 4,
@@ -785,7 +785,7 @@
  },
  {
   "old": "重装ヘルメット",
-  "prev": "重装ヘルメット『鉄壁』",
+  "prev": "重装ヘルメット",
   "new": "重装ヘルメット",
   "category": "armor:head",
   "band": 4,
@@ -793,7 +793,7 @@
  },
  {
   "old": "アサルトヘルメット",
-  "prev": "アサルトヘルメット『守護』",
+  "prev": "アサルトヘルメット",
   "new": "アサルトヘルメット",
   "category": "armor:head",
   "band": 5,
@@ -889,7 +889,7 @@
  },
  {
   "old": "迷彩アーマー",
-  "prev": "迷彩アーマー『金剛』",
+  "prev": "迷彩アーマー",
   "new": "迷彩アーマー",
   "category": "armor:chest",
   "band": 4,
@@ -897,7 +897,7 @@
  },
  {
   "old": "ケブラーベスト",
-  "prev": "ケブラーベスト『岩牢』",
+  "prev": "ケブラーベスト",
   "new": "ケブラーベスト",
   "category": "armor:chest",
   "band": 4,
@@ -905,7 +905,7 @@
  },
  {
   "old": "カーボンアーマー",
-  "prev": "カーボンアーマー『岩牢』",
+  "prev": "カーボンアーマー",
   "new": "カーボンアーマー",
   "category": "armor:chest",
   "band": 4,
@@ -913,7 +913,7 @@
  },
  {
   "old": "爆発物処理スーツ",
-  "prev": "爆発物処理スーツ『岩牢』",
+  "prev": "爆発物処理スーツ",
   "new": "爆発物処理スーツ",
   "category": "armor:chest",
   "band": 4,
@@ -921,7 +921,7 @@
  },
  {
   "old": "工兵アーマー",
-  "prev": "工兵アーマー『不抜』",
+  "prev": "工兵アーマー",
   "new": "工兵アーマー",
   "category": "armor:chest",
   "band": 4,
@@ -929,7 +929,7 @@
  },
  {
   "old": "重装アーマー",
-  "prev": "重装アーマー『不抜』",
+  "prev": "重装アーマー",
   "new": "重装アーマー",
   "category": "armor:chest",
   "band": 5,
@@ -937,7 +937,7 @@
  },
  {
   "old": "セラミックアーマー",
-  "prev": "セラミックアーマー『不抜』",
+  "prev": "セラミックアーマー",
   "new": "セラミックアーマー",
   "category": "armor:chest",
   "band": 5,
@@ -945,7 +945,7 @@
  },
  {
   "old": "突撃アーマー",
-  "prev": "突撃アーマー『守護』",
+  "prev": "突撃アーマー",
   "new": "突撃アーマー",
   "category": "armor:chest",
   "band": 5,
@@ -953,7 +953,7 @@
  },
  {
   "old": "チタンアーマー",
-  "prev": "チタンアーマー『岩牢』",
+  "prev": "チタンアーマー",
   "new": "チタンアーマー",
   "category": "armor:chest",
   "band": 5,
@@ -1065,7 +1065,7 @@
  },
  {
   "old": "プレートレギンス",
-  "prev": "プレートレギンス『岩牢』",
+  "prev": "プレートレギンス",
   "new": "プレートレギンス",
   "category": "armor:legs",
   "band": 4,
@@ -1073,7 +1073,7 @@
  },
  {
   "old": "防弾レギンス",
-  "prev": "防弾レギンス『鉄壁』",
+  "prev": "防弾レギンス",
   "new": "防弾レギンス",
   "category": "armor:legs",
   "band": 4,
@@ -1081,7 +1081,7 @@
  },
  {
   "old": "カーボンレギンス",
-  "prev": "カーボンレギンス『守護』",
+  "prev": "カーボンレギンス",
   "new": "カーボンレギンス",
   "category": "armor:legs",
   "band": 4,
@@ -1089,7 +1089,7 @@
  },
  {
   "old": "工兵レギンス",
-  "prev": "工兵レギンス『静寂』",
+  "prev": "工兵レギンス",
   "new": "工兵レギンス",
   "category": "armor:legs",
   "band": 4,
@@ -1097,7 +1097,7 @@
  },
  {
   "old": "重装レギンス",
-  "prev": "重装レギンス『堅牢』",
+  "prev": "重装レギンス",
   "new": "重装レギンス",
   "category": "armor:legs",
   "band": 5,
@@ -1105,7 +1105,7 @@
  },
  {
   "old": "セラミックレギンス",
-  "prev": "セラミックレギンス『守護』",
+  "prev": "セラミックレギンス",
   "new": "セラミックレギンス",
   "category": "armor:legs",
   "band": 5,
@@ -1113,7 +1113,7 @@
  },
  {
   "old": "チタンレギンス",
-  "prev": "チタンレギンス『鉄壁』",
+  "prev": "チタンレギンス",
   "new": "チタンレギンス",
   "category": "armor:legs",
   "band": 5,
