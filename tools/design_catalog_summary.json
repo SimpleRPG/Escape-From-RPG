@@ -1,0 +1,962 @@
+{
+  "generatedAt": "2026-12-01T14:34:14.757Z",
+  "options": {
+    "total": 80,
+    "fxKeys": [
+      {
+        "key": "alertedMult",
+        "aggregated": true,
+        "modTargets": [
+          "alertedMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "ammoSaveChance",
+        "aggregated": true,
+        "modTargets": [
+          "ammoSaveChance"
+        ],
+        "externalRefs": 0,
+        "internalReads": 0
+      },
+      {
+        "key": "aoeMult",
+        "aggregated": true,
+        "modTargets": [
+          "aoeMult"
+        ],
+        "externalRefs": 2,
+        "internalReads": 0
+      },
+      {
+        "key": "bagBonus",
+        "aggregated": true,
+        "modTargets": [
+          "bagBonus"
+        ],
+        "externalRefs": 1,
+        "internalReads": 1
+      },
+      {
+        "key": "burnDurationAdd",
+        "aggregated": true,
+        "modTargets": [
+          "burnDurationAdd"
+        ],
+        "externalRefs": 0,
+        "internalReads": 0
+      },
+      {
+        "key": "burnPowerMult",
+        "aggregated": true,
+        "modTargets": [
+          "burnPowerMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 0
+      },
+      {
+        "key": "burnResist",
+        "aggregated": true,
+        "modTargets": [
+          "burnResist"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "chainBonus",
+        "aggregated": true,
+        "modTargets": [
+          "chainBonus"
+        ],
+        "externalRefs": 1,
+        "internalReads": 0
+      },
+      {
+        "key": "coldResist",
+        "aggregated": true,
+        "modTargets": [
+          "coldResist"
+        ],
+        "externalRefs": 0,
+        "internalReads": 1
+      },
+      {
+        "key": "combo",
+        "aggregated": true,
+        "modTargets": [
+          "combo"
+        ],
+        "externalRefs": 10,
+        "internalReads": 3
+      },
+      {
+        "key": "cooldownMult",
+        "aggregated": true,
+        "modTargets": [
+          "cooldownMult"
+        ],
+        "externalRefs": 1,
+        "internalReads": 1
+      },
+      {
+        "key": "critChance",
+        "aggregated": true,
+        "modTargets": [
+          "critChance"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "critDamageMult",
+        "aggregated": true,
+        "modTargets": [
+          "critDamageMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 1
+      },
+      {
+        "key": "damageMult",
+        "aggregated": true,
+        "modTargets": [
+          "damageMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 1
+      },
+      {
+        "key": "deathSave",
+        "aggregated": true,
+        "modTargets": [
+          "deathSave"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "dodgeChance",
+        "aggregated": true,
+        "modTargets": [
+          "dodgeChance"
+        ],
+        "externalRefs": 0,
+        "internalReads": 3
+      },
+      {
+        "key": "dotResist",
+        "aggregated": true,
+        "modTargets": [
+          "dotResist"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "durabilitySave",
+        "aggregated": true,
+        "modTargets": [
+          "durabilitySave"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "elementalMult",
+        "aggregated": true,
+        "modTargets": [
+          "elementalMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 0
+      },
+      {
+        "key": "executeMult",
+        "aggregated": true,
+        "modTargets": [
+          "executeMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "extraLootChance",
+        "aggregated": true,
+        "modTargets": [
+          "extraLootChance"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "falloffBoost",
+        "aggregated": true,
+        "modTargets": [
+          "falloffBoost"
+        ],
+        "externalRefs": 1,
+        "internalReads": 0
+      },
+      {
+        "key": "firstStrikeMult",
+        "aggregated": true,
+        "modTargets": [
+          "firstStrikeMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "frostDurationMult",
+        "aggregated": true,
+        "modTargets": [
+          "frostDurationMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 0
+      },
+      {
+        "key": "hpRegen",
+        "aggregated": true,
+        "modTargets": [
+          "hpRegen"
+        ],
+        "externalRefs": 0,
+        "internalReads": 1
+      },
+      {
+        "key": "killHeal",
+        "aggregated": true,
+        "modTargets": [
+          "killHeal"
+        ],
+        "externalRefs": 0,
+        "internalReads": 3
+      },
+      {
+        "key": "knockbackFlat",
+        "aggregated": true,
+        "modTargets": [
+          "knockbackFlat"
+        ],
+        "externalRefs": 5,
+        "internalReads": 0
+      },
+      {
+        "key": "knockbackMult",
+        "aggregated": true,
+        "modTargets": [
+          "knockbackMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 1
+      },
+      {
+        "key": "lifesteal",
+        "aggregated": true,
+        "modTargets": [
+          "lifesteal"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "lowHpDamageMult",
+        "aggregated": true,
+        "modTargets": [
+          "lowHpDamageMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "lowHpReduction",
+        "aggregated": true,
+        "modTargets": [
+          "lowHpReduction"
+        ],
+        "externalRefs": 0,
+        "internalReads": 3
+      },
+      {
+        "key": "lowHpThreshold",
+        "aggregated": true,
+        "modTargets": [
+          "lowHpThreshold"
+        ],
+        "externalRefs": 0,
+        "internalReads": 1
+      },
+      {
+        "key": "magMult",
+        "aggregated": true,
+        "modTargets": [
+          "magMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "maxHpBonus",
+        "aggregated": true,
+        "modTargets": [
+          "maxHpBonus"
+        ],
+        "externalRefs": 16,
+        "internalReads": 1
+      },
+      {
+        "key": "maxMpBonus",
+        "aggregated": true,
+        "modTargets": [
+          "maxMpBonus"
+        ],
+        "externalRefs": 16,
+        "internalReads": 0
+      },
+      {
+        "key": "mpCostMult",
+        "aggregated": true,
+        "modTargets": [
+          "mpCostMult"
+        ],
+        "externalRefs": 1,
+        "internalReads": 0
+      },
+      {
+        "key": "mpRegenMult",
+        "aggregated": true,
+        "modTargets": [
+          "mpRegenMult"
+        ],
+        "externalRefs": 1,
+        "internalReads": 1
+      },
+      {
+        "key": "mpSteal",
+        "aggregated": true,
+        "modTargets": [
+          "mpSteal"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "nightReduction",
+        "aggregated": true,
+        "modTargets": [
+          "nightReduction"
+        ],
+        "externalRefs": 0,
+        "internalReads": 3
+      },
+      {
+        "key": "noiseMult",
+        "aggregated": true,
+        "modTargets": [
+          "noiseMult"
+        ],
+        "externalRefs": 2,
+        "internalReads": 1
+      },
+      {
+        "key": "percentReduction",
+        "aggregated": true,
+        "modTargets": [
+          "percentReduction"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "pierce",
+        "aggregated": true,
+        "modTargets": [
+          "pierce"
+        ],
+        "externalRefs": 6,
+        "internalReads": 0
+      },
+      {
+        "key": "rangeMult",
+        "aggregated": true,
+        "modTargets": [
+          "rangeMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 1
+      },
+      {
+        "key": "recoilMult",
+        "aggregated": true,
+        "modTargets": [
+          "recoilMult"
+        ],
+        "externalRefs": 1,
+        "internalReads": 0
+      },
+      {
+        "key": "reductionFlat",
+        "aggregated": true,
+        "modTargets": [
+          "reductionFlat"
+        ],
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "key": "reflectDamage",
+        "aggregated": true,
+        "modTargets": [
+          "reflectDamage"
+        ],
+        "externalRefs": 0,
+        "internalReads": 3
+      },
+      {
+        "key": "reloadMult",
+        "aggregated": true,
+        "modTargets": [
+          "reloadMult"
+        ],
+        "externalRefs": 1,
+        "internalReads": 0
+      },
+      {
+        "key": "speedMult",
+        "aggregated": true,
+        "modTargets": [
+          "speedMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 1
+      },
+      {
+        "key": "spellPowerMult",
+        "aggregated": true,
+        "modTargets": [
+          "spellPowerMult"
+        ],
+        "externalRefs": 3,
+        "internalReads": 0
+      },
+      {
+        "key": "spreadMult",
+        "aggregated": true,
+        "modTargets": [
+          "spreadMult"
+        ],
+        "externalRefs": 1,
+        "internalReads": 0
+      },
+      {
+        "key": "stationaryMult",
+        "aggregated": true,
+        "modTargets": [
+          "stationaryMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 0
+      },
+      {
+        "key": "status",
+        "aggregated": true,
+        "modTargets": [
+          "status"
+        ],
+        "externalRefs": 33,
+        "internalReads": 5
+      },
+      {
+        "key": "weightMult",
+        "aggregated": true,
+        "modTargets": [
+          "weightMult"
+        ],
+        "externalRefs": 0,
+        "internalReads": 1
+      },
+      {
+        "key": "weightPenaltyRelief",
+        "aggregated": true,
+        "modTargets": [
+          "weightPenaltyRelief"
+        ],
+        "externalRefs": 6,
+        "internalReads": 1
+      },
+      {
+        "key": "woodcut",
+        "aggregated": true,
+        "modTargets": [
+          "woodcut"
+        ],
+        "externalRefs": 1,
+        "internalReads": 0
+      }
+    ],
+    "modFields": [
+      {
+        "field": "alertedMult",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "ammoSaveChance",
+        "externalRefs": 0,
+        "internalReads": 0
+      },
+      {
+        "field": "aoeMult",
+        "externalRefs": 2,
+        "internalReads": 0
+      },
+      {
+        "field": "bagBonus",
+        "externalRefs": 1,
+        "internalReads": 1
+      },
+      {
+        "field": "burnDurationAdd",
+        "externalRefs": 0,
+        "internalReads": 0
+      },
+      {
+        "field": "burnPowerMult",
+        "externalRefs": 0,
+        "internalReads": 0
+      },
+      {
+        "field": "burnResist",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "chainBonus",
+        "externalRefs": 1,
+        "internalReads": 0
+      },
+      {
+        "field": "coldResist",
+        "externalRefs": 0,
+        "internalReads": 1
+      },
+      {
+        "field": "combo",
+        "externalRefs": 10,
+        "internalReads": 3
+      },
+      {
+        "field": "critChance",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "critDamageMult",
+        "externalRefs": 0,
+        "internalReads": 1
+      },
+      {
+        "field": "deathSave",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "dodgeChance",
+        "externalRefs": 0,
+        "internalReads": 3
+      },
+      {
+        "field": "dotResist",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "durabilitySave",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "executeMult",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "extraLootChance",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "falloffBoost",
+        "externalRefs": 1,
+        "internalReads": 0
+      },
+      {
+        "field": "firstStrikeMult",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "frostDurationMult",
+        "externalRefs": 0,
+        "internalReads": 0
+      },
+      {
+        "field": "hpRegen",
+        "externalRefs": 0,
+        "internalReads": 1
+      },
+      {
+        "field": "killHeal",
+        "externalRefs": 0,
+        "internalReads": 3
+      },
+      {
+        "field": "knockbackFlat",
+        "externalRefs": 5,
+        "internalReads": 0
+      },
+      {
+        "field": "lifesteal",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "lowHpDamageMult",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "lowHpReduction",
+        "externalRefs": 0,
+        "internalReads": 3
+      },
+      {
+        "field": "lowHpThreshold",
+        "externalRefs": 0,
+        "internalReads": 1
+      },
+      {
+        "field": "magMult",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "maxHpBonus",
+        "externalRefs": 16,
+        "internalReads": 1
+      },
+      {
+        "field": "maxMpBonus",
+        "externalRefs": 16,
+        "internalReads": 0
+      },
+      {
+        "field": "mpSteal",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "nightReduction",
+        "externalRefs": 0,
+        "internalReads": 3
+      },
+      {
+        "field": "percentReduction",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "pierce",
+        "externalRefs": 6,
+        "internalReads": 0
+      },
+      {
+        "field": "reductionFlat",
+        "externalRefs": 0,
+        "internalReads": 2
+      },
+      {
+        "field": "reflectDamage",
+        "externalRefs": 0,
+        "internalReads": 3
+      },
+      {
+        "field": "reloadMult",
+        "externalRefs": 1,
+        "internalReads": 0
+      },
+      {
+        "field": "status",
+        "externalRefs": 33,
+        "internalReads": 5
+      },
+      {
+        "field": "weightPenaltyRelief",
+        "externalRefs": 6,
+        "internalReads": 1
+      },
+      {
+        "field": "woodcut",
+        "externalRefs": 1,
+        "internalReads": 0
+      }
+    ]
+  },
+  "garden": {
+    "entries": [
+      {
+        "key": 1,
+        "cost": {
+          "木材": 15,
+          "鉄くず": 10,
+          "ボルト": 8,
+          "ネジ": 8
+        }
+      },
+      {
+        "key": 1,
+        "cost": {
+          "木材": 30,
+          "鉄くず": 20,
+          "ボルト": 15,
+          "ネジ": 15,
+          "高品質金属": 3
+        }
+      },
+      {
+        "key": 1,
+        "cost": {
+          "木材": 65,
+          "鉄くず": 40,
+          "ボルト": 25,
+          "ネジ": 25,
+          "高品質金属": 8,
+          "電子部品": 5,
+          "加工金属": 5
+        }
+      },
+      {
+        "key": 1,
+        "cost": {
+          "木材": 120,
+          "鉄くず": 75,
+          "ボルト": 40,
+          "ネジ": 40,
+          "高品質金属": 18,
+          "加工金属": 15,
+          "電子部品": 12,
+          "回路基板": 4,
+          "ケーブル": 8,
+          "バッテリー": 8
+        }
+      },
+      {
+        "key": 1,
+        "cost": {
+          "木材": 220,
+          "鉄くず": 140,
+          "ボルト": 70,
+          "ネジ": 70,
+          "高品質金属": 35,
+          "加工金属": 35,
+          "電子部品": 30,
+          "回路基板": 12,
+          "ケーブル": 18,
+          "バッテリー": 14,
+          "ガラス": 15,
+          "接着剤": 18
+        }
+      },
+      {
+        "key": 1,
+        "cost": {
+          "木材": 400,
+          "鉄くず": 260,
+          "ボルト": 100,
+          "ネジ": 100,
+          "高品質金属": 70,
+          "加工金属": 70,
+          "電子部品": 60,
+          "回路基板": 25,
+          "ケーブル": 35,
+          "バッテリー": 30,
+          "ガラス": 30,
+          "強化布": 20,
+          "合成皮革": 20,
+          "精密機械部品": 6
+        }
+      },
+      {
+        "key": 1,
+        "cost": {
+          "木材": 720,
+          "鉄くず": 470,
+          "ボルト": 160,
+          "ネジ": 160,
+          "高品質金属": 140,
+          "加工金属": 150,
+          "電子部品": 120,
+          "回路基板": 55,
+          "ケーブル": 75,
+          "バッテリー": 65,
+          "ガラス": 65,
+          "強化布": 50,
+          "合成皮革": 50,
+          "精密機械部品": 20,
+          "駆動ユニット": 12,
+          "高性能電池": 10,
+          "合成補強材": 12
+        }
+      },
+      {
+        "key": 1,
+        "cost": {
+          "木材": 1300,
+          "鉄くず": 850,
+          "ボルト": 250,
+          "ネジ": 250,
+          "高品質金属": 280,
+          "加工金属": 300,
+          "電子部品": 250,
+          "回路基板": 130,
+          "ケーブル": 160,
+          "バッテリー": 140,
+          "ガラス": 130,
+          "強化布": 110,
+          "合成皮革": 110,
+          "精密機械部品": 50,
+          "駆動ユニット": 30,
+          "高性能電池": 28,
+          "電子制御部品": 25,
+          "センサーユニット": 12,
+          "強化素材": 10
+        }
+      },
+      {
+        "key": 1,
+        "cost": {
+          "木材": 2400,
+          "鉄くず": 1600,
+          "ボルト": 400,
+          "ネジ": 400,
+          "高品質金属": 500,
+          "加工金属": 550,
+          "電子部品": 500,
+          "回路基板": 300,
+          "ケーブル": 350,
+          "バッテリー": 300,
+          "ガラス": 300,
+          "強化布": 250,
+          "合成皮革": 250,
+          "精密機械部品": 150,
+          "駆動ユニット": 90,
+          "高性能電池": 90,
+          "電子制御部品": 80,
+          "センサーユニット": 50,
+          "光学ユニット": 20,
+          "化学試薬セット": 30,
+          "合成補強材": 50,
+          "強化素材": 25
+        }
+      }
+    ]
+  },
+  "facilities": [
+    "storage",
+    "shop",
+    "workbench",
+    "workshop",
+    "maintenance",
+    "medical",
+    "kitchen",
+    "research"
+  ],
+  "docChanged": [],
+  "anomalies": [
+    {
+      "kind": "garden.duplicate-key",
+      "detail": "GARDEN_UPGRADE_COSTS のキー 1 が 9 回定義されている（JS では最後の1件だけが残り、他の到達レベルのコストが消える）"
+    },
+    {
+      "kind": "option.fx-no-consumer",
+      "detail": "fx.ammoSaveChance（集計先: ammoSaveChance）は集計されるが、消費側の参照が内外どちらにも無い（効果が消費されていない疑い）"
+    },
+    {
+      "kind": "option.fx-no-consumer",
+      "detail": "fx.burnDurationAdd（集計先: burnDurationAdd）は集計されるが、消費側の参照が内外どちらにも無い（効果が消費されていない疑い）"
+    },
+    {
+      "kind": "option.fx-no-consumer",
+      "detail": "fx.burnPowerMult（集計先: burnPowerMult）は集計されるが、消費側の参照が内外どちらにも無い（効果が消費されていない疑い）"
+    },
+    {
+      "kind": "option.fx-no-consumer",
+      "detail": "fx.elementalMult（集計先: elementalMult）は集計されるが、消費側の参照が内外どちらにも無い（効果が消費されていない疑い）"
+    },
+    {
+      "kind": "option.fx-no-consumer",
+      "detail": "fx.frostDurationMult（集計先: frostDurationMult）は集計されるが、消費側の参照が内外どちらにも無い（効果が消費されていない疑い）"
+    },
+    {
+      "kind": "option.fx-no-consumer",
+      "detail": "fx.stationaryMult（集計先: stationaryMult）は集計されるが、消費側の参照が内外どちらにも無い（効果が消費されていない疑い）"
+    },
+    {
+      "kind": "option.mod-no-consumer",
+      "detail": "集計フィールド ammoSaveChance は消費側の参照が内外どちらにも無い"
+    },
+    {
+      "kind": "option.mod-no-consumer",
+      "detail": "集計フィールド burnDurationAdd は消費側の参照が内外どちらにも無い"
+    },
+    {
+      "kind": "option.mod-no-consumer",
+      "detail": "集計フィールド burnPowerMult は消費側の参照が内外どちらにも無い"
+    },
+    {
+      "kind": "option.mod-no-consumer",
+      "detail": "集計フィールド frostDurationMult は消費側の参照が内外どちらにも無い"
+    },
+    {
+      "kind": "garden.doc-code-mismatch",
+      "detail": "畑コスト Lv2: 設計書「木材150、鉄くず100、ボルト80、ネジ80」≠ コード出現順1件目「木材15、鉄くず10、ボルト8、ネジ8」（キー=1）"
+    },
+    {
+      "kind": "garden.doc-code-mismatch",
+      "detail": "畑コスト Lv3: 設計書「木材300、鉄くず200、ボルト150、ネジ150、高品質金属30」≠ コード出現順2件目「木材30、鉄くず20、ボルト15、ネジ15、高品質金属3」（キー=1）"
+    },
+    {
+      "kind": "garden.doc-code-mismatch",
+      "detail": "畑コスト Lv4: 設計書「木材650、鉄くず400、ボルト250、ネジ250、高品質金属80、電子部品50、加工金属50」≠ コード出現順3件目「木材65、鉄くず40、ボルト25、ネジ25、高品質金属8、電子部品5、加工金属5」（キー=1）"
+    },
+    {
+      "kind": "garden.doc-code-mismatch",
+      "detail": "畑コスト Lv5: 設計書「木材1200、鉄くず750、ボルト400、ネジ400、高品質金属180、加工金属150、電子部品120、回路基板40、ケーブル80、バッテリー80」≠ コード出現順4件目「木材120、鉄くず75、ボルト40、ネジ40、高品質金属18、加工金属15、電子部品12、回路基板4、ケーブル8、バッテリー8」（キー=1）"
+    },
+    {
+      "kind": "garden.doc-code-mismatch",
+      "detail": "畑コスト Lv6: 設計書「木材2200、鉄くず1400、ボルト700、ネジ700、高品質金属350、加工金属350、電子部品300、回路基板120、ケーブル180、バッテリー140、ガラス150、接着剤180」≠ コード出現順5件目「木材220、鉄くず140、ボルト70、ネジ70、高品質金属35、加工金属35、電子部品30、回路基板12、ケーブル18、バッテリー14、ガラス15、接着剤18」（キー=1）"
+    },
+    {
+      "kind": "garden.doc-code-mismatch",
+      "detail": "畑コスト Lv7: 設計書「木材4000、鉄くず2600、ボルト1000、ネジ1000、高品質金属700、加工金属700、電子部品600、回路基板250、ケーブル350、バッテリー300、ガラス300、強化布200、合成皮革200、精密機械部品60」≠ コード出現順6件目「木材400、鉄くず260、ボルト100、ネジ100、高品質金属70、加工金属70、電子部品60、回路基板25、ケーブル35、バッテリー30、ガラス30、強化布20、合成皮革20、精密機械部品6」（キー=1）"
+    },
+    {
+      "kind": "garden.doc-code-mismatch",
+      "detail": "畑コスト Lv8: 設計書「木材7200、鉄くず4700、ボルト1600、ネジ1600、高品質金属1400、加工金属1500、電子部品1200、回路基板550、ケーブル750、バッテリー650、ガラス650、強化布500、合成皮革500、精密機械部品200、駆動ユニット120、高性能電池100、合成補強材120」≠ コード出現順7件目「木材720、鉄くず470、ボルト160、ネジ160、高品質金属140、加工金属150、電子部品120、回路基板55、ケーブル75、バッテリー65、ガラス65、強化布50、合成皮革50、精密機械部品20、駆動ユニット12、高性能電池10、合成補強材12」（キー=1）"
+    },
+    {
+      "kind": "garden.doc-code-mismatch",
+      "detail": "畑コスト Lv9: 設計書「木材13000、鉄くず8500、ボルト2500、ネジ2500、高品質金属2800、加工金属3000、電子部品2500、回路基板1300、ケーブル1600、バッテリー1400、ガラス1300、強化布1100、合成皮革1100、精密機械部品500、駆動ユニット300、高性能電池280、電子制御部品250、センサーユニット120、強化素材100」≠ コード出現順8件目「木材1300、鉄くず850、ボルト250、ネジ250、高品質金属280、加工金属300、電子部品250、回路基板130、ケーブル160、バッテリー140、ガラス130、強化布110、合成皮革110、精密機械部品50、駆動ユニット30、高性能電池28、電子制御部品25、センサーユニット12、強化素材10」（キー=1）"
+    },
+    {
+      "kind": "garden.doc-code-mismatch",
+      "detail": "畑コスト Lv10: 設計書「木材24000、鉄くず16000、ボルト4000、ネジ4000、高品質金属5000、加工金属5500、電子部品5000、回路基板3000、ケーブル3500、バッテリー3000、ガラス3000、強化布2500、合成皮革2500、精密機械部品1500、駆動ユニット900、高性能電池900、電子制御部品800、センサーユニット500、光学ユニット200、化学試薬セット300、合成補強材500、強化素材250」≠ コード出現順9件目「木材2400、鉄くず1600、ボルト400、ネジ400、高品質金属500、加工金属550、電子部品500、回路基板300、ケーブル350、バッテリー300、ガラス300、強化布250、合成皮革250、精密機械部品150、駆動ユニット90、高性能電池90、電子制御部品80、センサーユニット50、光学ユニット20、化学試薬セット30、合成補強材50、強化素材25」（キー=1）"
+    }
+  ]
+}
