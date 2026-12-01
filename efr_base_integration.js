@@ -16,8 +16,7 @@
         {"鉄くず":3},
         {"木材":4,"布":2,"松材":1,"麻縄":1,"ロープ":1},
         {"木材":4,"金属板":2,"金属部品":1,"杉材":2,"綿布":1,"革":1},
-        {"加工金属":2,"木材":3,"革":2,"集成材":1,"収納ポーチ":1,"ヒンジ":2,"竹材":1,"補強ストラップ":1,"木製フレーム":1},
-        {"加工金属":3,"木材":3,"強化素材":1,"回路基板":1,"合板材":1,"金属ケース":1,"防水シート":1,"牛革":1,"滑車":1,"フェルト":1}
+        {"加工金属":2,"木材":3,"革":2,"集成材":1,"収納ポーチ":1,"ヒンジ":2,"竹材":1,"補強ストラップ":1,"木製フレーム":1}
       ]
     },
     shop:{
@@ -600,12 +599,12 @@
     {name:"MP5SD",facility:"workshop",level:3,cost:{"鉄くず":5,"ネジ":4,"火薬":3,"高品質金属":2,"防錆コーティング":1,"繊維":2},make:()=>({name:"MP5SD",kind:"firearm",damage:17,range:255,cooldown:0.1,magSize:28,ammoType:"9mm",weight:2.6,durability:90,maxDurability:90,ammo:0,mods:[],slots:3})},
     {name:"MP5",facility:"workshop",level:3,cost:{"鉄くず":5,"ネジ":4,"火薬":3,"高品質金属":2,"センサー":1},make:()=>({name:"MP5",kind:"firearm",damage:19,range:285,cooldown:0.12,magSize:26,ammoType:"9mm",weight:2.9,durability:95,maxDurability:95,ammo:0,mods:[],slots:3})},
     {name:"ベクター",facility:"workshop",level:3,cost:{"鉄くず":5,"ネジ":4,"火薬":3,"高品質金属":2,"複合繊維材":1},make:()=>({name:"ベクター",kind:"firearm",damage:23,range:275,cooldown:0.1,magSize:34,ammoType:"9mm",weight:3.1,durability:105,maxDurability:105,ammo:0,mods:[],slots:3})},
-    {name:"モスバーグ 500",facility:"workshop",level:2,cost:{"鉄くず":4,"ネジ":3,"火薬":2,"金属パイプ":1},make:()=>({name:"モスバーグ 500",kind:"firearm",damage:46,range:175,cooldown:0.75,magSize:4,ammoType:"12ゲージ",weight:3.6,durability:75,maxDurability:75,ammo:0,mods:[],slots:3})},
-    {name:"M870",facility:"workshop",level:2,cost:{"鉄くず":4,"ネジ":3,"火薬":2,"樫材":2},make:()=>({name:"M870",kind:"firearm",damage:54,range:205,cooldown:0.85,magSize:5,ammoType:"12ゲージ",weight:4,durability:85,maxDurability:85,ammo:0,mods:[],slots:3})},
-    {name:"Saiga-12",facility:"workshop",level:3,cost:{"鉄くず":5,"ネジ":4,"火薬":3,"高品質金属":2,"金属ケース":1},make:()=>({name:"Saiga-12",kind:"firearm",damage:55,range:195,cooldown:0.85,magSize:8,ammoType:"12ゲージ",weight:4.6,durability:85,maxDurability:85,ammo:0,mods:[],slots:3})},
-    {name:"AA-12",facility:"workshop",level:3,cost:{"鉄くず":5,"ネジ":4,"火薬":3,"高品質金属":2,"駆動ユニット":1},make:()=>({name:"AA-12",kind:"firearm",damage:48,range:185,cooldown:0.45,magSize:7,ammoType:"12ゲージ",weight:4.4,durability:85,maxDurability:85,ammo:0,mods:[],slots:3})},
-    {name:"ベネリ M4",facility:"workshop",level:3,cost:{"鉄くず":5,"ネジ":4,"火薬":3,"高品質金属":2,"レンズ":1},make:()=>({name:"ベネリ M4",kind:"firearm",damage:58,range:210,cooldown:0.9,magSize:5,ammoType:"12ゲージ",weight:4.3,durability:90,maxDurability:90,ammo:0,mods:[],slots:3})},
-    {name:"SPAS-12",facility:"workshop",level:4,cost:{"鉄くず":6,"ネジ":5,"火薬":4,"高品質金属":3,"装甲板":1},make:()=>({name:"SPAS-12",kind:"firearm",damage:60,range:200,cooldown:0.8,magSize:7,ammoType:"12ゲージ",weight:4.5,durability:100,maxDurability:100,ammo:0,mods:[],slots:3})},
+    {name:"モスバーグ 500",facility:"workshop",level:2,cost:{"鉄くず":4,"ネジ":3,"火薬":2,"金属パイプ":1},make:()=>({name:"モスバーグ 500",kind:"firearm",damage:46,range:175,cooldown:0.75,magSize:4,ammoType:"12ゲージ",pellets:6,weight:3.6,durability:75,maxDurability:75,ammo:0,mods:[],slots:3})},
+    {name:"M870",facility:"workshop",level:2,cost:{"鉄くず":4,"ネジ":3,"火薬":2,"樫材":2},make:()=>({name:"M870",kind:"firearm",damage:54,range:205,cooldown:0.85,magSize:5,ammoType:"12ゲージ",pellets:6,weight:4,durability:85,maxDurability:85,ammo:0,mods:[],slots:3})},
+    {name:"Saiga-12",facility:"workshop",level:3,cost:{"鉄くず":5,"ネジ":4,"火薬":3,"高品質金属":2,"金属ケース":1},make:()=>({name:"Saiga-12",kind:"firearm",damage:55,range:195,cooldown:0.85,magSize:8,ammoType:"12ゲージ",pellets:6,weight:4.6,durability:85,maxDurability:85,ammo:0,mods:[],slots:3})},
+    {name:"AA-12",facility:"workshop",level:3,cost:{"鉄くず":5,"ネジ":4,"火薬":3,"高品質金属":2,"駆動ユニット":1},make:()=>({name:"AA-12",kind:"firearm",damage:48,range:185,cooldown:0.45,magSize:7,ammoType:"12ゲージ",pellets:6,weight:4.4,durability:85,maxDurability:85,ammo:0,mods:[],slots:3})},
+    {name:"ベネリ M4",facility:"workshop",level:3,cost:{"鉄くず":5,"ネジ":4,"火薬":3,"高品質金属":2,"レンズ":1},make:()=>({name:"ベネリ M4",kind:"firearm",damage:58,range:210,cooldown:0.9,magSize:5,ammoType:"12ゲージ",pellets:6,weight:4.3,durability:90,maxDurability:90,ammo:0,mods:[],slots:3})},
+    {name:"SPAS-12",facility:"workshop",level:4,cost:{"鉄くず":6,"ネジ":5,"火薬":4,"高品質金属":3,"装甲板":1},make:()=>({name:"SPAS-12",kind:"firearm",damage:60,range:200,cooldown:0.8,magSize:7,ammoType:"12ゲージ",pellets:6,weight:4.5,durability:100,maxDurability:100,ammo:0,mods:[],slots:3})},
     {name:"AKS-74U",facility:"workshop",level:2,cost:{"鉄くず":4,"ネジ":3,"火薬":2,"アルミ片":3},make:()=>({name:"AKS-74U",kind:"firearm",damage:21,range:290,cooldown:0.12,magSize:24,ammoType:"5.56mm",weight:3.2,durability:95,maxDurability:95,ammo:0,mods:[],slots:3})},
     {name:"AK-47",facility:"workshop",level:2,cost:{"鉄くず":4,"ネジ":3,"火薬":2,"防錆剤":1},make:()=>({name:"AK-47",kind:"firearm",damage:22,range:280,cooldown:0.15,magSize:30,ammoType:"5.56mm",weight:3.8,durability:85,maxDurability:85,ammo:0,mods:[],slots:3})},
     {name:"SCAR-H",facility:"workshop",level:3,cost:{"鉄くず":5,"ネジ":4,"火薬":3,"高品質金属":2,"金属フレーム":1},make:()=>({name:"SCAR-H",kind:"firearm",damage:27,range:315,cooldown:0.15,magSize:34,ammoType:"5.56mm",weight:3.9,durability:105,maxDurability:105,ammo:0,mods:[],slots:3})},
@@ -2707,7 +2706,7 @@
     if(!f||!isFacilityBuilt(key))return {};
     const lv=facilityLevel(key);
     if(lv>=Number(f.max||0))return {};
-    return clone(f.cost?.[key==="storage"?lv:lv-1]||{});
+    return clone(f.cost?.[lv-1]||{});
   }
 
   function storageCapacity(){

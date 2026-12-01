@@ -2053,24 +2053,13 @@
 
       if(animal.type==="owl"||animal.type==="bat")nightAdapted=true;
 
-      const environment=
-        String(
-          g?.world?.environment||""
-        ).toLowerCase();
-
       vision=Math.max(
         vision,
         (type.vision||0)+
         skillLevel("scout",animal.id)*35+
         skillLevel("keenEye",animal.id)*25+
         skillLevel("nightSight",animal.id)*20+
-        skillLevel("pathfinder",animal.id)*20+
-        (
-          environment==="water"
-            ? skillLevel("diveSense",animal.id)*30+
-              skillLevel("currentSense",animal.id)*25
-            : 0
-        )
+        skillLevel("pathfinder",animal.id)*20
       );
 
       enemyVision=Math.min(

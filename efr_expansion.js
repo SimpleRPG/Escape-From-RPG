@@ -596,6 +596,7 @@
     ]
   };
   const item = (name,kind,extra={}) => ({name,kind,slots:1,weight:1,...extra});
+  const SHOTGUN_NAMES=new Set(["ショットガン","モスバーグ 500","M870","Saiga-12","AA-12","ベネリ M4","SPAS-12"]);
   const weapon = name => {
     const v=C.weapons.find(x=>x[0]===name);
     if(!v)return null;
@@ -620,7 +621,7 @@
         knockback:v[9]||0,
         ammo:0,
         mods:[],
-        ...(v[0]==="ショットガン"?{pellets:6}:{})
+        ...(SHOTGUN_NAMES.has(v[0])?{pellets:6}:{})
       }
     );
 
