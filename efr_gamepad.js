@@ -482,6 +482,46 @@
     return "none";
   }
 
+  /* ---------- 要素の発火 ---------- */
+
+  // ゲーム側の発火は pointerup 主体＋click の400ms重複排除が前提
+  // （レイドインベントリ bindInventoryGridEvents、出撃準備パネル、
+  // bindTap）。素の click() だけだと「処理済み」として時刻が記録
+  // され、次のパッド操作の click が400ms以内だと呑まれてしまう
+  // （選択したつもりの品と別の品にアクションが向く事故も起きる）。
+  // タッチと同じ pointerdown→pointerup→click の列を送ることで、
+  // pointerup 側で確実に処理され、後続の click はゲーム側の
+  // 重複排除が設計どおりに呑む。click 専用リスナ（情報バーの
+  // ボタン等）には最後の click が届くので、どちらでも1回だけ発火する。
+  function tapElement(el) {
+    if (!el) return;
+    if (
+      typeof el.dispatchEvent !== "function" ||
+      typeof PointerEvent !== "function" ||
+      typeof MouseEvent !== "function"
+    ) {
+      el.click();
+      return;
+    }
+    const init = {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      pointerType: "touch",
+      isPrimary: true,
+      button: 0,
+      clientX: 0,
+      clientY: 0,
+    };
+    try {
+      el.dispatchEvent(new PointerEvent("pointerdown", init));
+      el.dispatchEvent(new PointerEvent("pointerup", init));
+      el.dispatchEvent(new MouseEvent("click", init));
+    } catch (error) {
+      el.click();
+    }
+  }
+
   /* ---------- 探索 ---------- */
 
   function swapWeapon() {
@@ -498,11 +538,11 @@
 
   function interact() {
     const btn = document.getElementById("interactBtn");
-    if (btn && !btn.classList.contains("hidden")) btn.click();
+    if (btn && !btn.classList.contains("hidden")) tapElement(btn);
   }
 
   function openBag() {
-    document.getElementById("inventoryBtn")?.click();
+    tapElement(document.getElementById("inventoryBtn"));
   }
 
   // 照準方向・射程内の最も照準に近い敵（近接技の対象選定と同じ物差し）。
@@ -1121,7 +1161,7 @@
     if (events.down.includes(BTN.CROSS)) {
       const btn = stripButtons()[stripFocus.index];
       exitStripFocus();
-      btn?.click();
+      tapElement(btn);
     } else if (events.down.includes(BTN.CIRCLE)) {
       exitStripFocus();
     }
@@ -1204,11 +1244,11 @@
   // 実行は全てゲーム自身のボタン経由（規則は複製しない）。
   function ensureSelectedAndStripAction(focus, actions) {
     if (!focus || focus.empty || !focus.el) return false;
-    if (!focus.el.classList.contains("efrSelected")) focus.el.click();
+    if (!focus.el.classList.contains("efrSelected")) tapElement(focus.el);
     for (const action of actions) {
       const btn = stripActionButton(action);
       if (btn) {
-        btn.click();
+        tapElement(btn);
         return true;
       }
     }
@@ -1233,6 +1273,10 @@
     const focus = resolveGridFocus(session, panels);
     if (!focus || focus.empty) return;
     if (contextName === "loadout") {
+      if (focus.panel.key === "equip") {
+        loadoutEquipTransferAction(focus);
+        return;
+      }
       loadoutTransferAction(focus);
       return;
     }
@@ -1242,6 +1286,39 @@
       // バッグ／装備→ルートへ戻す（コンテナが開いている時だけ
       // 情報バーに現れる。無ければ何も起きない）。
       ensureSelectedAndStripAction(focus, ["toLoot"]);
+    }
+  }
+
+  // 出撃準備の△（装備枠が焦点の時）: 装備中の品を、持込→倉庫の
+  // 順に「最初に収まるマス」へ外す。装備枠はゲームの転送選択
+  // （transferSelection source:"equipment"）に対応する焦点で、
+  // セル側のタップ転送をそのまま使う。バッグは転送元にできない
+  // （ゲーム側の規則どおり対象外）。
+  function loadoutEquipTransferAction(focus) {
+    const slotEl = focus.el;
+    if (!slotEl) return;
+    const slotKey = slotEl.dataset.equipmentSlot;
+    if (!slotKey || slotKey === "backpack") return;
+    const item = G()?.save?.equipment?.[slotKey];
+    if (!item) return;
+    if (!slotEl.classList.contains("efrSelected")) tapElement(slotEl);
+    if (!slotEl.classList.contains("efrSelected")) return;
+    const size = window.EFRGrid?.size?.(item) || [1, 1];
+    for (const destKey of ["carry", "stash"]) {
+      const destPanel = loadoutPanels().find(p => p.key === destKey);
+      const destScan = destPanel ? scanCellGrid(destPanel.container()) : null;
+      if (!destScan) continue;
+      const fit = firstFitCell(
+        destScan.items,
+        destScan.cols,
+        destScan.rows,
+        destScan.capacity,
+        size[0],
+        size[1]
+      );
+      if (!fit) continue;
+      tapElement(destScan.cellMap.get(fit.x + "," + fit.y));
+      return;
     }
   }
 
@@ -1271,9 +1348,9 @@
     );
     if (!fit) return;
     if (!focus.item.el.classList.contains("efrSelected")) {
-      focus.item.el.click();
+      tapElement(focus.item.el);
     }
-    destScan.cellMap.get(fit.x + "," + fit.y)?.click();
+    tapElement(destScan.cellMap.get(fit.x + "," + fit.y));
   }
 
   function loadoutItemObject(focus) {
@@ -1316,9 +1393,9 @@
     );
     if (!slotEl) return;
     if (!focus.item.el.classList.contains("efrSelected")) {
-      focus.item.el.click();
+      tapElement(focus.item.el);
     }
-    slotEl.click();
+    tapElement(slotEl);
   }
 
   /* ----- グリッド画面のフレーム処理 ----- */
@@ -1328,7 +1405,7 @@
     for (const id of HUB_SUBMODALS) {
       const modal = document.getElementById(id);
       if (isVisible(modal)) {
-        if (events.down.includes(BTN.CIRCLE)) modal.click();
+        if (events.down.includes(BTN.CIRCLE)) tapElement(modal);
         clearGridHighlightOnly();
         return;
       }
@@ -1384,7 +1461,7 @@
         ) {
           enterStripFocus();
         } else {
-          focus.el.click();
+          tapElement(focus.el);
         }
       }
       focus = resolveGridFocus(session, panels);
@@ -1405,15 +1482,15 @@
         window.EFRLoadout?.close?.();
       } else {
         const closeBtn = stripActionButton("close");
-        if (closeBtn) closeBtn.click();
-        else document.getElementById("closeInventoryBtn")?.click();
+        if (closeBtn) tapElement(closeBtn);
+        else tapElement(document.getElementById("closeInventoryBtn"));
       }
     }
     if (events.down.includes(BTN.OPTIONS)) {
       if (contextName === "loadout") {
         window.EFRLoadout?.close?.();
       } else {
-        document.getElementById("closeInventoryBtn")?.click();
+        tapElement(document.getElementById("closeInventoryBtn"));
       }
     }
   }
@@ -1469,9 +1546,9 @@
     cancel.classList.toggle("efrPadFocus", confirmFocus === 0);
     ok.classList.toggle("efrPadFocus", confirmFocus === 1);
     if (events.down.includes(BTN.CROSS)) {
-      (confirmFocus === 1 ? ok : cancel).click();
+      tapElement(confirmFocus === 1 ? ok : cancel);
     } else if (events.down.includes(BTN.CIRCLE)) {
-      cancel.click();
+      tapElement(cancel);
     }
   }
 
@@ -1502,7 +1579,7 @@
     for (const id of HUB_SUBMODALS) {
       const modal = document.getElementById(id);
       if (isVisible(modal)) {
-        if (events.down.includes(BTN.CIRCLE)) modal.click();
+        if (events.down.includes(BTN.CIRCLE)) tapElement(modal);
         return;
       }
     }
@@ -1523,11 +1600,11 @@
         );
         const next =
           (((current + dir) % tabs.length) + tabs.length) % tabs.length;
-        tabs[next].click();
+        tapElement(tabs[next]);
       }
     }
     if (events.down.includes(BTN.CIRCLE)) {
-      panel.querySelector("#efrHubClose")?.click();
+      tapElement(panel.querySelector("#efrHubClose"));
     }
   }
 

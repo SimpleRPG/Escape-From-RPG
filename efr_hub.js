@@ -478,9 +478,11 @@
       return [["容量",before+"マス",after+"マス"]];
     }
 
+    // レシピの実体は __recipes（efr_magic.js と同じ参照方法）。
+    // EXTRA_RECIPES という公開名は存在しない。
     const recipes=
-      Array.isArray(window.EFRContentExpansion?.EXTRA_RECIPES)
-        ? window.EFRContentExpansion.EXTRA_RECIPES
+      Array.isArray(window.EFRContentExpansion?.__recipes)
+        ? window.EFRContentExpansion.__recipes
         : [];
 
     const unlocked=recipes
@@ -3229,8 +3231,7 @@
         const selected=!protectedState&&storageSellSelection.has("stash:"+index);
         return `
           <div class="efrSlotItemBody">
-            <strong>${esc(itemName(item))}</strong>
-            <small>${esc(kindName(item))} / ${item?.slots||1}マス</small>
+            ${window.EFRItemIcons?.markup?.(item,true)||""}
             ${item?.amount?`<b class="efrSlotAmount">×${item.amount}</b>`:""}
             ${storageSellMode
               ? `<small>${protectedState?"売却保護中":selected?"✓ 選択中":"タップして選択"} / 売却価格：${itemSellPrice(item)}</small><button data-action="toggleStorageSaleProtection" data-sell-type="stash" data-index="${index}">${protectedState?"保護解除":"売却保護"}</button>`
@@ -5206,7 +5207,7 @@
 
   function renderCraft(){
     const queueRows=window.EFRBaseCore?.craftingQueue?.()||[];
-    const hasHandRecipes=(window.EFRContentExpansion?.EXTRA_RECIPES||[]).some(r=>r?.facility==="hand");
+    const hasHandRecipes=(window.EFRContentExpansion?.__recipes||[]).some(r=>r?.facility==="hand");
     if(!hasHandRecipes&&!["workbench","workshop","medical","kitchen"].some(facilityBuilt)&&!queueRows.length)return renderFacilityUnavailable("workbench");
     const x=X();
     const a=A();

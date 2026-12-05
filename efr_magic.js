@@ -2001,7 +2001,11 @@ function clearProjectiles(){
     select.value=String(safeSelected);
 
     const partBags=staffEditorBags();
-    spells.innerHTML=SPELLS.map(spell=>{
+    // 追加できるのは、文脈スコープ内（探索中＝探索の所持品のみ／
+    // 拠点＝倉庫＋持込）に魔法パーツとして所持している魔法だけ。
+    // カタログ全体は出さない（保存時の消費・返却は saveStaffEditor
+    // が従来どおりパーツ実物で行う）。
+    const ownedSpells=SPELLS.map(spell=>{
       const perBag=partBags
         .map(({bag,label})=>({
           label,
@@ -2012,20 +2016,18 @@ function clearProjectiles(){
         (sum,entry)=>sum+entry.count,
         0
       );
-      const inStaff=staffEditorConstruction.some(
-        node=>node.kind==="spell"&&node.id===spell.id
-      );
-      const note=held>0
-        ? " / パーツ×"+held+(
+      return {spell,perBag,held};
+    }).filter(entry=>entry.held>0);
+
+    spells.innerHTML=ownedSpells.length
+      ? ownedSpells.map(({spell,perBag,held})=>{
+      const note=" / パーツ×"+held+(
             partBags.length>1
               ? "（"+perBag
                   .map(entry=>entry.label+entry.count)
                   .join("・")+"）"
               : ""
-          )
-        : inStaff
-          ? ""
-          : " / パーツなし";
+          );
       return `
       <button
         type="button"
@@ -2035,7 +2037,11 @@ function clearProjectiles(){
         <small>${spell.cost}MP / ${spell.cast.toFixed(2)}秒${note}</small>
       </button>
     `;
-    }).join("");
+    }).join("")
+      : `<div class="efrStaffEditorEmpty">${
+          partBags.map(({label})=>label).filter(Boolean).join("・") ||
+          "所持品"
+        }に魔法パーツがありません</div>`;
 
     behaviors.innerHTML=Object.values(BEHAVIOR_PARTS).map(part=>`
       <button

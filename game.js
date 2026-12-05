@@ -3735,7 +3735,7 @@ function equipItem(item){
     }
 
     try{
-      inventoryGridLayout(nextLoot,player.backpackCapacity);
+      inventoryGridLayout(nextLoot,player.backpackCapacity,EFR_CARRY_GRID_COLUMNS);
     }catch(error){
       logMessage("ペットを交換するとバッグが満杯になります");
       inventoryGridFlash();
@@ -3778,7 +3778,7 @@ function equipItem(item){
     }
 
     try{
-      inventoryGridLayout(nextLoot,newCapacity);
+      inventoryGridLayout(nextLoot,newCapacity,EFR_CARRY_GRID_COLUMNS);
     }catch(error){
       logMessage("現在の荷物が新しいバッグに収まりません");
       inventoryGridFlash();
@@ -3812,7 +3812,7 @@ function equipItem(item){
   }
 
   try{
-    inventoryGridLayout(nextLoot,player.backpackCapacity);
+    inventoryGridLayout(nextLoot,player.backpackCapacity,EFR_CARRY_GRID_COLUMNS);
   }catch(error){
     logMessage("装備を交換するとバッグが満杯になります");
     inventoryGridFlash();
@@ -3828,7 +3828,7 @@ function equipItem(item){
   return true;
 }
 
-function equipLootItemFromSource(item){
+function equipLootItemFromSource(item,slot){
   const source=openContainer;
 
   if(
@@ -3847,7 +3847,16 @@ function equipLootItemFromSource(item){
   const temporaryItem=cloneItem(item);
   player.loot.push(temporaryItem);
 
-  if(!equipItem(temporaryItem)){
+  // ドラッグで特定の装備枠へ落とした時は、その枠へ装備する
+  // （バッグからの落下と同じ規則。ペットも equipItem 内で
+  // アクティブ枠を見るため、枠指定は tryEquipSelectedToSlot 経由で
+  // そのまま効く）。枠指定が無い呼び出し（情報バー等）は従来どおり。
+  const equipped=
+    slot
+      ? tryEquipSelectedToSlot(temporaryItem,slot)
+      : equipItem(temporaryItem);
+
+  if(!equipped){
     const rollbackIndex=player.loot.indexOf(temporaryItem);
 
     if(rollbackIndex>=0){
@@ -4719,7 +4728,7 @@ function inventoryGridCanPlace(placed,item,x,y,columns,capacity){
   });
 }
 
-function inventoryGridPack(items,capacity){
+function inventoryGridPack(items,capacity,fixedColumns){
   const list=Array.isArray(items)?items:[];
   const cap=Math.max(1,Math.floor(Number(capacity)||1));
   if(inventoryGridUsed(list)>cap)return null;
@@ -4737,7 +4746,12 @@ function inventoryGridPack(items,capacity){
     return bw*bh-aw*ah||Math.max(bw,bh)-Math.max(aw,ah)||a.index-b.index;
   });
 
-  for(const columns of inventoryGridColumnCandidates(cap,work.map(entry=>entry.item))){
+  const columnOptions=
+    Number.isInteger(fixedColumns) && fixedColumns>0
+      ? [fixedColumns]
+      : inventoryGridColumnCandidates(cap,work.map(entry=>entry.item));
+
+  for(const columns of columnOptions){
     const rows=Math.ceil(cap/columns);
     const placed=[];
     const positions=Array(list.length);
@@ -4774,7 +4788,7 @@ function inventoryGridPack(items,capacity){
   return null;
 }
 
-function inventoryGridLayout(items,capacity){
+function inventoryGridLayout(items,capacity,fixedColumns){
   const list=Array.isArray(items)?items:[];
   const cap=Math.max(1,Math.floor(Number(capacity)||1));
   let normalizedLegacy=false;
@@ -4788,7 +4802,10 @@ function inventoryGridLayout(items,capacity){
     }
   }
 
-  const columns=inventoryGridColumns(cap,list);
+  const columns=
+    Number.isInteger(fixedColumns) && fixedColumns>0
+      ? fixedColumns
+      : inventoryGridColumns(cap,list);
   const valid=list.every((item,index)=>
     inventoryGridCanPlace(
       list.slice(0,index),item,
@@ -4806,7 +4823,7 @@ function inventoryGridLayout(items,capacity){
     };
   }
 
-  const packed=inventoryGridPack(list,cap);
+  const packed=inventoryGridPack(list,cap,fixedColumns);
   if(!packed)throw new Error("GRID_LAYOUT_FAILED");
   let changed=normalizedLegacy;
   list.forEach((item,index)=>{
@@ -4834,12 +4851,15 @@ function inventoryGridUsed(items){
   },0);
 }
 
-function inventoryGridMove(items,capacity,index,x,y){
+function inventoryGridMove(items,capacity,index,x,y,fixedColumns){
   const list=Array.isArray(items)?items:[];
   const item=list[index];
   if(!item)return false;
   const cap=Math.max(1,Math.floor(Number(capacity)||1));
-  const columns=inventoryGridColumns(cap,list);
+  const columns=
+    Number.isInteger(fixedColumns) && fixedColumns>0
+      ? fixedColumns
+      : inventoryGridColumns(cap,list);
   const targetX=Math.floor(Number(x));
   const targetY=Math.floor(Number(y));
   if(!Number.isFinite(targetX)||!Number.isFinite(targetY))return false;
@@ -4860,7 +4880,7 @@ function inventoryGridMove(items,capacity,index,x,y){
   );
   clones[index].gridX=targetX;
   clones[index].gridY=targetY;
-  const packed=inventoryGridPack(clones,cap);
+  const packed=inventoryGridPack(clones,cap,fixedColumns);
   if(!packed){
     item.gridX=original.x;
     item.gridY=original.y;
@@ -4874,14 +4894,14 @@ function inventoryGridMove(items,capacity,index,x,y){
   return true;
 }
 
-function inventoryGridCanFit(items,capacity){
+function inventoryGridCanFit(items,capacity,fixedColumns){
   const clones=(Array.isArray(items)?items:[]).map(item=>
     typeof item==="string"
       ?{name:item,kind:"material",amount:1,slots:1}
       :Object.assign({},item)
   );
   try{
-    inventoryGridLayout(clones,capacity);
+    inventoryGridLayout(clones,capacity,fixedColumns);
     return true;
   }catch(error){
     return false;
@@ -4889,7 +4909,16 @@ function inventoryGridCanFit(items,capacity){
 }
 
 function inventoryGridFlash(){const target=document.querySelector(".efrSlotItem.efrSelected,.loadoutSlot.efrSelected,.efrPetCageCard.efrSelected,.loadoutKeySlot.efrSelected");if(!target)return;target.classList.remove("efrPlacementFailed");void target.offsetWidth;target.classList.add("efrPlacementFailed");window.setTimeout(()=>target.classList.remove("efrPlacementFailed"),1000);}
-function inventoryGridAdd(items,item,capacity,x,y){const list=Array.isArray(items)?items:[];if(!item)return false;list.push(item);let ok=false;if(Number.isFinite(Number(x))&&Number.isFinite(Number(y)))ok=inventoryGridMove(list,capacity,list.length-1,x,y);else if(inventoryGridCanFit(list,capacity)){inventoryGridLayout(list,capacity);ok=true;}if(!ok){list.pop();inventoryGridFlash();}return ok;}
+function inventoryGridAdd(items,item,capacity,x,y,fixedColumns){const list=Array.isArray(items)?items:[];if(!item)return false;list.push(item);let ok=false;if(Number.isFinite(Number(x))&&Number.isFinite(Number(y)))ok=inventoryGridMove(list,capacity,list.length-1,x,y,fixedColumns);else if(inventoryGridCanFit(list,capacity,fixedColumns)){inventoryGridLayout(list,capacity,fixedColumns);ok=true;}if(!ok){list.pop();inventoryGridFlash();}return ok;}
+
+/* 携行グリッド（レイドのバッグ／出撃準備の持込）の固定形状。
+ * 列数は容量によらず5列で固定し、枠は5列×6行＝30マス。
+ * 容量を超えた分のマスはロックセルとして描く（配置・移動は
+ * 従来どおり実容量で判定され、ロックセルには置けない）。
+ * 列を固定する理由：容量ごとに列数が変わると、バッグ入替の
+ * たびに全体の形が組み替わってアイテムが飛んで見えるため。 */
+const EFR_CARRY_GRID_COLUMNS=5;
+const EFR_CARRY_GRID_FRAME_ROWS=6;
 
 function renderInventoryGrid(
   items,
@@ -4903,22 +4932,54 @@ function renderInventoryGrid(
     Math.floor(Number(capacity)||1)
   );
 
+  const fixedColumns=
+    Number.isInteger(options.fixedColumns) && options.fixedColumns>0
+      ? options.fixedColumns
+      : undefined;
+
   const layout=
     options.layout===false
       ? {
           changed:false,
-          columns:inventoryGridColumns(cap),
+          columns:fixedColumns || inventoryGridColumns(cap),
           rows:Math.ceil(
-            cap/inventoryGridColumns(cap)
+            cap/(fixedColumns || inventoryGridColumns(cap))
           )
         }
-      : inventoryGridLayout(list,cap);
+      : inventoryGridLayout(list,cap,fixedColumns);
+
+  if(options.fixedFrame){
+    layout.rows=Math.max(
+      layout.rows,
+      EFR_CARRY_GRID_FRAME_ROWS
+    );
+  }
+
+  const cellCount=options.fixedFrame
+    ? layout.columns*layout.rows
+    : cap;
 
   const cells=Array.from(
-    {length:cap},
+    {length:cellCount},
     (_,index)=>{
       const x=index%layout.columns;
       const y=Math.floor(index/layout.columns);
+
+      if(index>=cap){
+        // 容量外のロックセル。操作対象にしないため
+        // .efrSlotCell クラスも data-grid-cell 属性も付けない
+        // （タップ判定・パッドのセル列挙はどちらもそれらを見る）。
+        return `
+          <div
+            class="efrSlotCellLocked"
+            aria-hidden="true"
+            style="
+              grid-column:${x+1};
+              grid-row:${y+1};
+            "
+          ></div>
+        `;
+      }
 
       return `
         <button
@@ -4941,9 +5002,17 @@ function renderInventoryGrid(
     const x=Number(item.gridX||0);
     const y=Number(item.gridY||0);
 
+    // フットプリント全体を囲む枠の色はレアリティで変える。
+    // レアリティを持たない品は無印（既定の枠色）にする。
+    const rarity=Number(item?.rarity);
+    const rarityClass=
+      Number.isFinite(rarity) && rarity>=1 && rarity<=5
+        ? ` efrRarity${Math.round(rarity)}`
+        : "";
+
     return `
       <article
-        class="efrSlotItem"
+        class="efrSlotItem${rarityClass}"
         data-grid-item-index="${
           options.indexMap?.[index] ?? index
         }"
@@ -4984,7 +5053,8 @@ window.EFRGrid={
   add:inventoryGridAdd,
   move:inventoryGridMove,
   flash:inventoryGridFlash,
-  render:renderInventoryGrid
+  render:renderInventoryGrid,
+  carryColumns:EFR_CARRY_GRID_COLUMNS
 };
 
 function migrateLegacyWeaponParts(){
@@ -5641,7 +5711,8 @@ function backpackCanFit(item){
 
   return window.EFRGrid?.canFit?.(
     candidate,
-    player.backpackCapacity
+    player.backpackCapacity,
+    EFR_CARRY_GRID_COLUMNS
   )??false;
 }
 
@@ -5664,7 +5735,8 @@ function addToBackpack(item){
     if(
       !(window.EFRGrid?.canFit?.(
         [...player.loot,...potionPlan.additions],
-        player.backpackCapacity
+        player.backpackCapacity,
+        EFR_CARRY_GRID_COLUMNS
       )??false)
     ){
       window.EFRGrid?.flash?.();
@@ -5685,7 +5757,8 @@ function addToBackpack(item){
 
     window.EFRGrid?.layout?.(
       player.loot,
-      player.backpackCapacity
+      player.backpackCapacity,
+      EFR_CARRY_GRID_COLUMNS
     );
     renderInventory();
     return true;
@@ -5696,7 +5769,8 @@ function addToBackpack(item){
   if(
     !(window.EFRGrid?.canFit?.(
       [...player.loot,...plan.additions],
-      player.backpackCapacity
+      player.backpackCapacity,
+      EFR_CARRY_GRID_COLUMNS
     )??false)
   ){
     window.EFRGrid?.flash?.();
@@ -5716,7 +5790,8 @@ function addToBackpack(item){
 
   window.EFRGrid?.layout?.(
     player.loot,
-    player.backpackCapacity
+    player.backpackCapacity,
+    EFR_CARRY_GRID_COLUMNS
   );
   renderInventory();
   return true;
@@ -6392,6 +6467,42 @@ function useStashConsumable(index){
 
 let efrItemIconInstanceId=0;
 
+const EFR_SPELL_ICON_ASSETS=new Set([
+  "fire","ice","lightning","earth","wind",
+  "meteor","heal","guard","haste"
+]);
+
+const EFR_SPELL_ICON_FALLBACK={
+  ember:"spell_fire",fireball:"spell_fire",inferno:"spell_fire",
+  flameBurst:"spell_fire",
+  iceShard:"spell_ice",blizzard:"spell_ice",frostLance:"spell_ice",
+  aquaJet:"spell_ice",tidalWave:"spell_ice",
+  spark:"spell_lightning",thunderStorm:"spell_lightning",
+  plasmaBolt:"spell_lightning",thunderBolt:"spell_lightning",
+  stoneSpike:"spell_earth",quake:"spell_earth",rockBlast:"spell_earth",
+  windCutter:"spell_wind",tempest:"spell_wind",galeBlade:"spell_wind",
+  comet:"spell_meteor",starFall:"spell_meteor",voidBolt:"spell_meteor",
+  minorHeal:"spell_heal",blessedHeal:"spell_heal",
+  grandHeal:"spell_heal",greaterHeal:"spell_heal",
+  sanctuary:"spell_heal",refresh:"spell_heal",
+  divineRay:"spell_heal",holyLance:"spell_heal",
+  ward:"spell_barrier",manaShield:"spell_barrier",aegis:"spell_barrier",
+  protection:"spell_barrier",safetyBarrier:"spell_barrier",
+  rejuvenation:"spell_regen",vigor:"spell_regen",
+  battleCry:"spell_attackUp",enchant:"spell_attackUp",
+  swiftStep:"spell_speedUp",quickness:"spell_speedUp",
+  ironSkin:"spell_defenseUp",
+  ignite:"spell_burn",wildfire:"spell_burn",
+  frostbite:"spell_freeze",deepFreeze:"spell_freeze",
+  frostBind:"spell_freeze",
+  toxin:"spell_poison",miasma:"spell_poison",venom:"spell_poison",
+  drainLife:"spell_poison",soulDrain:"spell_poison",
+  heavySlow:"spell_slow",
+  curse:"spell_attackDown",weakness:"spell_attackDown",
+  shatter:"spell_defenseDown",armorBreak:"spell_defenseDown",
+  dazzle:"spell_blind",shadowBolt:"spell_blind"
+};
+
 function itemIconKey(item){
   const name=String(
     item?.name ||
@@ -6400,7 +6511,14 @@ function itemIconKey(item){
   );
 
   if(item?.kind==="spellPart"&&item?.spellId){
-    return "spell_"+item.spellId;
+    // 専用アイコン素材（assets/items/svg/icon/spell_<id>.svg）が
+    // 実在するのは9種だけ。それ以外の魔法は素材が無く、そのまま
+    // では壊れた画像アイコンになるため、系統の近い実在アイコンへ
+    // 寄せる（未知の魔法は汎用の item アイコン）。
+    if(EFR_SPELL_ICON_ASSETS.has(item.spellId)){
+      return "spell_"+item.spellId;
+    }
+    return EFR_SPELL_ICON_FALLBACK[item.spellId] || "item";
   }
 
   const exact={
@@ -7339,10 +7457,6 @@ function renderInventory(){
         ? " efrSelected"
         : "";
 
-    const name=item
-      ? inventoryItemName(item)
-      : "なし";
-
     let button="";
 
     // 空きスロットに「使用」は出さない（押すと素手に切り替わるだけ
@@ -7373,7 +7487,6 @@ function renderInventory(){
               ? itemIconMarkup(item,true)
               : ""
           }
-          <span class="equipmentSlotItemName">${name}</span>
         </span>
         ${button}
       </div>
@@ -7385,42 +7498,12 @@ function renderInventory(){
       player.loot,
       player.backpackCapacity,
       (item,index)=>{
-        const name=inventoryItemName(item);
-        const value=lootItemValue(item);
-
-        const type=
-          (isWeaponItem(item) || item.magicStaff)
-            ? "武器"
-            : item.kind==="armor"
-              ? "防具"
-              : item.kind==="backpack"
-                ? "バッグ"
-                : (Number(item.foodRestore||0)>0 || efrIsHarvestedCropName(item.name))
-                  ? "食料"
-                  : Number(item.waterRestore||0)>0
-                    ? "飲料水"
-                    : item.kind==="heal"
-                      ? "回復"
-                      : item.kind==="mpRestore"
-                    ? "MP回復"
-                    : item.kind==="spellPart"
-                      ? "魔法パーツ"
-                      : item.kind==="key"
-                      ? "鍵"
-                      : item.kind==="ammo"
-                      ? "弾薬"
-                      : "アイテム";
-
-        // タイルは表示専用（ルートグリッドと同じ扱い）。装備・使用・
-        // 保管などのアクションは、タップで選択した時に情報バー
-        // （#efrItemStrip）へ集約する。
+        // タイルはアイコンのみ（名前・種別・価格などの文字は出さない）。
+        // 装備・使用・保管などのアクションと詳細は、タップで選択した
+        // 時に情報バー（#efrItemStrip）へ集約する。
         return `
           <div class="efrSlotItemBody">
             ${itemIconMarkup(item,true)}
-            <strong>${name}</strong>
-            <small>
-              ${type} / ${item.slots||1}マス${value>0 ? ` / ${value}G` : ""}
-            </small>
             ${
               item.amount
                 ? `<b class="efrSlotAmount">×${item.amount}</b>`
@@ -7433,7 +7516,8 @@ function renderInventory(){
             }
           </div>
         `;
-      }
+      },
+      {fixedColumns:EFR_CARRY_GRID_COLUMNS,fixedFrame:true}
     );
 
     inventoryContentsEl.innerHTML=
@@ -7564,6 +7648,12 @@ function unequipEquipmentToBag(slot,cell){
 
   const candidate=cloneItem(item);
 
+  // 装備枠にいた品の gridX/gridY はバッグ側では無意味。タップした
+  // マスと一致すると EFRGrid.move が「移動不要」と誤判定して
+  // 装備解除が黙って失敗するため、バッグへ入れる前に落とす。
+  candidate.gridX=undefined;
+  candidate.gridY=undefined;
+
   player.loot.push(candidate);
 
   const index=player.loot.length-1;
@@ -7576,13 +7666,15 @@ function unequipEquipmentToBag(slot,cell){
       player.backpackCapacity,
       index,
       Number(cell.x),
-      Number(cell.y)
+      Number(cell.y),
+      EFR_CARRY_GRID_COLUMNS
     );
   }else{
     try{
       inventoryGridLayout(
         player.loot,
-        player.backpackCapacity
+        player.backpackCapacity,
+        EFR_CARRY_GRID_COLUMNS
       );
       moved=true;
     }catch(error){
@@ -7803,6 +7895,63 @@ function itemStripNaturalSlot(item){
   return natural;
 }
 
+// ドラッグ移動中は情報バーのアクションボタンを出さない（ドラッグは
+// 移動・配置専用で、アイテムへのアクションはタップ選択時に限る）。
+// バー自体（選択中アイテムの表示）は残し、ボタン群だけを隠す。
+function setItemStripDragging(dragging){
+  const strip=
+    document.getElementById("efrItemStrip");
+
+  if(strip){
+    strip.classList.toggle(
+      "efrStripDragging",
+      !!dragging
+    );
+  }
+}
+
+/* 選択したアイテムの情報バーが、パネルのスクロール範囲の外に
+ * あって見えないことがあるため、選択表示のたびに可視範囲へ寄せる。
+ * すでに見えている場合はスクロールしない。 */
+function efrEnsureVisibleInPanel(el){
+  if(!el)return;
+
+  let scroller=null;
+  let node=el.parentElement;
+
+  while(node){
+    let overflowY="";
+    try{
+      overflowY=
+        typeof getComputedStyle==="function"
+          ? getComputedStyle(node).overflowY
+          : "";
+    }catch(_){
+      overflowY="";
+    }
+    if(
+      (overflowY==="auto"||overflowY==="scroll") &&
+      node.scrollHeight>node.clientHeight
+    ){
+      scroller=node;
+      break;
+    }
+    node=node.parentElement;
+  }
+
+  if(typeof el.getBoundingClientRect!=="function")return;
+
+  const rect=el.getBoundingClientRect();
+  const view=scroller
+    ? scroller.getBoundingClientRect()
+    : {top:0,bottom:typeof innerHeight==="number"?innerHeight:0};
+
+  if(rect.bottom>view.bottom||rect.top<view.top){
+    el.scrollIntoView?.({block:"nearest"});
+  }
+}
+window.EFREnsureVisible=efrEnsureVisibleInPanel;
+
 function renderItemStrip(){
   const strip=
     document.getElementById("efrItemStrip");
@@ -7928,6 +8077,7 @@ function renderItemStrip(){
   `;
 
   strip.classList.remove("hidden");
+  efrEnsureVisibleInPanel(strip);
 }
 
 const itemStripEl=
@@ -8253,7 +8403,10 @@ function performItemDrop(source,target){
 
   if(target.type==="equipSlot"){
     return source.surface==="loot"
-      ? equipLootItemFromSource(source.item)
+      ? equipLootItemFromSource(
+          source.item,
+          target.slot
+        )
       : tryEquipSelectedToSlot(
           source.item,
           target.slot
@@ -8283,7 +8436,8 @@ function performItemDrop(source,target){
       player.backpackCapacity,
       index,
       target.cell.x,
-      target.cell.y
+      target.cell.y,
+      EFR_CARRY_GRID_COLUMNS
     );
 
     if(moved){
@@ -8305,6 +8459,8 @@ function performItemDrop(source,target){
 
 function beginItemDrag(state,event){
   state.dragging=true;
+
+  setItemStripDragging(true);
 
   // 長押し詳細（efr_raid_inventory.js）のタイマを止める。
   // 自前の pointercancel ハンドラと区別するため印を付ける。
@@ -8379,6 +8535,11 @@ function moveItemDrag(state,event){
 }
 
 function endItemDrag(state,commit){
+  // 落下処理（再描画を伴う）より先に通常表示へ戻す。終了経路は
+  // 確定・外側リリース・キャンセルの全てがここを通るため、
+  // どの終わり方でもバーの状態は現在の選択に対する通常表示になる。
+  setItemStripDragging(false);
+
   if(state.highlightEl){
     state.highlightEl.classList.remove(
       "efrDropHighlight"
@@ -8685,7 +8846,8 @@ function bindInventoryGridEvents(){
         player.backpackCapacity,
         inventoryGridSelection,
         Number(cell.dataset.gridCellX),
-        Number(cell.dataset.gridCellY)
+        Number(cell.dataset.gridCellY),
+        EFR_CARRY_GRID_COLUMNS
       );
 
     if(moved){
@@ -9536,18 +9698,6 @@ function renderLootPanel(){
       itemIconMarkup(item,revealed)
     );
 
-    const name=document.createElement("strong");
-
-    name.textContent=
-      revealed
-        ? itemLabel(item)
-        : "？？？";
-
-    const rarityLabel=
-      revealed
-        ? lootRarityLabel(item)
-        : "";
-
     const lootSize=
       window.EFRGrid?.size?.(item) ||
       [1,1];
@@ -9578,20 +9728,6 @@ function renderLootPanel(){
         );
     }
 
-    const detail=document.createElement("small");
-
-    if(progressiveSource && !revealed){
-      detail.textContent="調査中…";
-    }else{
-      const price=lootItemValue(item);
-
-      detail.textContent=[
-        rarityLabel,
-        lootSize[0]+"×"+lootSize[1]+"マス",
-        price>0 ? price+"G" : ""
-      ].filter(Boolean).join(" / ");
-    }
-
     const rarity=Number(item?.rarity);
 
     if(revealed){
@@ -9614,9 +9750,6 @@ function renderLootPanel(){
       row.dataset.lootRarity=
         String(normalizedRarity);
     }
-
-    info.appendChild(name);
-    info.appendChild(detail);
 
     if(revealed){
       row.classList.add("efrLootTappable");
@@ -10359,7 +10492,7 @@ function attack(){
         };
 
         // 収納できない場合は木を残し、耐久も消費しない。
-        if(!inventoryGridAdd(player.loot,wood,player.backpackCapacity)){
+        if(!inventoryGridAdd(player.loot,wood,player.backpackCapacity,undefined,undefined,EFR_CARRY_GRID_COLUMNS)){
           logMessage("インベントリに空きがありません。木材を回収できません");
           return;
         }
@@ -10758,11 +10891,6 @@ function finish(success,text){
 
   if(success){
     const carriedCount=player.loot.length;
-    const stashResult=window.EFRBaseCore?.addStashItems?.(
-      player.loot,
-      {silent:true}
-    );
-    const returnedCount=Number(stashResult?.added||0);
 
     save.escapes++;
 
@@ -10777,14 +10905,9 @@ function finish(success,text){
 
     window.EFRPet?.onExtract?.();
 
-    if(carriedCount>returnedCount){
-      text+="\n倉庫の空き容量・配置条件を満たさない "+
-        (carriedCount-returnedCount)+
-        " 個は持ち帰れませんでした。";
-    }
-
-    // 帰還済みの持込・回収品を探索中の一時状態へ残さない。
-    player.loot=[];
+    // 帰還しても戦利品は自動で倉庫へ入れない（2026-12-06 きりあ決定）。
+    // 持込・回収品はバッグ（player.loot）に残し、プレイヤーが
+    // 出撃準備・倉庫画面で自分で仕分ける。
 
     persist();
   }else{

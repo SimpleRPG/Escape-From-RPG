@@ -5415,31 +5415,36 @@ body:has(#raidPanel:not(.hidden)) #raidPanel{
   width:100%;
   padding:6px;
 }
+/* 探索HUDのコンパクト化 2026-12-06: 数値セルはラベルと値を
+   1行に並べて行高を詰め、余った縦幅をキャンバスへ返す。
+   武器セルだけは名前の可読性のため2段組みを維持する。 */
 #raidPanel .hud{
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:4px;
-  margin:0 0 5px;
+  gap:3px;
+  margin:0 0 4px;
 }
 #raidPanel .hud span{
   display:flex;
-  flex-direction:column;
+  flex-direction:row;
+  align-items:baseline;
   justify-content:center;
+  gap:4px;
   min-width:0;
-  min-height:31px;
-  padding:4px 6px;
+  min-height:22px;
+  padding:2px 5px;
   border:1px solid rgba(255,255,255,.055);
   border-radius:7px;
   font-size:10px;
-  line-height:1.2;
+  line-height:1.15;
   overflow-wrap:anywhere;
 }
 #raidPanel .hud span strong{
   display:block;
   min-width:0;
-  margin-top:2px;
+  margin-top:0;
   font-size:12px;
-  line-height:1.2;
+  line-height:1.15;
   overflow-wrap:anywhere;
 }
 #raidPanel .hud span[hidden]{
@@ -5447,11 +5452,11 @@ body:has(#raidPanel:not(.hidden)) #raidPanel{
 }
 #raidPanel .hud button.inventoryButton{
   min-width:0;
-  min-height:31px;
+  min-height:22px;
   margin:0;
-  padding:4px 6px;
+  padding:2px 5px;
   font-size:11px;
-  line-height:1.2;
+  line-height:1.15;
   white-space:normal;
 }
 /* 探索HUDの武器セルは1枠：今使っている武器を表示し、タップで
@@ -5460,7 +5465,10 @@ body:has(#raidPanel:not(.hidden)) #raidPanel{
    常に付く。「使用中」の文字は付けない。 */
 #raidPanel .hud span.weaponSlot{
   cursor:pointer;
-  min-height:40px;
+  flex-direction:column;
+  align-items:center;
+  gap:0;
+  min-height:30px;
 }
 #raidPanel .hud span.weaponSlot.weaponActive{
   border-color:rgba(255,210,120,.65);
@@ -6532,4 +6540,184 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
   font-size:12px;
   color:var(--efr-muted);
   margin:6px 0 0;
+}
+
+/* EFR GRID FOOTPRINT FILL 2026-12-05:
+   グリッドタイルはアイコンアートが占有フットプリント全体を満たし、
+   枠はタイル（フットプリント）単位でレアリティ色にする。
+   名前・詳細テキストはタイルに出さず、選択時の情報バー/詳細に置く。
+   レアリティ色はアイコンのアクセント色（--efr-icon-accent）と同一の
+   ゲーム既定スケールを使う。レアリティを持たない品は既定の枠色。 */
+.efrSlotGrid .efrSlotItem{
+  padding:0;
+  border-width:2px;
+}
+.efrSlotGrid .efrSlotItem.efrRarity1{border-color:#c2c8d0}
+.efrSlotGrid .efrSlotItem.efrRarity2{border-color:#78d69a}
+.efrSlotGrid .efrSlotItem.efrRarity3{border-color:#66b9ff}
+.efrSlotGrid .efrSlotItem.efrRarity4{border-color:#c18cff}
+.efrSlotGrid .efrSlotItem.efrRarity5{border-color:#ffd06b}
+.efrSlotGrid .efrSlotItemBody{
+  position:relative;
+  height:100%;
+}
+.efrSlotGrid .efrItemIcon{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  max-width:none;
+  max-height:none;
+  margin:0;
+  border:none;
+  border-radius:0;
+  background:none;
+  box-shadow:none;
+}
+.efrSlotGrid .efrItemIconGlow{
+  display:none;
+}
+.efrSlotGrid .efrItemIcon img,
+.efrSlotGrid .efrItemIcon svg{
+  width:100%;
+  height:100%;
+  max-width:none;
+  max-height:none;
+  object-fit:cover;
+  image-rendering:pixelated;
+  display:block;
+}
+.efrSlotGrid .efrPetIcon{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+}
+.efrSlotGrid .efrPetIconCanvas{
+  width:100%;
+  height:100%;
+  display:block;
+  image-rendering:pixelated;
+}
+.efrSlotGrid .efrSlotAmount{
+  z-index:3;
+}
+.efrSlotGrid .efrSlotItemBody button{
+  position:relative;
+  z-index:3;
+}
+
+/* ルートグリッドのマスも同じ全面アート＋レアリティ枠にする */
+.efrLootGrid .efrLootCell{
+  position:relative;
+  padding:0;
+}
+.efrLootGrid .efrLootCell>div{
+  position:absolute;
+  inset:0;
+}
+.efrLootGrid .efrLootCell.efrLootRarity1{border-color:#c2c8d0}
+.efrLootGrid .efrLootCell.efrLootRarity2{border-color:#78d69a}
+.efrLootGrid .efrLootCell.efrLootRarity3{border-color:#66b9ff}
+.efrLootGrid .efrLootCell.efrLootRarity4{border-color:#c18cff}
+.efrLootGrid .efrLootCell.efrLootRarity5{border-color:#ffd06b}
+.efrLootGrid .efrItemIcon{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  max-width:none;
+  max-height:none;
+  margin:0;
+  border:none;
+  border-radius:0;
+  background:none;
+  box-shadow:none;
+}
+.efrLootGrid .efrItemIconGlow{
+  display:none;
+}
+.efrLootGrid .efrItemIcon img,
+.efrLootGrid .efrItemIcon svg{
+  width:100%;
+  height:100%;
+  max-width:none;
+  max-height:none;
+  object-fit:cover;
+  image-rendering:pixelated;
+  display:block;
+}
+.efrLootGrid .efrPetIcon{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+}
+.efrLootGrid .efrPetIconCanvas{
+  width:100%;
+  height:100%;
+  display:block;
+  image-rendering:pixelated;
+}
+
+/* 鍵保管スロットをインベントリグリッドのセル表現に合わせる 2026-12-06:
+   従来は角丸の独立した四角が間隔を空けて並び、直上のグリッド
+   （共有枠・隙間なし）と見た目が揃っていなかった。コンテナは
+   .efrSlotGrid と同じ（濃い背景・枠・角丸10px・gap 0）、セルは
+   .efrSlotCell と同じ地色と枠線で正方形にする。空きスロットの
+   「＋」は箱に入れず、セルの中央に薄く置く。 */
+.loadoutKeySlots{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:0;
+  max-width:50%;
+  padding:0;
+  background:#0b0e12;
+  border:1px solid var(--efr-panel-3);
+  border-radius:10px;
+  overflow:hidden;
+}
+.loadoutKeySlot{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:0;
+  aspect-ratio:1;
+  padding:4px;
+  background:#15191f;
+  border:1px solid #292f38;
+  border-radius:0;
+}
+.loadoutKeySlot.key-type-empty .loadoutKeyIcon{
+  width:auto;
+  height:auto;
+  background:transparent;
+  border:0;
+  border-radius:0;
+  color:#565f6b;
+  font-size:18px;
+  opacity:1;
+}
+
+/* 固定枠グリッドのロックセル（容量外）2026-12-06:
+   携行グリッドは形を固定し、容量を超えたマスはロック表示にする。
+   通常セルより暗く、斜線で「使えない」ことを示す。 */
+.efrSlotCellLocked{
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  background:
+    repeating-linear-gradient(
+      45deg,
+      rgba(255,255,255,.025) 0 6px,
+      transparent 6px 12px
+    ),
+    #0d1013;
+  border:1px solid #1f242c;
+  border-radius:5px;
 }

@@ -409,6 +409,8 @@
 
     strip.innerHTML=sections;
     strip.hidden=false;
+    // 比較ストリップがパネルの可視範囲外に出ていたら寄せる。
+    window.EFREnsureVisible?.(strip);
   }
 
   function cost(x){
@@ -635,7 +637,8 @@
           window.EFRGrid &&
           !window.EFRGrid.canFit(
             G().player.loot || [],
-            capacity()
+            capacity(),
+            window.EFRGrid.carryColumns
           )
         ){
           window.EFRGrid.flash();
@@ -668,7 +671,8 @@
           window.EFRGrid &&
           !window.EFRGrid.canFit(
             G().player.loot || [],
-            capacity()
+            capacity(),
+            window.EFRGrid.carryColumns
           )
         ){
           window.EFRGrid.flash();
@@ -691,6 +695,441 @@
     );
 
     let lastPanelActivation=0;
+
+    // グリッドのマスへの転送（装備／鍵／ケージ／倉庫⇔持込）。
+    // タップ処理からも、装備枠のダブルタップ／ドラッグの
+    // 自動配置からも同じ規則で使う。
+    const handleGridCellTap=(gridCell)=>{
+      const container=
+        gridCell.closest(
+          "#loadoutStash,#loadoutCarry"
+        );
+
+      if(!container)return;
+
+      if(!transferSelection)return;
+
+      if(transferSelection.source==="equipment"){
+        const slotName=
+          String(transferSelection.slotName||"");
+        const equipment=
+          G().save.equipment||{};
+        const item=equipment[slotName];
+
+        // 選択側でも塞いでいるが、万一バッグが転送元になっていたら
+        // ここでも動かさない（容量崩壊の防止）。
+        if(slotName==="backpack"){
+          transferSelection=null;
+          render();
+          return;
+        }
+
+        if(!item){
+          transferSelection=null;
+          render();
+          return;
+        }
+
+        const destination=
+          container.id==="loadoutStash"
+            ? "stash"
+            : "carry";
+
+        const destinationItems=
+          destination==="stash"
+            ? G().save.stash
+            : (G().player.loot||[]);
+
+        const destinationCapacity=
+          destination==="stash"
+            ? Number(
+                window.EFRHub?.storageCapacity?.() ||
+                (
+                  24+
+                  Math.max(
+                    0,
+                    (G().save.base?.level||1)-1
+                  )*4+
+                  Math.max(
+                    0,
+                    (G().save.base?.facilities?.storage||1)-1
+                  )*10
+                )
+              )
+            : capacity();
+
+        const candidate=clone(item);
+
+        // 座標はコンテナ相対。装備枠にいた品の gridX/gridY は
+        // 移動先グリッドでは無意味で、タップしたマスと一致すると
+        // EFRGrid.move が「移動不要」と誤判定して黙って失敗する
+        // （装備変更できない不具合の原因）。跨ぎ移動では落とす。
+        candidate.gridX=undefined;
+        candidate.gridY=undefined;
+
+        if(
+          destination==="carry" &&
+          G().itemWeight
+        ){
+          G().ensureItemWeight?.(candidate);
+
+          const nextWeight=
+            carriedWeight()+
+            (
+              G().itemWeight(candidate)||0
+            );
+
+          if(
+            nextWeight>
+            carriedWeightCapacity()+0.0001
+          ){
+            alert("装備・持込品の重量上限を超えています。");
+            return;
+          }
+        }
+
+        destinationItems.push(candidate);
+
+        const destinationIndex=
+          destinationItems.length-1;
+
+        const moved=
+          window.EFRGrid?.move?.(
+            destinationItems,
+            destinationCapacity,
+            destinationIndex,
+            Number(gridCell.dataset.gridCellX),
+            Number(gridCell.dataset.gridCellY),
+            destination==="carry" ? window.EFRGrid?.carryColumns : undefined
+          );
+
+        if(!moved){
+          destinationItems.pop();
+          return;
+        }
+
+        equipment[slotName]=null;
+
+        save();
+        G().renderInventory?.();
+        transferSelection=null;
+        render();
+        return;
+      }
+
+      if(transferSelection.source==="keyStorage"){
+        const destination=
+          container.id==="loadoutStash"
+            ? "stash"
+            : "carry";
+
+        if(takeStoredKey(
+          Number(transferSelection.index),
+          destination,
+          Number(gridCell.dataset.gridCellX),
+          Number(gridCell.dataset.gridCellY)
+        )){
+          return;
+        }
+
+        return;
+      }
+
+      const destination=
+        container.id==="loadoutStash"
+          ? "stash"
+          : "carry";
+
+      /*
+       * 動物ケージは物理グリッドではないため、
+       * ケージからはプレイヤーインベントリへだけ移動する。
+       */
+      if(transferSelection.source==="cage"){
+        if(destination!=="carry"){
+          return;
+        }
+
+        const petId=
+          String(transferSelection.petId||"");
+
+        const pet=
+          (G().save.animals||[])
+            .find(
+              animal=>String(animal?.id||"")===petId
+            );
+
+        if(!pet)return;
+
+        const loot=
+          G().player.loot || [];
+
+        const candidate={
+          kind:"pet",
+          petId:pet.id,
+          name:pet.name,
+          type:pet.type,
+          gridW:2,
+          gridH:2,
+          slots:4,
+          weight:0
+        };
+
+        loot.push(candidate);
+
+        const destinationIndex=
+          loot.length-1;
+
+        const moved=
+          window.EFRGrid?.move?.(
+            loot,
+            capacity(),
+            destinationIndex,
+            Number(gridCell.dataset.gridCellX),
+            Number(gridCell.dataset.gridCellY),
+            window.EFRGrid?.carryColumns
+          );
+
+        if(!moved){
+          loot.pop();
+          return;
+        }
+
+        save();
+        G().renderInventory?.();
+        transferSelection=null;
+        render();
+
+        return;
+      }
+
+      if(
+        transferSelection.source!=="stash" &&
+        transferSelection.source!=="carry"
+      ){
+        return;
+      }
+
+      const source=
+        transferSelection.source;
+
+      const sourceItems=
+        source==="stash"
+          ? G().save.stash
+          : (G().player.loot||[]);
+
+      const sourceIndex=
+        Number(transferSelection.index);
+
+      const item=
+        sourceItems[sourceIndex];
+
+      if(!item)return;
+
+      const destinationItems=
+        destination==="stash"
+          ? G().save.stash
+          : (G().player.loot||[]);
+
+      const destinationCapacity=
+        destination==="stash"
+          ? Number(
+              window.EFRHub?.storageCapacity?.() ||
+              (
+                24+
+                Math.max(
+                  0,
+                  (G().save.base?.level||1)-1
+                )*4+
+                Math.max(
+                  0,
+                  (G().save.base?.facilities?.storage||1)-1
+                )*10
+              )
+            )
+          : capacity();
+
+      if(source===destination){
+        const moved=
+          window.EFRGrid?.move?.(
+            destinationItems,
+            destinationCapacity,
+            sourceIndex,
+            Number(gridCell.dataset.gridCellX),
+            Number(gridCell.dataset.gridCellY),
+            destination==="carry" ? window.EFRGrid?.carryColumns : undefined
+          );
+
+        if(moved){
+          save();
+          transferSelection=null;
+          render();
+        }
+
+        return;
+      }
+
+      const candidate=
+        clone(item);
+
+      // コンテナを跨ぐ移動では元のグリッド座標を持ち込まない
+      // （装備枠からの移動と同じ理由。タップしたマスと一致すると
+      // EFRGrid.move が黙って失敗する）。
+      candidate.gridX=undefined;
+      candidate.gridY=undefined;
+
+      if(
+        destination==="carry" &&
+        source!=="carry"
+      ){
+        G().ensureItemWeight?.(candidate);
+
+        const nextWeight=
+          carriedWeight()+
+          (
+            G().itemWeight?.(candidate)||0
+          );
+
+        if(
+          nextWeight>
+          carriedWeightCapacity()+0.0001
+        ){
+          alert("装備・持込品の重量上限を超えています。");
+          return;
+        }
+      }
+
+      if(
+        source==="carry"&&
+        destination==="stash"&&
+        (item.kind==="ammo"||item.kind==="material")
+      ){
+        if(!window.EFRBaseCore?.addStashItem?.(candidate,{silent:true})){
+          window.EFRGrid?.flash?.();
+          return;
+        }
+        sourceItems.splice(sourceIndex,1);
+        save();
+        G().renderInventory?.();
+        transferSelection=null;
+        render();
+        return;
+      }
+
+      // 錬金術師：薬は倉庫から持込へ移す時も1枠に5個まで重ねる
+      if(
+        destination==="carry" &&
+        G().save.player?.classId==="alchemist" &&
+        G().isPotionItem?.(candidate) &&
+        candidate.charges===undefined
+      ){
+        const unitWeight=
+          (Number(candidate.weight)||0)/
+          Math.max(1,Math.floor(Number(candidate.amount)||1));
+        let remaining=
+          Math.max(1,Math.floor(Number(candidate.amount)||1));
+
+        for(const existing of destinationItems){
+          if(remaining<=0)break;
+          if(
+            !G().isPotionItem(existing) ||
+            existing?.name!==candidate.name
+          )continue;
+
+          const current=Math.min(
+            5,
+            Math.max(1,Math.floor(Number(existing.amount)||1))
+          );
+          const free=Math.max(0,5-current);
+          if(free<=0)continue;
+
+          const take=Math.min(free,remaining);
+          existing.amount=current+take;
+          if(unitWeight>0){
+            existing.weight=
+              Math.round(unitWeight*existing.amount*100)/100;
+          }
+          remaining-=take;
+        }
+
+        if(remaining<=0){
+          sourceItems.splice(sourceIndex,1);
+          save();
+          G().renderInventory?.();
+          transferSelection=null;
+          render();
+          return;
+        }
+
+        candidate.amount=remaining;
+        if(unitWeight>0){
+          candidate.weight=
+            Math.round(unitWeight*remaining*100)/100;
+        }
+      }
+
+      destinationItems.push(candidate);
+
+      const destinationIndex=
+        destinationItems.length-1;
+
+      const moved=
+        window.EFRGrid?.move?.(
+          destinationItems,
+          destinationCapacity,
+          destinationIndex,
+          Number(gridCell.dataset.gridCellX),
+          Number(gridCell.dataset.gridCellY),
+          destination==="carry" ? window.EFRGrid?.carryColumns : undefined
+        );
+
+      if(!moved){
+        destinationItems.pop();
+        return;
+      }
+
+      sourceItems.splice(sourceIndex,1);
+
+      save();
+      G().renderInventory?.();
+      transferSelection=null;
+      render();
+
+      return;
+    };
+
+    // 選択中の装備を、持込→倉庫の順に「最初に収まるマス」へ自動で
+    // 外す。装備枠のダブルタップとドラッグの自動配置で使う。
+    // 1マスずつ handleGridCellTap を試し、外れたら止まる。
+    const autoUnequipToGrid=(slotName)=>{
+      if(slotName==="backpack")return;
+
+      for(const containerId of ["loadoutCarry","loadoutStash"]){
+        const container=
+          document.getElementById(containerId);
+
+        if(!container)continue;
+
+        const cells=
+          container.querySelectorAll(".efrSlotCell");
+
+        for(const cell of cells){
+          if(!transferSelection){
+            transferSelection={
+              source:"equipment",
+              slotName
+            };
+          }
+
+          handleGridCellTap(cell);
+
+          if(!G().save.equipment?.[slotName]){
+            return;
+          }
+        }
+      }
+
+      window.EFRGrid?.flash?.();
+    };
 
     const handlePanelTapCore=event=>{
       const gridItem=event.target.closest(".efrSlotItem");
@@ -723,6 +1162,26 @@
           G().save.equipment?.[slotName];
 
         if(equipped){
+          // 選択中の装備枠をもう一度タップ（ダブルタップ）したら、
+          // 持込→倉庫の順で自動的に外す。
+          if(
+            transferSelection?.source==="equipment" &&
+            transferSelection.slotName===slotName
+          ){
+            autoUnequipToGrid(slotName);
+            return;
+          }
+
+          // バッグ自体は転送元にできない（game.js の装備解除と同じ
+          // 規則）。外すと容量が基礎値まで落ちて持込グリッドの配置
+          // 計算が壊れるため、選択自体をさせない。
+          if(slotName==="backpack"){
+            G().logMessage?.(
+              "バッグは探索中に外せません"
+            );
+            return;
+          }
+
           transferSelection={
             source:"equipment",
             slotName
@@ -787,375 +1246,7 @@
       }
 
       if(gridCell){
-        const container=
-          gridCell.closest(
-            "#loadoutStash,#loadoutCarry"
-          );
-
-        if(!container)return;
-
-        if(!transferSelection)return;
-
-        if(transferSelection.source==="equipment"){
-          const slotName=
-            String(transferSelection.slotName||"");
-          const equipment=
-            G().save.equipment||{};
-          const item=equipment[slotName];
-
-          if(!item){
-            transferSelection=null;
-            render();
-            return;
-          }
-
-          const destination=
-            container.id==="loadoutStash"
-              ? "stash"
-              : "carry";
-
-          const destinationItems=
-            destination==="stash"
-              ? G().save.stash
-              : (G().player.loot||[]);
-
-          const destinationCapacity=
-            destination==="stash"
-              ? Number(
-                  window.EFRHub?.storageCapacity?.() ||
-                  (
-                    24+
-                    Math.max(
-                      0,
-                      (G().save.base?.level||1)-1
-                    )*4+
-                    Math.max(
-                      0,
-                      (G().save.base?.facilities?.storage||1)-1
-                    )*10
-                  )
-                )
-              : capacity();
-
-          const candidate=clone(item);
-
-          if(
-            destination==="carry" &&
-            G().itemWeight
-          ){
-            G().ensureItemWeight?.(candidate);
-
-            const nextWeight=
-              carriedWeight()+
-              (
-                G().itemWeight(candidate)||0
-              );
-
-            if(
-              nextWeight>
-              carriedWeightCapacity()+0.0001
-            ){
-              alert("装備・持込品の重量上限を超えています。");
-              return;
-            }
-          }
-
-          destinationItems.push(candidate);
-
-          const destinationIndex=
-            destinationItems.length-1;
-
-          const moved=
-            window.EFRGrid?.move?.(
-              destinationItems,
-              destinationCapacity,
-              destinationIndex,
-              Number(gridCell.dataset.gridCellX),
-              Number(gridCell.dataset.gridCellY)
-            );
-
-          if(!moved){
-            destinationItems.pop();
-            return;
-          }
-
-          equipment[slotName]=null;
-
-          save();
-          G().renderInventory?.();
-          transferSelection=null;
-          render();
-          return;
-        }
-
-        if(transferSelection.source==="keyStorage"){
-          const destination=
-            container.id==="loadoutStash"
-              ? "stash"
-              : "carry";
-
-          if(takeStoredKey(
-            Number(transferSelection.index),
-            destination,
-            Number(gridCell.dataset.gridCellX),
-            Number(gridCell.dataset.gridCellY)
-          )){
-            return;
-          }
-
-          return;
-        }
-
-        const destination=
-          container.id==="loadoutStash"
-            ? "stash"
-            : "carry";
-
-        /*
-         * 動物ケージは物理グリッドではないため、
-         * ケージからはプレイヤーインベントリへだけ移動する。
-         */
-        if(transferSelection.source==="cage"){
-          if(destination!=="carry"){
-            return;
-          }
-
-          const petId=
-            String(transferSelection.petId||"");
-
-          const pet=
-            (G().save.animals||[])
-              .find(
-                animal=>String(animal?.id||"")===petId
-              );
-
-          if(!pet)return;
-
-          const loot=
-            G().player.loot || [];
-
-          const candidate={
-            kind:"pet",
-            petId:pet.id,
-            name:pet.name,
-            type:pet.type,
-            gridW:2,
-            gridH:2,
-            slots:4,
-            weight:0
-          };
-
-          loot.push(candidate);
-
-          const destinationIndex=
-            loot.length-1;
-
-          const moved=
-            window.EFRGrid?.move?.(
-              loot,
-              capacity(),
-              destinationIndex,
-              Number(gridCell.dataset.gridCellX),
-              Number(gridCell.dataset.gridCellY)
-            );
-
-          if(!moved){
-            loot.pop();
-            return;
-          }
-
-          save();
-          G().renderInventory?.();
-          transferSelection=null;
-          render();
-
-          return;
-        }
-
-        if(
-          transferSelection.source!=="stash" &&
-          transferSelection.source!=="carry"
-        ){
-          return;
-        }
-
-        const source=
-          transferSelection.source;
-
-        const sourceItems=
-          source==="stash"
-            ? G().save.stash
-            : (G().player.loot||[]);
-
-        const sourceIndex=
-          Number(transferSelection.index);
-
-        const item=
-          sourceItems[sourceIndex];
-
-        if(!item)return;
-
-        const destinationItems=
-          destination==="stash"
-            ? G().save.stash
-            : (G().player.loot||[]);
-
-        const destinationCapacity=
-          destination==="stash"
-            ? Number(
-                window.EFRHub?.storageCapacity?.() ||
-                (
-                  24+
-                  Math.max(
-                    0,
-                    (G().save.base?.level||1)-1
-                  )*4+
-                  Math.max(
-                    0,
-                    (G().save.base?.facilities?.storage||1)-1
-                  )*10
-                )
-              )
-            : capacity();
-
-        if(source===destination){
-          const moved=
-            window.EFRGrid?.move?.(
-              destinationItems,
-              destinationCapacity,
-              sourceIndex,
-              Number(gridCell.dataset.gridCellX),
-              Number(gridCell.dataset.gridCellY)
-            );
-
-          if(moved){
-            save();
-            transferSelection=null;
-            render();
-          }
-
-          return;
-        }
-
-        const candidate=
-          clone(item);
-
-        if(
-          destination==="carry" &&
-          source!=="carry"
-        ){
-          G().ensureItemWeight?.(candidate);
-
-          const nextWeight=
-            carriedWeight()+
-            (
-              G().itemWeight?.(candidate)||0
-            );
-
-          if(
-            nextWeight>
-            carriedWeightCapacity()+0.0001
-          ){
-            alert("装備・持込品の重量上限を超えています。");
-            return;
-          }
-        }
-
-        if(
-          source==="carry"&&
-          destination==="stash"&&
-          (item.kind==="ammo"||item.kind==="material")
-        ){
-          if(!window.EFRBaseCore?.addStashItem?.(candidate,{silent:true})){
-            window.EFRGrid?.flash?.();
-            return;
-          }
-          sourceItems.splice(sourceIndex,1);
-          save();
-          G().renderInventory?.();
-          transferSelection=null;
-          render();
-          return;
-        }
-
-        // 錬金術師：薬は倉庫から持込へ移す時も1枠に5個まで重ねる
-        if(
-          destination==="carry" &&
-          G().save.player?.classId==="alchemist" &&
-          G().isPotionItem?.(candidate) &&
-          candidate.charges===undefined
-        ){
-          const unitWeight=
-            (Number(candidate.weight)||0)/
-            Math.max(1,Math.floor(Number(candidate.amount)||1));
-          let remaining=
-            Math.max(1,Math.floor(Number(candidate.amount)||1));
-
-          for(const existing of destinationItems){
-            if(remaining<=0)break;
-            if(
-              !G().isPotionItem(existing) ||
-              existing?.name!==candidate.name
-            )continue;
-
-            const current=Math.min(
-              5,
-              Math.max(1,Math.floor(Number(existing.amount)||1))
-            );
-            const free=Math.max(0,5-current);
-            if(free<=0)continue;
-
-            const take=Math.min(free,remaining);
-            existing.amount=current+take;
-            if(unitWeight>0){
-              existing.weight=
-                Math.round(unitWeight*existing.amount*100)/100;
-            }
-            remaining-=take;
-          }
-
-          if(remaining<=0){
-            sourceItems.splice(sourceIndex,1);
-            save();
-            G().renderInventory?.();
-            transferSelection=null;
-            render();
-            return;
-          }
-
-          candidate.amount=remaining;
-          if(unitWeight>0){
-            candidate.weight=
-              Math.round(unitWeight*remaining*100)/100;
-          }
-        }
-
-        destinationItems.push(candidate);
-
-        const destinationIndex=
-          destinationItems.length-1;
-
-        const moved=
-          window.EFRGrid?.move?.(
-            destinationItems,
-            destinationCapacity,
-            destinationIndex,
-            Number(gridCell.dataset.gridCellX),
-            Number(gridCell.dataset.gridCellY)
-          );
-
-        if(!moved){
-          destinationItems.pop();
-          return;
-        }
-
-        sourceItems.splice(sourceIndex,1);
-
-        save();
-        G().renderInventory?.();
-        transferSelection=null;
-        render();
-
+        handleGridCellTap(gridCell);
         return;
       }
 
@@ -1695,6 +1786,157 @@
       {capture:true}
     );
 
+    // 装備枠からのドラッグ移動。レイド側のドラッグは #inventoryPanel
+    // 専用で出撃準備の装備枠は対象外だったため、ここで同じ作法
+    // （閾値を超えたら開始、離したマスへ handleGridCellTap で転送）
+    // を装備枠にだけ用意する。バッグは転送元にできない（FIX A）。
+    let slotDrag=null;
+    let slotDragSuppressClickUntil=0;
+
+    window.addEventListener(
+      "pointerdown",
+      event=>{
+        if(inlineHost && window.EFRHub?.isStorageSellMode?.())return;
+
+        const slotEl=
+          event.target?.closest?.(".loadoutSlot");
+
+        if(
+          !slotEl ||
+          !panel.contains(slotEl) ||
+          event.target.closest("button")
+        ){
+          return;
+        }
+
+        const slotName=slotEl.dataset.equipmentSlot;
+        const item=G().save.equipment?.[slotName];
+
+        if(!item || slotName==="backpack")return;
+
+        slotDrag={
+          slotName,
+          el:slotEl,
+          pointerId:event.pointerId,
+          startX:event.clientX,
+          startY:event.clientY,
+          offsetX:0,
+          offsetY:0,
+          active:false,
+          ghost:null
+        };
+      },
+      {capture:true}
+    );
+
+    window.addEventListener(
+      "pointermove",
+      event=>{
+        if(!slotDrag || event.pointerId!==slotDrag.pointerId)return;
+
+        if(!slotDrag.active){
+          const dx=event.clientX-slotDrag.startX;
+          const dy=event.clientY-slotDrag.startY;
+
+          if(dx*dx+dy*dy<100)return;
+
+          slotDrag.active=true;
+
+          // 長押し詳細とは競合させない。
+          clearTimeout(weaponLongPressTimer);
+          weaponLongPressTimer=null;
+          weaponLongPressTriggered=false;
+
+          transferSelection={
+            source:"equipment",
+            slotName:slotDrag.slotName
+          };
+
+          document
+            .querySelectorAll(
+              "#loadoutStash .efrSlotItem,"+
+              "#loadoutCarry .efrSlotItem,"+
+              ".efrPetCageCard,"+
+              ".loadoutKeySlot,"+
+              ".loadoutSlot"
+            )
+            .forEach(el=>{
+              el.classList.remove("efrSelected");
+            });
+
+          slotDrag.el.classList.add("efrSelected");
+
+          const rect=slotDrag.el.getBoundingClientRect();
+          slotDrag.offsetX=slotDrag.startX-rect.left;
+          slotDrag.offsetY=slotDrag.startY-rect.top;
+
+          const ghost=slotDrag.el.cloneNode(true);
+          ghost.classList.add("efrDragGhost");
+          ghost.style.width=rect.width+"px";
+          ghost.style.height=rect.height+"px";
+          ghost.style.left=rect.left+"px";
+          ghost.style.top=rect.top+"px";
+          document.body.appendChild(ghost);
+          slotDrag.ghost=ghost;
+
+          slotDrag.el.classList.add("efrDragging");
+        }
+
+        if(slotDrag.ghost){
+          slotDrag.ghost.style.left=
+            (event.clientX-slotDrag.offsetX)+"px";
+          slotDrag.ghost.style.top=
+            (event.clientY-slotDrag.offsetY)+"px";
+        }
+      },
+      {capture:true}
+    );
+
+    const finishSlotDrag=(event,commit)=>{
+      if(!slotDrag || event.pointerId!==slotDrag.pointerId)return;
+
+      const drag=slotDrag;
+      slotDrag=null;
+
+      if(drag.ghost)drag.ghost.remove();
+      drag.el.classList.remove("efrDragging");
+
+      if(!drag.active)return;
+
+      // この pointerup はタップとして処理させない（離した先が
+      // 装備枠自身でもダブルタップ扱いにしない）。後続の click も
+      // レイド側 itemDragSuppressClickUntil と同じ作法で抑える。
+      event.stopPropagation();
+      event.preventDefault();
+      slotDragSuppressClickUntil=Date.now()+350;
+
+      if(!commit)return;
+
+      const dropEl=
+        document.elementFromPoint?.(
+          event.clientX,
+          event.clientY
+        );
+
+      const cell=dropEl?.closest?.(".efrSlotCell");
+
+      if(cell && panel.contains(cell)){
+        handleGridCellTap(cell);
+      }
+    };
+
+    window.addEventListener(
+      "pointerup",
+      event=>finishSlotDrag(event,true),
+      {capture:true}
+    );
+
+    window.addEventListener(
+      "pointercancel",
+      event=>finishSlotDrag(event,false),
+      {capture:true}
+    );
+
     panel.addEventListener(
       "pointerup",
       event=>{
@@ -1748,6 +1990,13 @@
           Date.now()<
           weaponLongPressSuppressUntil
         ){
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
+
+        // 装備枠ドラッグ直後の click はタップとして処理しない。
+        if(Date.now()<slotDragSuppressClickUntil){
           event.preventDefault();
           event.stopImmediatePropagation();
           return;
@@ -1891,7 +2140,8 @@
         destinationCapacity,
         destinationIndex,
         Number(gridX),
-        Number(gridY)
+        Number(gridY),
+        destination==="carry" ? window.EFRGrid?.carryColumns : undefined
       );
 
     if(!moved){
@@ -2110,7 +2360,7 @@
       }
 
       try{
-        window.EFRGrid.layout(nextCarry,nextCapacity);
+        window.EFRGrid.layout(nextCarry,nextCapacity,window.EFRGrid?.carryColumns);
       }catch(error){
         G().logMessage?.("現在の持込品が新しいバックパックに収まりません");
         window.EFRGrid?.flash?.();
@@ -2575,35 +2825,6 @@
               )
             : 0;
 
-        let statLine="";
-
-        if(item){
-          const parts=[];
-          const attack=itemAttack(item);
-
-          if(attack!==null){
-            parts.push(`攻 ${Math.round(attack)}`);
-          }
-
-          if(item.kind==="armor"){
-            parts.push(`軽減 ${Number(item.reduction||0)}`);
-          }
-
-          if(item.kind==="backpack"){
-            parts.push(
-              `容量 ${Number(item.capacity ?? item.baseCapacity ?? 0)}`
-            );
-          }
-
-          if(Number(item.maxDurability||0)>0){
-            parts.push(
-              `耐久 ${Math.max(0,Math.round(Number(item.durability)||0))}/${Number(item.maxDurability)}`
-            );
-          }
-
-          statLine=parts.join(" ");
-        }
-
         const lowDurability=
           item &&
           Number(item.maxDurability||0)>0 &&
@@ -2631,12 +2852,6 @@
                 ? "ペット"
                 : label
             }</small>
-            <span class="loadoutSlotItemName">${itemName}</span>
-            ${
-              statLine
-                ? `<small class="loadoutSlotStat">${statLine}</small>`
-                : ""
-            }
           </div>
         `;
       }).join("");
@@ -2703,7 +2918,6 @@
               ${
                 window.EFRItemIcons?.markup?.(item,true) || ""
               }
-              <strong>${name(item)}</strong>
               ${
                 item.amount
                   ? `<b class="efrSlotAmount">×${item.amount}</b>`
@@ -2712,11 +2926,6 @@
               ${
                 G().itemChargesLabel?.(item)
                   ? `<b class="efrSlotAmount">${G().itemChargesLabel(item)}</b>`
-                  : ""
-              }
-              ${
-                item?.magicStaff
-                  ? `<small class="loadoutStaffHint">長押しで武器詳細</small>`
                   : ""
               }
               ${
@@ -2813,7 +3022,6 @@
               ${
                 window.EFRItemIcons?.markup?.(item,true) || ""
               }
-              <strong>${name(item)}</strong>
               ${
                 item.amount
                   ? `<b class="efrSlotAmount">×${item.amount}</b>`
@@ -2824,15 +3032,11 @@
                   ? `<b class="efrSlotAmount">${G().itemChargesLabel(item)}</b>`
                   : ""
               }
-              ${
-                item?.magicStaff
-                  ? `<small class="loadoutStaffHint">長押しで杖を編集</small>`
-                  : ""
-              }
 
             </div>
           `;
-        }
+        },
+        {fixedColumns:window.EFRGrid.carryColumns,fixedFrame:true}
       );
 
       document.getElementById("loadoutCarry").innerHTML=
@@ -2917,6 +3121,13 @@ function open(){
 
     const panel=
       document.getElementById("efrLoadoutPanel");
+
+    // 探索目標パネルは、画面を開いた時は常にたたんだ状態から
+    // 始める（開閉トグル自体は従来どおり使える）。
+    try{
+      localStorage.setItem(WISHLIST_COLLAPSED_KEY,"1");
+    }catch(e){}
+    applyWishlistCollapsed(panel);
 
     panel.classList.remove("hidden");
 

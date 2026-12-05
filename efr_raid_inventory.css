@@ -1062,3 +1062,110 @@ button:active{
   outline-offset:-2px;
   background:rgba(216,162,58,.14) !important;
 }
+
+/* EFR GRID FOOTPRINT FILL (modal) 2026-12-05:
+   モーダル内のグリッドも全面アート＋レアリティ枠に統一する。
+   ID付きセレクタで従来のモーダル側アイコン寸法ルールより優先させる。 */
+#inventoryPanel.efrRaidInventoryModal .efrSlotGrid .efrSlotItem{
+  padding:0;
+}
+#inventoryPanel.efrRaidInventoryModal .efrSlotGrid .efrItemIcon{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  max-width:none;
+  max-height:none;
+  margin:0;
+  border:none;
+  border-radius:0;
+  background:none;
+  box-shadow:none;
+  filter:none;
+}
+#inventoryPanel.efrRaidInventoryModal .efrSlotGrid .efrItemIconGlow{
+  display:none;
+}
+#inventoryPanel.efrRaidInventoryModal .efrSlotGrid .efrItemIcon img,
+#inventoryPanel.efrRaidInventoryModal .efrSlotGrid .efrItemIcon svg{
+  width:100%;
+  height:100%;
+  max-width:none;
+  max-height:none;
+  object-fit:cover;
+  image-rendering:pixelated;
+  display:block;
+}
+#inventoryPanel.efrRaidInventoryModal .efrSlotGrid .efrPetIcon{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+}
+#inventoryPanel.efrRaidInventoryModal .efrSlotGrid .efrPetIconCanvas{
+  width:100%;
+  height:100%;
+  display:block;
+  image-rendering:pixelated;
+}
+#inventoryPanel.efrRaidInventoryModal .raidContainerGridArea .efrLootCell{
+  padding:0;
+}
+#inventoryPanel.efrRaidInventoryModal .raidContainerGridArea .efrLootCell.efrLootRarity1{border-color:#c2c8d0}
+#inventoryPanel.efrRaidInventoryModal .raidContainerGridArea .efrLootCell.efrLootRarity2{border-color:#78d69a}
+#inventoryPanel.efrRaidInventoryModal .raidContainerGridArea .efrLootCell.efrLootRarity3{border-color:#66b9ff}
+#inventoryPanel.efrRaidInventoryModal .raidContainerGridArea .efrLootCell.efrLootRarity4{border-color:#c18cff}
+#inventoryPanel.efrRaidInventoryModal .raidContainerGridArea .efrLootCell.efrLootRarity5{border-color:#ffd06b}
+#inventoryPanel.efrRaidInventoryModal .raidContainerGridArea .efrLootCell .efrItemIcon{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  max-width:none;
+  max-height:none;
+  margin:0;
+  border:none;
+  border-radius:0;
+  background:none;
+  box-shadow:none;
+  filter:none;
+}
+#inventoryPanel.efrRaidInventoryModal .raidContainerGridArea .efrLootCell .efrItemIconGlow{
+  display:none;
+}
+#inventoryPanel.efrRaidInventoryModal .raidContainerGridArea .efrLootCell .efrItemIcon img,
+#inventoryPanel.efrRaidInventoryModal .raidContainerGridArea .efrLootCell .efrItemIcon svg{
+  width:100%;
+  height:100%;
+  max-width:none;
+  max-height:none;
+  object-fit:cover;
+  image-rendering:pixelated;
+  display:block;
+}
+
+/* ドラッグ移動中は情報バーのアクションボタンを出さない 2026-12-05 */
+#inventoryPanel .efrItemStrip.efrStripDragging .efrItemStripActions{
+  display:none;
+}
+
+/* 装備スロットの武器アイコンが切れる問題 2026-12-06:
+   モーダル内の .efrItemIcon は最大38px四方に clamp されるが、
+   武器アイコンは占有マス比の縦長（狩猟弓 38x76px、杖 19x57px）で、
+   四方の箱＋overflow:hidden に押し込まれて上端だけになっていた。
+   装備スロットでは箱をアイコン本来の寸法に戻し、高さだけ上限を
+   付けて全体が見えるようにする（防具・バッグ等の正方形アイコンは
+   従来どおり収まる）。 */
+#inventoryPanel.efrRaidInventoryModal .equipmentSlot .efrItemIcon{
+  width:auto;
+  height:auto;
+  max-width:100%;
+}
+#inventoryPanel.efrRaidInventoryModal .equipmentSlot .efrItemIcon img{
+  max-width:100%;
+  max-height:64px;
+}

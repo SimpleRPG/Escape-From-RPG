@@ -423,7 +423,7 @@
 
       <div class="raidInventoryStatusCard">
         <span>重量</span>
-        <strong${weightCapacity>0 && weight>weightCapacity ? ' style="color:#e88"' : ""}>${weight}/${weightCapacity||"—"}</strong>
+        <strong${weightCapacity>0 && weight>weightCapacity ? ' style="color:#e88"' : ""}>${weight.toFixed(1)}/${weightCapacity>0?weightCapacity.toFixed(1):"—"}</strong>
         <small>${weightCapacity>0 && weight>weightCapacity ? "超過：移動速度低下" : "携行重量"}</small>
       </div>
     `;
