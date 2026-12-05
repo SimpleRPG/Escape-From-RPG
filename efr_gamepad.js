@@ -19,6 +19,19 @@
  *   ×=調べる／○=固有アクション（単押し=文脈動作、長押し400ms=
  *   選択UI）／Options=バッグ。
  * メニュー・モーダルでは ×=決定、○=キャンセル（従来どおり）。
+ *
+ * 割り当て（グリッド画面: バッグ／ルート／出撃準備）:
+ *   パッド専用カーソルは作らない。パッドの「位置」はゲーム自身の
+ *   選択状態（inventoryGridSelection 等）を駆動するための内部座標
+ *   で、表示はゲームのハイライトを借りる（選択中= .efrSelected、
+ *   位置=ドラッグ対象ハイライト .efrDropHighlight）。操作は全て
+ *   実要素への click（=ゲームのタップ経路）で実行する。
+ *   左スティック・十字キー=位置の移動（端でクランプ、上下の端で
+ *   隣パネルへ）／L1・R1=パネル切替／×=タップ（選択・配置）、
+ *   選択中の対象への×=情報バー操作モード／□=装備（情報バーの
+ *   「装備」、無い品は「使用」）／△=コンテナ間転送（ルート→回収、
+ *   バッグ・装備→ルートへ戻す、出撃準備では倉庫⇄持込を最初に
+ *   収まるマスへ自動転送）／○=情報バーを閉じる→画面を閉じる。
  * ミッションモーダルは卒業課題 P3336 の gradModalAdapter の枠を
  * そのまま使い、ホスト口は実物 EFRMissions へ shim する
  * （isOpen→isModalOpen、hasOffer→getOffers().length>0）。
@@ -149,13 +162,162 @@
     return { onNav: onNav, onConfirm: onConfirm };
   }
 
+  /*
+   * グリッド移動（pad-5 の物差し：マス単位で動き、端でクランプ。
+   * 外へ出ようとした場合は crossed=true を返し、呼び出し側が
+   * パネル切替に使う）。
+   */
+  const GRID_DIRS = {
+    up: { dx: 0, dy: -1 },
+    down: { dx: 0, dy: 1 },
+    left: { dx: -1, dy: 0 },
+    right: { dx: 1, dy: 0 }
+  };
+
+  function moveCell(pos, dirName, cols, rows) {
+    const dir = GRID_DIRS[dirName];
+    if (!dir || !(cols > 0) || !(rows > 0)) {
+      return { x: pos.x, y: pos.y, crossed: false };
+    }
+    const nx = pos.x + dir.dx;
+    const ny = pos.y + dir.dy;
+    const crossed = nx < 0 || ny < 0 || nx >= cols || ny >= rows;
+    return {
+      x: Math.min(cols - 1, Math.max(0, nx)),
+      y: Math.min(rows - 1, Math.max(0, ny)),
+      crossed
+    };
+  }
+
+  /*
+   * 個数ステッパ（pad-11 の物差し：上=+1／下=−1／左=−10／右=+10、
+   * [1, stack] にクランプ）。ゲーム側に個数プロンプトが出た時に
+   * 駆動するための純粋計算。
+   */
+  const QUANTITY_DELTAS = { up: 1, down: -1, left: -10, right: 10 };
+
+  function stepQuantity(value, dirName, max) {
+    const delta = QUANTITY_DELTAS[dirName] || 0;
+    const cap = Math.max(1, Math.floor(Number(max) || 1));
+    const next = Math.floor(Number(value) || 1) + delta;
+    return Math.min(cap, Math.max(1, next));
+  }
+
+  /*
+   * 幾何ナビ：中心点の集合から、方向に最も素直な隣を選ぶ
+   * （ルート行や装備スロットのような不規則な並び用）。
+   * 候補が無ければ current をそのまま返す。
+   */
+  function pickNeighbor(centers, current, dirName) {
+    const dir = GRID_DIRS[dirName];
+    if (!dir || !centers.length || !centers[current]) return current;
+    const picked = pickNeighborFromPoint(
+      centers,
+      centers[current],
+      dirName,
+      current
+    );
+    return picked >= 0 ? picked : current;
+  }
+
+  function pickNeighborFromPoint(centers, point, dirName, excludeIndex = -1) {
+    const dir = GRID_DIRS[dirName];
+    if (!dir || !centers.length || !point) return -1;
+    let best = -1;
+    let bestScore = Infinity;
+    centers.forEach((c, i) => {
+      if (i === excludeIndex) return;
+      const vx = c.x - point.x;
+      const vy = c.y - point.y;
+      const along = vx * dir.dx + vy * dir.dy;
+      if (along <= 0.5) return;
+      const perp = Math.abs(vx * dir.dy - vy * dir.dx);
+      const score = perp * 1000 + along;
+      if (score < bestScore) {
+        bestScore = score;
+        best = i;
+      }
+    });
+    return best;
+  }
+
+  /*
+   * 最初にきれいに収まるマス（自動転送の落下先探し）。
+   * occupied: [{x,y,w,h}]、capacity はマス総数
+   * （セル index = y*cols+x が capacity 未満のマスだけが実在する）。
+   * 収まる場所が無ければ null。
+   */
+  function firstFitCell(occupied, cols, rows, capacity, w, h) {
+    if (!(cols > 0) || !(rows > 0) || !(w >= 1) || !(h >= 1)) return null;
+    const cap = Math.max(0, Math.floor(Number(capacity) || 0));
+    for (let y = 0; y + h <= rows; y++) {
+      for (let x = 0; x + w <= cols; x++) {
+        let ok = true;
+        for (let cy = y; cy < y + h && ok; cy++) {
+          for (let cx = x; cx < x + w && ok; cx++) {
+            if (cy * cols + cx >= cap) ok = false;
+          }
+        }
+        if (!ok) continue;
+        const hit = occupied.some(
+          o => x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h
+        );
+        if (!hit) return { x, y };
+      }
+    }
+    return null;
+  }
+
+  /*
+   * 方向の押し続けリピート。update(held, now) は「今ステップすべき
+   * 方向」の配列を返す。押した瞬間に1歩、delayMs を超えたら
+   * intervalMs 間隔で続く。離すとリセット。
+   */
+  function createDirectionRepeater(delayMs, intervalMs) {
+    const state = {};
+    return {
+      update(held, now) {
+        const due = [];
+        for (const name of Object.keys(GRID_DIRS)) {
+          if (held && held[name]) {
+            const s = state[name];
+            if (!s) {
+              state[name] = { since: now, last: now };
+              due.push(name);
+            } else if (
+              now - s.since >= delayMs &&
+              now - s.last >= intervalMs
+            ) {
+              s.last = now;
+              due.push(name);
+            }
+          } else {
+            delete state[name];
+          }
+        }
+        return due;
+      },
+      reset() {
+        for (const k of Object.keys(state)) delete state[k];
+      }
+    };
+  }
+
   const core = {
     BTN,
     AXIS,
     applyRadialDeadzone,
     createButtonTracker,
     ModalParts,
-    gradModalAdapter
+    gradModalAdapter,
+    GRID_DIRS,
+    moveCell,
+    QUANTITY_DELTAS,
+    stepQuantity,
+    pickNeighbor,
+    pickNeighborFromPoint,
+    firstFitCell,
+    createDirectionRepeater
   };
 
   if (typeof module !== "undefined" && module.exports) {
@@ -187,7 +349,10 @@
     selectorOpen: false,
     aimX: 0,
     aimY: 0,
-    buttons: []
+    buttons: [],
+    gridPanel: "",
+    gridCell: "",
+    stripFocus: false
   };
   window.EFR_PAD = debug;
 
@@ -260,7 +425,17 @@
 
   function detectContext() {
     if (selector.open) return "selector";
+    const confirm = document.querySelector(".efrConfirmModal");
+    if (confirm && isVisible(confirm)) return "confirm";
     if (window.EFRMissions?.isModalOpen?.()) return "mission-modal";
+    const loadoutPanel = document.getElementById("efrLoadoutPanel");
+    if (
+      loadoutPanel &&
+      !loadoutPanel.classList.contains("hidden") &&
+      loadoutPanel.getClientRects().length
+    ) {
+      return "loadout";
+    }
     if (isVisible(document.getElementById("inventoryPanel"))) return "inventory";
     if (isVisible(document.getElementById("efrHubPanel"))) return "hub";
     if (
@@ -634,15 +809,647 @@
     }
   }
 
-  /* ---------- バッグ／ルート画面 ---------- */
+  /* ---------- グリッド画面（バッグ／ルート／出撃準備） ---------- */
 
-  function inventoryFrame(events) {
-    if (
-      events.down.includes(BTN.CIRCLE) ||
-      events.down.includes(BTN.OPTIONS)
-    ) {
-      document.getElementById("closeInventoryBtn")?.click();
+  const gridRepeater = createDirectionRepeater(330, 160);
+  // 文脈ごとのパネル位置メモリ。再描画されても座標・キーで追い直す。
+  const gridMem = { inventory: null, loadout: null };
+  let gridHighlightEl = null;
+  const stripFocus = { active: false, index: 0, el: null };
+  let confirmFocus = 0; // 0=キャンセル, 1=OK
+
+  function gridHeldDirs(pad) {
+    const held = {
+      up: tracker.isDown(BTN.DPAD_UP),
+      down: tracker.isDown(BTN.DPAD_DOWN),
+      left: tracker.isDown(BTN.DPAD_LEFT),
+      right: tracker.isDown(BTN.DPAD_RIGHT)
+    };
+    const lx = pad.axes[AXIS.LX] || 0;
+    const ly = pad.axes[AXIS.LY] || 0;
+    if (Math.abs(lx) > 0.6 && Math.abs(lx) >= Math.abs(ly)) {
+      held[lx > 0 ? "right" : "left"] = true;
+    } else if (Math.abs(ly) > 0.6) {
+      held[ly > 0 ? "down" : "up"] = true;
     }
+    return held;
+  }
+
+  // .efrSlotItem の inline style（grid-column:X/span W）から配置を読む。
+  function parseGridPlacement(el) {
+    const style = el.getAttribute("style") || "";
+    const col = /grid-column\s*:\s*(\d+)(?:\s*\/\s*span\s*(\d+))?/.exec(style);
+    const row = /grid-row\s*:\s*(\d+)(?:\s*\/\s*span\s*(\d+))?/.exec(style);
+    return {
+      x: col ? Number(col[1]) - 1 : 0,
+      y: row ? Number(row[1]) - 1 : 0,
+      w: col && col[2] ? Number(col[2]) : 1,
+      h: row && row[2] ? Number(row[2]) : 1
+    };
+  }
+
+  function scanCellGrid(container) {
+    if (!container) return null;
+    const cellEls = container.querySelectorAll(".efrSlotCell");
+    if (!cellEls.length) return null;
+    let cols = 0;
+    let rows = 0;
+    const cellMap = new Map();
+    cellEls.forEach(c => {
+      const x = Number(c.dataset.gridCellX);
+      const y = Number(c.dataset.gridCellY);
+      if (!Number.isInteger(x) || !Number.isInteger(y)) return;
+      cols = Math.max(cols, x + 1);
+      rows = Math.max(rows, y + 1);
+      cellMap.set(x + "," + y, c);
+    });
+    if (!cols || !rows) return null;
+    const items = [];
+    container.querySelectorAll(".efrSlotItem").forEach(el => {
+      const index = Number(el.dataset.gridItemIndex);
+      if (!Number.isInteger(index)) return;
+      items.push({ index, el, ...parseGridPlacement(el) });
+    });
+    return { cols, rows, capacity: cellEls.length, cellMap, items };
+  }
+
+  function itemCovering(scan, x, y) {
+    return (
+      scan.items.find(
+        it => x >= it.x && x < it.x + it.w && y >= it.y && y < it.y + it.h
+      ) || null
+    );
+  }
+
+  function elementCenter(el) {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  // この画面群は縦積みレイアウト。パネル順 = 上下の隣接関係。
+  function raidPanels() {
+    const panels = [
+      {
+        key: "equip",
+        kind: "list",
+        elements: () => [
+          ...document.querySelectorAll("#equipmentSlots .equipmentSlot")
+        ],
+        keyOf: el => el.dataset.equipSlot
+      },
+      {
+        key: "bag",
+        kind: "cells",
+        container: () => document.getElementById("inventoryContents")
+      }
+    ];
+    if (isVisible(document.getElementById("lootPanel"))) {
+      panels.push({
+        key: "loot",
+        kind: "list",
+        elements: () => [
+          ...document.querySelectorAll(
+            "#lootContents .lootItem.efrLootTappable"
+          )
+        ],
+        keyOf: el => el.dataset.lootIndex
+      });
+    }
+    return panels;
+  }
+
+  function loadoutPanels() {
+    return [
+      {
+        key: "equip",
+        kind: "list",
+        elements: () => [
+          ...document.querySelectorAll("#loadoutEquip .loadoutSlot")
+        ],
+        keyOf: el => el.dataset.equipmentSlot
+      },
+      {
+        key: "carry",
+        kind: "cells",
+        container: () => document.getElementById("loadoutCarry")
+      },
+      {
+        key: "stash",
+        kind: "cells",
+        container: () => document.getElementById("loadoutStash")
+      }
+    ];
+  }
+
+  function gridSessionFor(contextName, panels) {
+    let s = gridMem[contextName];
+    if (!s) s = gridMem[contextName] = { panel: null, pos: {} };
+    if (!panels.some(p => p.key === s.panel)) {
+      const home =
+        panels.find(p => p.key === "bag") ||
+        panels.find(p => p.key === "carry") ||
+        panels[0];
+      s.panel = home ? home.key : null;
+    }
+    return s;
+  }
+
+  // 現在パネルの焦点を解決する。el がタップ対象（マスを覆うアイテム
+  // 要素があればそちら、無ければマス自身）。
+  function resolveGridFocus(session, panels) {
+    const panel = panels.find(p => p.key === session.panel) || panels[0];
+    if (!panel) return null;
+    if (panel.kind === "cells") {
+      const scan = scanCellGrid(panel.container());
+      if (!scan) return { panel, empty: true };
+      let pos = session.pos[panel.key];
+      if (!pos) pos = session.pos[panel.key] = { x: 0, y: 0 };
+      pos.x = Math.min(scan.cols - 1, Math.max(0, pos.x));
+      pos.y = Math.min(scan.rows - 1, Math.max(0, pos.y));
+      const item = itemCovering(scan, pos.x, pos.y);
+      const cellEl = scan.cellMap.get(pos.x + "," + pos.y);
+      return { panel, scan, pos, item, el: item ? item.el : cellEl, cellEl };
+    }
+    const elements = panel.elements();
+    if (!elements.length) return { panel, empty: true };
+    let pos = session.pos[panel.key];
+    if (!pos) pos = session.pos[panel.key] = { index: 0, key: null };
+    if (pos.key != null) {
+      const byKey = elements.findIndex(el => panel.keyOf(el) === pos.key);
+      if (byKey >= 0) pos.index = byKey;
+    }
+    pos.index = Math.min(elements.length - 1, Math.max(0, pos.index || 0));
+    pos.key = panel.keyOf(elements[pos.index]);
+    return { panel, elements, pos, el: elements[pos.index] };
+  }
+
+  function clearGridHighlightOnly() {
+    if (gridHighlightEl && gridHighlightEl.isConnected) {
+      gridHighlightEl.classList.remove("efrDropHighlight");
+    }
+    gridHighlightEl = null;
+  }
+
+  // 位置の表示はゲームのドラッグ対象ハイライトを借りる。焦点が
+  // ゲーム選択中（.efrSelected）の要素なら、そちらが正の表示。
+  function applyGridHighlight(focus) {
+    let target = null;
+    if (focus && !focus.empty && focus.el) {
+      target = focus.el.classList.contains("efrSelected") ? null : focus.el;
+    }
+    if (gridHighlightEl && gridHighlightEl !== target) {
+      clearGridHighlightOnly();
+    }
+    gridHighlightEl = target;
+    if (target) target.classList.add("efrDropHighlight");
+    debug.gridPanel = focus && focus.panel ? focus.panel.key : "";
+    debug.gridCell =
+      focus && focus.pos
+        ? focus.pos.x != null
+          ? focus.pos.x + "," + focus.pos.y
+          : "#" + focus.pos.index
+        : "";
+  }
+
+  /* ----- 情報バー（ゲームのアクションメニュー）の操作 ----- */
+
+  function stripButtons() {
+    const strip = document.getElementById("efrItemStrip");
+    if (!strip || strip.classList.contains("hidden")) return [];
+    return [...strip.querySelectorAll("[data-strip-action]")];
+  }
+
+  function stripActionButton(action) {
+    return stripButtons().find(b => b.dataset.stripAction === action) || null;
+  }
+
+  function enterStripFocus() {
+    if (!stripButtons().length) return;
+    stripFocus.active = true;
+    stripFocus.index = 0;
+    renderStripFocus();
+  }
+
+  function exitStripFocus() {
+    if (stripFocus.el && stripFocus.el.isConnected) {
+      stripFocus.el.classList.remove("efrPadFocus");
+    }
+    stripFocus.active = false;
+    stripFocus.el = null;
+    debug.stripFocus = false;
+  }
+
+  function renderStripFocus() {
+    const buttons = stripButtons();
+    if (!buttons.length) {
+      exitStripFocus();
+      return;
+    }
+    stripFocus.index = Math.min(
+      buttons.length - 1,
+      Math.max(0, stripFocus.index)
+    );
+    buttons.forEach((b, i) =>
+      b.classList.toggle("efrPadFocus", i === stripFocus.index)
+    );
+    stripFocus.el = buttons[stripFocus.index];
+    debug.stripFocus = true;
+  }
+
+  function stripFrame(pad, events) {
+    const buttons = stripButtons();
+    if (!buttons.length) {
+      exitStripFocus();
+      return;
+    }
+    let dir = 0;
+    if (
+      events.down.includes(BTN.DPAD_RIGHT) ||
+      events.down.includes(BTN.DPAD_DOWN)
+    ) {
+      dir = 1;
+    } else if (
+      events.down.includes(BTN.DPAD_LEFT) ||
+      events.down.includes(BTN.DPAD_UP)
+    ) {
+      dir = -1;
+    } else {
+      dir = menuStickStep(pad, AXIS.LX) || menuStickStep(pad, AXIS.LY);
+    }
+    if (dir !== 0) {
+      stripFocus.index = ModalParts.modalFocusMove(
+        stripFocus.index,
+        dir,
+        buttons.length
+      );
+    }
+    renderStripFocus();
+    if (events.down.includes(BTN.CROSS)) {
+      const btn = stripButtons()[stripFocus.index];
+      exitStripFocus();
+      btn?.click();
+    } else if (events.down.includes(BTN.CIRCLE)) {
+      exitStripFocus();
+    }
+  }
+
+  /* ----- パネル移動 ----- */
+
+  function enterPanel(session, panels, panel, fromFocus, dirName) {
+    session.panel = panel.key;
+    const exitPoint =
+      fromFocus && fromFocus.el ? elementCenter(fromFocus.el) : { x: 0, y: 0 };
+    if (panel.kind === "cells") {
+      const scan = scanCellGrid(panel.container());
+      if (!scan) return;
+      let pos = session.pos[panel.key];
+      if (!pos) pos = session.pos[panel.key] = { x: 0, y: 0 };
+      const entryRow = dirName === "down" ? 0 : scan.rows - 1;
+      if (fromFocus && fromFocus.pos && fromFocus.pos.x != null) {
+        pos.x = Math.min(scan.cols - 1, Math.max(0, fromFocus.pos.x));
+      } else {
+        let bestX = 0;
+        let bestD = Infinity;
+        for (let x = 0; x < scan.cols; x++) {
+          const cellEl = scan.cellMap.get(x + "," + entryRow);
+          if (!cellEl) continue;
+          const d = Math.abs(elementCenter(cellEl).x - exitPoint.x);
+          if (d < bestD) {
+            bestD = d;
+            bestX = x;
+          }
+        }
+        pos.x = bestX;
+      }
+      pos.y = entryRow;
+      return;
+    }
+    const elements = panel.elements();
+    if (!elements.length) return;
+    let pos = session.pos[panel.key];
+    if (!pos) pos = session.pos[panel.key] = { index: 0, key: null };
+    const centers = elements.map(elementCenter);
+    const picked = pickNeighborFromPoint(centers, exitPoint, dirName);
+    pos.index =
+      picked >= 0 ? picked : dirName === "down" ? 0 : elements.length - 1;
+    pos.key = panel.keyOf(elements[pos.index]);
+  }
+
+  function gridMove(session, panels, focus, dirName) {
+    if (!focus || focus.empty) return;
+    const idx = panels.findIndex(p => p.key === session.panel);
+    if (focus.panel.kind === "cells" && focus.scan) {
+      const moved = moveCell(focus.pos, dirName, focus.scan.cols, focus.scan.rows);
+      if (!moved.crossed) {
+        focus.pos.x = moved.x;
+        focus.pos.y = moved.y;
+        return;
+      }
+      if (dirName !== "up" && dirName !== "down") return;
+      const next = panels[idx + (dirName === "down" ? 1 : -1)];
+      if (next) enterPanel(session, panels, next, focus, dirName);
+      return;
+    }
+    if (focus.panel.kind === "list" && focus.elements) {
+      const centers = focus.elements.map(elementCenter);
+      const nextIdx = pickNeighbor(centers, focus.pos.index, dirName);
+      if (nextIdx !== focus.pos.index) {
+        focus.pos.index = nextIdx;
+        focus.pos.key = focus.panel.keyOf(focus.elements[nextIdx]);
+        return;
+      }
+      if (dirName !== "up" && dirName !== "down") return;
+      const next = panels[idx + (dirName === "down" ? 1 : -1)];
+      if (next) enterPanel(session, panels, next, focus, dirName);
+    }
+  }
+
+  /* ----- □（装備）／△（転送） ----- */
+
+  // 焦点の対象をゲームのタップで選択し、情報バーの該当ボタンを押す。
+  // 実行は全てゲーム自身のボタン経由（規則は複製しない）。
+  function ensureSelectedAndStripAction(focus, actions) {
+    if (!focus || focus.empty || !focus.el) return false;
+    if (!focus.el.classList.contains("efrSelected")) focus.el.click();
+    for (const action of actions) {
+      const btn = stripActionButton(action);
+      if (btn) {
+        btn.click();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function gridPrimaryAction(contextName, session, panels) {
+    const focus = resolveGridFocus(session, panels);
+    if (!focus || focus.empty) return;
+    if (contextName === "loadout") {
+      loadoutEquipAction(focus);
+      return;
+    }
+    // 装備スロット自体に□の役割はない（装備はバッグ／ルートの品が対象）。
+    if (focus.panel.key === "equip") return;
+    // ゲームの物差し: 装備できる品は「装備」、消費品は「使用」が
+    // その品の主アクションとして情報バーに出る。
+    ensureSelectedAndStripAction(focus, ["equip", "use"]);
+  }
+
+  function gridTransferAction(contextName, session, panels) {
+    const focus = resolveGridFocus(session, panels);
+    if (!focus || focus.empty) return;
+    if (contextName === "loadout") {
+      loadoutTransferAction(focus);
+      return;
+    }
+    if (focus.panel.key === "loot") {
+      ensureSelectedAndStripAction(focus, ["collect"]); // ルート→バッグ
+    } else {
+      // バッグ／装備→ルートへ戻す（コンテナが開いている時だけ
+      // 情報バーに現れる。無ければ何も起きない）。
+      ensureSelectedAndStripAction(focus, ["toLoot"]);
+    }
+  }
+
+  // 出撃準備の△: 選択→反対側グリッドの「最初に収まるマス」を
+  // タップする。ゲーム自身のタップ移動（重量・合体・再配置の
+  // 規則込み）をそのまま使う。収まるマスが無ければ自動転送は
+  // しない（×の手動配置に任せる）。
+  function loadoutTransferAction(focus) {
+    if (!focus.item) return;
+    const destKey =
+      focus.panel.key === "carry"
+        ? "stash"
+        : focus.panel.key === "stash"
+          ? "carry"
+          : null;
+    if (!destKey) return;
+    const destPanel = loadoutPanels().find(p => p.key === destKey);
+    const destScan = scanCellGrid(destPanel.container());
+    if (!destScan) return;
+    const fit = firstFitCell(
+      destScan.items,
+      destScan.cols,
+      destScan.rows,
+      destScan.capacity,
+      focus.item.w,
+      focus.item.h
+    );
+    if (!fit) return;
+    if (!focus.item.el.classList.contains("efrSelected")) {
+      focus.item.el.click();
+    }
+    destScan.cellMap.get(fit.x + "," + fit.y)?.click();
+  }
+
+  function loadoutItemObject(focus) {
+    const g = G();
+    if (!g || !focus.item) return null;
+    return focus.panel.key === "stash"
+      ? g.save?.stash?.[focus.item.index] || null
+      : g.player?.loot?.[focus.item.index] || null;
+  }
+
+  // game.js の itemStripNaturalSlot と同じ物差し（武器は使用中
+  // スロット、他は equipmentSlotForItem の素のスロット）。
+  function naturalSlotKey(item) {
+    if (!item) return null;
+    if (typeof itemStripNaturalSlot !== "undefined") {
+      try {
+        return itemStripNaturalSlot(item);
+      } catch (e) {
+        /* フォールバックへ */
+      }
+    }
+    if (typeof equipmentSlotForItem !== "undefined") {
+      const natural = equipmentSlotForItem(item);
+      if (!natural) return null;
+      return natural === "weapon"
+        ? "weapon" + (G()?.activeWeaponSlot || 1)
+        : natural;
+    }
+    return null;
+  }
+
+  // 出撃準備の□: 選択→自然な装備スロットをタップする
+  // （ゲーム自身の equipSelectedItemToSlot が実行される）。
+  function loadoutEquipAction(focus) {
+    if (!focus.item) return;
+    const slotKey = naturalSlotKey(loadoutItemObject(focus));
+    if (!slotKey) return;
+    const slotEl = document.querySelector(
+      '#loadoutEquip .loadoutSlot[data-equipment-slot="' + slotKey + '"]'
+    );
+    if (!slotEl) return;
+    if (!focus.item.el.classList.contains("efrSelected")) {
+      focus.item.el.click();
+    }
+    slotEl.click();
+  }
+
+  /* ----- グリッド画面のフレーム処理 ----- */
+
+  function gridFrame(contextName, pad, events) {
+    // 詳細モーダルが開いている間はグリッドを触らない（○で閉じる）。
+    for (const id of HUB_SUBMODALS) {
+      const modal = document.getElementById(id);
+      if (isVisible(modal)) {
+        if (events.down.includes(BTN.CIRCLE)) modal.click();
+        clearGridHighlightOnly();
+        return;
+      }
+    }
+
+    if (stripFocus.active) {
+      stripFrame(pad, events);
+      return;
+    }
+
+    const panels =
+      contextName === "loadout" ? loadoutPanels() : raidPanels();
+    const session = gridSessionFor(contextName, panels);
+
+    // パネル切替（L1/R1、循環）。
+    if (events.down.includes(BTN.L1) || events.down.includes(BTN.R1)) {
+      const dir = events.down.includes(BTN.R1) ? 1 : -1;
+      const idx = panels.findIndex(p => p.key === session.panel);
+      const next =
+        panels[(((idx + dir) % panels.length) + panels.length) % panels.length];
+      if (next && next.key !== session.panel) {
+        session.panel = next.key;
+        if (!session.pos[next.key]) {
+          session.pos[next.key] =
+            next.kind === "cells" ? { x: 0, y: 0 } : { index: 0, key: null };
+        }
+      }
+      applyGridHighlight(resolveGridFocus(session, panels));
+      return;
+    }
+
+    // 移動（押し続けリピート付き）。
+    const dirs = gridRepeater.update(gridHeldDirs(pad), performance.now());
+    for (const d of dirs) {
+      gridMove(
+        session,
+        panels,
+        resolveGridFocus(session, panels),
+        d
+      );
+    }
+
+    let focus = resolveGridFocus(session, panels);
+    applyGridHighlight(focus);
+
+    // ×: ゲームのタップそのもの。選択中の対象への×は情報バー操作へ。
+    if (events.down.includes(BTN.CROSS)) {
+      if (focus && !focus.empty && focus.el) {
+        if (
+          contextName !== "loadout" &&
+          focus.el.classList.contains("efrSelected") &&
+          stripButtons().length
+        ) {
+          enterStripFocus();
+        } else {
+          focus.el.click();
+        }
+      }
+      focus = resolveGridFocus(session, panels);
+      applyGridHighlight(focus);
+    }
+
+    if (events.down.includes(BTN.SQUARE)) {
+      gridPrimaryAction(contextName, session, panels);
+    }
+    if (events.down.includes(BTN.TRIANGLE)) {
+      gridTransferAction(contextName, session, panels);
+    }
+
+    // ○: 情報バーが開いていればその「閉じる」、無ければ画面を閉じる
+    // （タッチ側のキャンセルの物差しどおり）。
+    if (events.down.includes(BTN.CIRCLE)) {
+      if (contextName === "loadout") {
+        window.EFRLoadout?.close?.();
+      } else {
+        const closeBtn = stripActionButton("close");
+        if (closeBtn) closeBtn.click();
+        else document.getElementById("closeInventoryBtn")?.click();
+      }
+    }
+    if (events.down.includes(BTN.OPTIONS)) {
+      if (contextName === "loadout") {
+        window.EFRLoadout?.close?.();
+      } else {
+        document.getElementById("closeInventoryBtn")?.click();
+      }
+    }
+  }
+
+  function inventoryFrame(pad, events) {
+    gridFrame("inventory", pad, events);
+  }
+
+  function loadoutFrame(pad, events) {
+    // 拠点の売却モード中はグリッドのタップ規則が変わるため、
+    // パッドのグリッド操作は閉じる操作だけに留める。
+    if (window.EFRHub?.isStorageSellMode?.()) {
+      if (
+        events.down.includes(BTN.CIRCLE) ||
+        events.down.includes(BTN.OPTIONS)
+      ) {
+        window.EFRLoadout?.close?.();
+      }
+      clearGridHighlightOnly();
+      return;
+    }
+    gridFrame("loadout", pad, events);
+  }
+
+  /* ---------- 確認モーダル ---------- */
+
+  function clearConfirmFocus() {
+    document
+      .getElementById("efrConfirmCancel")
+      ?.classList.remove("efrPadFocus");
+    document.getElementById("efrConfirmOk")?.classList.remove("efrPadFocus");
+  }
+
+  function confirmFrame(pad, events) {
+    const cancel = document.getElementById("efrConfirmCancel");
+    const ok = document.getElementById("efrConfirmOk");
+    if (!cancel || !ok) return;
+    let dir = 0;
+    if (
+      events.down.includes(BTN.DPAD_RIGHT) ||
+      events.down.includes(BTN.DPAD_DOWN)
+    ) {
+      dir = 1;
+    } else if (
+      events.down.includes(BTN.DPAD_LEFT) ||
+      events.down.includes(BTN.DPAD_UP)
+    ) {
+      dir = -1;
+    } else {
+      dir = menuStickStep(pad, AXIS.LX);
+    }
+    if (dir !== 0) confirmFocus = confirmFocus === 0 ? 1 : 0;
+    cancel.classList.toggle("efrPadFocus", confirmFocus === 0);
+    ok.classList.toggle("efrPadFocus", confirmFocus === 1);
+    if (events.down.includes(BTN.CROSS)) {
+      (confirmFocus === 1 ? ok : cancel).click();
+    } else if (events.down.includes(BTN.CIRCLE)) {
+      cancel.click();
+    }
+  }
+
+  // 文脈を離れる時の一時UI後始末。ゲーム側の選択状態はタッチと
+  // 同じく残す（閉じても選択は保持されるのがゲームの仕様）。
+  function clearTransientPadUi() {
+    clearGridHighlightOnly();
+    exitStripFocus();
+    clearConfirmFocus();
+    gridRepeater.reset();
+    debug.gridPanel = "";
+    debug.gridCell = "";
   }
 
   /* ---------- 拠点ハブ ---------- */
@@ -694,6 +1501,7 @@
 
   function onPadGone() {
     releasePadDrives();
+    clearTransientPadUi();
     if (selector.open) closeSelector();
     tracker.reset();
     debug.connected = false;
@@ -740,6 +1548,8 @@
     debug.context = context;
     if (context !== lastContext) {
       releasePadDrives();
+      clearTransientPadUi();
+      if (context === "confirm") confirmFocus = 0; // 既定はキャンセル側
       lastContext = context;
     }
 
@@ -753,7 +1563,13 @@
         missionFrame(pad, events);
         break;
       case "inventory":
-        inventoryFrame(events);
+        inventoryFrame(pad, events);
+        break;
+      case "loadout":
+        loadoutFrame(pad, events);
+        break;
+      case "confirm":
+        confirmFrame(pad, events);
         break;
       case "hub":
         hubFrame(events);
