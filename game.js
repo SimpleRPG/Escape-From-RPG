@@ -9282,6 +9282,22 @@ function generateContainerLoot(container){
     loot.push(randomValuableItem(false));
   }
 
+  // 基本素材の供給: コンテナからは鉄くずが出る。鉄くずは序盤の
+  // クラフト・施設・修理のほぼ全てに要る基幹素材だが、ワールド配置
+  // 素材の抽選（建物プロファイル/汎用プール）だけでは出現率が
+  // 建物1棟あたり約0.02個しかなく、実質入手できなかった。
+  // 工具箱・棚などのコンテナ開封を主たる入手経路とする。
+  if(Math.random()<.30){
+    loot.push({
+      name:"鉄くず",
+      kind:"material",
+      amount:1,
+      rarity:window.EFRCombat?.materialRarity?.("鉄くず")||1,
+      value:0,
+      slots:1
+    });
+  }
+
   const standalonePart=
     window.EFRBaseParts?.randomStandalonePartItem?.();
 
