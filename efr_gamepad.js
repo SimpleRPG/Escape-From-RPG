@@ -35,6 +35,12 @@
  * ミッションモーダルは卒業課題 P3336 の gradModalAdapter の枠を
  * そのまま使い、ホスト口は実物 EFRMissions へ shim する
  * （isOpen→isModalOpen、hasOffer→getOffers().length>0）。
+ *
+ * 照準の要らない文脈（選択UI・モーダル・グリッド・ハブ等）では
+ * 右スティック=スクロール：その文脈の主スクロール要素を、倒し
+ * 具合に比例した速さで滑らかにスクロールする。グリッド画面では
+ * スクロールで選択マスが見切れたら、選択をスクロール方向の
+ * 最も近い見えるマスへ追従させる（パネルの中だけ、切替はしない）。
  */
 (function () {
   "use strict";
@@ -303,6 +309,31 @@
     };
   }
 
+  /*
+   * 右スティックのスクロール量（px/フレーム）。放射状デッドゾーンで
+   * 再スケールした倒し具合 × 最大速度。符号は Gamepad の軸そのまま
+   * （下・右が正）で、scrollTop / scrollLeft の増える向きと一致する。
+   */
+  function stickScrollDelta(x, y, deadzone, maxPxPerFrame) {
+    const v = applyRadialDeadzone(x, y, deadzone);
+    if (!v.active) return { dx: 0, dy: 0 };
+    return { dx: v.x * maxPxPerFrame, dy: v.y * maxPxPerFrame };
+  }
+
+  /*
+   * 要素 rect が表示領域 rect の外に完全に出ていたら、選択を
+   * 寄せるべき方向（GRID_DIRS のキー）を返す。部分的にでも
+   * 見えていれば null（追従不要）。
+   */
+  function scrollFollowStep(elRect, viewRect) {
+    if (!elRect || !viewRect) return null;
+    if (elRect.bottom <= viewRect.top) return "down";
+    if (elRect.top >= viewRect.bottom) return "up";
+    if (elRect.right <= viewRect.left) return "right";
+    if (elRect.left >= viewRect.right) return "left";
+    return null;
+  }
+
   const core = {
     BTN,
     AXIS,
@@ -317,7 +348,9 @@
     pickNeighbor,
     pickNeighborFromPoint,
     firstFitCell,
-    createDirectionRepeater
+    createDirectionRepeater,
+    stickScrollDelta,
+    scrollFollowStep
   };
 
   if (typeof module !== "undefined" && module.exports) {
@@ -352,7 +385,8 @@
     buttons: [],
     gridPanel: "",
     gridCell: "",
-    stripFocus: false
+    stripFocus: false,
+    scrollTarget: ""
   };
   window.EFR_PAD = debug;
 
@@ -1497,6 +1531,215 @@
     }
   }
 
+  /* ---------- 右スティックのスクロール（照準の要らない文脈） ---------- */
+
+  const SCROLL_DEADZONE = 0.25;
+  const SCROLL_MAX_PX = 12; // px/フレーム（60fps で約 720px/s）
+
+  // 文脈ごとのスクロール候補（ルート自身の次に探す順）。
+  // 実際にスクロール可能な要素だけが対象になる。
+  const SCROLL_CANDIDATES = {
+    selector: [".efrPadList", ".efrPadWindow"],
+    confirm: [".efrConfirmWindow"],
+    "mission-modal": [".efrMissionWindow"],
+    inventory: [
+      ".raidInventoryGridArea",
+      ".raidContainerGridArea",
+      "#raidWishlistContent",
+      "#efrItemStrip"
+    ],
+    loadout: [".loadoutWindow", "#loadoutStash", "#loadoutCarry"],
+    hub: [".efrHubWindow"]
+  };
+
+  let scrollCache = { context: "", mode: "", root: null, el: null };
+
+  function isScrollableY(el) {
+    return !!el && el.scrollHeight > el.clientHeight + 1;
+  }
+  function isScrollableX(el) {
+    return !!el && el.scrollWidth > el.clientWidth + 1;
+  }
+  function isScrollable(el) {
+    return isScrollableY(el) || isScrollableX(el);
+  }
+
+  function scrollRootFor(contextName) {
+    // 詳細モーダルが開いている間は、そちらが手前のスクロール面。
+    for (const id of HUB_SUBMODALS) {
+      const modal = document.getElementById(id);
+      if (isVisible(modal)) return modal;
+    }
+    switch (contextName) {
+      case "selector":
+        return selector.root;
+      case "confirm":
+        return document.getElementById("efrConfirmModal");
+      case "mission-modal":
+        return document.getElementById("efrMissionModal");
+      case "inventory":
+        return document.getElementById("inventoryPanel");
+      case "loadout":
+        return document.getElementById("efrLoadoutPanel");
+      case "hub":
+        return document.getElementById("efrHubPanel");
+      default:
+        return null;
+    }
+  }
+
+  // 候補の優先順を左右する画面内の状態（キャッシュのキーにも使う）。
+  function scrollModeFor(contextName) {
+    if (contextName !== "inventory") return "";
+    if (stripFocus.active) return "strip";
+    return (gridMem.inventory && gridMem.inventory.panel) || "";
+  }
+
+  function scrollCandidatesFor(contextName) {
+    const list = (SCROLL_CANDIDATES[contextName] || []).slice();
+    if (contextName === "inventory") {
+      if (stripFocus.active) {
+        const i = list.indexOf("#efrItemStrip");
+        if (i > 0) {
+          list.splice(i, 1);
+          list.unshift("#efrItemStrip");
+        }
+      } else if (gridMem.inventory && gridMem.inventory.panel === "loot") {
+        const i = list.indexOf(".raidContainerGridArea");
+        if (i > 0) {
+          list.splice(i, 1);
+          list.unshift(".raidContainerGridArea");
+        }
+      }
+    }
+    return list;
+  }
+
+  function firstScrollableDescendant(root) {
+    let budget = 600;
+    const queue = [...(root.children || [])];
+    while (queue.length && budget-- > 0) {
+      const el = queue.shift();
+      if (isScrollable(el)) return el;
+      if (el.children) queue.push(...el.children);
+    }
+    return null;
+  }
+
+  function findScrollTarget(contextName) {
+    const root = scrollRootFor(contextName);
+    if (!root) {
+      scrollCache = { context: contextName, mode: "", root: null, el: null };
+      return null;
+    }
+    const mode = scrollModeFor(contextName);
+    const c = scrollCache;
+    if (
+      c.context === contextName &&
+      c.mode === mode &&
+      c.root === root &&
+      c.el &&
+      c.el.isConnected &&
+      isScrollable(c.el)
+    ) {
+      return c.el;
+    }
+    let el = null;
+    if (isScrollable(root)) {
+      el = root;
+    } else {
+      for (const sel of scrollCandidatesFor(contextName)) {
+        const cand = root.querySelector(sel);
+        if (isScrollable(cand)) {
+          el = cand;
+          break;
+        }
+      }
+      if (!el) el = firstScrollableDescendant(root);
+    }
+    scrollCache = { context: contextName, mode, root, el };
+    return el;
+  }
+
+  function describeEl(el) {
+    if (!el) return "";
+    if (el.id) return "#" + el.id;
+    const cls = el.className ? String(el.className).split(/\s+/)[0] : "";
+    return cls ? "." + cls : el.tagName || "";
+  }
+
+  // スクロールを実際に適用できた要素を返す（追従判定に使う）。
+  // 倒していない・対象が無い・端まで来ている場合は null。
+  function applyStickScroll(contextName, pad) {
+    const delta = stickScrollDelta(
+      pad.axes[AXIS.RX] || 0,
+      pad.axes[AXIS.RY] || 0,
+      SCROLL_DEADZONE,
+      SCROLL_MAX_PX
+    );
+    if (delta.dx === 0 && delta.dy === 0) return null;
+    const el = findScrollTarget(contextName);
+    if (!el) return null;
+    const top0 = el.scrollTop;
+    const left0 = el.scrollLeft;
+    if (delta.dy !== 0 && isScrollableY(el)) el.scrollTop += delta.dy;
+    if (delta.dx !== 0 && isScrollableX(el)) el.scrollLeft += delta.dx;
+    if (el.scrollTop === top0 && el.scrollLeft === left0) return null;
+    debug.scrollTarget = describeEl(el);
+    return el;
+  }
+
+  // 現在のパネルの中だけで選択を1歩寄せる（gridMove のパネル内版。
+  // 追従ではパネル切替をしない）。
+  function stepGridFocusWithinPanel(focus, dirName) {
+    if (focus.panel.kind === "cells" && focus.scan) {
+      const moved = moveCell(
+        focus.pos,
+        dirName,
+        focus.scan.cols,
+        focus.scan.rows
+      );
+      if (moved.crossed) return false;
+      if (moved.x === focus.pos.x && moved.y === focus.pos.y) return false;
+      focus.pos.x = moved.x;
+      focus.pos.y = moved.y;
+      return true;
+    }
+    if (focus.panel.kind === "list" && focus.elements) {
+      const centers = focus.elements.map(elementCenter);
+      const nextIdx = pickNeighbor(centers, focus.pos.index, dirName);
+      if (nextIdx === focus.pos.index) return false;
+      focus.pos.index = nextIdx;
+      focus.pos.key = focus.panel.keyOf(focus.elements[nextIdx]);
+      return true;
+    }
+    return false;
+  }
+
+  // グリッド画面：スクロールで選択マスが見切れたら、スクロール
+  // 方向へ寄せ続けて最も近い見えるマスに選択を追従させる。
+  // 選択の実体は従来どおり session の座標＋ゲームのハイライト。
+  function followGridFocusIntoView(contextName, scroller) {
+    if (!scroller) return;
+    const panels = contextName === "loadout" ? loadoutPanels() : raidPanels();
+    const session = gridSessionFor(contextName, panels);
+    let focus = resolveGridFocus(session, panels);
+    if (!focus || focus.empty || !focus.el) return;
+    // スクロールしたコンテナの外にある選択は、そのスクロールでは
+    // 見切れないので追わない。
+    if (!scroller.contains(focus.el)) return;
+    const view = scroller.getBoundingClientRect();
+    for (let i = 0; i < 96; i++) {
+      const step = scrollFollowStep(focus.el.getBoundingClientRect(), view);
+      if (!step) break;
+      if (!stepGridFocusWithinPanel(focus, step)) break;
+      const next = resolveGridFocus(session, panels);
+      if (!next || next.empty || !next.el) break;
+      focus = next;
+    }
+    applyGridHighlight(focus);
+  }
+
   /* ---------- メインポーリング ---------- */
 
   function onPadGone() {
@@ -1579,6 +1822,18 @@
         break;
       default:
         break;
+    }
+
+    // 照準の要らない文脈では右スティックでスクロールする。
+    // グリッド画面では、見切れた選択を可視域へ追従させる。
+    if (context !== "exploration" && context !== "none") {
+      const scrolledEl = applyStickScroll(context, pad);
+      if (
+        scrolledEl &&
+        (context === "inventory" || context === "loadout")
+      ) {
+        followGridFocusIntoView(context, scrolledEl);
+      }
     }
   }
 

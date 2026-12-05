@@ -9,7 +9,8 @@
 const assert = require("node:assert");
 const core = require("./efr_gamepad.js");
 const { BTN, AXIS, applyRadialDeadzone, createButtonTracker, ModalParts, gradModalAdapter,
-  moveCell, stepQuantity, pickNeighbor, pickNeighborFromPoint, firstFitCell, createDirectionRepeater } = core;
+  moveCell, stepQuantity, pickNeighbor, pickNeighborFromPoint, firstFitCell, createDirectionRepeater,
+  stickScrollDelta, scrollFollowStep } = core;
 
 let passed = 0;
 function check(name, fn) {
@@ -305,6 +306,219 @@ check("repeater: directions are independent; reset clears state", () => {
   assert.deepStrictEqual(rep.update({ right: true }, 50), []); // down は離れたので消える
   rep.reset();
   assert.deepStrictEqual(rep.update({ right: true }, 60), ["right"]);
+});
+
+/* ---------- 右スティックのスクロール量 ---------- */
+check("stickScrollDelta: deadzone keeps small deflections at zero", () => {
+  assert.deepStrictEqual(stickScrollDelta(0, 0, 0.25, 12), { dx: 0, dy: 0 });
+  assert.deepStrictEqual(stickScrollDelta(0.1, 0.1, 0.25, 12), { dx: 0, dy: 0 });
+  assert.deepStrictEqual(stickScrollDelta(0.25, 0, 0.25, 12), { dx: 0, dy: 0 });
+});
+
+check("stickScrollDelta: full deflection saturates; signs follow the axes", () => {
+  assert.deepStrictEqual(stickScrollDelta(0, 1, 0.25, 12), { dx: 0, dy: 12 });   // 下 = scrollTop+
+  assert.deepStrictEqual(stickScrollDelta(0, -1, 0.25, 12), { dx: 0, dy: -12 }); // 上 = scrollTop-
+  assert.deepStrictEqual(stickScrollDelta(1, 0, 0.25, 12), { dx: 12, dy: 0 });   // 右 = scrollLeft+
+  assert.deepStrictEqual(stickScrollDelta(-1, 0, 0.25, 12), { dx: -12, dy: 0 }); // 左 = scrollLeft-
+});
+
+check("stickScrollDelta: speed is proportional after rescaling", () => {
+  // raw 0.625 -> (0.625-0.25)/(1-0.25) = 0.5 -> 半分の速さ
+  const half = stickScrollDelta(0, 0.625, 0.25, 12);
+  assert.ok(Math.abs(half.dy - 6) < 1e-9 && half.dx === 0);
+  const halfNeg = stickScrollDelta(-0.625, 0, 0.25, 12);
+  assert.ok(Math.abs(halfNeg.dx + 6) < 1e-9 && halfNeg.dy === 0);
+  // 斜めは放射状: (0.6, 0.8) は大きさ 1 で飽和し、向きを保つ
+  const diag = stickScrollDelta(0.6, 0.8, 0.25, 10);
+  assert.ok(Math.abs(diag.dx - 6) < 1e-9 && Math.abs(diag.dy - 8) < 1e-9);
+});
+
+/* ---------- スクロール追従の方向判定 ---------- */
+check("scrollFollowStep: fully-outside elements point back toward the view", () => {
+  const view = { top: 100, bottom: 300, left: 0, right: 200 };
+  // 上に見切れた -> 選択を下へ
+  assert.strictEqual(scrollFollowStep({ top: 0, bottom: 60, left: 10, right: 50 }, view), "down");
+  assert.strictEqual(scrollFollowStep({ top: 40, bottom: 100, left: 10, right: 50 }, view), "down");
+  // 下に見切れた -> 選択を上へ
+  assert.strictEqual(scrollFollowStep({ top: 320, bottom: 360, left: 10, right: 50 }, view), "up");
+  assert.strictEqual(scrollFollowStep({ top: 300, bottom: 340, left: 10, right: 50 }, view), "up");
+  // 左に見切れた -> 右へ / 右に見切れた -> 左へ
+  assert.strictEqual(scrollFollowStep({ top: 120, bottom: 160, left: -80, right: -10 }, view), "right");
+  assert.strictEqual(scrollFollowStep({ top: 120, bottom: 160, left: 220, right: 260 }, view), "left");
+});
+
+check("scrollFollowStep: visible or partially visible needs no follow", () => {
+  const view = { top: 100, bottom: 300, left: 0, right: 200 };
+  assert.strictEqual(scrollFollowStep({ top: 120, bottom: 160, left: 10, right: 50 }, view), null);
+  assert.strictEqual(scrollFollowStep({ top: 80, bottom: 120, left: 10, right: 50 }, view), null);  // 上端が少し出ている
+  assert.strictEqual(scrollFollowStep({ top: 280, bottom: 340, left: 10, right: 50 }, view), null); // 下端が少し出ている
+  assert.strictEqual(scrollFollowStep(null, view), null);
+  assert.strictEqual(scrollFollowStep({ top: 0, bottom: 10, left: 0, right: 10 }, null), null);
+});
+
+/* ---------- 配線層スモーク（最小DOMスタブ） ---------- */
+// window/document/navigator/requestAnimationFrame を差し替えて
+// モジュールを読み直し、rAF コールバックを手で駆動する。
+class FakeEl {
+  constructor(tag = "div") {
+    this.tagName = String(tag).toUpperCase();
+    this.children = [];
+    this.parent = null;
+    this.dataset = {};
+    this._classes = new Set();
+    this._qsa = {};
+    this.scrollTop = 0;
+    this.scrollLeft = 0;
+    this.scrollHeight = 0;
+    this.clientHeight = 0;
+    this.scrollWidth = 0;
+    this.clientWidth = 0;
+    this.isConnected = true;
+    this._rect = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+    const self = this;
+    this.classList = {
+      contains: n => self._classes.has(n),
+      add: n => self._classes.add(n),
+      remove: n => self._classes.delete(n),
+      toggle: (n, force) => {
+        const on = force === undefined ? !self._classes.has(n) : !!force;
+        if (on) self._classes.add(n);
+        else self._classes.delete(n);
+        return on;
+      }
+    };
+  }
+  appendChild(child) {
+    child.parent = this;
+    this.children.push(child);
+    return child;
+  }
+  contains(el) {
+    for (let n = el; n; n = n.parent) if (n === this) return true;
+    return false;
+  }
+  querySelector() { return null; }
+  querySelectorAll(sel) { return this._qsa[sel] || []; }
+  getAttribute() { return null; }
+  getBoundingClientRect() { return this._rect; }
+  click() { this.clicked = (this.clicked || 0) + 1; }
+}
+
+const byId = new Map();
+const docStub = {
+  getElementById: id => byId.get(id) || null,
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  createElement: tag => new FakeEl(tag),
+  head: new FakeEl("head"),
+  body: new FakeEl("body")
+};
+const winStub = { addEventListener() {}, removeEventListener() {} };
+let currentPad = null;
+const rafBox = { cb: null };
+Object.defineProperty(globalThis, "window", { value: winStub, configurable: true, writable: true });
+Object.defineProperty(globalThis, "document", { value: docStub, configurable: true, writable: true });
+Object.defineProperty(globalThis, "navigator", {
+  value: { getGamepads: () => [currentPad] },
+  configurable: true, writable: true
+});
+Object.defineProperty(globalThis, "requestAnimationFrame", {
+  value: cb => { rafBox.cb = cb; },
+  configurable: true, writable: true
+});
+function driveFrames(n) {
+  for (let i = 0; i < n; i++) {
+    const cb = rafBox.cb;
+    rafBox.cb = null;
+    assert.ok(cb, "rAF callback must be registered");
+    cb();
+  }
+}
+function smokePad(axes) {
+  return {
+    id: "DualSense Wireless Controller (STANDARD GAMEPAD)",
+    mapping: "standard",
+    connected: true,
+    axes,
+    buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }))
+  };
+}
+
+delete require.cache[require.resolve("./efr_gamepad.js")];
+require("./efr_gamepad.js");
+
+check("smoke: right stick scrolls the inventory panel and the selection follows the viewport", () => {
+  const panel = new FakeEl();
+  panel.id = "inventoryPanel";
+  panel._rect = { top: 100, bottom: 300, left: 0, right: 200, width: 200, height: 200 };
+  panel.scrollHeight = 1000;
+  panel.clientHeight = 200;
+  panel.scrollWidth = 200;
+  panel.clientWidth = 200;
+  const contents = new FakeEl();
+  const cells = [];
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 4; x++) {
+      const cell = new FakeEl();
+      cell.dataset.gridCellX = String(x);
+      cell.dataset.gridCellY = String(y);
+      // マスの見かけ位置はパネルの scrollTop に連動する（実レイアウトの物差し）
+      cell.getBoundingClientRect = () => {
+        const top = 100 + y * 40 - panel.scrollTop;
+        return { top, bottom: top + 40, left: x * 50, right: x * 50 + 50, width: 50, height: 40 };
+      };
+      contents.appendChild(cell);
+      cells.push(cell);
+    }
+  }
+  contents._qsa[".efrSlotCell"] = cells;
+  contents._qsa[".efrSlotItem"] = [];
+  panel.appendChild(contents);
+  const strip = new FakeEl();
+  strip._classes.add("hidden");
+  byId.set("inventoryPanel", panel);
+  byId.set("inventoryContents", contents);
+  byId.set("efrItemStrip", strip);
+  byId.set("closeInventoryBtn", new FakeEl());
+  winStub.EFRGame = {};
+  currentPad = smokePad([0, 0, 0, 1]); // 右スティック全倒し（下）
+
+  driveFrames(15);
+  assert.strictEqual(winStub.EFR_PAD.context, "inventory");
+  assert.strictEqual(panel.scrollTop, 180); // 12px/frame × 15フレーム
+  assert.strictEqual(winStub.EFR_PAD.scrollTarget, "#inventoryPanel");
+  // 選択は見切れた (0,0) から、見える最も近いマス (0,4) へ追従する
+  assert.strictEqual(winStub.EFR_PAD.gridCell, "0,4");
+  const followed = cells[4 * 4 + 0];
+  assert.ok(followed._classes.has("efrDropHighlight"), "followed cell carries the highlight");
+  assert.ok(!cells[0]._classes.has("efrDropHighlight"), "scrolled-out cell loses the highlight");
+  const r = followed.getBoundingClientRect();
+  assert.ok(r.bottom > 100 && r.top < 300, "followed cell is inside the visible box");
+});
+
+check("smoke: in exploration the right stick drives aim and never scrolls", () => {
+  const panel = byId.get("inventoryPanel");
+  panel._classes.add("hidden");
+  byId.set("raidPanel", new FakeEl());
+  const aimSeen = [];
+  winStub.EFRGame = {
+    running: true,
+    player: { x: 0, y: 0, facingX: 1, facingY: 0 },
+    enemies: [],
+    setAim(x, y) { aimSeen.push([x, y]); }
+  };
+  globalThis.stick = { active: false, x: 0, y: 0 };
+  globalThis.efrAim = { active: false, pointerId: null };
+  globalThis.efrFire = { active: false, pointerId: null };
+  currentPad = smokePad([0, 0, 1, 0]); // 右スティック全倒し（右）
+
+  driveFrames(3);
+  assert.strictEqual(winStub.EFR_PAD.context, "exploration");
+  assert.ok(aimSeen.length >= 1, "setAim must be called");
+  const last = aimSeen[aimSeen.length - 1];
+  assert.ok(Math.abs(last[0] - 1) < 1e-9 && Math.abs(last[1]) < 1e-9);
+  assert.strictEqual(globalThis.efrAim.active, true);
+  assert.strictEqual(panel.scrollTop, 180, "exploration must not scroll the panel");
 });
 
 console.log("\nAll " + passed + " checks passed.");
