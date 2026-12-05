@@ -14846,6 +14846,7 @@ function draw(){
   const darkness=raidDarkness();
   if(darkness>0){
     drawNightOverlay(darkness);
+    drawNightDoorMarkers(darkness);
   }
 
   /* 基準変換を戻し、draw() の外の描画へ解像度スケールを漏らさない。 */
@@ -14883,6 +14884,112 @@ function drawNightOverlay(darkness){
   gradient.addColorStop(1,dark);
   ctx.fillStyle=gradient;
   ctx.fillRect(0,0,W,H);
+}
+
+// 夜間は建物の扉だけ暗転の上から描き直し、外からでも入口の位置が
+// 分かるようにする。見せるのは扉の矩形だけで、室内や中身は明かさない。
+// 昼間（darkness=0）からは呼ばれないので昼の描画は不変。
+function drawNightDoorMarkers(darkness){
+  if(!world||!Array.isArray(world.buildings))return;
+
+  const mods=weatherMods();
+  const sight=(playerHasHeadlamp()
+    ? 240
+    : playerHasLantern()
+      ? 190
+      : player.petNightAdapted
+        ? 170
+        : 95)*mods.sight;
+
+  for(const building of world.buildings){
+    if(player.inside===building)continue;
+
+    const door=building.door;
+    if(!door||!door.w||!door.h)continue;
+
+    // drawNightOverlay と同じワールド→画面変換。
+    const sx=(door.x-camera.x-CAMERA_VIEW_W/2)*CAMERA_ZOOM+W/2;
+    const sy=(door.y-camera.y-CAMERA_VIEW_H/2)*CAMERA_ZOOM+H/2;
+    const sw=door.w*CAMERA_ZOOM;
+    const sh=door.h*CAMERA_ZOOM;
+    if(sx+sw<0||sy+sh<0||sx>W||sy>H)continue;
+
+    // 光の届く範囲でははっきり、遠くでは薄く（画面内なら消えはしない）。
+    const dist=Math.hypot(
+      door.x+door.w/2-player.x,
+      door.y+door.h/2-player.y
+    );
+    const fade=Math.max(
+      .38,
+      1-Math.max(0,dist-sight)/(sight*1.8)
+    );
+
+    ctx.save();
+    ctx.globalAlpha=fade*(.3+.65*darkness);
+
+    // 扉の周りのほのかな光（位置の目印）。
+    ctx.fillStyle="rgba(255,196,96,.20)";
+    ctx.beginPath();
+    ctx.roundRect(sx-3,sy-3,sw+6,sh+6,8);
+    ctx.fill();
+
+    // 扉本体は昼の描画と同じ配色（内蔵描画の drawBuilding と同色）。
+    ctx.fillStyle=building.locked ? "#72544a" : "#d8a23a";
+    ctx.beginPath();
+    ctx.roundRect(sx,sy,sw,sh,5);
+    ctx.fill();
+
+    ctx.strokeStyle=building.locked
+      ? "#c88d78"
+      : "rgba(255,239,190,.85)";
+    ctx.lineWidth=1.5;
+    ctx.stroke();
+
+    ctx.fillStyle=building.locked ? "#f0b66e" : "#f4df9b";
+    ctx.fillRect(
+      sx+5*CAMERA_ZOOM,
+      sy+7*CAMERA_ZOOM,
+      4*CAMERA_ZOOM,
+      4*CAMERA_ZOOM
+    );
+
+    if(building.locked){
+      const lockX=sx+sw*.5;
+      const lockY=sy+12*CAMERA_ZOOM;
+
+      ctx.strokeStyle="#f4d7a0";
+      ctx.lineWidth=1.5;
+      ctx.strokeRect(
+        lockX-4*CAMERA_ZOOM,
+        lockY-2*CAMERA_ZOOM,
+        8*CAMERA_ZOOM,
+        7*CAMERA_ZOOM
+      );
+
+      ctx.beginPath();
+      ctx.arc(
+        lockX,
+        lockY-2*CAMERA_ZOOM,
+        3.5*CAMERA_ZOOM,
+        Math.PI,
+        Math.PI*2
+      );
+      ctx.stroke();
+
+      ctx.fillStyle="#f4d7a0";
+      ctx.beginPath();
+      ctx.arc(
+        lockX,
+        lockY+1*CAMERA_ZOOM,
+        1.2*CAMERA_ZOOM,
+        0,
+        Math.PI*2
+      );
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
 }
 
 function recoverRaidStall(){
