@@ -1747,7 +1747,9 @@
         rng()<.88
       ){
         const shelves=buildingContainers.filter(
-          container=>container.type==="棚"
+          container=>[
+            "棚","部品棚","食料棚","薬品棚","書棚","キャビネット"
+          ].includes(container.type)
         );
         const pool=shelves.length && rng()<.68
           ? shelves

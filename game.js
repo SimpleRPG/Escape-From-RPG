@@ -3364,14 +3364,12 @@ function generateRaid(resume){
   for(let i=0;i<world.buildings.length;i++){
     const b=world.buildings[i];
 
-    const containerTypes=["棚","机","箱","ロッカー","工具箱","キャビネット","車"];
-
     const containerCount=1+(rng()>.55?1:0)+(b.w>=260&&rng()>.5?1:0);
 
     for(let c=0;c<containerCount;c++){
-      const type=c===0
-        ? "棚"
-        : containerTypes[(i+c)%containerTypes.length];
+      // コンテナ種別は建物のテーマで重み付けして決める
+      // （BUILDING_CONTAINER_TYPES。旧: 全建物共通の巡回割り当て）。
+      const type=containerTypeForBuilding(b.name,rng);
 
       const isCar=type==="車";
 
@@ -9119,16 +9117,138 @@ function randomValuableItem(upperBand=false){
   };
 }
 
+// ===== コンテナLootのテーマ設計（2026-12-06） =====
+// 偏りは3層で付ける:
+//  1) 建物 → コンテナ種別（BUILDING_CONTAINER_TYPES、重み付き）
+//  2) コンテナ種別 → カテゴリ抽選・貴重品率・素材プールの偏り
+//     （CONTAINER_LOOT_PROFILES）
+//  3) 素材プール内のアイテム重み（[名前, 重み]）
+// 旧仕様「全コンテナ一律30%で鉄くず×1」はこの設計へ置き換えた。
+// 鉄くずは工具箱・部品棚に寄せ、全コンテナ平均は旧一律方式を
+// 上限としてそれ以下に抑える（実測は Monte Carlo で検証）。
+
+const BUILDING_CONTAINER_TYPES={
+  "工場":[["部品棚",30],["工具箱",22],["棚",13],["箱",9],["ロッカー",8],["ゴミ箱",8],["車",10]],
+  "整備室":[["工具箱",30],["部品棚",24],["棚",13],["キャビネット",10],["ロッカー",8],["ゴミ箱",6],["車",9]],
+  "格納庫":[["部品棚",22],["武器庫",20],["工具箱",15],["棚",12],["箱",10],["ロッカー",8],["ゴミ箱",5],["車",8]],
+  "倉庫":[["棚",24],["箱",20],["部品棚",12],["食料棚",10],["ロッカー",9],["工具箱",8],["ゴミ箱",8],["車",9]],
+  "研究棟":[["書棚",24],["キャビネット",18],["薬品棚",13],["棚",14],["机",12],["箱",8],["金庫",4],["ゴミ箱",7]],
+  "診療所":[["薬品棚",34],["キャビネット",16],["棚",14],["机",10],["ロッカー",10],["箱",8],["ゴミ箱",8]],
+  "民家":[["棚",17],["冷蔵庫",16],["食料棚",14],["机",12],["箱",12],["ロッカー",10],["キャビネット",8],["ゴミ箱",11]],
+  "住宅":[["棚",17],["冷蔵庫",16],["食料棚",14],["机",12],["箱",12],["ロッカー",10],["キャビネット",8],["ゴミ箱",11]],
+  "事務所":[["机",24],["書棚",20],["キャビネット",18],["棚",12],["箱",8],["金庫",6],["ロッカー",6],["ゴミ箱",6]],
+  "店舗":[["食料棚",22],["棚",20],["冷蔵庫",14],["箱",12],["金庫",8],["ロッカー",7],["キャビネット",8],["ゴミ箱",9]],
+  "施設":[["棚",15],["ロッカー",14],["工具箱",12],["部品棚",12],["キャビネット",12],["箱",10],["武器庫",8],["ゴミ箱",8],["車",9]],
+  "管理棟":[["キャビネット",20],["机",18],["書棚",16],["棚",12],["ロッカー",10],["金庫",8],["箱",8],["ゴミ箱",8]]
+};
+
+const DEFAULT_CONTAINER_TYPES=[["棚",22],["箱",16],["机",12],["ロッカー",12],["キャビネット",12],["工具箱",10],["ゴミ箱",8],["車",8]];
+
+// [値, 重み] の配列から重み付きで1つ選ぶ（rng は 0..1 を返す関数）。
+function pickWeightedEntry(entries,rng){
+  if(!Array.isArray(entries)||!entries.length)return null;
+
+  let total=0;
+  for(const entry of entries)total+=Math.max(0,Number(entry?.[1])||0);
+  if(total<=0)return entries[0]?.[0] ?? null;
+
+  let roll=rng()*total;
+  for(const entry of entries){
+    roll-=Math.max(0,Number(entry?.[1])||0);
+    if(roll<0)return entry[0];
+  }
+  return entries[entries.length-1][0];
+}
+
+function containerTypeForBuilding(buildingName,rng){
+  const table=BUILDING_CONTAINER_TYPES[buildingName]||DEFAULT_CONTAINER_TYPES;
+  return pickWeightedEntry(table,rng)||"棚";
+}
+
+// 主抽選テーブル（primaryLootRoll 0..1）のカテゴリ区間。
+// favorSegments はこの区間名を指す。
+const CONTAINER_PRIMARY_SEGMENTS={
+  staff:[0,.12],
+  mp:[.12,.18],
+  weapon:[.18,.42],
+  armor:[.42,.89],
+  backpack:[.89,.98],
+  heal:[.98,.99],
+  parts:[.99,1]
+};
+
+// コンテナ種別ごとのLootプロファイル。
+//  food/water: 食料・飲料水カテゴリの確率（実コンテナのみ）
+//  favorChance/favorSegments: 主抽選を得意カテゴリへ寄せる確率と内訳
+//  valuable/valuableUpper: 貴重品抽選の確率と、そのうち上位帯の割合
+//  materialChance/materialPool/materialAmount2: 素材抽選の確率・プール・
+//    2個になる確率
+const CONTAINER_LOOT_PROFILES={
+  "棚":{food:.10,water:.06,favorChance:0,favorSegments:[],valuable:.28,valuableUpper:0,materialChance:.45,materialAmount2:0,materialPool:[["鉄くず",30],["木材",13],["布",11],["プラスチック",10],["ガラス",9],["ケーブル",7],["接着剤",6],["革",5],["アルミ片",4],["樹脂",5]]},
+  "机":{food:.04,water:.03,favorChance:.10,favorSegments:[["parts",100]],valuable:.34,valuableUpper:0,materialChance:.40,materialAmount2:0,materialPool:[["鉄くず",22],["プラスチック",14],["ケーブル",12],["電子部品",12],["ガラス",10],["バッテリー",8],["銅線",8],["接着剤",7],["布",4],["木材",3]]},
+  "箱":{food:.06,water:.04,favorChance:0,favorSegments:[],valuable:.26,valuableUpper:0,materialChance:.50,materialAmount2:0,materialPool:[["鉄くず",26],["木材",14],["布",13],["プラスチック",11],["ガラス",9],["革",8],["繊維",7],["樹脂",6],["アルミ片",3],["ゴム片",3]]},
+  "ロッカー":{food:.05,water:.03,favorChance:.45,favorSegments:[["armor",100]],valuable:.24,valuableUpper:0,materialChance:.35,materialAmount2:0,materialPool:[["鉄くず",20],["布",19],["革",14],["繊維",13],["プラスチック",10],["ゴム片",8],["アルミ片",6],["ケーブル",5],["接着剤",5]]},
+  "工具箱":{food:.02,water:.01,favorChance:.15,favorSegments:[["parts",100]],valuable:.22,valuableUpper:0,materialChance:.95,materialAmount2:.25,materialPool:[["鉄くず",55],["ボルト",12],["ネジ",12],["釘",7],["ワイヤー",3],["スプリング",3],["金属板",3],["金属パイプ",2],["歯車",1],["アルミ片",2]]},
+  "キャビネット":{food:.02,water:.02,favorChance:.10,favorSegments:[["parts",100]],valuable:.32,valuableUpper:0,materialChance:.45,materialAmount2:0,materialPool:[["鉄くず",25],["電子部品",13],["ケーブル",12],["プラスチック",11],["バッテリー",8],["ガラス",8],["銅線",8],["絶縁材",6],["コネクタ",5],["ヒューズ",4]]},
+  "車":{food:.05,water:.05,favorChance:.08,favorSegments:[["heal",100]],valuable:.22,valuableUpper:0,materialChance:.70,materialAmount2:.15,materialPool:[["鉄くず",30],["ゴム片",13],["バッテリー",10],["金属板",10],["ケーブル",9],["ワイヤー",7],["ボルト",6],["ネジ",6],["アルミ片",5],["モーター",2],["ヒューズ",2]]},
+  "部品棚":{food:.01,water:.01,favorChance:.18,favorSegments:[["parts",100]],valuable:.22,valuableUpper:0,materialChance:.95,materialAmount2:.25,materialPool:[["鉄くず",52],["ボルト",10],["ネジ",10],["金属板",6],["金属パイプ",5],["歯車",5],["スプリング",4],["軸受",3],["モーター",2],["アルミ片",2],["電子部品",1]]},
+  "薬品棚":{food:0,water:.03,favorChance:.50,favorSegments:[["heal",100]],valuable:.16,valuableUpper:0,materialChance:.55,materialAmount2:0,materialPool:[["医療素材",24],["医療テープ",16],["滅菌ガーゼ",16],["布",12],["医療キット素材",10],["医療繊維素材",8],["化学薬品",7],["ガラス",4],["プラスチック",3]]},
+  "冷蔵庫":{food:.50,water:.22,favorChance:0,favorSegments:[],valuable:.14,valuableUpper:0,materialChance:.15,materialAmount2:0,materialPool:[["調味塩",22],["胡椒",18],["酵母",16],["だし素材",16],["醤油",14],["味噌",14]]},
+  "食料棚":{food:.38,water:.10,favorChance:0,favorSegments:[],valuable:.18,valuableUpper:0,materialChance:.30,materialAmount2:0,materialPool:[["調味塩",16],["胡椒",12],["酵母",12],["だし素材",12],["醤油",10],["味噌",10],["香辛料",10],["木材",6],["布",6],["プラスチック",6]]},
+  "武器庫":{food:.01,water:.01,favorChance:.58,favorSegments:[["weapon",78],["staff",22]],valuable:.30,valuableUpper:0,materialChance:.45,materialAmount2:0,materialPool:[["鉄くず",25],["火薬",15],["金属板",12],["金属パイプ",10],["歯車",8],["スプリング",8],["ボルト",7],["ネジ",7],["研磨材",4],["工具鋼",4]]},
+  "書棚":{food:.02,water:.01,favorChance:0,favorSegments:[],valuable:.42,valuableUpper:.15,materialChance:.20,materialAmount2:0,materialPool:[["鉄くず",12],["プラスチック",17],["ガラス",14],["布",13],["木材",16],["革",12],["繊維",10],["接着剤",6]]},
+  "金庫":{food:0,water:0,favorChance:0,favorSegments:[],valuable:.68,valuableUpper:.40,materialChance:.12,materialAmount2:0,materialPool:[["高品質金属",30],["金属板",24],["鉄くず",14],["ガラス",10],["プラスチック",8],["電子部品",14]]},
+  "ゴミ箱":{food:.05,water:.02,favorChance:0,favorSegments:[],valuable:.05,valuableUpper:0,materialChance:.70,materialAmount2:0,materialPool:[["鉄くず",35],["プラスチック",15],["ガラス",13],["布",11],["アルミ片",10],["ゴム片",8],["樹脂",5],["接着剤",3]]}
+};
+
+// 未知の種別（旧セーブ等）の実コンテナ用フォールバック。
+const DEFAULT_LOOT_PROFILE={food:.10,water:.06,favorChance:0,favorSegments:[],valuable:.28,valuableUpper:0,materialChance:.30,materialAmount2:0,materialPool:[["鉄くず",24],["木材",13],["布",12],["プラスチック",11],["ガラス",10],["ケーブル",8],["アルミ片",8],["ゴム片",7],["樹脂",7]]};
+
+// 敵の死体は建物のコンテナとは別プロファイルにする（工具箱ではない）。
+// 主抽選・貴重品率は従来どおりで、素材だけ所持品らしい範囲に絞る。
+const CORPSE_LOOT_PROFILE={food:0,water:0,favorChance:0,favorSegments:[],valuable:.28,valuableUpper:0,materialChance:.18,materialAmount2:0,materialPool:[["鉄くず",14],["ケーブル",14],["バッテリー",10],["布",14],["プラスチック",12],["電子部品",10],["ガラス",6],["アルミ片",8],["ゴム片",6],["火薬",6]]};
+
+// 種別不明の呼び出し（パックボーナスの一時オブジェクト等）。
+const GENERIC_LOOT_PROFILE={food:0,water:0,favorChance:0,favorSegments:[],valuable:.28,valuableUpper:0,materialChance:.30,materialAmount2:0,materialPool:[["鉄くず",24],["木材",13],["布",12],["プラスチック",11],["ガラス",10],["ケーブル",8],["アルミ片",8],["ゴム片",7],["樹脂",7]]};
+
+function containerLootProfileFor(container){
+  if(!Array.isArray(container?.preloadedLoot)){
+    if(container&&(container.dead===true||container.corpse===true)){
+      return CORPSE_LOOT_PROFILE;
+    }
+    return GENERIC_LOOT_PROFILE;
+  }
+  return CONTAINER_LOOT_PROFILES[container.type]||DEFAULT_LOOT_PROFILE;
+}
+
 function generateContainerLoot(container){
   if(container.loot)return;
 
+  const profile=containerLootProfileFor(container);
   const roll=Math.random();
   const isActualContainer=Array.isArray(container.preloadedLoot);
-  const foodCategoryRoll=isActualContainer&&roll<.10;
-  const waterCategoryRoll=isActualContainer&&roll>=.10&&roll<.16;
-  const primaryLootRoll=isActualContainer
-    ? (roll-.16)/.84
+  const foodP=isActualContainer?profile.food:0;
+  const waterP=isActualContainer?profile.water:0;
+  const foodCategoryRoll=isActualContainer&&roll<foodP;
+  const waterCategoryRoll=isActualContainer&&roll>=foodP&&roll<foodP+waterP;
+  let primaryLootRoll=isActualContainer
+    ? (roll-foodP-waterP)/(1-foodP-waterP)
     : roll;
+
+  // テーマ寄せ: 得意カテゴリの区間へ主抽選を寄せる（区間内の
+  // アイテム内訳は従来テーブルそのまま）。
+  if(
+    !foodCategoryRoll&&
+    !waterCategoryRoll&&
+    profile.favorChance>0&&
+    Math.random()<profile.favorChance
+  ){
+    const segmentName=pickWeightedEntry(profile.favorSegments,Math.random);
+    const segment=CONTAINER_PRIMARY_SEGMENTS[segmentName];
+    if(segment){
+      primaryLootRoll=segment[0]+Math.random()*(segment[1]-segment[0]);
+    }
+  }
   const loot=[];
   const preloaded=Array.isArray(container.preloadedLoot)
     ? container.preloadedLoot.filter(Boolean)
@@ -9278,24 +9398,34 @@ function generateContainerLoot(container){
     }
   }
 
-  if(Math.random()>.72){
-    loot.push(randomValuableItem(false));
+  if(Math.random()<profile.valuable){
+    loot.push(randomValuableItem(
+      profile.valuableUpper>0&&Math.random()<profile.valuableUpper
+    ));
   }
 
-  // 基本素材の供給: コンテナからは鉄くずが出る。鉄くずは序盤の
-  // クラフト・施設・修理のほぼ全てに要る基幹素材だが、ワールド配置
-  // 素材の抽選（建物プロファイル/汎用プール）だけでは出現率が
-  // 建物1棟あたり約0.02個しかなく、実質入手できなかった。
-  // 工具箱・棚などのコンテナ開封を主たる入手経路とする。
-  if(Math.random()<.30){
-    loot.push({
-      name:"鉄くず",
-      kind:"material",
-      amount:1,
-      rarity:window.EFRCombat?.materialRarity?.("鉄くず")||1,
-      value:0,
-      slots:1
-    });
+  // 基本素材の供給: コンテナ種別ごとのテーマプールから出す。
+  // 鉄くずは序盤のクラフト・施設・修理のほぼ全てに要る基幹素材で、
+  // ワールド配置素材の抽選だけでは建物1棟あたり約0.02個しかなく
+  // 実質入手できなかったため、コンテナ開封が主たる入手経路になる。
+  // ただし全コンテナ一律ではなく、工具箱・部品棚などテーマに合う
+  // コンテナへ寄せる（CONTAINER_LOOT_PROFILES）。
+  if(
+    profile.materialChance>0&&
+    Math.random()<profile.materialChance
+  ){
+    const materialName=pickWeightedEntry(profile.materialPool,Math.random);
+
+    if(materialName){
+      loot.push({
+        name:materialName,
+        kind:"material",
+        amount:profile.materialAmount2>0&&Math.random()<profile.materialAmount2?2:1,
+        rarity:window.EFRCombat?.materialRarity?.(materialName)||1,
+        value:0,
+        slots:1
+      });
+    }
   }
 
   const standalonePart=
@@ -13312,6 +13442,174 @@ function drawContainerSprite(container){
     ctx.fillRect(13,6,5,4);
     ctx.fillStyle="#d7c56e";
     ctx.fillRect(16,-2,2,4);
+  }else if(type==="部品棚"){
+    ctx.fillStyle=searched ? "#4a4139" : "#5f564a";
+    ctx.strokeStyle="#a9957d";
+    ctx.lineWidth=1.4;
+    ctx.beginPath();
+    ctx.roundRect(-14,-15,28,30,2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle="rgba(218,199,168,.34)";
+    ctx.beginPath();
+    ctx.moveTo(-11,-5);
+    ctx.lineTo(11,-5);
+    ctx.moveTo(-11,4);
+    ctx.lineTo(11,4);
+    ctx.stroke();
+    ctx.fillStyle="#8b7762";
+    ctx.fillRect(-17,-14,3,28);
+    ctx.fillRect(14,-14,3,28);
+    ctx.fillStyle="#7d8894";
+    ctx.fillRect(-9,-12,6,5);
+    ctx.fillRect(2,-3,7,4);
+    ctx.fillStyle="#c0a77f";
+    ctx.fillRect(-8,7,6,4);
+    ctx.fillRect(4,7,5,4);
+  }else if(type==="薬品棚"){
+    ctx.fillStyle=searched ? "#46524c" : "#5d6f66";
+    ctx.strokeStyle="#b9c9bd";
+    ctx.lineWidth=1.4;
+    ctx.beginPath();
+    ctx.roundRect(-13,-15,26,30,2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle="rgba(230,240,232,.35)";
+    ctx.beginPath();
+    ctx.moveTo(-10,-5);
+    ctx.lineTo(10,-5);
+    ctx.moveTo(-10,4);
+    ctx.lineTo(10,4);
+    ctx.stroke();
+    ctx.fillStyle="#e8ece7";
+    ctx.fillRect(-8,-12,4,6);
+    ctx.fillRect(0,-12,4,6);
+    ctx.fillRect(-4,6,4,5);
+    ctx.fillStyle="#c94f43";
+    ctx.fillRect(-7,-10,2,2);
+    ctx.fillRect(1,-10,2,2);
+    ctx.fillRect(-3,8,2,2);
+  }else if(type==="冷蔵庫"){
+    ctx.fillStyle=searched ? "#596066" : "#9aa7ad";
+    ctx.strokeStyle="#d3dde1";
+    ctx.lineWidth=1.4;
+    ctx.beginPath();
+    ctx.roundRect(-10,-16,20,32,3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle="rgba(38,46,50,.55)";
+    ctx.beginPath();
+    ctx.moveTo(-8,-4);
+    ctx.lineTo(8,-4);
+    ctx.stroke();
+    ctx.fillStyle="#5b686e";
+    ctx.fillRect(6,-13,2,6);
+    ctx.fillRect(6,0,2,8);
+    ctx.fillStyle="#c8d6da";
+    ctx.fillRect(-7,-14,5,3);
+  }else if(type==="食料棚"){
+    ctx.fillStyle=searched ? "#4a4139" : "#6b5b45";
+    ctx.strokeStyle="#b39d77";
+    ctx.lineWidth=1.4;
+    ctx.beginPath();
+    ctx.roundRect(-14,-15,28,30,2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle="rgba(218,199,168,.34)";
+    ctx.beginPath();
+    ctx.moveTo(-11,-5);
+    ctx.lineTo(11,-5);
+    ctx.moveTo(-11,4);
+    ctx.lineTo(11,4);
+    ctx.stroke();
+    ctx.fillStyle="#8b7762";
+    ctx.fillRect(-17,-14,3,28);
+    ctx.fillRect(14,-14,3,28);
+    ctx.fillStyle="#b3552f";
+    ctx.fillRect(-9,-12,5,6);
+    ctx.fillStyle="#7d9b4e";
+    ctx.fillRect(-1,-12,5,6);
+    ctx.fillStyle="#c8a24a";
+    ctx.fillRect(6,-3,5,5);
+    ctx.fillRect(-8,6,6,5);
+  }else if(type==="武器庫"){
+    ctx.fillStyle=searched ? "#43484a" : "#596052";
+    ctx.strokeStyle="#a8ad9c";
+    ctx.lineWidth=1.4;
+    ctx.beginPath();
+    ctx.roundRect(-11,-16,22,32,2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle="rgba(24,28,22,.6)";
+    ctx.beginPath();
+    ctx.moveTo(0,-14);
+    ctx.lineTo(0,14);
+    ctx.stroke();
+    ctx.fillStyle="#2e332a";
+    ctx.fillRect(-6,-9,3,15);
+    ctx.fillRect(3,-9,3,15);
+    ctx.fillStyle="#d1b76e";
+    ctx.fillRect(-3,-2,2,4);
+    ctx.fillRect(2,-2,2,4);
+  }else if(type==="書棚"){
+    ctx.fillStyle=searched ? "#463d35" : "#5e4f3d";
+    ctx.strokeStyle="#ab9678";
+    ctx.lineWidth=1.4;
+    ctx.beginPath();
+    ctx.roundRect(-13,-15,26,30,2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle="rgba(218,199,168,.3)";
+    ctx.beginPath();
+    ctx.moveTo(-10,-4);
+    ctx.lineTo(10,-4);
+    ctx.moveTo(-10,5);
+    ctx.lineTo(10,5);
+    ctx.stroke();
+    const bookColors=["#8a4f43","#4f6d8a","#6d8a4f","#a8894a","#6a5578"];
+    for(let bi=0;bi<5;bi++){
+      ctx.fillStyle=bookColors[bi];
+      ctx.fillRect(-9+bi*4,-13,3,8);
+      ctx.fillRect(-9+((bi+2)%5)*4,6,3,7);
+    }
+  }else if(type==="金庫"){
+    ctx.fillStyle=searched ? "#3f4448" : "#565e63";
+    ctx.strokeStyle="#c2c9cd";
+    ctx.lineWidth=1.5;
+    ctx.beginPath();
+    ctx.roundRect(-12,-12,24,24,3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle="#2c3134";
+    ctx.lineWidth=1.6;
+    ctx.beginPath();
+    ctx.arc(0,-2,5,0,Math.PI*2);
+    ctx.stroke();
+    ctx.fillStyle="#d1b76e";
+    ctx.fillRect(-1,-3,2,2);
+    ctx.fillRect(-6,6,12,3);
+    ctx.fillStyle="#8f979c";
+    ctx.fillRect(-9,-9,3,3);
+    ctx.fillRect(6,-9,3,3);
+  }else if(type==="ゴミ箱"){
+    ctx.fillStyle=searched ? "#4c4a44" : "#6e6a5e";
+    ctx.strokeStyle="#a49e8f";
+    ctx.lineWidth=1.3;
+    ctx.beginPath();
+    ctx.roundRect(-8,-9,16,19,2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle=searched ? "#3a3833" : "#585449";
+    ctx.fillRect(-9,-12,18,4);
+    ctx.strokeStyle="rgba(30,28,24,.5)";
+    ctx.beginPath();
+    ctx.moveTo(-4,-5);
+    ctx.lineTo(-4,6);
+    ctx.moveTo(1,-5);
+    ctx.lineTo(1,6);
+    ctx.stroke();
+    ctx.fillStyle="#8f8a76";
+    ctx.fillRect(3,-14,4,3);
   }
   }
 
