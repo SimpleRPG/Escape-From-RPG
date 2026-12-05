@@ -555,7 +555,7 @@
     if(!target)return;
 
     if(spell.kind==="attack"){
-      const staff=activeStaffItem(g);
+      const staff=activeStaff();
       const base=modifyOutgoingDamage(spell.power,g?.player);
       // 装備オプション（杖）: 状況補正とクリティカル
       const damage=
