@@ -770,6 +770,13 @@
       return false;
     }
 
+    // 武器詳細・ペット詳細と同じく、開く時は body 直下へ移す。
+    // 拠点パネルが閉じている状態（出撃準備・レイド在庫から開く
+    // 場合）でも、親の hidden に巻き込まれず表示できるように。
+    if(modal.parentElement!==document.body){
+      document.body.appendChild(modal);
+    }
+
     modal.classList.remove("hidden");
     modal.setAttribute("aria-hidden","false");
     renderItemDetail();
@@ -940,6 +947,35 @@
       }
     }
 
+    // 装備中アイテムの詳細からは整備台と同じ修理へ直接届くように
+    // する（出撃準備の装備枠から開いた場合を含む）。実処理は整備台
+    // のボタンと同じ X().repair(slot) で、費用計算・素材消費・
+    // 保存は全て共通。表示条件も整備台に合わせる（バッグは対象外、
+    // 整備台Lv.1未満では出さない）。
+    const repairAvailable=
+      itemDetailSource?.type==="equipment" &&
+      item.kind!=="backpack" &&
+      Number(item.maxDurability||0)>0 &&
+      facilityLevel("maintenance")>=1;
+
+    const repairNeeded=
+      repairAvailable &&
+      Number(item.durability??item.maxDurability)
+        < Number(item.maxDurability);
+
+    const repairButtonHtml=
+      repairAvailable
+        ? `
+          <button
+            type="button"
+            data-action="repair"
+            data-slot="${esc(itemDetailSource.slot)}"
+            ${repairNeeded?"":"disabled"}>
+            ${repairNeeded?"修理":"修理不要"}
+          </button>
+        `
+        : "";
+
     modal.innerHTML=`
       <div
         class="efrWeaponDetailWindow"
@@ -992,6 +1028,8 @@
               </div>
             `).join("")}
           </div>
+
+          ${repairButtonHtml}
         </div>
       </div>
     `;
@@ -1650,6 +1688,30 @@
       ])
     ];
 
+    // アイテム詳細と同じ修理導線（整備台と共通の X().repair）。
+    const repairAvailable=
+      weaponDetailSource?.type==="equipment" &&
+      weapon.kind!=="backpack" &&
+      Number(weapon.maxDurability||0)>0 &&
+      facilityLevel("maintenance")>=1;
+
+    const repairNeeded=
+      repairAvailable &&
+      Number(weapon.durability??weapon.maxDurability)
+        < Number(weapon.maxDurability);
+
+    const repairButtonHtml=
+      repairAvailable
+        ? `
+          <button
+            data-action="repair"
+            data-slot="${esc(weaponDetailSource.slot)}"
+            ${repairNeeded?"":"disabled"}>
+            ${repairNeeded?"修理":"修理不要"}
+          </button>
+        `
+        : "";
+
     modal.innerHTML=`
       <div
         class="efrWeaponDetailWindow"
@@ -1698,6 +1760,8 @@
               </div>
             `).join("")}
           </div>
+
+          ${repairButtonHtml}
         </div>
 
         <div class="hubSection">
@@ -1831,6 +1895,32 @@
 
           if(event.target===weaponDetailModal){
             closeWeaponDetail();
+          }
+        }
+      );
+    }
+
+    // アイテム詳細モーダルは開く時に body 直下へ移るため、拠点
+    // パネル側のリスナでは拾えない。武器詳細モーダルと同じく
+    // モーダル自身で data-action を捌く（背景クリックで閉じる
+    // 挙動は従来どおり付けない）。
+    const itemDetailModal=
+      panel.querySelector("#efrItemDetailModal");
+
+    if(itemDetailModal){
+      itemDetailModal.addEventListener(
+        "click",
+        event=>{
+          const action=
+            event.target?.closest?.("[data-action]");
+
+          if(
+            action &&
+            itemDetailModal.contains(action)
+          ){
+            event.preventDefault();
+            event.stopPropagation();
+            handlePanelTap(event);
           }
         }
       );
@@ -2654,7 +2744,27 @@
       }
 
       if(type==="repair"){
-        X()?.repair?.(slot);
+        const repaired=X()?.repair?.(slot);
+
+        // 詳細モーダルから修理した場合は、開いているモーダルの
+        // 耐久表示と出撃準備の装備枠をその場で更新する。
+        if(repaired){
+          if(
+            weaponDetailSource?.type==="equipment" &&
+            weaponDetailSource.slot===slot
+          ){
+            renderWeaponDetail();
+          }
+
+          if(
+            itemDetailSource?.type==="equipment" &&
+            itemDetailSource.slot===slot
+          ){
+            renderItemDetail();
+          }
+
+          window.EFRLoadout?.render?.();
+        }
       }
 
       if(type==="equipmentLevel"){
