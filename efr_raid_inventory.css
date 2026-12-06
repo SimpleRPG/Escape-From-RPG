@@ -1425,3 +1425,30 @@ button:active{
   margin:0 auto;
   aspect-ratio:auto;
 }
+
+/* INSPECT SECTION COLLAPSE 2026-12-07:
+   バッグ／コンテナのセクションを開閉可能にする（ステータスの
+   details と同じ作法：閉じたら見出しだけを残す）。畳んだ側の
+   高さは見出し分だけになり、余った縦はグリッド行の auto 配分で
+   他のセクションへ回る。開閉は見出しのタイトル部分と専用ボタン
+   （.efrInspectCollapseBtn）だけが担い、コンテナのアクション
+   ボタン群とは重ならない。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectSection.efrCollapsed>:not(.raidInspectSectionHead){
+  display:none;
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.efrInspectHeadTitle{
+  cursor:pointer;
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.efrInspectCollapseBtn{
+  flex:0 0 auto;
+  min-width:32px;
+  min-height:30px;
+  padding:5px 7px;
+  font-size:14px;
+  line-height:1;
+}

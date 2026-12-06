@@ -9681,6 +9681,59 @@ function bindInventoryGridEvents(){
 
 bindInventoryGridEvents();
 
+/*
+ * 調査画面のセクション開閉（自分のインベントリ／コンテナ）。
+ * 開閉状態はセクション要素の class で持つ。renderInventory /
+ * renderLootPanel は中身の要素だけを書き換えるため、再描画では
+ * 消えず、画面を開いている間は保持される。既定は両方とも開。
+ * トグルは見出しのタイトル部分と専用ボタンだけに付け、コンテナの
+ * アクションボタン（全回収・調査停止など）や、アイテムのタップ／
+ * ドラッグとは判定領域を分ける（誤爆防止）。
+ */
+function bindRaidInspectCollapse(){
+  const sections=[
+    document.querySelector(".raidInspectBag"),
+    lootPanel
+  ];
+
+  for(const section of sections){
+    if(!section || section.dataset.efrCollapseBound){
+      continue;
+    }
+
+    section.dataset.efrCollapseBound="1";
+
+    const button=
+      section.querySelector(".efrInspectCollapseBtn");
+
+    const apply=()=>{
+      const collapsed=
+        section.classList.contains("efrCollapsed");
+
+      if(button){
+        button.textContent=collapsed ? "⌄" : "⌃";
+        button.setAttribute(
+          "aria-expanded",
+          collapsed ? "false" : "true"
+        );
+      }
+    };
+
+    section
+      .querySelectorAll("[data-collapse-toggle]")
+      .forEach(el=>{
+        el.addEventListener("click",()=>{
+          section.classList.toggle("efrCollapsed");
+          apply();
+        });
+      });
+
+    apply();
+  }
+}
+
+bindRaidInspectCollapse();
+
   bindTap(
     inventoryBtn,
     ()=>{

@@ -216,7 +216,7 @@
 
       <section class="raidInspectSection raidInspectBag">
         <div class="raidInspectSectionHead">
-          <div>
+          <div class="efrInspectHeadTitle" data-collapse-toggle>
             <strong>自分のインベントリ</strong>
           </div>
 
@@ -229,6 +229,14 @@
             id="raidInventoryBagValue"
             class="raidInventoryCount"
           ></strong>
+
+          <button
+            type="button"
+            class="efrInspectCollapseBtn"
+            data-collapse-toggle
+            aria-expanded="true"
+            aria-label="自分のインベントリを開閉"
+          >⌃</button>
         </div>
 
         <div
@@ -242,7 +250,7 @@
         class="raidInspectSection raidInspectContainer hidden"
       >
         <div class="raidInspectSectionHead">
-          <div>
+          <div class="efrInspectHeadTitle" data-collapse-toggle>
             <strong id="lootTitle">コンテナ</strong>
             <small id="lootStatus">調査待ち</small>
             <small id="lootValueTotal"></small>
@@ -269,6 +277,14 @@
               type="button"
             >コンテナを閉じる</button>
           </div>
+
+          <button
+            type="button"
+            class="efrInspectCollapseBtn"
+            data-collapse-toggle
+            aria-expanded="true"
+            aria-label="コンテナを開閉"
+          >⌃</button>
         </div>
 
         <div
