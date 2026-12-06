@@ -637,6 +637,40 @@
       },
       {capture:true}
     );
+
+    // ステータス欄（renderStatus）の追随。
+    // renderStatus の呼び出しは decoratePanel 経由しかなく、ゲーム
+    // 本体の renderInventory は EFRGame 参照のラップを素通りする
+    // ため、調査画面のステータスとバッグ件数が起動時の初期値のまま
+    // 固まっていた。中身の再描画（renderInventory が innerHTML を
+    // 差し替える）とパネルの開閉を観察し、表示値を現在値へ寄せる。
+    // renderStatus 自身の書き込み先（#raidInventoryStatus と
+    // #raidInventoryBagCount）は観察対象に含めない（ループ防止）。
+    let statusTimer=null;
+    const scheduleStatus=()=>{
+      if(statusTimer!==null){
+        return;
+      }
+      statusTimer=setTimeout(()=>{
+        statusTimer=null;
+        renderStatus();
+      },0);
+    };
+
+    const statusObserver=new MutationObserver(scheduleStatus);
+
+    for(const id of ["inventoryContents","equipmentSlots"]){
+      const el=document.getElementById(id);
+
+      if(el){
+        statusObserver.observe(el,{childList:true});
+      }
+    }
+
+    statusObserver.observe(panel,{
+      attributes:true,
+      attributeFilter:["class"]
+    });
   }
 
   function boot(){
