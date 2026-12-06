@@ -7013,3 +7013,155 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 .efrClassCard{word-break:keep-all}
 .efrClassCard small{font-size:11.5px}
 #efrClassClose{white-space:nowrap}
+
+/* ============================================================
+   UI UNIFY PASS 2 2026-12-06: 緩いドット絵寄せ
+   パス1の素材統一の上に、画素の手触りを足す。
+   - 主アクションはグラデーションをやめて面＋ベベルに
+   - 窓・カード・ボタンは太枠＋浅い角＋硬い影（ぼかしなし）
+   - ボタンとタブは段付きの角（clip-path）でドット絵の輪郭に
+   - 押下は沈み込み（translateY）で表す
+   ============================================================ */
+:root{
+  --efr-ui-line-strong:rgba(216,207,174,.55);
+  --efr-ui-primary-bg:#7f925a;
+  --efr-ui-hard-shadow:0 4px 0 rgba(8,10,6,.55);
+  --efr-ui-bevel:inset 0 -4px 0 rgba(0,0,0,.20),inset 0 2px 0 rgba(247,243,226,.08);
+  --efr-ui-corner:polygon(
+    0 5px,2px 5px,2px 2px,5px 2px,5px 0,
+    calc(100% - 5px) 0,calc(100% - 5px) 2px,calc(100% - 2px) 2px,calc(100% - 2px) 5px,100% 5px,
+    100% calc(100% - 5px),calc(100% - 2px) calc(100% - 5px),calc(100% - 2px) calc(100% - 2px),calc(100% - 5px) calc(100% - 2px),calc(100% - 5px) 100%,
+    5px 100%,5px calc(100% - 2px),2px calc(100% - 2px),2px calc(100% - 5px),0 calc(100% - 5px));
+}
+
+/* --- 窓: 太枠＋浅い角＋硬い影 --- */
+.loadoutWindow,
+.efrClassWindow,
+.efrIntroWindow,
+.efrMissionWindow,
+.efrConfirmWindow,
+.efrHubWindow{
+  border:2px solid var(--efr-ui-line-strong);
+  border-radius:8px;
+  box-shadow:var(--efr-ui-hard-shadow),0 22px 55px rgba(0,0,0,.55);
+}
+
+/* --- 面のベベル（主アクション） --- */
+.loadoutPanel .loadoutFoot .primary,
+.loadoutPanel #loadoutStart,
+.efrMissionButtonPrimary,
+.efrStaffEditorFoot .primary,
+.efrHubPanel .efrHubWindow .efrFacilityUpgradeConfirm,
+.efrHubPanel .efrHubWindow .efrFacilityUpgradeReady,
+.efrBaseActionPrimary{
+  box-shadow:var(--efr-ui-bevel),var(--efr-ui-hard-shadow);
+  text-shadow:0 1px 0 rgba(0,0,0,.35);
+}
+
+/* --- ボタン/カード/タブ: 段付きの角＋沈み込み --- */
+.efrBaseAction,
+.efrClassCard,
+.efrHubPanel .efrHubWindow button,
+.loadoutPanel button,
+.efrMissionButton,
+.efrConfirmButtons button,
+.efrClassPanel #efrClassClose,
+.efrIntroSkip,
+.efrHubTabs button,
+.efrStatusTabs button{
+  clip-path:var(--efr-ui-corner);
+  border-radius:2px;
+  box-shadow:inset 0 -3px 0 rgba(0,0,0,.18),inset 0 1px 0 rgba(247,243,226,.06);
+}
+/* アイテムのマス目は全面アートで敷き詰めるので角は切らない */
+.loadoutPanel button.efrSlotCell,
+.efrHubPanel .efrHubWindow button.efrSlotCell{
+  clip-path:none;
+  box-shadow:none;
+}
+.efrBaseAction:active,
+.efrClassCard:active,
+.efrHubPanel .efrHubWindow button:active,
+.loadoutPanel button:active,
+.efrMissionButton:active,
+.efrConfirmButtons button:active,
+.efrHubTabs button:active,
+.efrStatusTabs button:active{
+  transform:translateY(2px);
+  box-shadow:inset 0 -1px 0 rgba(0,0,0,.18),inset 0 1px 0 rgba(247,243,226,.04);
+}
+
+/* 選択中タブは下端に砂色の段を付けて「札」らしく */
+.efrHubTabs button.active,
+.efrStatusTabs button.active,
+.efrHubPanel .efrHubWindow .efrHubTabs button.active{
+  box-shadow:
+    inset 0 -4px 0 var(--efr-ui-selected-border),
+    inset 0 1px 0 rgba(247,243,226,.08);
+}
+
+/* --- レイドのデッキ: 面＋ベベル＋硬い影 ---
+   攻撃ボタンは外側にリング（::before）を持つ楕円なので
+   clip-path は付けない（リングごと切り取られてしまう）。
+   角形の reload / 調べる だけ段付きの角にする。 */
+#raidPanel .controls .attack{
+  background:var(--efr-ui-primary-bg);
+  box-shadow:var(--efr-ui-bevel),var(--efr-ui-hard-shadow);
+}
+#raidPanel .controls .attack:active{
+  transform:translateY(2px);
+  box-shadow:inset 0 -1px 0 rgba(0,0,0,.22),inset 0 1px 0 rgba(247,243,226,.05);
+}
+#raidPanel .controls .attack.meleeSpecial{
+  box-shadow:inset 0 -3px 0 rgba(0,0,0,.20),0 3px 0 rgba(8,10,6,.5);
+}
+#raidPanel .controls .reload,
+#raidPanel .controls > .interactBtnSmall{
+  clip-path:var(--efr-ui-corner);
+  box-shadow:inset 0 -3px 0 rgba(0,0,0,.20),0 3px 0 rgba(8,10,6,.5);
+}
+
+/* --- ステータスの表組み: 罫を破線のステッチに --- */
+.efrStatusPanel .hubCard{
+  border-bottom:1px dashed rgba(216,207,174,.30);
+}
+.efrStatusPanel .hubCards{
+  border:2px solid var(--efr-ui-line);
+  border-radius:6px;
+}
+
+/* ============================================================
+   GRID CELL UNIFY 2026-12-06: 全グリッドのセル寸法を一元化
+   唯一の定義は --efr-cell-size。これ以外の場所でセル寸法を
+   決めない。端末幅で段階的に変わるが、同じ端末内では
+   拠点・バッグ・倉庫・コンテナの全グリッドで同じ寸法になる。
+   ============================================================ */
+:root{
+  --efr-cell-size:52px;
+}
+@media(min-width:700px){
+  :root{ --efr-cell-size:64px; }
+}
+@media(min-width:1100px){
+  :root{ --efr-cell-size:72px; }
+}
+
+.efrSlotGrid{
+  grid-template-columns:
+    repeat(var(--efr-grid-cols),var(--efr-cell-size));
+  grid-template-rows:
+    repeat(var(--efr-grid-rows),var(--efr-cell-size));
+  grid-auto-rows:var(--efr-cell-size);
+  width:max-content;
+  max-width:100%;
+  margin-inline:auto;
+  aspect-ratio:auto;
+}
+
+/* 出撃準備の文脈上書き（旧: 幅100%＋72px上限）も共有寸法へ */
+.loadoutCurrent .efrSlotGrid,
+#efrLoadoutPanel .loadoutInventoryBox #loadoutCarry .efrSlotGrid{
+  width:max-content;
+  max-width:100%;
+  margin:0 auto;
+}

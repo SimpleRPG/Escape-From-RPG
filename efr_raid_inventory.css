@@ -1260,3 +1260,168 @@ button:active{
 #inventoryPanel .efrItemStrip{
   background:rgba(20,26,18,.92);
 }
+
+/* EFR RAID INSPECT PASS 2 2026-12-06:
+   (a) 枠の見切れ対策: 従来は inset:5px で窓枠が画面端に張り付き、
+       実機（画面の角丸・ジェスチャーバー）では枠が一部しか
+       見えなかった。安全マージン＋safe-area を確保し、寸法は
+       dvh/dvw（実表示領域）で抑える。
+   (b) ステータス欄の縦見切れ対策: グリッドの auto 行は
+       min-height:0＋overflow:hidden のセクションを内容より
+       小さく縮めてしまい、装備スロット（ペーパードール）が
+       欄外へ押し出されて見えなくなっていた。ステータス行は
+       内容高さを下限とし、バッグ/コンテナ側は内側の
+       スクロール領域を縮められるようにして帳尻を合わせる。
+       あわせてステータス欄自体も圧縮する（カード4列化、
+       アイコン上限 64px→48px）。 */
+#inventoryPanel.efrRaidInventoryModal{
+  inset:calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+  max-width:calc(100vw - 20px);
+  max-width:calc(100dvw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  max-height:calc(100vh - 20px);
+  max-height:calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectEquipment{
+  min-height:min-content;
+}
+
+/* 行そのものの下限も内容高さにする（アイテム側の min-height だけでは
+   トラックは縮み、アイテムが行からはみ出して次行に重なるため）。
+   バッグ/コンテナ行は従来どおり縮められる（内側スクロールで吸収）。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectGrid{
+  grid-template-rows:
+    minmax(min-content,auto)
+    auto
+    auto;
+}
+
+/* 窓はパネルにぴったり収める（旧 max-height:100dvh-10px のままだと
+   パネルより 10px 背が高くなり、下枠がパネルに切られる）。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectWindow{
+  height:100%;
+  max-height:none;
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryGridArea{
+  flex:0 1 auto;
+  min-height:0;
+  /* このエリアは旧 .lootContents の2列グリッド指定を相続して
+     しまっており、広い画面ではバッグのグリッドが左列に
+     寄って見えた。1列に戻し、共有セル寸法で幅が内容なりに
+     なったグリッドを中央に置く。 */
+  grid-template-columns:minmax(0,1fr);
+  gap:0;
+  justify-items:center;
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.raidContainerGridArea{
+  flex:0 1 auto;
+  min-height:0;
+  overflow-y:auto;
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryStatus{
+  grid-template-columns:
+    repeat(4,minmax(0,1fr));
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.equipmentSlot .efrItemIcon img{
+  max-height:48px;
+}
+
+/* EFR PIXEL SHARPEN 2026-12-06（レイド中インベントリ）:
+   緩いドット絵寄せ。窓とセクションは太枠＋浅い角＋硬い影、
+   ボタンは段付きの角（clip-path）と面のベベルで「画素の UI」に。
+   共有変数は style.css の UI UNIFY PASS 2 を参照。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectWindow{
+  border:2px solid var(--efr-ui-line-strong,rgba(216,207,174,.55));
+  border-radius:10px;
+  box-shadow:
+    0 4px 0 rgba(8,10,6,.55),
+    0 22px 55px rgba(0,0,0,.6);
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectSection{
+  border:2px solid var(--efr-ui-line,rgba(216,207,174,.28));
+  border-radius:6px;
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectSectionHead{
+  border-bottom:1px dashed rgba(216,207,174,.3);
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectSectionHead::before{
+  content:"";
+  flex:0 0 auto;
+  width:8px;
+  height:8px;
+  margin-right:2px;
+  background:var(--efr-ui-line-strong,rgba(216,207,174,.55));
+  box-shadow:2px 2px 0 rgba(8,10,6,.5);
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryStatusCard,
+#inventoryPanel.efrRaidInventoryModal
+.equipmentSlot{
+  border-width:2px;
+  border-radius:4px;
+}
+
+#inventoryPanel.efrRaidInventoryModal button{
+  border-radius:3px;
+  clip-path:polygon(
+    0 4px,2px 4px,2px 2px,4px 2px,4px 0,
+    calc(100% - 4px) 0,calc(100% - 4px) 2px,calc(100% - 2px) 2px,calc(100% - 2px) 4px,100% 4px,
+    100% calc(100% - 4px),calc(100% - 2px) calc(100% - 4px),calc(100% - 2px) calc(100% - 2px),calc(100% - 4px) calc(100% - 2px),calc(100% - 4px) 100%,
+    4px 100%,4px calc(100% - 2px),2px calc(100% - 2px),2px calc(100% - 4px),0 calc(100% - 4px));
+  box-shadow:
+    inset 0 -3px 0 rgba(0,0,0,.22),
+    inset 0 1px 0 rgba(247,243,226,.08);
+}
+
+#inventoryPanel.efrRaidInventoryModal button:active{
+  transform:translateY(2px);
+  box-shadow:
+    inset 0 -1px 0 rgba(0,0,0,.22),
+    inset 0 1px 0 rgba(247,243,226,.05);
+}
+
+#inventoryPanel .efrItemStrip{
+  border-top:2px solid #d8a23a;
+}
+
+/* GRID CELL UNIFY 2026-12-06:
+   レイド側の旧変数（--raid-grid-cell-size:36px /
+   --raid-loot-cell-size:56px・52px）を共有の --efr-cell-size
+   （style.css で一元定義）へ付け替える。バッグ側グリッドも
+   コンテナ幅駆動（最大72px）をやめて共有寸法に統一。 */
+#inventoryPanel.efrRaidInventoryModal{
+  --raid-grid-cell-size:var(--efr-cell-size);
+  --raid-loot-cell-size:var(--efr-cell-size);
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryGridArea .efrSlotGrid{
+  grid-template-columns:
+    repeat(var(--efr-grid-cols),var(--efr-cell-size));
+  grid-template-rows:
+    repeat(var(--efr-grid-rows),var(--efr-cell-size));
+  grid-auto-rows:var(--efr-cell-size);
+  width:max-content;
+  max-width:100%;
+  margin:0 auto;
+  aspect-ratio:auto;
+}

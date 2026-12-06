@@ -2237,7 +2237,7 @@
             建物・畑・木のタップでは詳細を表示します。
           </p>
           <div class="gardenGridViewport">
-            <div class="gardenGrid" style="grid-template-columns:repeat(${g.width},minmax(46px,1fr))">
+            <div class="gardenGrid" style="grid-template-columns:repeat(${g.width},var(--efr-cell-size))">
               ${cells.join("")}
             </div>
           </div>

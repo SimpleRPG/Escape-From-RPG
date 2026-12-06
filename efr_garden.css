@@ -381,3 +381,32 @@
     grid-template-columns:1fr;
   }
 }
+
+/* GRID CELL UNIFY 2026-12-06:
+   拠点グリッドのマスも共有の --efr-cell-size（style.css で
+   一元定義）に統一する。列の指定は efr_garden.js の
+   インラインスタイル側も var 参照に変更済み。
+   中身（アイコン＋名前＋状態）が52pxに収まるよう詰める。 */
+.gardenGrid{
+  width:max-content;
+  margin-inline:auto;
+  grid-auto-rows:var(--efr-cell-size);
+  justify-content:center;
+}
+
+/* 詳細度は .efrHubWindow button（padding:9px 12px）に
+   勝てる形にする。でないと横余白24pxに潰されて
+   「建てる」が改行してしまう。 */
+.gardenGrid .gardenCell{
+  min-height:0;
+  padding:4px 2px;
+  gap:2px;
+}
+
+.gardenCell span:first-child{
+  font-size:18px;
+}
+
+.gardenCell:not(.occupied)>span:first-child{
+  font-size:18px;
+}
