@@ -2319,6 +2319,24 @@ function clearProjectiles(){
     return ammo;
   }
 
+  // ゲーム開始時の小さいバッグ。職に関係なく、バッグ未装備なら
+  // 小型バックパックを装備させる（バッグが入手しやすくなった分の底上げ）。
+  function grantStarterBackpack(g){
+    g.save.equipment=g.save.equipment || {};
+    if(g.save.equipment.backpack)return;
+    g.save.equipment.backpack={
+      name:"小型バックパック",
+      kind:"backpack",
+      slotType:"backpack",
+      capacity:6,
+      gridCols:3,
+      slots:2,
+      weight:2,
+      rarity:1
+    };
+    g.refreshBackpackCapacity?.();
+  }
+
   function ensureClassStarter(classId){
     const g=G();
     if(!g?.save?.player)return false;
@@ -2339,6 +2357,7 @@ function clearProjectiles(){
     if(!definition)return false;
 
     if(definition.kind==="none"){
+      grantStarterBackpack(g);
       g.save.player.classStarterGranted[classId]=true;
       return true;
     }
@@ -2396,6 +2415,7 @@ function clearProjectiles(){
       }
     }
 
+    grantStarterBackpack(g);
     g.save.player.classStarterGranted[classId]=true;
     return true;
   }
