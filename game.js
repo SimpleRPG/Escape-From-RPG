@@ -4153,7 +4153,8 @@ function equipLootItemFromSource(item,slot){
  * 同じ場所に残す。バッグ未装備なら中身ごとそのまま装備する
  * （ポケットの中身は持ち越し、新しいグリッドへ一緒に詰める）。
  * 相手が敵の装備バッグの時は、旧バッグは死体の装備バッグとして
- * 付け替え（gear.backpack へ移す）、調査は未判明からやり直す。
+ * 付け替え（gear.backpack へ移す）。判明状態は、元のバッグが
+ * いた区間（バッグ＋中身）の判明分をそのまま引き継ぐ。
  */
 function swapBagWithLootSource(bagItem){
   const source=openContainer;
@@ -4182,11 +4183,12 @@ function swapBagWithLootSource(bagItem){
   // 装備バッグとして付け替える（ルート先の緩い1品にはしない）。
   // 調査状態の計算に、変更前の表示位置と判明数が要る。
   const wornSwap=isEnemyWornBag(source,bagItem);
-  const foundViewIndex=openLoot.indexOf(bagItem);
+  const viewBefore=lootViewItems(source);
+  const foundViewIndex=viewBefore.indexOf(bagItem);
   const revealedBefore=Math.max(
     0,
     Math.min(
-      openLoot.length,
+      viewBefore.length,
       Number(source.revealedLootCount)||0
     )
   );
@@ -4263,18 +4265,16 @@ function swapBagWithLootSource(bagItem){
 
     if(wornSwap){
       // 旧バッグは死体の装備バッグになる（gear.backpack へ移し、
-      // 装備バッグの印も付け直す）。一覧では末尾に置き、調査は
-      // 未判明から通常どおり進む（下の判明数の計算）。
+      // 装備バッグの印も付け直す）。元のバッグと同じ位置に置き、
+      // 判明状態は元の区間を引き継ぐ（下の判明数の計算）。
       if(source.gear){
         source.gear.backpack=oldBag;
       }
 
       oldBag.enemyWornBag=true;
-      source.loot.splice(sourceIndex,1);
-      source.loot.push(oldBag,...overflow);
-    }else{
-      source.loot.splice(sourceIndex,1,oldBag,...overflow);
     }
+
+    source.loot.splice(sourceIndex,1,oldBag,...overflow);
   }else{
     source.loot.splice(sourceIndex,1);
 
@@ -4306,30 +4306,40 @@ function swapBagWithLootSource(bagItem){
   openLoot=lootViewItems(source);
 
   if(oldBag && wornSwap){
-    // 死体に入れ替えたバッグと中身は未調査として入る。判明範囲
-    // （展開リストの先頭からの prefix）から、持ち去った装備
-    // バッグの判明分を引き、入れ替え分（末尾）には範囲が
-    // 届かないようにする。以後は通常の調査で判明していく。
-    const removedRevealed=
-      foundViewIndex>=0
-        ? Math.max(
-            0,
-            Math.min(
-              foundContents.length+1,
-              revealedBefore-foundViewIndex
-            )
-          )
-        : 0;
+    // 入れ替え分の判明状態は、元のバッグの区間（バッグ＋中身）
+    // の判明分を位置ごと引き継ぐ。元の区間で判明していた分だけ
+    // 旧バッグの区間も判明したことになり（旧バッグの中身が
+    // 少なければそこで頭打ち、多ければ残りは未判明）、区間の
+    // 前後の品の判明数はそのまま保つ。未判明分は以後、通常の
+    // 調査で判明していく。
+    if(foundViewIndex>=0){
+      const foundSegLen=foundContents.length+1;
+      const oldSegLen=packedContents.length+1;
+      const extent=Math.max(
+        0,
+        Math.min(
+          foundSegLen,
+          revealedBefore-foundViewIndex
+        )
+      );
+      const inherited=Math.min(extent,oldSegLen);
+      const afterExtent=Math.max(
+        0,
+        revealedBefore-(foundViewIndex+foundSegLen)
+      );
+      const beforeRevealed=Math.min(
+        revealedBefore,
+        foundViewIndex
+      );
 
-    let nextRevealed=revealedBefore-removedRevealed;
-
-    const segmentStart=openLoot.indexOf(oldBag);
-
-    if(segmentStart>=0){
-      nextRevealed=Math.min(nextRevealed,segmentStart);
+      source.revealedLootCount=Math.max(
+        0,
+        Math.min(
+          openLoot.length,
+          beforeRevealed+inherited+afterExtent
+        )
+      );
     }
-
-    source.revealedLootCount=Math.max(0,nextRevealed);
   }else if(oldBag){
     const viewIndex=openLoot.indexOf(oldBag);
 
@@ -4348,8 +4358,8 @@ function swapBagWithLootSource(bagItem){
   renderInventory();
   renderLootPanel();
 
-  // 死体側に未調査の入れ替え分が残る場合は、調査を通常の
-  // 流れで再開する（パネルを開いた時と同じ入口）。
+  // 死体側に未判明分が残る場合は、調査を通常の流れで再開
+  // する（パネルを開いた時と同じ入口）。
   if(
     wornSwap &&
     openContainer===source &&
