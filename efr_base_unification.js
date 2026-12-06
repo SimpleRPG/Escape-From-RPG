@@ -314,7 +314,10 @@
     w.cooldown=b.cooldown;
     w.magSize=b.magSize;
 
-    let damage=b.damage;
+    // ダメージ倍率は全パーツ分を乗算で合成する（旧実装は基礎値から
+    // 都度再計算していたため、ダメージパーツが2つあると最後の1つだけが
+    // 効き、配列の順序で性能が変わった）。単体では従来と同一の結果。
+    let damageMult=1;
 
     for(const part of w.mods){
       const p=definition(part);
@@ -323,12 +326,7 @@
       const mult=rarityMultiplier(part.rarity);
 
       if(p.damage){
-        damage=Math.max(
-          1,
-          Math.round(
-            b.damage*(1+p.damage*mult)
-          )
-        );
+        damageMult*=1+p.damage*mult;
       }
 
       if(p.range){
@@ -355,6 +353,13 @@
           );
       }
     }
+
+    const damage=damageMult===1
+      ? b.damage
+      : Math.max(
+          1,
+          Math.round(b.damage*damageMult)
+        );
 
     w.damage=
       g?.weaponProgressionDamage?.(w,damage) ??

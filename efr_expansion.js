@@ -1441,6 +1441,8 @@
 
     return 1.8;
   }
+  // アイテムパワー（持続DPS）の算出でも同じ表を使うため公開する
+  C.reloadDuration=reloadDuration;
 
   function finishReload(){
     const state=C.reloadState;

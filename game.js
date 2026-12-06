@@ -2058,18 +2058,26 @@ function applyEquipmentProgression(item){
 
 /*
  * アイテムパワー（IP）：装備を1つの数字で比べるための物差し。
- * カスタム（mods）や杖の構成で実性能が変わるため、詳細ステータスの
- * 差分ではなく「今の状態の実効値」から決定的に算出する。
+ * カスタム（mods）・装備オプション・杖の構成で実性能が変わるため、
+ * 詳細ステータスの差分ではなく「今の状態の実効値」から決定的に算出する。
  * カテゴリ内での比較専用（武器同士・杖同士・防具同士・バッグ同士）。
  * 対象外のアイテムは null。
  *
- * 武器（銃・近接）: round( 実効ダメージ × sqrt(1/実効クールダウン)
- *                        × (1 + 実効射程/600) × 10 )
- *   銃は normalizeWeapon、近接は applyWeaponProgression で実効化してから読む。
- * 杖: round( (呪文power合計 / 消費キャスト合計) × (1 + 射程/600) × 10 )
- *   power>0 の spell ノードだけを数える。白紙の杖は 0。
- * 防具: round( 実効軽減 × 50 + 汚染耐性 × 100 )
- * バッグ: round( 実効容量 × 12 )
+ * 銃: round( 持続DPS × (1 + 実効射程/1200) × 10 )
+ *   持続DPS = 実効ダメージ × マガジン / (マガジン × 実効間隔 + リロード)
+ *   リロードは戦闘側の名前別表（EFRCombat.reloadDuration、既定1.8秒）。
+ * 近接: round( 実効ダメージ/実効間隔 × (1 + 実効射程/1200) × 10 )
+ *   銃・近接とも normalizeWeapon／applyWeaponProgression の後に
+ *   戦闘（equippedWeapon）と同じく装備オプションの静的補正
+ *   （applyStatMods）を通してから読む。会心・吸血・貫通などの
+ *   状況依存効果は数えない（意図的）。
+ * 杖: round( (実効power合計 / 全呪文のキャスト合計) × (1 + 射程/1200) × 10 )
+ *   DoT呪文は総量（燃焼=10tick・毒=12tick）を持続時間で割り引いて数え、
+ *   power 0 の制御呪文はキャスト1秒あたり 20 として数える。
+ *   キャスト時間は power 0 の呪文も含め全呪文分を分母に入れる。
+ *   挙動ノードは加算しない（意図的）。白紙の杖は 0。
+ * 防具: round( (実効軽減 + オプションの固定軽減) × 50 + 汚染耐性 × 100 )
+ * バッグ: round( 実効容量 × 12 + (実効列数 - 3) × 40 )
  */
 function itemPower(item){
   if(!item||typeof item!=="object")return null;
@@ -2092,14 +2100,25 @@ function itemPower(item){
       const def=defs.get(node.id);
       if(!def)continue;
       const p=Number(def.power||0);
-      if(p>0){
+      const c=Number(def.cast||0);
+      cast+=c;
+      if(p>0&&(def.effect==="burn"||def.effect==="poison")){
+        // DoT は1tickではなく総量で数える。ただし全量が実るまで
+        // 時間がかかる分を持続時間で割り引く（燃焼: 0.5秒×10tick=5秒、
+        // 毒: 1秒×12tick=12秒。efr_magic の付与仕様と一致）。
+        const ticks=def.effect==="burn"?10:12;
+        const duration=def.effect==="burn"?5:12;
+        power+=p*ticks*(c/(c+duration));
+      }else if(p>0){
         power+=p;
-        cast+=Number(def.cast||0);
+      }else{
+        // 制御・バフ等の power 0 呪文も無価値ではないものとして数える
+        power+=20*c;
       }
     }
     if(power<=0||cast<=0)return 0;
     const range=Number(item.range||330);
-    return Math.round((power/cast)*(1+range/600)*10);
+    return Math.round((power/cast)*(1+range/1200)*10);
   }
 
   if(item.kind==="weapon"||item.kind==="firearm"){
@@ -2110,12 +2129,22 @@ function itemPower(item){
     }else{
       applyWeaponProgression(c);
     }
+    // 装備オプションの静的補正（戦闘の equippedWeapon と同じ適用）
+    window.EFREquipmentOptions?.applyStatMods?.(c);
     const damage=Number(c.damage||0);
     const cooldown=Number(c.cooldown||0);
     const range=Number(c.range||0);
     if(damage<=0||cooldown<=0)return null;
+    if(c.kind==="firearm"){
+      const mag=Number(c.magSize||0);
+      const reload=window.EFRCombat?.reloadDuration?.(c) ?? 1.8;
+      const sustDps=mag>0
+        ? damage*mag/(mag*cooldown+reload)
+        : damage/cooldown;
+      return Math.round(sustDps*(1+range/1200)*10);
+    }
     return Math.round(
-      damage*Math.sqrt(1/cooldown)*(1+range/600)*10
+      (damage/cooldown)*(1+range/1200)*10
     );
   }
 
@@ -2123,7 +2152,8 @@ function itemPower(item){
     const c=cloneItem(item);
     if(!c)return null;
     applyArmorProgression(c);
-    const reduction=Number(c.reduction||0);
+    const reduction=Number(c.reduction||0)
+      +(window.EFREquipmentOptions?.flatReductionFor?.(c)||0);
     const contamination=Number(c.contaminationResistance||0);
     if(reduction<=0&&contamination<=0)return null;
     return Math.round(reduction*50+contamination*100);
@@ -2135,7 +2165,9 @@ function itemPower(item){
     applyBackpackProgression(c);
     const capacity=Number(c.capacity||0);
     if(capacity<=0)return null;
-    return Math.round(capacity*12);
+    // 容量が同じでも列数が多いバッグは幅広の品が入る分だけ価値が高い
+    const cols=backpackGridCols(c);
+    return Math.round(capacity*12+(cols-3)*40);
   }
 
   return null;
