@@ -2322,6 +2322,8 @@ function clearProjectiles(){
   // ゲーム開始時の小さいバッグ。職に関係なく、バッグ未装備なら
   // 小型バックパックを装備させる（バッグが入手しやすくなった分の底上げ）。
   function grantStarterBackpack(g){
+    if(g.save.player.starterBagGranted)return;
+    g.save.player.starterBagGranted=true;
     g.save.equipment=g.save.equipment || {};
     if(g.save.equipment.backpack)return;
     g.save.equipment.backpack={
