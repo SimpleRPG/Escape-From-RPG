@@ -5705,6 +5705,32 @@ body:has(#raidPanel:not(.hidden)) #raidPanel{
   display:none;
 }
 
+/* クイック使用ボタン：登録した消費アイテムをタップで即使用する。
+ * 未登録の枠は出さず、バッグに無い時は押せない見た目にする。 */
+#raidPanel .hud .quickUseBtn{
+  font-size:11px;
+  font-weight:700;
+  line-height:1.3;
+  padding:3px 9px;
+  min-height:24px;
+  border-radius:999px;
+  border:1px solid rgba(255,217,138,.55);
+  background:rgba(60,44,14,.55);
+  color:#ffd98a;
+  max-width:140px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  cursor:pointer;
+}
+#raidPanel .hud .quickUseBtn[hidden]{
+  display:none;
+}
+#raidPanel .hud .quickUseBtn:disabled{
+  opacity:.45;
+  cursor:default;
+}
+
 /* ============================================================
    Exploration screen fits the device viewport (no vertical
    scroll while raiding). Portrait phone first: the raid

@@ -15,6 +15,10 @@ const waterBarFillEl = document.getElementById("waterBarFill");
 const weightValueEl = document.getElementById("weightValue");
 const hudDebuffsEl = document.getElementById("hudDebuffs");
 const hudMissionsEl = document.getElementById("hudMissions");
+const quickUseBtnEls = [
+  document.getElementById("quickUseBtn1"),
+  document.getElementById("quickUseBtn2")
+];
 const raidClockEl = document.getElementById("raidClock");
 const foodBuffEl = document.getElementById("foodBuffValue");
 const drinkBuffEl = document.getElementById("drinkBuffValue");
@@ -811,7 +815,8 @@ const defaultSave = {
     chest:null,
     legs:null,
     backpack:null
-  }
+  },
+  quickUseSlots:[null,null]
 };
 
 let save;
@@ -894,6 +899,16 @@ try{
     ? [...new Set(raw.protectedKeyTypes.filter(x=>["military","research","factory","storage","security","special"].includes(x)))]
     : [];
   save.equipment=Object.assign({},defaultSave.equipment,raw.equipment || {});
+
+  // クイック使用枠の登録（消費アイテムの名前と種別だけを保持する）。
+  save.quickUseSlots=[0,1].map(i=>{
+    const entry=Array.isArray(raw.quickUseSlots)
+      ? raw.quickUseSlots[i]
+      : null;
+    return entry && typeof entry.name==="string" && entry.name
+      ? {name:entry.name,kind:String(entry.kind || "")}
+      : null;
+  });
 
   save.animals=Array.isArray(raw.animals)
     ? raw.animals.slice(0,20)
@@ -6929,6 +6944,81 @@ function useLanternItem(index,item){
   return true;
 }
 
+/* クイック使用枠（2枠）：消費アイテムを名前＋種別で登録しておき、
+ * 探索HUDのボタンからバッグ内の同じアイテムを即使用する。
+ * 使用の実処理は useInventoryItem に一本化し、効果は複製しない。
+ * 登録はセーブに残る（save.quickUseSlots）。 */
+function isQuickUsableItem(item){
+  return !!item && (item.kind==="heal" || item.kind==="mpRestore");
+}
+
+function quickUseSlotDef(index){
+  const def=save.quickUseSlots?.[index];
+  return def && def.name ? def : null;
+}
+
+function quickUseSlotBagIndex(index){
+  const def=quickUseSlotDef(index);
+  if(!def)return -1;
+  return player.loot.findIndex(
+    item=>
+      item &&
+      item.name===def.name &&
+      item.kind===def.kind &&
+      isQuickUsableItem(item)
+  );
+}
+
+function quickUseSlotBagCount(index){
+  const def=quickUseSlotDef(index);
+  if(!def)return 0;
+  let total=0;
+  for(const item of player.loot){
+    if(
+      item &&
+      item.name===def.name &&
+      item.kind===def.kind &&
+      isQuickUsableItem(item)
+    ){
+      total+=Math.max(1,Math.floor(Number(item.amount) || 1));
+    }
+  }
+  return total;
+}
+
+function registerQuickUseSlot(index,item){
+  if(!isQuickUsableItem(item))return false;
+  if(!Array.isArray(save.quickUseSlots)){
+    save.quickUseSlots=[null,null];
+  }
+  save.quickUseSlots[index]={name:item.name,kind:item.kind};
+  persist();
+  logMessage(`クイック${index+1}に${item.name}を登録しました`);
+  return true;
+}
+
+function clearQuickUseSlot(index){
+  if(!Array.isArray(save.quickUseSlots)){
+    save.quickUseSlots=[null,null];
+  }
+  if(!save.quickUseSlots[index])return false;
+  save.quickUseSlots[index]=null;
+  persist();
+  logMessage(`クイック${index+1}の登録を解除しました`);
+  return true;
+}
+
+function useQuickUseSlot(index){
+  const def=quickUseSlotDef(index);
+  if(!def)return false;
+  const lootIndex=quickUseSlotBagIndex(index);
+  if(lootIndex<0){
+    logMessage(`${def.name}はバッグにありません`);
+    return false;
+  }
+  return useInventoryItem(lootIndex);
+}
+
 function useInventoryItem(index){
   const item=player.loot[index];
 
@@ -8655,6 +8745,24 @@ function renderItemStrip(){
       ]);
     }
 
+    // クイック使用枠への登録／解除（消費アイテムのみ）。
+    if(isQuickUsableItem(item)){
+      for(let s=0;s<2;s++){
+        const def=save.quickUseSlots?.[s];
+        if(def && def.name===item.name && def.kind===item.kind){
+          actions.push([
+            "quickClear"+(s+1),
+            `クイック${s+1}を解除`
+          ]);
+        }else{
+          actions.push([
+            "quickRegister"+(s+1),
+            `クイック${s+1}に登録`
+          ]);
+        }
+      }
+    }
+
     if(
       openContainer &&
       Array.isArray(openContainer.loot)
@@ -8840,6 +8948,19 @@ if(itemStripEl){
         useInventoryItem(index);
         done=true;
       }
+    }else if(
+      action==="quickRegister1" ||
+      action==="quickRegister2"
+    ){
+      done=registerQuickUseSlot(
+        Number(action.slice(-1))-1,
+        item
+      );
+    }else if(
+      action==="quickClear1" ||
+      action==="quickClear2"
+    ){
+      done=clearQuickUseSlot(Number(action.slice(-1))-1);
     }else if(action==="unequip"){
       done=unequipEquipmentToBag(
         selection.slot,
@@ -9399,6 +9520,12 @@ if(inventoryPanel){
     {capture:true}
   );
 }
+
+quickUseBtnEls.forEach((btn,index)=>{
+  btn?.addEventListener("click",()=>{
+    useQuickUseSlot(index);
+  });
+});
 
 if(inventoryBtn && inventoryPanel){
 function bindInventoryGridEvents(){
@@ -15674,6 +15801,24 @@ function updateHudMissions(){
   hudMissionsEl.hidden=text==="";
 }
 
+/* クイック使用ボタン：登録名とバッグ内の残数だけを表示し、
+ * 変化した時だけ書き換える。未登録の枠は出さない。 */
+const quickUseHudCache=["",""];
+function updateQuickUseHud(){
+  for(let i=0;i<2;i++){
+    const btn=quickUseBtnEls[i];
+    if(!btn)continue;
+    const def=quickUseSlotDef(i);
+    const count=def ? quickUseSlotBagCount(i) : 0;
+    const label=def ? `${def.name} ×${count}` : "";
+    if(label===quickUseHudCache[i])continue;
+    quickUseHudCache[i]=label;
+    btn.textContent=label;
+    btn.hidden=!def;
+    btn.disabled=count<=0;
+  }
+}
+
 function updateHudDebuffs(){
   if(!hudDebuffsEl)return;
   const defs=[
@@ -16440,6 +16585,7 @@ function draw(){
   }
   updateHudDebuffs();
   updateHudMissions();
+  updateQuickUseHud();
 
   /* 武器は1枠表示：今使っている武器の名前とスロット番号を出し、
      data-weapon-slot には「次に切り替わる方」の番号を入れる
