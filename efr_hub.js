@@ -976,6 +976,44 @@
         `
         : "";
 
+    // アイテムパワー（IP）：装備中と競合するスロットがあれば差分も出す。
+    // rows は esc されるため、色つき差分は専用の stat ブロックで足す。
+    let ipStatHtml="";
+    {
+      const g=A();
+      const ip=g?.itemPower?.(item) ?? null;
+      if(ip!==null&&ip!==undefined){
+        const slot=item?.kind==="backpack"
+          ? "backpack"
+          : item?.kind==="armor"
+            ? item.slotType
+            : null;
+        const equipped=slot
+          ? g?.save?.equipment?.[slot]
+          : null;
+        let diffHtml="";
+        if(equipped&&equipped!==item){
+          const equippedIp=g?.itemPower?.(equipped) ?? null;
+          if(equippedIp!==null&&equippedIp!==undefined){
+            const diff=ip-equippedIp;
+            const cls=diff===0
+              ? "loadoutDiffSame"
+              : diff>0
+                ? "loadoutDiffGood"
+                : "loadoutDiffBad";
+            const sign=diff>0?"+"+diff:String(diff);
+            diffHtml=` <span class="${cls}">(${sign})</span>`;
+          }
+        }
+        ipStatHtml=`
+          <div class="weaponDetailStat">
+            <span>アイテムパワー</span>
+            <strong>${ip}${diffHtml}</strong>
+          </div>
+        `;
+      }
+    }
+
     modal.innerHTML=`
       <div
         class="efrWeaponDetailWindow"
@@ -1021,6 +1059,7 @@
           </div>
 
           <div class="weaponDetailStats">
+            ${ipStatHtml}
             ${rows.map(([label,value])=>`
               <div class="weaponDetailStat">
                 <span>${esc(label)}</span>
@@ -1712,6 +1751,39 @@
         `
         : "";
 
+    // アイテムパワー（IP）：見出しの比較はIPの差分で行う。
+    // 装備中そのものを見ている場合は差分を出さない。
+    let ipStatHtml="";
+    {
+      const ip=a.itemPower?.(weapon) ?? null;
+      if(ip!==null&&ip!==undefined){
+        let diffHtml="";
+        const equipped=
+          a.save?.equipment?.[
+            "weapon"+(a.activeWeaponSlot||1)
+          ];
+        if(equipped&&equipped!==weapon){
+          const equippedIp=a.itemPower?.(equipped) ?? null;
+          if(equippedIp!==null&&equippedIp!==undefined){
+            const diff=ip-equippedIp;
+            const cls=diff===0
+              ? "loadoutDiffSame"
+              : diff>0
+                ? "loadoutDiffGood"
+                : "loadoutDiffBad";
+            const sign=diff>0?"+"+diff:String(diff);
+            diffHtml=` <span class="${cls}">(${sign})</span>`;
+          }
+        }
+        ipStatHtml=`
+          <div class="weaponDetailStat">
+            <span>アイテムパワー</span>
+            <strong>${ip}${diffHtml}</strong>
+          </div>
+        `;
+      }
+    }
+
     modal.innerHTML=`
       <div
         class="efrWeaponDetailWindow"
@@ -1753,6 +1825,7 @@
 
         <div class="hubInfoCard">
           <div class="weaponDetailStats">
+            ${ipStatHtml}
             ${stats.map(([label,value])=>`
               <div class="weaponDetailStat">
                 <span>${esc(label)}</span>

@@ -697,6 +697,8 @@
     drawGround,
     decorateCorpse,
     snapshotFlags,
-    restoreFlags
+    restoreFlags,
+    // 常駐HUDの汚染チップ用：プレイヤーが今いるゾーン種別（無ければ null）
+    playerZoneType: () => runtimeState?.playerZone || null
   };
 })();

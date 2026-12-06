@@ -195,6 +195,8 @@
     const rows=[];
 
     const add=(label,cand,cur,digits,lowerBetter)=>{
+      // digits 省略時は整数表示（IP行など）
+      digits=digits===undefined?0:digits;
       if(
         cand===null ||
         cand===undefined ||
@@ -247,6 +249,13 @@
         diff:`<span class="loadoutCompareDiff ${cls}">${text}</span>`
       });
     };
+
+    // 見出しの比較はアイテムパワー（IP）。詳細ステータスは下の行に残す。
+    add(
+      "アイテムパワー",
+      G()?.itemPower?.(candidate) ?? null,
+      current ? G()?.itemPower?.(current) ?? null : null
+    );
 
     if(
       candidate.kind==="weapon" ||

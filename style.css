@@ -5597,6 +5597,98 @@ body:has(#raidPanel:not(.hidden)) #raidPanel{
   color:#ffaaaa;
 }
 
+/* 常駐バイタル（探索HUD1行目）：HPはバー＋数字、食糧・水分はミニバー、
+   重量は severity 色、デバフはチップ。パネル側ステータスと同じ視覚言語。 */
+#raidPanel .hud .hudVitals{
+  grid-column:1 / -1;
+  display:flex;
+  align-items:stretch;
+  gap:4px;
+  flex-wrap:wrap;
+  min-width:0;
+}
+#raidPanel .hud .vitalSeg{
+  display:flex;
+  align-items:center;
+  gap:5px;
+  min-height:24px;
+  padding:2px 7px;
+  border:1px solid rgba(255,255,255,.055);
+  border-radius:7px;
+  background:rgba(24,27,26,.22);
+  font-size:10px;
+  line-height:1.25;
+  color:#e8ece7;
+  min-width:0;
+}
+#raidPanel .hud .vitalSeg .vitalLabel{
+  border:0;
+  background:none;
+  padding:0;
+  min-height:0;
+  white-space:nowrap;
+}
+#raidPanel .hud .vitalSeg strong{
+  font-size:12px;
+  white-space:nowrap;
+}
+#raidPanel .hud .vitalBar{
+  flex:1 1 30px;
+  min-width:26px;
+  height:6px;
+  border-radius:3px;
+  background:rgba(255,255,255,.14);
+  overflow:hidden;
+}
+#raidPanel .hud .vitalBar i{
+  display:block;
+  height:100%;
+  width:100%;
+  border-radius:3px;
+}
+#raidPanel .hud .vitalHp{flex:1.5 1 120px;}
+#raidPanel .hud .vitalHp .vitalBar i{background:#69c24a;}
+#raidPanel .hud .vitalFood{flex:1 1 86px;}
+#raidPanel .hud .vitalFood .vitalBar i{background:#e0a83e;}
+#raidPanel .hud .vitalWater{flex:1 1 86px;}
+#raidPanel .hud .vitalWater .vitalBar i{background:#4ea8e0;}
+#raidPanel .hud .vitalWeight{flex:0 1 auto;}
+#raidPanel .hud .vitalSeg[data-raid-severity="warning"]{
+  border-color:rgba(230,169,64,.78);
+  background:rgba(111,76,24,.42);
+}
+#raidPanel .hud .vitalSeg[data-raid-severity="warning"] strong{
+  color:#ffe0a0;
+}
+#raidPanel .hud .vitalSeg[data-raid-severity="critical"]{
+  border-color:rgba(240,95,95,.92);
+  background:rgba(105,30,36,.62);
+  box-shadow:0 0 0 1px rgba(240,95,95,.18);
+}
+#raidPanel .hud .vitalSeg[data-raid-severity="critical"] strong{
+  color:#ffaaaa;
+}
+#raidPanel .hud .hudDebuffs{
+  display:flex;
+  align-items:center;
+  gap:3px;
+  flex-wrap:wrap;
+}
+#raidPanel .hud .hudDebuffs[hidden]{
+  display:none;
+}
+#raidPanel .hud .hudDebuff{
+  border:1px solid var(--debuff-color,#ccc);
+  background:rgba(0,0,0,.38);
+  color:var(--debuff-color,#ccc);
+  border-radius:9px;
+  padding:1px 7px;
+  min-height:20px;
+  font-size:10px;
+  font-weight:700;
+  white-space:nowrap;
+}
+
 /* ============================================================
    Exploration screen fits the device viewport (no vertical
    scroll while raiding). Portrait phone first: the raid

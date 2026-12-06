@@ -2130,6 +2130,15 @@
                 projectile.ownerEntity
               ) ?? reducedDamage;
             target.hp-=reducedDamage;
+            {
+              const srcEnt=projectile.ownerEntity;
+              const srcOk=srcEnt&&Number.isFinite(Number(srcEnt.x))&&Number.isFinite(Number(srcEnt.y));
+              a.notePlayerDamageDirection?.(
+                srcOk?Number(srcEnt.x):projectile.x,
+                srcOk?Number(srcEnt.y):projectile.y,
+                reducedDamage
+              );
+            }
             window.EFRDurability?.damageArmor?.(1,hitSlot);
             window.EFRDurability?.damageShield?.(1);
             C.texts.push({x:target.x,y:target.y-20,t:"被弾",life:.5});

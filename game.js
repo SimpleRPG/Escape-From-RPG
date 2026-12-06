@@ -9,6 +9,11 @@ const statusEl = document.getElementById("status");
 const hpEl = document.getElementById("hp");
 const foodValueEl = document.getElementById("foodValue");
 const waterValueEl = document.getElementById("waterValue");
+const hpBarFillEl = document.getElementById("hpBarFill");
+const foodBarFillEl = document.getElementById("foodBarFill");
+const waterBarFillEl = document.getElementById("waterBarFill");
+const weightValueEl = document.getElementById("weightValue");
+const hudDebuffsEl = document.getElementById("hudDebuffs");
 const raidClockEl = document.getElementById("raidClock");
 const foodBuffEl = document.getElementById("foodBuffValue");
 const drinkBuffEl = document.getElementById("drinkBuffValue");
@@ -232,6 +237,24 @@ let running = false;
 let lastTime = 0;
 let damageTimer = 0;
 let attackTimer = 0;
+
+// 被弾方向インジケータ（デルタフォース／ワンスヒューマン式）。
+// 発生源の位置がある被弾だけを記録する。DoTなど位置のない被弾は
+// 方向を出さない（デバフ表示側でカバーする）。
+// 最新の被弾が常に勝ち、数百msで消えるので常駐しない。
+let playerHitDir = { angle: 0, until: 0, strength: 0 };
+
+function notePlayerDamageDirection(sourceX, sourceY, amount) {
+  const sx = Number(sourceX), sy = Number(sourceY);
+  if (!Number.isFinite(sx) || !Number.isFinite(sy)) return;
+  const dx = sx - player.x, dy = sy - player.y;
+  if (dx === 0 && dy === 0) return;
+  playerHitDir.angle = Math.atan2(dy, dx);
+  playerHitDir.until = performance.now() + 480;
+  playerHitDir.strength = Math.min(
+    1, Math.max(.35, (Number(amount) || 0) / 30)
+  );
+}
 let attackFlash = 0;
 let noiseStepTimer = 0;
 const noiseEvents = [];
@@ -2031,6 +2054,91 @@ function applyEquipmentProgression(item){
   if(isWeaponItem(item))return applyWeaponProgression(item);
   if(isArmorItem(item))return applyArmorProgression(item);
   return item;
+}
+
+/*
+ * アイテムパワー（IP）：装備を1つの数字で比べるための物差し。
+ * カスタム（mods）や杖の構成で実性能が変わるため、詳細ステータスの
+ * 差分ではなく「今の状態の実効値」から決定的に算出する。
+ * カテゴリ内での比較専用（武器同士・杖同士・防具同士・バッグ同士）。
+ * 対象外のアイテムは null。
+ *
+ * 武器（銃・近接）: round( 実効ダメージ × sqrt(1/実効クールダウン)
+ *                        × (1 + 実効射程/600) × 10 )
+ *   銃は normalizeWeapon、近接は applyWeaponProgression で実効化してから読む。
+ * 杖: round( (呪文power合計 / 消費キャスト合計) × (1 + 射程/600) × 10 )
+ *   power>0 の spell ノードだけを数える。白紙の杖は 0。
+ * 防具: round( 実効軽減 × 50 + 汚染耐性 × 100 )
+ * バッグ: round( 実効容量 × 12 )
+ */
+function itemPower(item){
+  if(!item||typeof item!=="object")return null;
+
+  if(item.magicStaff){
+    const magic=window.EFRMagic;
+    const defs=new Map();
+    for(const def of [
+      ...(magic?.SPELLS||[]),
+      ...(magic?.EXTRA_SPELLS||[])
+    ]){
+      if(def&&def.id)defs.set(def.id,def);
+    }
+    let power=0,cast=0;
+    const nodes=Array.isArray(item.construction)
+      ? item.construction
+      : [];
+    for(const node of nodes){
+      if(!node||node.kind!=="spell")continue;
+      const def=defs.get(node.id);
+      if(!def)continue;
+      const p=Number(def.power||0);
+      if(p>0){
+        power+=p;
+        cast+=Number(def.cast||0);
+      }
+    }
+    if(power<=0||cast<=0)return 0;
+    const range=Number(item.range||330);
+    return Math.round((power/cast)*(1+range/600)*10);
+  }
+
+  if(item.kind==="weapon"||item.kind==="firearm"){
+    const c=cloneItem(item);
+    if(!c)return null;
+    if(c.kind==="firearm"){
+      window.EFRBaseParts?.normalizeWeapon?.(c);
+    }else{
+      applyWeaponProgression(c);
+    }
+    const damage=Number(c.damage||0);
+    const cooldown=Number(c.cooldown||0);
+    const range=Number(c.range||0);
+    if(damage<=0||cooldown<=0)return null;
+    return Math.round(
+      damage*Math.sqrt(1/cooldown)*(1+range/600)*10
+    );
+  }
+
+  if(item.kind==="armor"){
+    const c=cloneItem(item);
+    if(!c)return null;
+    applyArmorProgression(c);
+    const reduction=Number(c.reduction||0);
+    const contamination=Number(c.contaminationResistance||0);
+    if(reduction<=0&&contamination<=0)return null;
+    return Math.round(reduction*50+contamination*100);
+  }
+
+  if(item.kind==="backpack"){
+    const c=cloneItem(item);
+    if(!c)return null;
+    applyBackpackProgression(c);
+    const capacity=Number(c.capacity||0);
+    if(capacity<=0)return null;
+    return Math.round(capacity*12);
+  }
+
+  return null;
 }
 
 function applyWeaponProgression(item){
@@ -6557,7 +6665,8 @@ function updateThrowables(){
     const pd=Math.hypot(player.x-boom.x,player.y-boom.y);
     if(pd<=boom.r){
       const falloff=1-0.5*(pd/boom.r);
-      applyDamage(player,Math.max(1,Math.round(30*falloff)));
+      const applied=applyDamage(player,Math.max(1,Math.round(30*falloff)));
+      if(applied>0)notePlayerDamageDirection(boom.x,boom.y,applied);
     }
     logMessage("手榴弾が爆発した");
   }
@@ -8569,12 +8678,35 @@ function renderItemStrip(){
       ? " ×"+Number(item.amount)
       : "";
 
+  // アイテムパワー（IP）：競合する装備中アイテムとの差分を色つきで添える。
+  // 選択中が装備中そのものなら差分は出さない。
+  let ipHtml="";
+  const ip=itemPower(item);
+  if(ip!==null){
+    ipHtml=` / IP ${ip}`;
+    const slot=itemStripNaturalSlot(item);
+    const equipped=slot?save.equipment?.[slot]:null;
+    if(equipped&&equipped!==item){
+      const equippedIp=itemPower(equipped);
+      if(equippedIp!==null){
+        const diff=ip-equippedIp;
+        const cls=diff===0
+          ? "loadoutDiffSame"
+          : diff>0
+            ? "loadoutDiffGood"
+            : "loadoutDiffBad";
+        const sign=diff>0?"+"+diff:String(diff);
+        ipHtml+=` <span class="${cls}">(${sign})</span>`;
+      }
+    }
+  }
+
   strip.innerHTML=`
     <div class="efrItemStripMain">
       ${itemIconMarkup(item,true)}
       <div class="efrItemStripText">
         <strong>${inventoryItemName(item)}${amount}</strong>
-        <small>${itemStripStatParts(item).join(" / ")}</small>
+        <small>${itemStripStatParts(item).join(" / ")}${ipHtml}</small>
       </div>
     </div>
     <div class="efrItemStripActions">
@@ -12192,6 +12324,7 @@ window.EFRGame={
   updateBossCombat:(enemy,dt,d,speed)=>updateBossCombat(enemy,dt,Number(d)||1,Number(speed)||0),
   updateRangedBossCombat:(enemy,dt,d,speed)=>updateRangedBossCombat(enemy,dt,Number(d)||1,Number(speed)||0),
   applyEnemyAttackToPlayer:(enemy,raw)=>applyEnemyAttackToPlayer(enemy,raw),
+  notePlayerDamageDirection:(x,y,amount)=>notePlayerDamageDirection(x,y,amount),
   showDamageNumber,
   gainPlayerXP,
   gainJobXP,
@@ -12238,6 +12371,7 @@ window.EFRGame={
   backpackProgressionCapacity,
   applyBackpackProgression,
   applyEquipmentProgression,
+  itemPower,
   applyCharacterGrowth,
   playerCanSeeEnemy,
   enemyCanSeePlayer,
@@ -12981,6 +13115,7 @@ function applyEnemyAttackToPlayer(enemy,rawDamage){
     ) ?? incomingDamage;
 
   player.hp-=incomingDamage;
+  notePlayerDamageDirection(enemy.x,enemy.y,incomingDamage);
 
   window.EFRDurability?.damageArmor?.(
     1,
@@ -15477,6 +15612,55 @@ function updateRaidHudSeverity(valueEl,ratio,warningRatio,criticalRatio){
   else if(current)delete row.dataset.raidSeverity;
 }
 
+// 常駐バイタルのバー：変化した時だけ幅を書き換える。
+function setVitalBarFill(el,ratio){
+  if(!el)return;
+  const value=Number(ratio);
+  const pct=Number.isFinite(value)
+    ? Math.max(0,Math.min(100,Math.round(value*100)))
+    : 0;
+  if(el.dataset.pct===String(pct))return;
+  el.dataset.pct=String(pct);
+  el.style.width=pct+"%";
+}
+
+// プレイヤーのデバフを常駐HUDのチップで出す（従来は表示自体が無かった）。
+// 残り秒が変わる時だけDOMを組み直す。
+let hudDebuffSignature=null;
+function updateHudDebuffs(){
+  if(!hudDebuffsEl)return;
+  const defs=[
+    ["burnTimer","燃焼","#f07645"],
+    ["freezeTimer","凍結","#63d8fa"],
+    ["poisonTimer","毒","#8ee63a"],
+    ["slowTimer","鈍足","#a8b8e8"],
+    ["defenseDownTimer","防御低下","#e88a8a"],
+    ["attackDownTimer","攻撃低下","#d8b46e"],
+    ["blindTimer","盲目","#bdbdbd"]
+  ];
+  const chips=[];
+  for(const [key,label,color] of defs){
+    const t=Number(player[key]||0);
+    if(t>0)chips.push({label:label+" "+Math.ceil(t)+"s",color});
+  }
+  const zone=window.EFRContamination?.playerZoneType?.();
+  if(zone){
+    const zoneLabel={
+      toxic:"毒性汚染",
+      energy:"エネルギー汚染",
+      biological:"生物汚染"
+    }[zone]||"汚染";
+    chips.push({label:zoneLabel,color:"#c0ca33"});
+  }
+  const sig=chips.map(c=>c.label).join("|");
+  if(sig===hudDebuffSignature)return;
+  hudDebuffSignature=sig;
+  hudDebuffsEl.hidden=chips.length===0;
+  hudDebuffsEl.innerHTML=chips.map(c=>
+    `<span class="hudDebuff" style="--debuff-color:${c.color}">${c.label}</span>`
+  ).join("");
+}
+
 /*
  * 軽量化用ヘルパー群。
  * shadowBlur はモバイルGPUで非常に高コストなため、毎フレームの描画では
@@ -16183,6 +16367,32 @@ function draw(){
     updateRaidHudSeverity(waterValueEl,waterNow/SURVIVAL_MAX,0.25,0.10);
   }
 
+  // 常駐バイタル：バー・重量・デバフ（パネル側ステータスと同じ state を読む）
+  setVitalBarFill(
+    hpBarFillEl,
+    player.maxHp>0 ? Math.max(0,player.hp)/player.maxHp : 0
+  );
+  setVitalBarFill(foodBarFillEl,Number(player.food)/SURVIVAL_MAX);
+  setVitalBarFill(waterBarFillEl,Number(player.water)/SURVIVAL_MAX);
+  if(weightValueEl){
+    const weightNow=carriedWeight();
+    const capacityNow=backpackWeightCapacity();
+    setHudText(
+      weightValueEl,
+      weightNow.toFixed(1)+"/"+
+        (capacityNow>0?String(Math.round(capacityNow)):"—")
+    );
+    if(capacityNow>0){
+      updateRaidHudSeverity(
+        weightValueEl,
+        1-weightNow/capacityNow,
+        .15,
+        -.000001
+      );
+    }
+  }
+  updateHudDebuffs();
+
   /* 武器は1枠表示：今使っている武器の名前とスロット番号を出し、
      data-weapon-slot には「次に切り替わる方」の番号を入れる
      （タップで toggleWeaponSlot がその番号へ切り替える）。 */
@@ -16215,8 +16425,56 @@ function draw(){
     drawNightDoorMarkers(darkness);
   }
 
+  /* 被弾方向はフィードバックなので夜の暗転より後に描く（夜でも見える）。 */
+  drawPlayerHitDirection();
+
   /* 基準変換を戻し、draw() の外の描画へ解像度スケールを漏らさない。 */
   ctx.setTransform(1,0,0,1,0,0);
+}
+
+// 被弾方向インジケータ：プレイヤー中心の赤い弧＋発生源側の画面端フラッシュ。
+// 低HPビネットとは別物で、短時間だけ方向を持って光って消える。
+function drawPlayerHitDirection(){
+  const remain=playerHitDir.until-performance.now();
+  if(remain<=0)return;
+  const total=480;
+  const fadeIn=Math.min(1,(total-remain)/50);
+  const fadeOut=Math.min(1,remain/300);
+  const alpha=fadeIn*fadeOut*(.45+.55*playerHitDir.strength);
+  if(alpha<=0)return;
+
+  const px=(player.x-camera.x-CAMERA_VIEW_W/2)*CAMERA_ZOOM+W/2;
+  const py=(player.y-camera.y-CAMERA_VIEW_H/2)*CAMERA_ZOOM+H/2;
+  const angle=playerHitDir.angle;
+
+  ctx.save();
+
+  // 発生源側の画面端フラッシュ（中心からその方向の端へ向けて薄く）
+  ctx.translate(W/2,H/2);
+  ctx.rotate(angle);
+  const edgeStart=Math.min(W,H)*.30;
+  const edgeEnd=Math.max(W,H)*.66;
+  const grad=ctx.createLinearGradient(edgeStart,0,edgeEnd,0);
+  grad.addColorStop(0,"rgba(255,45,30,0)");
+  grad.addColorStop(1,`rgba(255,45,30,${(alpha*.30).toFixed(3)})`);
+  ctx.fillStyle=grad;
+  ctx.fillRect(edgeStart,-H,edgeEnd-edgeStart,H*2);
+  ctx.restore();
+
+  // プレイヤー中心の弧（発生源方向 ±0.65rad）
+  ctx.save();
+  ctx.lineCap="round";
+  ctx.beginPath();
+  ctx.arc(px,py,36,angle-.65,angle+.65);
+  ctx.strokeStyle=`rgba(255,45,30,${(alpha*.20).toFixed(3)})`;
+  ctx.lineWidth=13;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(px,py,36,angle-.65,angle+.65);
+  ctx.strokeStyle=`rgba(255,70,50,${(alpha*.75).toFixed(3)})`;
+  ctx.lineWidth=5;
+  ctx.stroke();
+  ctx.restore();
 }
 
 let nightCanvas=null;
