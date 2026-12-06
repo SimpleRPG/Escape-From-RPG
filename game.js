@@ -541,9 +541,9 @@ const stick = {
 
 
 const equipmentCatalog=[
-  {name:"小型バックパック",kind:"backpack",slotType:"backpack",capacity:6,slots:2},
-  {name:"タクティカルバックパック",kind:"backpack",slotType:"backpack",capacity:12,slots:2},
-  {name:"大型バックパック",kind:"backpack",slotType:"backpack",capacity:18,slots:3},
+  {name:"小型バックパック",kind:"backpack",slotType:"backpack",capacity:6,gridCols:3,slots:2},
+  {name:"タクティカルバックパック",kind:"backpack",slotType:"backpack",capacity:12,gridCols:4,slots:2},
+  {name:"大型バックパック",kind:"backpack",slotType:"backpack",capacity:18,gridCols:4,slots:3},
 
   {name:"軽量ヘルメット",kind:"armor",slotType:"head",reduction:2,weight:1.5,durability:80,maxDurability:80,slots:1},
   {name:"防護ヘルメット",kind:"armor",slotType:"head",reduction:4,weight:2,durability:100,maxDurability:100,slots:1},
@@ -681,27 +681,27 @@ const equipmentCatalog=[
   {name:"チタンレギンス",kind:"armor",slotType:"legs",reduction:7,weight:3.1,durability:150,maxDurability:150,slots:1},
 
   // ===== 装備大量追加（バックパック +21） =====
-  {name:"ウエストポーチ",kind:"backpack",slotType:"backpack",capacity:8,slots:2},
-  {name:"折りたたみバッグ",kind:"backpack",slotType:"backpack",capacity:9,slots:2},
-  {name:"ショルダーバッグ",kind:"backpack",slotType:"backpack",capacity:10,slots:2},
-  {name:"トートバッグ",kind:"backpack",slotType:"backpack",capacity:10,slots:2},
-  {name:"デイパック",kind:"backpack",slotType:"backpack",capacity:12,slots:2},
-  {name:"レザーバッグ",kind:"backpack",slotType:"backpack",capacity:14,slots:2},
-  {name:"スカウトパック",kind:"backpack",slotType:"backpack",capacity:15,slots:2},
-  {name:"ボストンバッグ",kind:"backpack",slotType:"backpack",capacity:16,slots:2},
-  {name:"キャンバスリュック",kind:"backpack",slotType:"backpack",capacity:16,slots:2},
-  {name:"医療リュック",kind:"backpack",slotType:"backpack",capacity:18,slots:2},
-  {name:"ハイキングリュック",kind:"backpack",slotType:"backpack",capacity:20,slots:3},
-  {name:"工事用バッグ",kind:"backpack",slotType:"backpack",capacity:22,slots:3},
-  {name:"パトロールパック",kind:"backpack",slotType:"backpack",capacity:22,slots:3},
-  {name:"防水ドライバッグ",kind:"backpack",slotType:"backpack",capacity:24,slots:3},
-  {name:"登山リュック",kind:"backpack",slotType:"backpack",capacity:26,slots:3},
-  {name:"軍用リュック",kind:"backpack",slotType:"backpack",capacity:28,slots:3},
-  {name:"フレームリュック",kind:"backpack",slotType:"backpack",capacity:30,slots:3},
-  {name:"サバイバルパック",kind:"backpack",slotType:"backpack",capacity:32,slots:3},
-  {name:"遠征リュック",kind:"backpack",slotType:"backpack",capacity:34,slots:3},
-  {name:"エクスペディションパック",kind:"backpack",slotType:"backpack",capacity:38,slots:3},
-  {name:"タイタンパック",kind:"backpack",slotType:"backpack",capacity:40,slots:3},
+  {name:"ウエストポーチ",kind:"backpack",slotType:"backpack",capacity:8,gridCols:3,slots:2},
+  {name:"折りたたみバッグ",kind:"backpack",slotType:"backpack",capacity:9,gridCols:3,slots:2},
+  {name:"ショルダーバッグ",kind:"backpack",slotType:"backpack",capacity:10,gridCols:3,slots:2},
+  {name:"トートバッグ",kind:"backpack",slotType:"backpack",capacity:10,gridCols:3,slots:2},
+  {name:"デイパック",kind:"backpack",slotType:"backpack",capacity:12,gridCols:4,slots:2},
+  {name:"レザーバッグ",kind:"backpack",slotType:"backpack",capacity:14,gridCols:4,slots:2},
+  {name:"スカウトパック",kind:"backpack",slotType:"backpack",capacity:15,gridCols:4,slots:2},
+  {name:"ボストンバッグ",kind:"backpack",slotType:"backpack",capacity:16,gridCols:4,slots:2},
+  {name:"キャンバスリュック",kind:"backpack",slotType:"backpack",capacity:16,gridCols:4,slots:2},
+  {name:"医療リュック",kind:"backpack",slotType:"backpack",capacity:18,gridCols:4,slots:2},
+  {name:"ハイキングリュック",kind:"backpack",slotType:"backpack",capacity:20,gridCols:5,slots:3},
+  {name:"工事用バッグ",kind:"backpack",slotType:"backpack",capacity:22,gridCols:5,slots:3},
+  {name:"パトロールパック",kind:"backpack",slotType:"backpack",capacity:22,gridCols:5,slots:3},
+  {name:"防水ドライバッグ",kind:"backpack",slotType:"backpack",capacity:24,gridCols:5,slots:3},
+  {name:"登山リュック",kind:"backpack",slotType:"backpack",capacity:26,gridCols:5,slots:3},
+  {name:"軍用リュック",kind:"backpack",slotType:"backpack",capacity:28,gridCols:5,slots:3},
+  {name:"フレームリュック",kind:"backpack",slotType:"backpack",capacity:30,gridCols:6,slots:3},
+  {name:"サバイバルパック",kind:"backpack",slotType:"backpack",capacity:32,gridCols:6,slots:3},
+  {name:"遠征リュック",kind:"backpack",slotType:"backpack",capacity:34,gridCols:6,slots:3},
+  {name:"エクスペディションパック",kind:"backpack",slotType:"backpack",capacity:38,gridCols:6,slots:3},
+  {name:"タイタンパック",kind:"backpack",slotType:"backpack",capacity:40,gridCols:6,slots:3},
 ];
 
 function catalogItem(name){
@@ -902,6 +902,7 @@ try{
         name:"小型バックパック",
         capacity:6,
         baseCapacity:6,
+        gridCols:3,
         kind:"backpack",
         slotType:"backpack",
         slots:2,
@@ -911,9 +912,9 @@ try{
   }else if(save.equipment.backpack && !save.equipment.backpack.capacity){
     const legacyBackpackName=String(save.equipment.backpack.name||"小型バックパック");
     const legacyBackpackSpecs={
-      "小型バックパック":{capacity:6,baseCapacity:6,slots:2,weight:2},
-      "タクティカルバックパック":{capacity:12,baseCapacity:12,slots:2,weight:3.5},
-      "大型バックパック":{capacity:18,baseCapacity:18,slots:3,weight:5}
+      "小型バックパック":{capacity:6,baseCapacity:6,gridCols:3,slots:2,weight:2},
+      "タクティカルバックパック":{capacity:12,baseCapacity:12,gridCols:4,slots:2,weight:3.5},
+      "大型バックパック":{capacity:18,baseCapacity:18,gridCols:4,slots:3,weight:5}
     };
     const legacySpec=legacyBackpackSpecs[legacyBackpackName]||legacyBackpackSpecs["小型バックパック"];
     save.equipment.backpack={
@@ -1776,6 +1777,21 @@ function isBackpackItem(item){
   return item?.kind==="backpack";
 }
 
+/* バッグ未装備時の携行グリッド（ポケット）の列数。 */
+const EFR_POCKET_GRID_COLUMNS=2;
+
+/* バッグの基本容量からグリッド列数を決める帯。
+ * アイテム定義の gridCols が正本で、これは gridCols を持たない
+ * バッグ（旧セーブ等）への補完と、定義側の割当ての物差し。 */
+function backpackGridColumnsForCapacity(baseCapacity){
+  const base=Math.max(0,Number(baseCapacity)||0);
+  if(base<=0)return EFR_POCKET_GRID_COLUMNS;
+  if(base<=10)return 3;
+  if(base<=18)return 4;
+  if(base<=28)return 5;
+  return 6;
+}
+
 function ensureBackpackProgression(item){
   if(!isBackpackItem(item))return item;
 
@@ -1796,6 +1812,16 @@ function ensureBackpackProgression(item){
       0,
       Number(item.capacity||0)
     );
+  }
+
+  const gridCols=Number(item.gridCols);
+  if(
+    !Number.isInteger(gridCols) ||
+    gridCols<1 ||
+    gridCols>8
+  ){
+    item.gridCols=
+      backpackGridColumnsForCapacity(item.baseCapacity);
   }
 
   return item;
@@ -3659,6 +3685,53 @@ function refreshBackpackCapacity(){
     );
 }
 
+/* 携行グリッドの列数の正本。
+ * バッグ未装備ならポケット（2列）。装備中ならそのバッグ自身の
+ * gridCols（無ければ基本容量の帯から補完）。行数は容量から
+ * 導かれる（rows = ceil(capacity / cols)）。
+ * ただし対象の品の中にバッグの列数より幅広い品が既にある場合
+ * （旧仕様セーブで5列時代に入った長物等）は、その品が到達不能
+ * にならないよう列数を品の幅まで広げる。容量自体は変えない。 */
+function backpackGridCols(item){
+  if(!item)return EFR_POCKET_GRID_COLUMNS;
+
+  ensureBackpackProgression(item);
+
+  const stamped=Number(item.gridCols);
+  if(
+    Number.isInteger(stamped) &&
+    stamped>=1 &&
+    stamped<=8
+  ){
+    return stamped;
+  }
+
+  return backpackGridColumnsForCapacity(
+    item.baseCapacity ?? item.capacity
+  );
+}
+
+function carryGridColumnsFor(bagItem,items){
+  let cols=backpackGridCols(bagItem);
+
+  const list=Array.isArray(items)?items:[];
+
+  for(const item of list){
+    if(!item || typeof item!=="object")continue;
+    const w=inventoryGridSize(item)[0];
+    if(w>cols)cols=w;
+  }
+
+  return cols;
+}
+
+function carryGridColumns(){
+  return carryGridColumnsFor(
+    save.equipment?.backpack || null,
+    player.loot
+  );
+}
+
 function equipmentSlotForItem(item){
   if(item?.kind==="pet"){
     return save.player?.classId==="trainer"
@@ -3733,7 +3806,7 @@ function equipItem(item){
     }
 
     try{
-      inventoryGridLayout(nextLoot,player.backpackCapacity,EFR_CARRY_GRID_COLUMNS);
+      inventoryGridLayout(nextLoot,player.backpackCapacity,carryGridColumnsFor(save.equipment?.backpack || null,nextLoot));
     }catch(error){
       logMessage("ペットを交換するとバッグが満杯になります");
       inventoryGridFlash();
@@ -3776,7 +3849,7 @@ function equipItem(item){
     }
 
     try{
-      inventoryGridLayout(nextLoot,newCapacity,EFR_CARRY_GRID_COLUMNS);
+      inventoryGridLayout(nextLoot,newCapacity,carryGridColumnsFor(nextBackpack,nextLoot));
     }catch(error){
       logMessage("現在の荷物が新しいバッグに収まりません");
       inventoryGridFlash();
@@ -3810,7 +3883,7 @@ function equipItem(item){
   }
 
   try{
-    inventoryGridLayout(nextLoot,player.backpackCapacity,EFR_CARRY_GRID_COLUMNS);
+    inventoryGridLayout(nextLoot,player.backpackCapacity,carryGridColumnsFor(save.equipment?.backpack || null,nextLoot));
   }catch(error){
     logMessage("装備を交換するとバッグが満杯になります");
     inventoryGridFlash();
@@ -4910,15 +4983,15 @@ function inventoryGridFlash(){const target=document.querySelector(".efrSlotItem.
 function inventoryGridAdd(items,item,capacity,x,y,fixedColumns){const list=Array.isArray(items)?items:[];if(!item)return false;list.push(item);let ok=false;if(Number.isFinite(Number(x))&&Number.isFinite(Number(y)))ok=inventoryGridMove(list,capacity,list.length-1,x,y,fixedColumns);else if(inventoryGridCanFit(list,capacity,fixedColumns)){inventoryGridLayout(list,capacity,fixedColumns);ok=true;}if(!ok){list.pop();inventoryGridFlash();}return ok;}
 
 /* 携行グリッド（レイドのバッグ／出撃準備の持込）の形状。
- * 配置の列数は容量によらず5列で固定する（配置・移動は実容量で
- * 判定される）。列を固定する理由：容量ごとに列数が変わると、
- * バッグ入替のたびに全体の形が組み替わってアイテムが飛んで
- * 見えるため。
+ * 列数は装備中のバッグ自身の gridCols（バッグ未装備なら
+ * ポケットの2列）で決まり、行数は容量から導かれる。列数の
+ * 正本は carryGridColumns()（game.js の refreshBackpackCapacity
+ * 直後）。同じバッグの間は形が変わらないので、容量ボーナスで
+ * 行が伸びてもアイテムが飛んで見えることはない。
  * 描画は使用可能なマスだけを出す。容量外のマスは DOM に出さ
  * ない（タップ判定・パッドのセル列挙はどちらも .efrSlotCell を
  * 見るため、出さなければ操作対象にもならない）。枠は使用可能
- * ブロックちょうど（最大で5列×6行）になる。 */
-const EFR_CARRY_GRID_COLUMNS=5;
+ * ブロックちょうどになる。 */
 
 function renderInventoryGrid(
   items,
@@ -5038,7 +5111,9 @@ window.EFRGrid={
   move:inventoryGridMove,
   flash:inventoryGridFlash,
   render:renderInventoryGrid,
-  carryColumns:EFR_CARRY_GRID_COLUMNS
+  get carryColumns(){return carryGridColumns();},
+  carryColumnsFor:carryGridColumnsFor,
+  pocketColumns:EFR_POCKET_GRID_COLUMNS
 };
 
 function migrateLegacyWeaponParts(){
@@ -5696,7 +5771,7 @@ function backpackCanFit(item){
   return window.EFRGrid?.canFit?.(
     candidate,
     player.backpackCapacity,
-    EFR_CARRY_GRID_COLUMNS
+    carryGridColumns()
   )??false;
 }
 
@@ -5720,7 +5795,7 @@ function addToBackpack(item){
       !(window.EFRGrid?.canFit?.(
         [...player.loot,...potionPlan.additions],
         player.backpackCapacity,
-        EFR_CARRY_GRID_COLUMNS
+        carryGridColumns()
       )??false)
     ){
       window.EFRGrid?.flash?.();
@@ -5742,7 +5817,7 @@ function addToBackpack(item){
     window.EFRGrid?.layout?.(
       player.loot,
       player.backpackCapacity,
-      EFR_CARRY_GRID_COLUMNS
+      carryGridColumns()
     );
     renderInventory();
     return true;
@@ -5754,7 +5829,7 @@ function addToBackpack(item){
     !(window.EFRGrid?.canFit?.(
       [...player.loot,...plan.additions],
       player.backpackCapacity,
-      EFR_CARRY_GRID_COLUMNS
+      carryGridColumns()
     )??false)
   ){
     window.EFRGrid?.flash?.();
@@ -5775,7 +5850,7 @@ function addToBackpack(item){
   window.EFRGrid?.layout?.(
     player.loot,
     player.backpackCapacity,
-    EFR_CARRY_GRID_COLUMNS
+    carryGridColumns()
   );
   renderInventory();
   return true;
@@ -7498,7 +7573,7 @@ function renderInventory(){
           </div>
         `;
       },
-      {fixedColumns:EFR_CARRY_GRID_COLUMNS}
+      {fixedColumns:carryGridColumns()}
     );
 
     inventoryContentsEl.innerHTML=
@@ -7648,14 +7723,14 @@ function unequipEquipmentToBag(slot,cell){
       index,
       Number(cell.x),
       Number(cell.y),
-      EFR_CARRY_GRID_COLUMNS
+      carryGridColumns()
     );
   }else{
     try{
       inventoryGridLayout(
         player.loot,
         player.backpackCapacity,
-        EFR_CARRY_GRID_COLUMNS
+        carryGridColumns()
       );
       moved=true;
     }catch(error){
@@ -8418,7 +8493,7 @@ function performItemDrop(source,target){
       index,
       target.cell.x,
       target.cell.y,
-      EFR_CARRY_GRID_COLUMNS
+      carryGridColumns()
     );
 
     if(moved){
@@ -8828,7 +8903,7 @@ function bindInventoryGridEvents(){
         inventoryGridSelection,
         Number(cell.dataset.gridCellX),
         Number(cell.dataset.gridCellY),
-        EFR_CARRY_GRID_COLUMNS
+        carryGridColumns()
       );
 
     if(moved){
@@ -10621,7 +10696,7 @@ function attack(){
         };
 
         // 収納できない場合は木を残し、耐久も消費しない。
-        if(!inventoryGridAdd(player.loot,wood,player.backpackCapacity,undefined,undefined,EFR_CARRY_GRID_COLUMNS)){
+        if(!inventoryGridAdd(player.loot,wood,player.backpackCapacity,undefined,undefined,carryGridColumns())){
           logMessage("インベントリに空きがありません。木材を回収できません");
           return;
         }
@@ -11139,6 +11214,7 @@ window.EFRGame={
   backpackCanFit,
   refreshBackpackCapacity,
   backpackCapacityForItem,
+  backpackGridColumnsForItem:(item,items)=>carryGridColumnsFor(item || null,items),
   itemWeight,
   ensureItemWeight,
   backpackWeight,

@@ -2359,8 +2359,15 @@
         return false;
       }
 
+      // 配置は「装備した後」の形（新しいバッグ自身の列数）で
+      // 検証する。現在の列数（未装備ならポケットの2列）で検証
+      // すると、幅広の品があるだけで装備を誤って拒否してしまう。
+      const nextColumns=
+        G().backpackGridColumnsForItem?.(item,nextCarry) ??
+        window.EFRGrid?.carryColumns;
+
       try{
-        window.EFRGrid.layout(nextCarry,nextCapacity,window.EFRGrid?.carryColumns);
+        window.EFRGrid.layout(nextCarry,nextCapacity,nextColumns);
       }catch(error){
         G().logMessage?.("現在の持込品が新しいバックパックに収まりません");
         window.EFRGrid?.flash?.();
