@@ -1840,6 +1840,9 @@
 
     // Upgrade existing enemies into roles without replacing their core AI.
     a.enemies.forEach((e,i)=>{const t=C.enemyTypes[i%C.enemyTypes.length];Object.assign(e,t,{maxHp:t.hp,hp:t.hp,baseSpeed:t.speed,rangedCooldown:rand(1.1,2.4),rangedTimer:rand(.3,1.5),aiming:false,aimTimer:0,aimTargetX:null,aimTargetY:null,lastShotX:null,lastShotY:null});if(!e.efrContaminationMutant&&!e.trainingDummy&&rng()<ELITE_CHANCE)makeElite(e);});
+    // 敵の装備: ロールに沿った実カタログの武器・防具・バッグを付与する
+    // （game.js の assignEnemyGear。倒せば死体からそのまま回収できる）。
+    a.enemies.forEach(e=>{try{a.assignEnemyGear?.(e,rng)}catch(_){}});
     spawnBoss(a,rng,bossDayActive());
   }
   function enemyCombat(e,dt){

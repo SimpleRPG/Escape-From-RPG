@@ -336,6 +336,15 @@ function resolveEnemyDamage(target,damage,opts){
       window.EFREquipmentOptions?.dotTakenMult?.(target) ?? 1;
   }
 
+  // 敵の防具: プレイヤーと同じく、部位ごとの軽減の合計を固定値で引く。
+  // 継続ダメージ（dot）は防具を貫通する（プレイヤー側の扱いと対称）。
+  if(target!==player && !opts?.dot){
+    const gearReduction=enemyGearReduction(target);
+    if(gearReduction>0){
+      damage=Math.max(1,(Number(damage)||0)-gearReduction);
+    }
+  }
+
   const hpBefore=Math.max(0,Number(target.hp)||0);
   const foodDamageMultiplier=running && target!==player
     ? Math.max(1,Math.min(1.5,Number(player.foodBuff?.damageMultiplier)||1))
@@ -3732,6 +3741,88 @@ function carryGridColumns(){
   );
 }
 
+/*
+ * バッグの入替・取り外しで携行品を丸ごと戻す先。
+ *
+ * 探索中: 足元の「落とした荷物」。通常のコンテナと同じ形式の
+ * 実体として世界に置くので、近づけば既存のルート画面で開けて
+ * 中身を取り戻せる。開いているコンテナがあってもそちらには
+ * 入れず、必ず足元の山にする。自分で置いた荷物なので
+ * 調査済み・中身は判明済みとして作る。
+ *
+ * 拠点: 倉庫（容量制限付きグリッド）。入る分だけ移し、
+ * 入らなかった分は rejected として返す（呼び出し側が
+ * 「残りは手元に残して入替を中止する」判断をする）。
+ */
+const DROPPED_PILE_TYPE="落とした荷物";
+let droppedPileSerial=0;
+
+function createDroppedPile(spillItems){
+  const pile={
+    id:"container-drop-"+Date.now()+"-"+(++droppedPileSerial),
+    type:DROPPED_PILE_TYPE,
+    x:player.x,
+    y:player.y,
+    buildingId:player.inside ? player.inside.id : null,
+    searched:true,
+    loot:spillItems,
+    preloadedLoot:[],
+    revealedLootCount:spillItems.length,
+    droppedPile:true
+  };
+
+  containers.push(pile);
+  return pile;
+}
+
+function spillCarryToStash(spillItems){
+  const list=Array.isArray(spillItems)?spillItems:[];
+
+  if(window.EFRBaseCore?.addStashItems){
+    const result=
+      window.EFRBaseCore.addStashItems(list,{silent:true});
+
+    if(result){
+      const accepted=
+        (result.acceptedIndices||[]).map(index=>list[index]);
+      const rejected=
+        (result.rejectedIndices||[]).map(index=>list[index]);
+      return {accepted,rejected};
+    }
+  }
+
+  // EFRBaseCore が無い環境向けの予備経路（同じ規則で計画する）。
+  const capacity=baseStorageCapacity();
+  let candidate=
+    (Array.isArray(save.stash)?save.stash:[]).map(cloneItem);
+  const accepted=[];
+  const rejected=[];
+
+  for(const item of list){
+    const trial=candidate.map(cloneItem);
+    trial.push(cloneItem(item));
+
+    let fits=false;
+    try{
+      fits=inventoryGridCanFit(trial,capacity);
+      if(fits)inventoryGridLayout(trial,capacity);
+    }catch(error){
+      fits=false;
+    }
+
+    if(fits){
+      candidate=trial;
+      accepted.push(item);
+    }else{
+      rejected.push(item);
+    }
+  }
+
+  if(!Array.isArray(save.stash))save.stash=[];
+  save.stash.splice(0,save.stash.length,...candidate);
+  return {accepted,rejected};
+}
+
 function equipmentSlotForItem(item){
   if(item?.kind==="pet"){
     return save.player?.classId==="trainer"
@@ -3836,32 +3927,99 @@ function equipItem(item){
     ensureBackpackProgression(nextBackpack);
     applyBackpackProgression(nextBackpack);
 
-    const newCapacity=
-      backpackCapacityForItem(nextBackpack);
+    if(!old){
+      // 初回装備（ポケット→バッグ）は入替ではない。
+      // 中身はそのまま持ち越し、新しいバッグの形で配置し直す。
+      const newCapacity=
+        backpackCapacityForItem(nextBackpack);
 
-    const nextLoot=
-      player.loot
-        .filter((_,index)=>index!==itemIndex)
-        .map(cloneItem);
+      const nextLoot=
+        player.loot
+          .filter((_,index)=>index!==itemIndex)
+          .map(cloneItem);
 
-    if(old){
-      nextLoot.push(cloneItem(old));
+      try{
+        inventoryGridLayout(nextLoot,newCapacity,carryGridColumnsFor(nextBackpack,nextLoot));
+      }catch(error){
+        logMessage("現在の荷物が新しいバッグに収まりません");
+        inventoryGridFlash();
+        return false;
+      }
+
+      save.equipment.backpack=nextBackpack;
+      player.loot.splice(0,player.loot.length,...nextLoot);
+
+      refreshBackpackCapacity();
+      persist();
+      renderInventory();
+      return true;
     }
 
-    try{
-      inventoryGridLayout(nextLoot,newCapacity,carryGridColumnsFor(nextBackpack,nextLoot));
-    }catch(error){
-      logMessage("現在の荷物が新しいバッグに収まりません");
+    /*
+     * バッグ→バッグの入替は常に成功し、新しいバッグは空で始まる。
+     * 携行品と旧バッグは丸ごと戻す（探索中は足元の「落とした
+     * 荷物」、拠点では倉庫）。新しいバッグ自身は戻す対象に
+     * 含めない。
+     */
+    const carryContents=
+      player.loot.filter((_,index)=>index!==itemIndex);
+
+    if(save.raidActive){
+      createDroppedPile([...carryContents,old]);
+
+      save.equipment.backpack=nextBackpack;
+      player.loot.splice(0,player.loot.length);
+
+      refreshBackpackCapacity();
+      persist();
+      renderInventory();
+      if(openContainer)renderLootPanel();
+      logMessage("バッグを入れ替えました。中身と古いバッグは足元に置きました");
+      return true;
+    }
+
+    // 拠点: まず中身を倉庫へ。入らなかった分がある間は
+    // 入替を中止し、旧バッグと残りは手元に残す。
+    const contentSpill=spillCarryToStash(carryContents);
+
+    if(contentSpill.rejected.length){
+      const acceptedSet=new Set(contentSpill.accepted);
+      const remaining=
+        player.loot.filter(
+          (entry,index)=>index===itemIndex||!acceptedSet.has(entry)
+        );
+      player.loot.splice(0,player.loot.length,...remaining);
+
+      refreshBackpackCapacity();
+      persist();
+      renderInventory();
       inventoryGridFlash();
+      logMessage("倉庫に空きがなく、バッグを入れ替えられませんでした");
+      return false;
+    }
+
+    const bagSpill=spillCarryToStash([old]);
+
+    if(bagSpill.rejected.length){
+      // 中身は倉庫へ移ったが旧バッグが入らないので中止。
+      // 手元には新しいバッグだけが残る。
+      player.loot.splice(0,player.loot.length,item);
+
+      refreshBackpackCapacity();
+      persist();
+      renderInventory();
+      inventoryGridFlash();
+      logMessage("倉庫に空きがなく、バッグを入れ替えられませんでした");
       return false;
     }
 
     save.equipment.backpack=nextBackpack;
-    player.loot.splice(0,player.loot.length,...nextLoot);
+    player.loot.splice(0,player.loot.length);
 
     refreshBackpackCapacity();
     persist();
     renderInventory();
+    logMessage("バッグを入れ替えました。中身と古いバッグは倉庫へ戻しました");
     return true;
   }
 
@@ -3909,9 +4067,21 @@ function equipLootItemFromSource(item,slot){
     return false;
   }
 
+  // バッグ単体の装備では中身はその場に残す（クローンへ中身を
+  // 持ち込まないよう、先に切り離す）。
+  if(item?.kind==="backpack"){
+    detachBagContentsToSource(item);
+  }
+
   const sourceIndex=source.loot.indexOf(item);
 
-  if(sourceIndex<0){
+  // バッグの中身はバッグ側から取り除く。
+  const owner=
+    sourceIndex<0
+      ? findBagOwner(source,item)
+      : null;
+
+  if(sourceIndex<0 && !owner){
     return false;
   }
 
@@ -3937,7 +4107,15 @@ function equipLootItemFromSource(item,slot){
     return false;
   }
 
-  source.loot.splice(sourceIndex,1);
+  if(owner){
+    const innerIndex=owner.contents.indexOf(item);
+
+    if(innerIndex>=0){
+      owner.contents.splice(innerIndex,1);
+    }
+  }else{
+    source.loot.splice(sourceIndex,1);
+  }
 
   const openIndex=openLoot.indexOf(item);
 
@@ -3948,7 +4126,7 @@ function equipLootItemFromSource(item,slot){
   source.revealedLootCount=Math.max(
     0,
     Math.min(
-      source.loot.filter(Boolean).length,
+      lootViewItems(source).length,
       (Number(source.revealedLootCount)||0)-1
     )
   );
@@ -3956,6 +4134,157 @@ function equipLootItemFromSource(item,slot){
   persist();
   renderInventory();
   renderLootPanel();
+
+  return true;
+}
+
+/*
+ * バッグごと入れ替え: ルート先のバッグと装備中のバッグを、中身
+ * ごと丸ごと交換する（バッグ入替のこぼし規則の対象外で、
+ * フィールドでの格上げ経路）。見つけたバッグの中身はそのまま
+ * 新しい持ち物になり、自分の持ち物は古いバッグへ詰め直して
+ * 同じ場所に残す。バッグ未装備なら中身ごとそのまま装備する
+ * （ポケットの中身は持ち越し、新しいグリッドへ一緒に詰める）。
+ */
+function swapBagWithLootSource(bagItem){
+  const source=openContainer;
+
+  if(!source || !Array.isArray(source.loot)){
+    return false;
+  }
+
+  if(!bagItem || bagItem.kind!=="backpack"){
+    return false;
+  }
+
+  const sourceIndex=source.loot.indexOf(bagItem);
+
+  if(sourceIndex<0){
+    return false;
+  }
+
+  const oldBag=save.equipment?.backpack||null;
+
+  if(oldBag===bagItem){
+    return false;
+  }
+
+  ensureBackpackProgression(bagItem);
+
+  const foundContents=
+    Array.isArray(bagItem.contents)
+      ? bagItem.contents.filter(Boolean)
+      : [];
+
+  // 新しい持ち物が新しいグリッドに収まるか、クローンで先に
+  // 確かめる（失敗したら何も変えずに断る）。
+  const nextCarry=
+    oldBag
+      ? [...foundContents]
+      : [...player.loot,...foundContents];
+
+  const nextCapacity=
+    backpackCapacityForItem(bagItem)+
+    (window.EFREquipmentOptions?.statBonuses?.().bagBonus || 0);
+
+  try{
+    inventoryGridLayout(
+      nextCarry.map(item=>cloneItem(item)),
+      nextCapacity,
+      carryGridColumnsFor(bagItem,nextCarry)
+    );
+  }catch(_){
+    logMessage("バッグの中身が収まりません");
+    return false;
+  }
+
+  // 自分の持ち物を古いバッグへ詰め直す（バッグ自身の容量・
+  // 列数で詰める。入り切らない分は同じルート先に別枠で残す）。
+  const packedContents=[];
+  const overflow=[];
+
+  if(oldBag){
+    ensureBackpackProgression(oldBag);
+
+    const oldCapacity=Math.max(
+      0,
+      Number(oldBag.baseCapacity ?? oldBag.capacity)||0
+    );
+    const oldCols=Math.max(1,Number(oldBag.gridCols)||3);
+
+    for(const item of player.loot){
+      const trial=[...packedContents,item];
+      const pack=
+        oldCapacity>0
+          ? inventoryGridPack(trial,oldCapacity,oldCols)
+          : null;
+
+      if(pack){
+        packedContents.push(item);
+
+        trial.forEach((placed,i)=>{
+          placed.gridX=pack.positions[i].x;
+          placed.gridY=pack.positions[i].y;
+        });
+      }else{
+        overflow.push(item);
+      }
+    }
+  }
+
+  if(oldBag){
+    if(packedContents.length){
+      oldBag.contents=packedContents;
+    }else{
+      delete oldBag.contents;
+    }
+
+    source.loot.splice(sourceIndex,1,oldBag,...overflow);
+  }else{
+    source.loot.splice(sourceIndex,1);
+  }
+
+  save.equipment.backpack=bagItem;
+  delete bagItem.contents;
+  player.loot.splice(0,player.loot.length,...nextCarry);
+
+  refreshBackpackCapacity();
+
+  try{
+    inventoryGridLayout(
+      player.loot,
+      player.backpackCapacity,
+      carryGridColumns()
+    );
+  }catch(_){
+    // クローンでの事前確認と同じ条件のため通常は到達しない。
+  }
+
+  openLoot=lootViewItems(source);
+
+  if(oldBag){
+    const viewIndex=openLoot.indexOf(oldBag);
+
+    if(viewIndex>=0){
+      source.revealedLootCount=Math.max(
+        Number(source.revealedLootCount)||0,
+        Math.min(
+          openLoot.length,
+          viewIndex+1+packedContents.length
+        )
+      );
+    }
+  }
+
+  persist();
+  renderInventory();
+  renderLootPanel();
+
+  logMessage(
+    oldBag
+      ? "バッグごと入れ替えました"
+      : "バッグを中身ごと装備しました"
+  );
 
   return true;
 }
@@ -3982,6 +4311,12 @@ function collectLootItemFromSource(item){
   if(!backpackCanFit(item)){
     logMessage("バッグに空きがなくて回収できません");
     return false;
+  }
+
+  // バッグ単体の回収では中身はその場に残す（中身ごと持ち去る
+  // のは「バッグごと入れ替え」だけ）。
+  if(item.kind==="backpack"){
+    detachBagContentsToSource(item);
   }
 
   if(!addToBackpack(item)){
@@ -4064,10 +4399,22 @@ function returnEquipmentToLootSource(slot){
     return false;
   }
 
-  // バッグ自体は探索中に外せない（既存のタップ移動と同じ規則）。
+  /*
+   * バッグは「ルートへ戻す」操作でも開いているコンテナには
+   * 入れず、中身ごと足元の「落とした荷物」にする（入替・
+   * 取り外しと同じ規則）。ポケット（容量は基礎値）に戻る。
+   */
   if(slot==="backpack"){
-    logMessage("バッグは探索中に外せません");
-    return false;
+    createDroppedPile([...player.loot,item]);
+    save.equipment.backpack=null;
+    player.loot.splice(0,player.loot.length);
+
+    refreshBackpackCapacity();
+    persist();
+    renderInventory();
+    renderLootPanel();
+    logMessage("バッグを中身ごと足元に置きました");
+    return true;
   }
 
   insertItemIntoOpenLoot(cloneItem(item));
@@ -7688,7 +8035,8 @@ function renderInventory(){
 /*
  * 装備を外してバッグへ戻す共通処理。cell 指定時はそのマスへ、
  * 無指定時は自動配置する。入らない場合は装備を変えず false。
- * バッグ自体は探索中に外せない（従来規則）。
+ * バッグだけは例外で、外すと中身ごと足元の「落とした荷物」に
+ * なり、ポケット（容量は基礎値）に戻る。
  */
 function unequipEquipmentToBag(slot,cell){
   const item=save.equipment?.[slot];
@@ -7698,8 +8046,21 @@ function unequipEquipmentToBag(slot,cell){
   }
 
   if(slot==="backpack"){
-    logMessage("バッグは探索中に外せません");
-    return false;
+    if(!save.raidActive){
+      logMessage("バッグは探索中に外せません");
+      return false;
+    }
+
+    createDroppedPile([...player.loot,item]);
+    save.equipment.backpack=null;
+    player.loot.splice(0,player.loot.length);
+
+    refreshBackpackCapacity();
+    persist();
+    renderInventory();
+    if(openContainer)renderLootPanel();
+    logMessage("バッグを中身ごと足元に置きました");
+    return true;
   }
 
   const candidate=cloneItem(item);
@@ -8034,6 +8395,10 @@ function renderItemStrip(){
     if(equipmentSlotForItem(item)){
       actions.push(["equip","装備"]);
     }
+
+    if(item.kind==="backpack"){
+      actions.push(["bagSwap","バッグごと入れ替え"]);
+    }
   }
 
   if(selection.surface==="bag"){
@@ -8090,6 +8455,9 @@ function renderItemStrip(){
       ){
         actions.push(["toLoot","ルートへ戻す"]);
       }
+    }else if(save.raidActive){
+      // バッグは探索中でも外せる（中身ごと足元に置く）。
+      actions.push(["unequip","外す"]);
     }
   }
 
@@ -8198,6 +8566,8 @@ if(itemStripEl){
 
     if(action==="collect"){
       done=collectLootItemFromSource(item);
+    }else if(action==="bagSwap"){
+      done=swapBagWithLootSource(item);
     }else if(action==="equip"){
       done=
         selection.surface==="loot"
@@ -9269,6 +9639,326 @@ const CORPSE_LOOT_PROFILE={food:0,water:0,favorChance:0,favorSegments:[],valuabl
 // 種別不明の呼び出し（パックボーナスの一時オブジェクト等）。
 const GENERIC_LOOT_PROFILE={food:0,water:0,favorChance:0,favorSegments:[],valuable:.28,valuableUpper:0,materialChance:.30,materialAmount2:0,materialPool:[["鉄くず",24],["木材",13],["布",12],["プラスチック",11],["ガラス",10],["ケーブル",8],["アルミ片",8],["ゴム片",7],["樹脂",7]]};
 
+// ===== 敵の装備（2026-12-06） =====
+// 敵は実カタログの武器・防具・バッグを装備して戦い、倒せば死体から
+// その装備そのものを回収できる（タルコフ式）。付与はロール付与側
+// （efr_expansion の addWorldLoot）が assignEnemyGear を呼ぶ。
+// 武器ダメージはプレイヤー基準の値なので、敵の攻撃力へは単純加算せず
+// 「種別の基礎値と、武器値×0.5 の大きい方」で統合する（序盤の生存性が
+// 崩れない範囲で武器が効く）。防具はプレイヤーと同じく、部位ごとの
+// 軽減の合計を被ダメージから固定値で引く。
+const ENEMY_WEAPON_DAMAGE_SCALE=.5;
+
+// 拡張プール（EXPANDED_LOOT_POOLS）に無い基本カタログ分の帯域。
+const ENEMY_GEAR_BASE_POOLS={
+  melee:[
+    {name:"ナイフ",band:1},{name:"棍棒",band:1},{name:"斧",band:1},
+    {name:"ショートソード",band:2},{name:"鉄パイプ",band:2},{name:"バット",band:2},
+    {name:"トンファー",band:2},
+    {name:"ハンマー",band:3},{name:"手斧",band:3},
+    {name:"マチェット",band:3},{name:"ロングソード",band:3},{name:"槍",band:3},
+    {name:"戦斧",band:3},{name:"薙刀",band:3},
+    {name:"モーニングスター",band:4},{name:"大剣",band:4}
+  ],
+  head:[
+    {name:"軽量ヘルメット",band:1},{name:"防護ヘルメット",band:2},{name:"戦術ヘルメット",band:3}
+  ],
+  chest:[
+    {name:"軽量アーマー",band:1},{name:"防護ベスト",band:2},{name:"戦闘アーマー",band:3}
+  ],
+  legs:[
+    {name:"軽量ブーツ",band:1},{name:"防護ブーツ",band:2},{name:"戦術ブーツ",band:3}
+  ],
+  backpack:[
+    {name:"小型バックパック",band:1},{name:"タクティカルバックパック",band:2},{name:"大型バックパック",band:3}
+  ]
+};
+
+// 銃器は EFRCombat.weapons の行データから組み立てる（拡張側 weapon() と
+// 同じ形。敵用はレア度1固定、装弾は残弾として持たせる）。
+// ショットガンは散弾の再現が敵側の投射物に無いため敵装備には含めない。
+const ENEMY_FIREARM_POOLS={
+  sidearmLight:["ハンドガン","Glock 26","M1911","MAC-10","Glock 18"],
+  sidearm:["ハンドガン","Glock 26","M1911","MAC-10","Glock 18","CZ 75","デザートイーグル","コルト・パイソン"],
+  auto:["SMG","MP5","MP5SD","UMP45","ベクター","トンプソン","AKS-74U","AK-47","M16","M4A1","SCAR-H","HK416","AS Val"],
+  marksman:["マークスマンライフル","SR-25","M14","Mk 14 EBR","PSG-1","SVD"],
+  sniper:["スナイパーライフル","ボルトアクション","M24","VSS","AWP","M200","バレットM82","M700","ウィンチェスター M70","Kar98k","モシン・ナガン","M40"]
+};
+
+function enemyGearBandPool(poolName,band){
+  const merged=[
+    ...(EXPANDED_LOOT_POOLS[poolName]||[]),
+    ...(ENEMY_GEAR_BASE_POOLS[poolName]||[])
+  ];
+  for(let b=Math.max(1,Math.floor(Number(band)||1));b>=1;b--){
+    const names=merged.filter(entry=>entry.band===b).map(entry=>entry.name);
+    if(names.length)return names;
+  }
+  return merged.map(entry=>entry.name);
+}
+
+function enemyGearPick(names,rand){
+  if(!Array.isArray(names)||!names.length)return null;
+  return names[Math.floor(rand()*names.length)]||names[0];
+}
+
+function buildEnemyFirearm(name,rand){
+  const row=(window.EFRCombat?.weapons||[]).find(x=>x[0]===name);
+  if(!row)return null;
+
+  const magSize=Math.max(0,Number(row[4])||0);
+
+  return {
+    name:row[0],
+    kind:"firearm",
+    damage:row[1],
+    baseDamage:row[1],
+    weaponLevel:1,
+    rarity:1,
+    range:row[2],
+    cooldown:row[3],
+    magSize,
+    ammoType:row[5],
+    weight:row[6],
+    durability:row[7],
+    maxDurability:row[7],
+    slots:row[8]||1,
+    knockback:row[9]||0,
+    ammo:magSize>0
+      ? Math.max(1,Math.round(magSize*(0.3+rand()*0.7)))
+      : 0,
+    mods:[]
+  };
+}
+
+// ロール（＝このゲームでの敵の格）から装備の格を決める。
+function enemyGearTier(enemy){
+  switch(enemy?.role){
+    case "sniper":return 3;
+    case "rifle":
+    case "caster":return 2;
+    case "scout":return 1;
+    case "melee":
+      return String(enemy?.name||"").includes("非武装")?0:1;
+    default:return 1;
+  }
+}
+
+function rollEnemyGear(enemy,rand){
+  const tier=enemyGearTier(enemy);
+  const elite=!!enemy.elite;
+  const bandShift=elite?1:0;
+  const gear={
+    weapon:null,
+    armor:{head:null,chest:null,legs:null},
+    backpack:null
+  };
+
+  // 武器（種別で持ち方が決まる）
+  const role=enemy.role;
+  if(role==="melee"){
+    const chance=tier===0?.25:.85;
+    if(rand()<chance){
+      const band=pickWeightedEntry(
+        tier===0?[[1,1]]:[[1,3],[2,1]],
+        rand
+      )+bandShift;
+      const name=enemyGearPick(enemyGearBandPool("melee",band),rand);
+      gear.weapon=name?catalogItem(name):null;
+    }
+  }else if(role==="scout"){
+    if(rand()<.8){
+      gear.weapon=buildEnemyFirearm(
+        enemyGearPick(ENEMY_FIREARM_POOLS.sidearmLight,rand),
+        rand
+      );
+    }
+  }else if(role==="rifle"){
+    if(rand()<.85){
+      const pool=rand()<.4
+        ? ENEMY_FIREARM_POOLS.sidearm
+        : ENEMY_FIREARM_POOLS.auto;
+      gear.weapon=buildEnemyFirearm(enemyGearPick(pool,rand),rand);
+    }
+  }else if(role==="caster"){
+    if(rand()<.8){
+      gear.weapon=window.EFRMagic?.makeStaff?.()||null;
+    }
+  }else if(role==="sniper"){
+    if(rand()<.9){
+      const pool=(elite&&rand()<.5)
+        ? ENEMY_FIREARM_POOLS.sniper
+        : ENEMY_FIREARM_POOLS.marksman;
+      gear.weapon=buildEnemyFirearm(enemyGearPick(pool,rand),rand);
+    }
+  }
+  if(gear.weapon)applyWeaponProgression(gear.weapon);
+
+  // 防具（部位ごとに抽選）
+  const armorChance=[.08,.18,.30,.35][tier]+(elite?.18:0);
+  const armorBandWeights=
+    tier===0?[[1,1]]:
+    tier===1?[[1,17],[2,3]]:
+    tier===2?[[1,11],[2,9]]:
+    [[2,7],[3,3]];
+  for(const slot of ["head","chest","legs"]){
+    if(rand()>=armorChance)continue;
+    const band=pickWeightedEntry(armorBandWeights,rand)+bandShift;
+    const name=enemyGearPick(enemyGearBandPool(slot,band),rand);
+    const piece=name?catalogItem(name):null;
+    if(piece){
+      applyArmorProgression(piece);
+      gear.armor[slot]=piece;
+    }
+  }
+
+  // バッグ（確率で所持。中身は死亡時にバッグの容量・形状で生成する）
+  const bagChance=[.04,.12,.22,.30][tier]+(elite?.12:0);
+  if(rand()<bagChance){
+    const bagBandWeights=
+      tier<=1?[[1,1]]:
+      tier===2?[[1,3],[2,2]]:
+      [[2,3],[3,2]];
+    const band=pickWeightedEntry(bagBandWeights,rand)+bandShift;
+    const name=enemyGearPick(enemyGearBandPool("backpack",band),rand);
+    const bag=name?catalogItem(name):null;
+    if(bag){
+      applyBackpackProgression(bag);
+      gear.backpack=bag;
+    }
+  }
+
+  return gear;
+}
+
+// 装備の数値を敵の攻撃力へ反映する。再付与（再開時のロール再適用）でも
+// 二重に乗らないよう、基礎値との max で統合する。
+function applyEnemyGearStats(enemy){
+  const weapon=enemy?.gear?.weapon;
+  if(!weapon)return;
+
+  const contribution=Math.round(
+    (Number(weapon.damage)||0)*ENEMY_WEAPON_DAMAGE_SCALE
+  );
+  if(contribution<=0)return;
+
+  if(weapon.kind==="firearm"||weapon.magicStaff){
+    enemy.damage=Math.max(Number(enemy.damage)||0,contribution);
+  }else{
+    enemy.contactDamage=Math.max(
+      Number(enemy.contactDamage)||0,
+      contribution
+    );
+  }
+}
+
+function assignEnemyGear(enemy,rng){
+  if(!enemy||typeof enemy!=="object")return enemy;
+  if(enemy.boss||enemy.trainingDummy||enemy.efrContaminationMutant){
+    return enemy;
+  }
+
+  const rand=typeof rng==="function"?rng:Math.random;
+
+  if(!enemy.gear){
+    enemy.gear=rollEnemyGear(enemy,rand);
+  }
+  applyEnemyGearStats(enemy);
+
+  return enemy;
+}
+
+// 敵の防具軽減（プレイヤーの equippedArmor と同じく部位軽減の合計）。
+function enemyGearReduction(enemy){
+  const armor=enemy?.gear?.armor;
+  if(!armor)return 0;
+
+  let total=0;
+  for(const slot of ["head","chest","legs"]){
+    const piece=armor[slot];
+    if(piece)total+=Math.max(0,Number(piece.reduction)||0);
+  }
+  return total;
+}
+
+function isEnemyGearKindItem(item){
+  if(!item||typeof item!=="object")return false;
+  return item.kind==="weapon"||
+    item.kind==="firearm"||
+    item.kind==="armor"||
+    item.kind==="backpack"||
+    item.magicStaff===true;
+}
+
+// バッグの中身: コンテナ抽選（createPackBonusLootItem と同じ一時
+// オブジェクト経由）で候補を引き、バッグ自身の容量・列数で実際に
+// 詰められる物だけを残す。バッグの中にバッグは入れない。
+function generateEnemyBagContents(bag){
+  const contents=[];
+  if(!bag)return contents;
+
+  ensureBackpackProgression(bag);
+
+  const capacity=Math.max(
+    0,
+    Number(bag.baseCapacity ?? bag.capacity)||0
+  );
+  const cols=Math.max(1,Number(bag.gridCols)||3);
+  if(capacity<=0)return contents;
+
+  const targetCells=Math.max(
+    1,
+    Math.floor(capacity*(0.4+Math.random()*0.35))
+  );
+
+  for(
+    let draw=0;
+    draw<24&&inventoryGridUsed(contents)<targetCells;
+    draw++
+  ){
+    const temp={loot:null};
+    generateContainerLoot(temp);
+    if(!Array.isArray(temp.loot))continue;
+
+    for(const candidate of temp.loot){
+      if(!candidate||typeof candidate!=="object")continue;
+      if(candidate.kind==="backpack")continue;
+
+      const trial=[...contents,candidate];
+      if(inventoryGridUsed(trial)>capacity)continue;
+      if(!inventoryGridPack(trial,capacity,cols))continue;
+
+      contents.push(candidate);
+      if(inventoryGridUsed(contents)>=targetCells)break;
+    }
+  }
+
+  return contents;
+}
+
+// 死体に出す装備一式（戦闘で使っていた物そのもの）＋バッグの中身。
+function enemyGearLootItems(enemy){
+  const gear=enemy?.gear;
+  if(!gear)return [];
+
+  const items=[];
+  if(gear.weapon)items.push(gear.weapon);
+  for(const slot of ["head","chest","legs"]){
+    if(gear.armor?.[slot])items.push(gear.armor[slot]);
+  }
+  if(gear.backpack){
+    // 中身はバッグ自身に持たせる（「バッグごと入れ替え」で中身
+    // ごと一緒に移動できるように）。ルート画面ではバッグの後ろに
+    // 展開して表示され、個別の回収・装備も従来どおりできる。
+    if(!Array.isArray(gear.backpack.contents)){
+      gear.backpack.contents=
+        generateEnemyBagContents(gear.backpack);
+    }
+    items.push(gear.backpack);
+  }
+  return items;
+}
+
 function containerLootProfileFor(container){
   if(!Array.isArray(container?.preloadedLoot)){
     if(container&&(container.dead===true||container.corpse===true)){
@@ -9527,6 +10217,21 @@ function generateContainerLoot(container){
 
   // マップ生成時に既存のワールド報酬が割り当てられている場合も、
   // 通常コンテナ報酬と同じUI・回収経路で扱う。
+  // 敵の死体: ランダム抽選の装備品は出さず、実際に装備していた物を
+  // そのまま出す（素材・貴重品・回復などの「ポケットの中身」は従来
+  // どおり死体プロファイルの抽選が残る）。
+  if(
+    (container.dead===true||container.corpse===true) &&
+    container.gear
+  ){
+    container.loot=[
+      ...preloaded,
+      ...enemyGearLootItems(container),
+      ...loot.filter(item=>!isEnemyGearKindItem(item))
+    ];
+    return;
+  }
+
   container.loot=[...preloaded,...loot];
 }
 
@@ -9575,7 +10280,7 @@ function startLootReveal(source){
     source.revealedLootCount=0;
   }
 
-  const total=source.loot.filter(Boolean).length;
+  const total=lootViewItems(source).length;
 
   if(source.revealedLootCount>=total){
     source.revealedLootCount=total;
@@ -9601,7 +10306,7 @@ function startLootReveal(source){
     }
 
     const current=Number(source.revealedLootCount)||0;
-    const currentTotal=source.loot.filter(Boolean).length;
+    const currentTotal=lootViewItems(source).length;
 
     if(current>=currentTotal){
       source.revealedLootCount=currentTotal;
@@ -9664,7 +10369,7 @@ function searchContainer(container){
   }
 
   openContainer=container;
-  openLoot=container.loot.filter(Boolean);
+  openLoot=lootViewItems(container);
 
   showLootPanel(container.type);
   startLootReveal(container);
@@ -9743,6 +10448,79 @@ function hideLootPanel(){
   openLoot=[];
 }
 
+/*
+ * ルート表示用の展開リスト。バッグの中身（item.contents）は
+ * バッグの直後に並べる。openLoot は常にこの形で持ち、調査の
+ * 判明カウント（revealedLootCount）もこの展開後の件数で数える。
+ */
+function lootViewItems(container){
+  const view=[];
+
+  if(!container || !Array.isArray(container.loot)){
+    return view;
+  }
+
+  for(const item of container.loot){
+    if(!item)continue;
+
+    view.push(item);
+
+    if(Array.isArray(item.contents)){
+      for(const inner of item.contents){
+        if(inner)view.push(inner);
+      }
+    }
+  }
+
+  return view;
+}
+
+// その品がルート先のどのバッグの中身か（直下の品なら null）。
+function findBagOwner(container,item){
+  if(!container || !Array.isArray(container.loot)){
+    return null;
+  }
+
+  for(const entry of container.loot){
+    if(
+      entry &&
+      Array.isArray(entry.contents) &&
+      entry.contents.includes(item)
+    ){
+      return entry;
+    }
+  }
+
+  return null;
+}
+
+/*
+ * バッグ単体で持ち去る（回収・装備）時は、中身はその場に残す。
+ * 中身をルート先の直下の品として並べ直し、バッグは空にする
+ * （従来「バッグと中身は別々に出る」挙動と等価）。
+ * openLoot 側では中身は既にバッグの後ろに並んでいるため、
+ * バッグの行だけが呼び出し側で取り除かれれば表示は一致する。
+ */
+function detachBagContentsToSource(bag){
+  if(
+    !openContainer ||
+    !Array.isArray(openContainer.loot) ||
+    !bag ||
+    !Array.isArray(bag.contents) ||
+    !bag.contents.length
+  ){
+    return;
+  }
+
+  const contents=bag.contents.filter(Boolean);
+
+  delete bag.contents;
+
+  for(const inner of contents){
+    openContainer.loot.push(inner);
+  }
+}
+
 function removeLootFromSource(item){
   if(!openContainer || !Array.isArray(openContainer.loot)){
     return;
@@ -9752,6 +10530,18 @@ function removeLootFromSource(item){
 
   if(index>=0){
     openContainer.loot.splice(index,1);
+    return;
+  }
+
+  // バッグの中身はバッグ側から取り除く。
+  const owner=findBagOwner(openContainer,item);
+
+  if(owner){
+    const innerIndex=owner.contents.indexOf(item);
+
+    if(innerIndex>=0){
+      owner.contents.splice(innerIndex,1);
+    }
   }
 }
 
@@ -9983,6 +10773,27 @@ function renderLootPanel(){
       });
     }
 
+    if(revealed && openContainer){
+      if(
+        Array.isArray(item.contents) &&
+        item.contents.length
+      ){
+        const badge=document.createElement("b");
+
+        badge.className="efrSlotAmount";
+        badge.textContent="中身"+item.contents.length;
+        info.appendChild(badge);
+      }else if(findBagOwner(openContainer,item)){
+        row.classList.add("efrLootInBag");
+
+        const badge=document.createElement("b");
+
+        badge.className="efrSlotAmount";
+        badge.textContent="バッグ内";
+        info.appendChild(badge);
+      }
+    }
+
     row.appendChild(info);
 
     lootContents.appendChild(row);
@@ -10069,6 +10880,11 @@ function collectRevealedLoot(minValue=0){
     if(!backpackCanFit(item))continue;
 
     if(minValue>0 && lootItemValue(item)<minValue)continue;
+
+    // バッグ単体の回収では中身はその場に残す。
+    if(item.kind==="backpack"){
+      detachBagContentsToSource(item);
+    }
 
     if(addToBackpack(item)){
       removeLootFromSource(item);
@@ -10220,7 +11036,7 @@ function collectCorpse(corpse){
   );
 
   openContainer=corpse;
-  openLoot=corpse.loot.filter(Boolean);
+  openLoot=lootViewItems(corpse);
   showLootPanel("敵の死体");
 }
 
@@ -11198,7 +12014,8 @@ window.EFRGame={
     equipBagItemToSlot:tryEquipSelectedToSlot,
     unequipToBag:unequipEquipmentToBag,
     returnBagItemToLoot:returnBagItemToLootSource,
-    returnEquipmentToLoot:returnEquipmentToLootSource
+    returnEquipmentToLoot:returnEquipmentToLootSource,
+    bagSwap:swapBagWithLootSource
   },
   setItemStripSelection,
   clearItemStripSelection,
@@ -11233,6 +12050,8 @@ window.EFRGame={
   recoverRaidStall,
   applyDamage,
   resolveEnemyDamage,
+  assignEnemyGear,
+  enemyGearReduction,
   addHitStop,
   useMeleeSpecial,
   meleeSpecialOf,
@@ -13669,6 +14488,27 @@ function drawContainerSprite(container){
     ctx.stroke();
     ctx.fillStyle="#8f8a76";
     ctx.fillRect(3,-14,4,3);
+  }else if(type===DROPPED_PILE_TYPE){
+    // 足元に置いたバッグと荷物の山。くすんだ布色の袋として描く。
+    ctx.fillStyle="#7a6748";
+    ctx.strokeStyle="#c2ab7d";
+    ctx.lineWidth=1.4;
+    ctx.beginPath();
+    ctx.roundRect(-13,-6,26,17,5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle="#5d4e36";
+    ctx.beginPath();
+    ctx.roundRect(-8,-13,16,9,3);
+    ctx.fill();
+    ctx.strokeStyle="rgba(46,35,26,.6)";
+    ctx.lineWidth=1.6;
+    ctx.beginPath();
+    ctx.moveTo(-9,3);
+    ctx.lineTo(9,3);
+    ctx.stroke();
+    ctx.fillStyle="#d8b96a";
+    ctx.fillRect(-2,-11,4,4);
   }
   }
 
@@ -14952,6 +15792,29 @@ function draw(){
       ctx.rotate(Math.PI/4);
       ctx.fillRect(-3.5,-3.5,7,7);
       ctx.restore();
+    }
+
+    // 装備マーカー（左側の列）: 武器持ちは菱形（銃=橙・杖=紫・近接=白）、
+    // 防具の合計軽減が大きい敵は四角の枠。エリート印と同じ流儀の最小表示。
+    if(enemy.gear?.weapon){
+      const gearWeapon=enemy.gear.weapon;
+      ctx.fillStyle=
+        gearWeapon.kind==="firearm"
+          ? "#ffb46e"
+          : gearWeapon.magicStaff
+            ? "#b16be8"
+            : "#f1eee5";
+      ctx.save();
+      ctx.translate(enemy.x-21,enemy.y-15);
+      ctx.rotate(Math.PI/4);
+      ctx.fillRect(-2.5,-2.5,5,5);
+      ctx.restore();
+    }
+
+    if(enemyGearReduction(enemy)>=4){
+      ctx.strokeStyle="#9fb7c9";
+      ctx.lineWidth=1.5;
+      ctx.strokeRect(enemy.x-23.5,enemy.y-8.5,5,5);
     }
 
 

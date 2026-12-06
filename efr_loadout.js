@@ -2346,32 +2346,42 @@
     }
 
     let nextCarry=null;
+    // バッグ→バッグの入替かどうか（旧バッグがある場合のみ）。
+    // 入替は「中身と旧バッグを倉庫へ戻し、新バッグは空で装備」
+    // が規則で、収まるかの検証はしない（下の old 処理で計画する）。
+    let bagSwap=false;
+    let bagSwapStash=null;
     if(slotName==="backpack"){
-      nextCarry=
-        (G().player.loot||[])
-          .filter((_,index)=>!(source==="carry" && index===sourceIndex))
-          .map(clone);
+      if(G().save.equipment?.backpack){
+        bagSwap=true;
+        nextCarry=[];
+      }else{
+        nextCarry=
+          (G().player.loot||[])
+            .filter((_,index)=>!(source==="carry" && index===sourceIndex))
+            .map(clone);
 
-      const nextCapacity=G().backpackCapacityForItem?.(item);
-      if(!Number.isFinite(nextCapacity) || nextCapacity<1){
-        G().logMessage?.("新しいバックパックの容量を計算できません");
-        window.EFRGrid?.flash?.();
-        return false;
-      }
+        const nextCapacity=G().backpackCapacityForItem?.(item);
+        if(!Number.isFinite(nextCapacity) || nextCapacity<1){
+          G().logMessage?.("新しいバックパックの容量を計算できません");
+          window.EFRGrid?.flash?.();
+          return false;
+        }
 
-      // 配置は「装備した後」の形（新しいバッグ自身の列数）で
-      // 検証する。現在の列数（未装備ならポケットの2列）で検証
-      // すると、幅広の品があるだけで装備を誤って拒否してしまう。
-      const nextColumns=
-        G().backpackGridColumnsForItem?.(item,nextCarry) ??
-        window.EFRGrid?.carryColumns;
+        // 配置は「装備した後」の形（新しいバッグ自身の列数）で
+        // 検証する。現在の列数（未装備ならポケットの2列）で検証
+        // すると、幅広の品があるだけで装備を誤って拒否してしまう。
+        const nextColumns=
+          G().backpackGridColumnsForItem?.(item,nextCarry) ??
+          window.EFRGrid?.carryColumns;
 
-      try{
-        window.EFRGrid.layout(nextCarry,nextCapacity,nextColumns);
-      }catch(error){
-        G().logMessage?.("現在の持込品が新しいバックパックに収まりません");
-        window.EFRGrid?.flash?.();
-        return false;
+        try{
+          window.EFRGrid.layout(nextCarry,nextCapacity,nextColumns);
+        }catch(error){
+          G().logMessage?.("現在の持込品が新しいバックパックに収まりません");
+          window.EFRGrid?.flash?.();
+          return false;
+        }
       }
     }
 
@@ -2386,7 +2396,89 @@
 
     let nextStash=null;
 
-    if(old){
+    if(old && bagSwap){
+      /*
+       * バッグ入替: 持込の中身と旧バッグを倉庫へ戻す計画を立てる。
+       * 倉庫は容量制限付きグリッドなので入る分だけ移す。
+       * 入らなかった分がある間は入替を中止し、移せた分は倉庫へ、
+       * 残りと旧バッグは手元に残す（品は失わない）。
+       */
+      if(!window.EFRGrid?.canFit){
+        return false;
+      }
+
+      const spillContents=
+        (G().player.loot||[])
+          .filter((_,index)=>!(source==="carry" && index===sourceIndex));
+
+      // 計画の間、新しいバッグは元の場所に残したまま数える
+      // （倉庫から装備する場合も、そのマスを占有したまま）。
+      let candidate=
+        (G().save.stash||[]).map(clone);
+      const rejected=[];
+
+      const tryAdd=(entry)=>{
+        const trial=candidate.map(clone);
+        trial.push(clone(entry));
+        let fits=false;
+        try{
+          fits=!!window.EFRGrid.canFit(trial,stashCapacity());
+          if(fits)window.EFRGrid.layout(trial,stashCapacity());
+        }catch(error){
+          fits=false;
+        }
+        if(fits){
+          candidate=trial;
+        }
+        return fits;
+      };
+
+      for(const entry of spillContents){
+        if(!tryAdd(entry))rejected.push(entry);
+      }
+
+      const blockedAtOldBag=
+        !rejected.length && !tryAdd(old);
+
+      if(rejected.length || blockedAtOldBag){
+        G().save.stash.splice(
+          0,
+          G().save.stash.length,
+          ...candidate
+        );
+
+        const rejectedSet=new Set(rejected);
+        const remainingCarry=
+          (G().player.loot||[])
+            .filter(
+              (entry,index)=>
+                (source==="carry" && index===sourceIndex) ||
+                rejectedSet.has(entry)
+            );
+        G().player.loot.splice(
+          0,
+          G().player.loot.length,
+          ...remainingCarry
+        );
+
+        save();
+        G().renderInventory?.();
+        window.EFRGrid?.flash?.();
+        G().logMessage?.("倉庫に空きがなく、バッグを入れ替えられませんでした");
+        render();
+        return false;
+      }
+
+      // 全て移せた。倉庫から装備する場合は新しいバッグを
+      // 確定内容から外す（装備側へ載るため）。
+      if(source==="stash"){
+        candidate.splice(sourceIndex,1);
+      }
+      bagSwapStash=candidate;
+      G().logMessage?.("バッグを入れ替えました。中身と古いバッグは倉庫へ戻しました");
+    }
+
+    if(old && !bagSwap){
       const oldForStash=
         normalizePetReference(old);
 
@@ -2411,6 +2503,10 @@
         window.EFRGrid.flash();
         return false;
       }
+    }
+
+    if(bagSwap){
+      nextStash=bagSwapStash;
     }
 
     equipment[slotName]=clone(item);
