@@ -4067,6 +4067,13 @@ function equipLootItemFromSource(item,slot){
     return false;
   }
 
+  // 敵が装備していたバッグの「装備」は、こぼし規則ではなく
+  // 丸ごと入れ替えにする（キリアの規則）。敵の中身はそのまま
+  // 持ち物になり、自分の旧バッグは中身ごと死体に残る。
+  if(isEnemyWornBag(source,item)){
+    return swapBagWithLootSource(item);
+  }
+
   // バッグ単体の装備では中身はその場に残す（クローンへ中身を
   // 持ち込まないよう、先に切り離す）。
   if(item?.kind==="backpack"){
@@ -4145,6 +4152,8 @@ function equipLootItemFromSource(item,slot){
  * 新しい持ち物になり、自分の持ち物は古いバッグへ詰め直して
  * 同じ場所に残す。バッグ未装備なら中身ごとそのまま装備する
  * （ポケットの中身は持ち越し、新しいグリッドへ一緒に詰める）。
+ * 相手が敵の装備バッグの時は、旧バッグは死体の装備バッグとして
+ * 付け替え（gear.backpack へ移す）、調査は未判明からやり直す。
  */
 function swapBagWithLootSource(bagItem){
   const source=openContainer;
@@ -4168,6 +4177,19 @@ function swapBagWithLootSource(bagItem){
   if(oldBag===bagItem){
     return false;
   }
+
+  // 敵の装備バッグとの入れ替えでは、自分の旧バッグは死体の
+  // 装備バッグとして付け替える（ルート先の緩い1品にはしない）。
+  // 調査状態の計算に、変更前の表示位置と判明数が要る。
+  const wornSwap=isEnemyWornBag(source,bagItem);
+  const foundViewIndex=openLoot.indexOf(bagItem);
+  const revealedBefore=Math.max(
+    0,
+    Math.min(
+      openLoot.length,
+      Number(source.revealedLootCount)||0
+    )
+  );
 
   ensureBackpackProgression(bagItem);
 
@@ -4239,13 +4261,34 @@ function swapBagWithLootSource(bagItem){
       delete oldBag.contents;
     }
 
-    source.loot.splice(sourceIndex,1,oldBag,...overflow);
+    if(wornSwap){
+      // 旧バッグは死体の装備バッグになる（gear.backpack へ移し、
+      // 装備バッグの印も付け直す）。一覧では末尾に置き、調査は
+      // 未判明から通常どおり進む（下の判明数の計算）。
+      if(source.gear){
+        source.gear.backpack=oldBag;
+      }
+
+      oldBag.enemyWornBag=true;
+      source.loot.splice(sourceIndex,1);
+      source.loot.push(oldBag,...overflow);
+    }else{
+      source.loot.splice(sourceIndex,1,oldBag,...overflow);
+    }
   }else{
     source.loot.splice(sourceIndex,1);
+
+    // 中身ごと持ち去ったら、死体はバッグを着けていない状態に
+    // なる。
+    if(wornSwap && source.gear){
+      source.gear.backpack=null;
+    }
   }
 
   save.equipment.backpack=bagItem;
   delete bagItem.contents;
+  // 装備した時点で「敵の装備バッグ」ではなくなる。
+  delete bagItem.enemyWornBag;
   player.loot.splice(0,player.loot.length,...nextCarry);
 
   refreshBackpackCapacity();
@@ -4262,7 +4305,32 @@ function swapBagWithLootSource(bagItem){
 
   openLoot=lootViewItems(source);
 
-  if(oldBag){
+  if(oldBag && wornSwap){
+    // 死体に入れ替えたバッグと中身は未調査として入る。判明範囲
+    // （展開リストの先頭からの prefix）から、持ち去った装備
+    // バッグの判明分を引き、入れ替え分（末尾）には範囲が
+    // 届かないようにする。以後は通常の調査で判明していく。
+    const removedRevealed=
+      foundViewIndex>=0
+        ? Math.max(
+            0,
+            Math.min(
+              foundContents.length+1,
+              revealedBefore-foundViewIndex
+            )
+          )
+        : 0;
+
+    let nextRevealed=revealedBefore-removedRevealed;
+
+    const segmentStart=openLoot.indexOf(oldBag);
+
+    if(segmentStart>=0){
+      nextRevealed=Math.min(nextRevealed,segmentStart);
+    }
+
+    source.revealedLootCount=Math.max(0,nextRevealed);
+  }else if(oldBag){
     const viewIndex=openLoot.indexOf(oldBag);
 
     if(viewIndex>=0){
@@ -4279,6 +4347,16 @@ function swapBagWithLootSource(bagItem){
   persist();
   renderInventory();
   renderLootPanel();
+
+  // 死体側に未調査の入れ替え分が残る場合は、調査を通常の
+  // 流れで再開する（パネルを開いた時と同じ入口）。
+  if(
+    wornSwap &&
+    openContainer===source &&
+    (Number(source.revealedLootCount)||0)<openLoot.length
+  ){
+    startLootReveal(source);
+  }
 
   logMessage(
     oldBag
@@ -4317,6 +4395,10 @@ function collectLootItemFromSource(item){
   // のは「バッグごと入れ替え」だけ）。
   if(item.kind==="backpack"){
     detachBagContentsToSource(item);
+
+    // addToBackpack はクローンを運ぶため、死体から離れる印は
+    // クローン前に消す（失敗しても同一参照の判定は残る）。
+    delete item.enemyWornBag;
   }
 
   if(!addToBackpack(item)){
@@ -9954,6 +10036,12 @@ function enemyGearLootItems(enemy){
       gear.backpack.contents=
         generateEnemyBagContents(gear.backpack);
     }
+    // 敵が装備していたバッグ本体の印。レイドスナップショットの
+    // 復元では gear.backpack との参照同一性が崩れる（経路ごとに
+    // 別コピーになる）ため、品側にも持たせて isEnemyWornBag で
+    // 判定できるようにする。死体から離れる時に消す
+    // （removeLootFromSource／バッグごと入れ替え）。
+    gear.backpack.enemyWornBag=true;
     items.push(gear.backpack);
   }
   return items;
@@ -10495,6 +10583,27 @@ function findBagOwner(container,item){
 }
 
 /*
+ * その品が、ルート先の敵が装備していたバッグそのものか。
+ * 死体は敵オブジェクト自身で、装備バッグは loot の直下に
+ * gear.backpack と同一参照で置かれる（復元後は印で判定する）。
+ * バッグの中身にある品や、コンテナ内のあり物のバッグは対象外。
+ */
+function isEnemyWornBag(source,item){
+  if(
+    !source ||
+    !item ||
+    item.kind!=="backpack" ||
+    !(source.dead===true||source.corpse===true) ||
+    !Array.isArray(source.loot) ||
+    !source.loot.includes(item)
+  ){
+    return false;
+  }
+
+  return item===source.gear?.backpack||item.enemyWornBag===true;
+}
+
+/*
  * バッグ単体で持ち去る（回収・装備）時は、中身はその場に残す。
  * 中身をルート先の直下の品として並べ直し、バッグは空にする
  * （従来「バッグと中身は別々に出る」挙動と等価）。
@@ -10530,6 +10639,13 @@ function removeLootFromSource(item){
 
   if(index>=0){
     openContainer.loot.splice(index,1);
+
+    // ルート先から持ち去られたバッグは「敵の装備バッグ」では
+    // なくなる（回収・一括回収の共通の出口）。
+    if(item?.kind==="backpack"){
+      delete item.enemyWornBag;
+    }
+
     return;
   }
 
@@ -10884,6 +11000,10 @@ function collectRevealedLoot(minValue=0){
     // バッグ単体の回収では中身はその場に残す。
     if(item.kind==="backpack"){
       detachBagContentsToSource(item);
+
+      // 回収で死体から離れる印は、クローン前に消す
+      // （collectLootItemFromSource と同じ）。
+      delete item.enemyWornBag;
     }
 
     if(addToBackpack(item)){
