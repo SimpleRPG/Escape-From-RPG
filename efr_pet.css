@@ -79,7 +79,7 @@
 
 .efrWildPetReleaseDialog{
   width:min(94vw,420px);
-  max-height:min(86vh,680px);
+  max-height:min(86vh,680px);max-height:min(86dvh,680px);
   overflow:auto;
   padding:16px;
   border:1px solid rgba(255,255,255,.16);
@@ -317,7 +317,7 @@
 
 .efrPetDetailWindow{
   width:min(720px,96vw);
-  max-height:92vh;
+  max-height:92vh;max-height:92dvh;
   overflow:auto;
   padding:16px;
   border:1px solid rgba(255,255,255,.16);

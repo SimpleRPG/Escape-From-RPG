@@ -4909,14 +4909,16 @@ function inventoryGridCanFit(items,capacity,fixedColumns){
 function inventoryGridFlash(){const target=document.querySelector(".efrSlotItem.efrSelected,.loadoutSlot.efrSelected,.efrPetCageCard.efrSelected,.loadoutKeySlot.efrSelected");if(!target)return;target.classList.remove("efrPlacementFailed");void target.offsetWidth;target.classList.add("efrPlacementFailed");window.setTimeout(()=>target.classList.remove("efrPlacementFailed"),1000);}
 function inventoryGridAdd(items,item,capacity,x,y,fixedColumns){const list=Array.isArray(items)?items:[];if(!item)return false;list.push(item);let ok=false;if(Number.isFinite(Number(x))&&Number.isFinite(Number(y)))ok=inventoryGridMove(list,capacity,list.length-1,x,y,fixedColumns);else if(inventoryGridCanFit(list,capacity,fixedColumns)){inventoryGridLayout(list,capacity,fixedColumns);ok=true;}if(!ok){list.pop();inventoryGridFlash();}return ok;}
 
-/* 携行グリッド（レイドのバッグ／出撃準備の持込）の固定形状。
- * 列数は容量によらず5列で固定し、枠は5列×6行＝30マス。
- * 容量を超えた分のマスはロックセルとして描く（配置・移動は
- * 従来どおり実容量で判定され、ロックセルには置けない）。
- * 列を固定する理由：容量ごとに列数が変わると、バッグ入替の
- * たびに全体の形が組み替わってアイテムが飛んで見えるため。 */
+/* 携行グリッド（レイドのバッグ／出撃準備の持込）の形状。
+ * 配置の列数は容量によらず5列で固定する（配置・移動は実容量で
+ * 判定される）。列を固定する理由：容量ごとに列数が変わると、
+ * バッグ入替のたびに全体の形が組み替わってアイテムが飛んで
+ * 見えるため。
+ * 描画は使用可能なマスだけを出す。容量外のマスは DOM に出さ
+ * ない（タップ判定・パッドのセル列挙はどちらも .efrSlotCell を
+ * 見るため、出さなければ操作対象にもならない）。枠は使用可能
+ * ブロックちょうど（最大で5列×6行）になる。 */
 const EFR_CARRY_GRID_COLUMNS=5;
-const EFR_CARRY_GRID_FRAME_ROWS=6;
 
 function renderInventoryGrid(
   items,
@@ -4946,38 +4948,22 @@ function renderInventoryGrid(
         }
       : inventoryGridLayout(list,cap,fixedColumns);
 
-  if(options.fixedFrame){
-    layout.rows=Math.max(
-      layout.rows,
-      EFR_CARRY_GRID_FRAME_ROWS
-    );
-  }
+  // 描くのは使用可能なマス（容量分）だけ。単一行のブロックでは
+  // セルが無い末尾の列トラックも落とし、枠が使用ブロックちょうど
+  // の幅になるようにする（アイテムは単一行なら容量内に収まる
+  // ため、末尾トラックにアイテムが乗ることはない）。
+  const cellCount=cap;
 
-  const cellCount=options.fixedFrame
-    ? layout.columns*layout.rows
-    : cap;
+  const renderColumns=
+    layout.rows<=1
+      ? Math.min(layout.columns,cellCount)
+      : layout.columns;
 
   const cells=Array.from(
     {length:cellCount},
     (_,index)=>{
       const x=index%layout.columns;
       const y=Math.floor(index/layout.columns);
-
-      if(index>=cap){
-        // 容量外のロックセル。操作対象にしないため
-        // .efrSlotCell クラスも data-grid-cell 属性も付けない
-        // （タップ判定・パッドのセル列挙はどちらもそれらを見る）。
-        return `
-          <div
-            class="efrSlotCellLocked"
-            aria-hidden="true"
-            style="
-              grid-column:${x+1};
-              grid-row:${y+1};
-            "
-          ></div>
-        `;
-      }
 
       return `
         <button
@@ -5031,7 +5017,7 @@ function renderInventoryGrid(
       <div
         class="efrSlotGrid"
         style="
-          --efr-grid-cols:${layout.columns};
+          --efr-grid-cols:${renderColumns};
           --efr-grid-rows:${layout.rows};
         "
       >
@@ -7458,18 +7444,15 @@ function renderInventory(){
     let button="";
 
     // 空きスロットに「使用」は出さない（押すと素手に切り替わるだけ
-    // で、空っぽを装備するように見えて紛らわしい）。装備中の武器は
-    // 「使用中」を無効状態で示す。
+    // で、空っぽを装備するように見えて紛らわしい）。使用中の武器は
+    // スロットのハイライト（.active）で示し、文字バッジは出さない。
     if(item && (key==="weapon1" || key==="weapon2")){
       const isActive=
         key==="weapon"+activeWeaponSlot;
 
       button=
         isActive
-          ? `<button
-              type="button"
-              disabled
-            >使用中</button>`
+          ? ""
           : `<button
               type="button"
               data-weapon-slot="${key.slice(-1)}"
@@ -7515,7 +7498,7 @@ function renderInventory(){
           </div>
         `;
       },
-      {fixedColumns:EFR_CARRY_GRID_COLUMNS,fixedFrame:true}
+      {fixedColumns:EFR_CARRY_GRID_COLUMNS}
     );
 
     inventoryContentsEl.innerHTML=

@@ -966,9 +966,11 @@
       {
         key: "equip",
         kind: "list",
+        // ステータス欄（details）を閉じている間はスロットが描画
+        // されないため、レイアウトを持たない要素は対象から外す。
         elements: () => [
           ...document.querySelectorAll("#equipmentSlots .equipmentSlot")
-        ],
+        ].filter(el => el.getClientRects().length > 0),
         keyOf: el => el.dataset.equipSlot
       },
       {

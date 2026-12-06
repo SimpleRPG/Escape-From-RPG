@@ -316,6 +316,55 @@
         )
       );
 
+    // 生存値（食糧＝player.food、水分＝player.water）はどちらも
+    // SURVIVAL_MAX を上限とする実ステート。HPと同じ現在/最大の
+    // 形式で出す。
+    const survivalMax=
+      typeof SURVIVAL_MAX!=="undefined" &&
+      Number.isFinite(Number(SURVIVAL_MAX))
+        ? Number(SURVIVAL_MAX)
+        : 100;
+
+    const food=
+      Math.max(
+        0,
+        Math.min(
+          survivalMax,
+          Number(player.food||0)
+        )
+      );
+
+    const water=
+      Math.max(
+        0,
+        Math.min(
+          survivalMax,
+          Number(player.water||0)
+        )
+      );
+
+    const foodRate=
+      Math.round(food/survivalMax*100);
+
+    const waterRate=
+      Math.round(water/survivalMax*100);
+
+    const foodCard=`
+      <div class="raidInventoryStatusCard raidInventoryStatusVitals">
+        <span>食糧</span>
+        <strong>${Math.round(food)}/${survivalMax}</strong>
+        <i style="--raid-status-rate:${foodRate}%"></i>
+      </div>
+    `;
+
+    const waterCard=`
+      <div class="raidInventoryStatusCard raidInventoryStatusVitals">
+        <span>水分</span>
+        <strong>${Math.round(water)}/${survivalMax}</strong>
+        <i style="--raid-status-rate:${waterRate}%"></i>
+      </div>
+    `;
+
     const equippedWeapon=
       g.equippedWeapon?.();
 
@@ -410,6 +459,10 @@
       </div>
 
       ${mpCard}
+
+      ${foodCard}
+
+      ${waterCard}
 
       ${levelCard}
 

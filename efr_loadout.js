@@ -3036,7 +3036,7 @@
             </div>
           `;
         },
-        {fixedColumns:window.EFRGrid.carryColumns,fixedFrame:true}
+        {fixedColumns:window.EFRGrid.carryColumns}
       );
 
       document.getElementById("loadoutCarry").innerHTML=
