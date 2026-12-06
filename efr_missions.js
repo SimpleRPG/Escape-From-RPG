@@ -343,6 +343,25 @@
     return Math.max(0, Math.floor(Number(state?.pendingCredits) || 0));
   }
 
+  /* 探索HUDの常駐トラッカー用：受注中ミッションの進捗を1件1行の
+   * テキストで返す（表示側は game.js の updateHudMissions）。 */
+  function getActiveMissionProgress() {
+    const state = ensureWorldState();
+    if (!state || !Array.isArray(state.activeMissions)) return [];
+    return state.activeMissions.map(mission => {
+      if (mission.kind === "kill") {
+        return `討伐：エリア内の敵 ${mission.killCount || 0}/${mission.targetCount}体`;
+      }
+      if (mission.kind === "collect") {
+        return `収集：アイテム ${mission.collectCount || 0}/${mission.targetCount}個`;
+      }
+      if (mission.kind === "reach") {
+        return "到達：指定エリアへ移動";
+      }
+      return `防衛：${Math.floor(mission.elapsed || 0)}/${mission.duration}秒`;
+    });
+  }
+
   function settleRaidCredits(success) {
     const game = G();
     let state = raidState;
@@ -1195,6 +1214,7 @@
     getConditionalExits,
     interactConditionalExit,
     getRaidCredits,
+    getActiveMissionProgress,
     settleRaidCredits,
     extractAtPoint,
     openModal,

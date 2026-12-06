@@ -14,6 +14,7 @@ const foodBarFillEl = document.getElementById("foodBarFill");
 const waterBarFillEl = document.getElementById("waterBarFill");
 const weightValueEl = document.getElementById("weightValue");
 const hudDebuffsEl = document.getElementById("hudDebuffs");
+const hudMissionsEl = document.getElementById("hudMissions");
 const raidClockEl = document.getElementById("raidClock");
 const foodBuffEl = document.getElementById("foodBuffValue");
 const drinkBuffEl = document.getElementById("drinkBuffValue");
@@ -15659,6 +15660,20 @@ function setVitalBarFill(el,ratio){
 // プレイヤーのデバフを常駐HUDのチップで出す（従来は表示自体が無かった）。
 // 残り秒が変わる時だけDOMを組み直す。
 let hudDebuffSignature=null;
+/* ミッショントラッカー：バイタルの下に受注中ミッションの進捗を
+ * テキスト行で常駐表示する。変化した時だけ書き換える。 */
+let hudMissionsCache="";
+function updateHudMissions(){
+  if(!hudMissionsEl)return;
+  const lines=
+    window.EFRMissions?.getActiveMissionProgress?.() || [];
+  const text=lines.join("\n");
+  if(text===hudMissionsCache)return;
+  hudMissionsCache=text;
+  hudMissionsEl.textContent=text;
+  hudMissionsEl.hidden=text==="";
+}
+
 function updateHudDebuffs(){
   if(!hudDebuffsEl)return;
   const defs=[
@@ -16424,6 +16439,7 @@ function draw(){
     }
   }
   updateHudDebuffs();
+  updateHudMissions();
 
   /* 武器は1枠表示：今使っている武器の名前とスロット番号を出し、
      data-weapon-slot には「次に切り替わる方」の番号を入れる
