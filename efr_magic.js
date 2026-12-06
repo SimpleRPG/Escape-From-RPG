@@ -2729,6 +2729,7 @@ function clearProjectiles(){
     rogue:"初期装備：狩猟弓",
     mage:"初期装備：ファイアの杖",
     support:"初期装備：ヒールの杖",
+    alchemist:"初期装備：火炎瓶",
     trainer:"ペットと一緒に出撃できる"
   });
 
