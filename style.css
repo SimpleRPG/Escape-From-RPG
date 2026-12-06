@@ -6820,3 +6820,196 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
   font-size:18px;
   opacity:1;
 }
+
+/* ============================================================
+   UI UNIFY TRIAL 2026-12-06
+   画面ごとに割れていた視覚言語を「野外地図」の素材へ寄せる試行。
+   - パネル素材: 等高線＋オリーブ地＋砂色の枠（拠点・ホームと同一）
+   - 主アクション色: オリーブ（#93a866→#677a45）に統一
+   - 選択中色: 砂色ティントに統一（主アクションと役割を分ける）
+   - レイドのデッキボタン: 光沢グラデーション楕円をやめ、面の素材へ
+   ============================================================ */
+:root{
+  --efr-ui-contour:repeating-radial-gradient(circle at 88% -10%,transparent 0 46px,rgba(216,207,174,.05) 46px 47px,transparent 47px 92px),repeating-radial-gradient(circle at -12% 108%,transparent 0 46px,rgba(216,207,174,.04) 46px 47px,transparent 47px 92px),linear-gradient(rgba(216,207,174,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(216,207,174,.035) 1px,transparent 1px);
+  --efr-ui-surface:rgba(38,44,34,.92);
+  --efr-ui-surface-soft:rgba(20,26,18,.55);
+  --efr-ui-line:rgba(216,207,174,.28);
+  --efr-ui-text:#e9e4cf;
+  --efr-ui-muted:#c9c2a4;
+  --efr-ui-primary-bg:linear-gradient(135deg,#93a866,#677a45);
+  --efr-ui-primary-border:#d8cfae;
+  --efr-ui-primary-text:#f7f3e2;
+  --efr-ui-selected-bg:rgba(216,207,174,.22);
+  --efr-ui-selected-border:rgba(216,207,174,.85);
+  --efr-ui-selected-text:#f7f3e2;
+}
+
+/* --- 1. パネル素材の統一 --- */
+.loadoutWindow,
+.efrClassWindow,
+.efrIntroWindow,
+.efrMissionWindow,
+.efrConfirmWindow{
+  background-color:#252b21;
+  background-image:var(--efr-ui-contour);
+  background-size:auto,auto,28px 28px,28px 28px;
+  border-color:rgba(216,207,174,.4);
+  color:var(--efr-ui-text);
+}
+.efrHubWindow{background-color:#10160f}
+.efrHubHeader{background:rgba(20,26,18,.94);border-bottom-color:var(--efr-ui-line)}
+.loadoutBox{background:var(--efr-ui-surface-soft);border-color:var(--efr-ui-line)}
+.loadoutWishlistPreview{background:var(--efr-ui-surface-soft);border-color:var(--efr-ui-line)}
+.loadoutWishlistHead small{color:var(--efr-ui-muted)}
+.efrWishlistPreview{color:var(--efr-ui-text)}
+.loadoutSlot{background:var(--efr-ui-surface-soft);border-color:var(--efr-ui-line)}
+.loadoutHead{border-bottom-color:var(--efr-ui-line)}
+.loadoutWarehousePets{border-top-color:var(--efr-ui-line)}
+.loadoutInventoryKeys{border-top-color:var(--efr-ui-line)}
+.loadoutCompare{background:var(--efr-ui-surface-soft);border-color:var(--efr-ui-line)}
+.loadoutTotals span,
+.efrStatusTotals span{background:var(--efr-ui-surface-soft);border-color:var(--efr-ui-line);color:var(--efr-ui-muted)}
+.loadoutTotals b,
+.efrStatusTotals b{color:var(--efr-ui-text)}
+.efrClassCard{background:var(--efr-ui-surface-soft);border-color:var(--efr-ui-line);color:var(--efr-ui-text)}
+.efrClassCard small{color:var(--efr-ui-muted)}
+.efrClassPanel #efrClassClose{background:var(--efr-ui-surface);border-color:var(--efr-ui-line);color:var(--efr-ui-text)}
+.efrIntroSkip{background:var(--efr-ui-surface);border-color:var(--efr-ui-line);color:var(--efr-ui-muted)}
+.efrIntroLines{color:#ddd6bc}
+.efrIntroNote{color:var(--efr-ui-muted)}
+
+/* パネル内の汎用ボタンをオリーブ地へ（拠点管理・出撃準備・クラス） */
+.efrHubPanel .efrHubWindow button{background:var(--efr-ui-surface);border-color:var(--efr-ui-line);color:var(--efr-ui-text)}
+.efrHubPanel .efrHubWindow button:disabled{background:rgba(20,26,18,.6);border-color:rgba(216,207,174,.1);color:#8a8468}
+.loadoutPanel button{background:var(--efr-ui-surface);border-color:var(--efr-ui-line);color:var(--efr-ui-text)}
+.loadoutPanel button:disabled{background:rgba(20,26,18,.6);border-color:rgba(216,207,174,.1);color:#8a8468}
+.efrMissionButton{background:var(--efr-ui-surface);border-color:var(--efr-ui-line);color:var(--efr-ui-text)}
+.efrConfirmButtons button{background:var(--efr-ui-surface);border-color:var(--efr-ui-line);color:var(--efr-ui-text)}
+
+/* --- 5a. 主アクション色はオリーブに統一 --- */
+.loadoutPanel .loadoutFoot .primary,
+.loadoutPanel #loadoutStart{
+  background:var(--efr-ui-primary-bg);
+  border-color:var(--efr-ui-primary-border);
+  color:var(--efr-ui-primary-text);
+}
+.efrMissionButtonPrimary{background:var(--efr-ui-primary-bg);border-color:var(--efr-ui-primary-border);color:var(--efr-ui-primary-text)}
+.efrStaffEditorFoot .primary{background:var(--efr-ui-primary-bg);border-color:var(--efr-ui-primary-border);color:var(--efr-ui-primary-text)}
+.efrHubPanel .efrHubWindow .efrFacilityUpgradeConfirm,
+.efrHubPanel .efrHubWindow .efrFacilityUpgradeReady{
+  background:var(--efr-ui-primary-bg);
+  border-color:var(--efr-ui-primary-border);
+  color:var(--efr-ui-primary-text);
+}
+
+/* --- 5b. 選択中色は砂色ティントに統一 --- */
+.efrHubTabs button.active,
+.efrStatusTabs button.active,
+.efrHubPanel .efrHubWindow .efrHubTabs button.active,
+.efrHubPanel .efrHubWindow .hubShopModeSwitch button.active,
+.efrHubPanel .efrHubWindow .hubShopCategorySwitch button.active{
+  background:var(--efr-ui-selected-bg);
+  border-color:var(--efr-ui-selected-border);
+  color:var(--efr-ui-selected-text);
+}
+.loadoutFilters button.active,
+.efrHubPanel.efrHubWindow .loadoutFilters button.active{
+  background:var(--efr-ui-selected-bg);
+  border-color:var(--efr-ui-selected-border);
+  color:var(--efr-ui-selected-text);
+}
+.efrClassCard.active{
+  border-color:var(--efr-ui-selected-border);
+  box-shadow:0 0 0 1px var(--efr-ui-selected-border) inset;
+  background:var(--efr-ui-selected-bg);
+}
+
+/* --- 2. レイドのデッキボタン: 光沢楕円をやめて面の素材へ --- */
+#raidPanel .controls{border-color:rgba(216,207,174,.16)}
+#raidPanel .controls .attack{
+  background:var(--efr-ui-primary-bg);
+  border:1px solid var(--efr-ui-primary-border);
+  color:var(--efr-ui-primary-text);
+  box-shadow:
+    inset 0 2px 0 rgba(216,207,174,.25),
+    inset 0 -6px 12px rgba(38,48,28,.35),
+    0 6px 16px rgba(0,0,0,.40);
+  text-shadow:0 1px 2px rgba(0,0,0,.45);
+  white-space:nowrap;
+}
+#raidPanel .controls .attack::before{
+  border-color:rgba(216,207,174,.25);
+  box-shadow:
+    0 0 0 5px rgba(154,168,107,.06),
+    0 0 18px rgba(154,168,107,.12);
+}
+#raidPanel .controls .attack::after{border-color:rgba(247,243,226,.25)}
+#raidPanel .controls .attack:active{
+  box-shadow:
+    inset 0 3px 7px rgba(0,0,0,.28),
+    0 2px 7px rgba(0,0,0,.35);
+}
+#raidPanel .controls .attack.meleeSpecial{
+  background:var(--efr-ui-surface);
+  border-color:var(--efr-ui-line);
+  color:var(--efr-ui-text);
+  font-size:13px;
+  padding-left:6px;
+  padding-right:6px;
+}
+#raidPanel .controls .attack.meleeSpecial::before{
+  border-color:rgba(216,207,174,.18);
+  box-shadow:0 0 0 5px rgba(154,168,107,.04),0 0 14px rgba(154,168,107,.07);
+}
+#raidPanel .controls .reload{
+  background:var(--efr-ui-surface);
+  border-color:var(--efr-ui-line);
+  color:var(--efr-ui-text);
+  box-shadow:0 4px 12px rgba(0,0,0,.4);
+}
+#raidPanel .controls > .interactBtnSmall{
+  background:#d8cfae;
+  border-color:rgba(216,207,174,.8);
+  color:#2c3122;
+  box-shadow:0 4px 12px rgba(0,0,0,.4);
+}
+
+/* --- 3. ステータス: カードグリッドを罫線の表組みへ＋窓を全高に --- */
+.efrHubWindow{height:min(94dvh,940px)}
+.efrStatusPanel .hubCards{
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  background:var(--efr-ui-surface-soft);
+  border:1px solid var(--efr-ui-line);
+  border-radius:8px;
+  overflow:hidden;
+}
+.efrStatusPanel .hubCard{
+  display:grid;
+  grid-template-columns:96px minmax(0,1fr) auto;
+  align-items:baseline;
+  gap:8px;
+  padding:8px 10px;
+  background:transparent;
+  border:0;
+  border-bottom:1px dashed rgba(216,207,174,.18);
+  border-radius:0;
+  box-shadow:none;
+}
+.efrStatusPanel .hubCard:last-child{border-bottom:0}
+.efrStatusPanel .hubCard strong{font-size:12px;letter-spacing:.06em;color:var(--efr-ui-muted)}
+.efrStatusPanel .hubCard b{font-size:17px;margin:0;color:var(--efr-ui-text)}
+.efrStatusPanel .hubCard small{margin:0;font-size:11px;color:var(--efr-ui-muted);text-align:right}
+.efrStatusPanel .hubCard .efrXpBar{grid-column:1/-1;margin-top:2px;background:rgba(216,207,174,.15)}
+.efrStatusPanel .hubCard .efrXpBar i{background:var(--efr-map-olive)}
+
+/* --- 4. 文字の折り返し欠陥 --- */
+#loadoutClose{flex:0 0 auto;white-space:nowrap;min-width:68px}
+.loadoutHead>div{min-width:0}
+.loadoutHead button,
+.loadoutFoot button{white-space:nowrap}
+.efrHubHeader button{white-space:nowrap}
+.efrClassCard{word-break:keep-all}
+.efrClassCard small{font-size:11.5px}
+#efrClassClose{white-space:nowrap}

@@ -998,9 +998,9 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("EVAC", point.x, point.y - 2);
-    ctx.font = "bold 10px sans-serif";
+    ctx.font = "bold 8px sans-serif";
     ctx.fillStyle = "#ffe0a6";
-    ctx.fillText(String(state.extractionCost) + " C", point.x, point.y + 10);
+    ctx.fillText(String(state.extractionCost) + "クレジット", point.x, point.y + 10);
     ctx.restore();
   }
 
