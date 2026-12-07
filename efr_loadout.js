@@ -647,7 +647,8 @@
           !window.EFRGrid.canFit(
             G().player.loot || [],
             capacity(),
-            window.EFRGrid.carryColumns
+            window.EFRGrid.carryColumns,
+            window.EFRGrid.carryShape
           )
         ){
           window.EFRGrid.flash();
@@ -681,7 +682,8 @@
           !window.EFRGrid.canFit(
             G().player.loot || [],
             capacity(),
-            window.EFRGrid.carryColumns
+            window.EFRGrid.carryColumns,
+            window.EFRGrid.carryShape
           )
         ){
           window.EFRGrid.flash();
@@ -809,7 +811,8 @@
             destinationIndex,
             Number(gridCell.dataset.gridCellX),
             Number(gridCell.dataset.gridCellY),
-            destination==="carry" ? window.EFRGrid?.carryColumns : undefined
+            destination==="carry" ? window.EFRGrid?.carryColumns : undefined,
+            destination==="carry" ? window.EFRGrid?.carryShape : undefined
           );
 
         if(!moved){
@@ -895,7 +898,8 @@
             destinationIndex,
             Number(gridCell.dataset.gridCellX),
             Number(gridCell.dataset.gridCellY),
-            window.EFRGrid?.carryColumns
+            window.EFRGrid?.carryColumns,
+            window.EFRGrid?.carryShape
           );
 
         if(!moved){
@@ -965,7 +969,8 @@
             sourceIndex,
             Number(gridCell.dataset.gridCellX),
             Number(gridCell.dataset.gridCellY),
-            destination==="carry" ? window.EFRGrid?.carryColumns : undefined
+            destination==="carry" ? window.EFRGrid?.carryColumns : undefined,
+            destination==="carry" ? window.EFRGrid?.carryShape : undefined
           );
 
         if(moved){
@@ -1088,7 +1093,8 @@
           destinationIndex,
           Number(gridCell.dataset.gridCellX),
           Number(gridCell.dataset.gridCellY),
-          destination==="carry" ? window.EFRGrid?.carryColumns : undefined
+          destination==="carry" ? window.EFRGrid?.carryColumns : undefined,
+          destination==="carry" ? window.EFRGrid?.carryShape : undefined
         );
 
       if(!moved){
@@ -2150,7 +2156,8 @@
         destinationIndex,
         Number(gridX),
         Number(gridY),
-        destination==="carry" ? window.EFRGrid?.carryColumns : undefined
+        destination==="carry" ? window.EFRGrid?.carryColumns : undefined,
+        destination==="carry" ? window.EFRGrid?.carryShape : undefined
       );
 
     if(!moved){
@@ -2380,12 +2387,19 @@
         // 配置は「装備した後」の形（新しいバッグ自身の列数）で
         // 検証する。現在の列数（未装備ならポケットの2列）で検証
         // すると、幅広の品があるだけで装備を誤って拒否してしまう。
-        const nextColumns=
-          G().backpackGridColumnsForItem?.(item,nextCarry) ??
-          window.EFRGrid?.carryColumns;
+        const nextShape=
+          window.EFRGrid?.carryShapeFor?.(item) ?? null;
 
         try{
-          window.EFRGrid.layout(nextCarry,nextCapacity,nextColumns);
+          window.EFRGrid.layout(
+            nextCarry,
+            nextShape ? nextShape.count : nextCapacity,
+            nextShape ? nextShape.cols : (
+              G().backpackGridColumnsForItem?.(item,nextCarry) ??
+              window.EFRGrid?.carryColumns
+            ),
+            nextShape
+          );
         }catch(error){
           G().logMessage?.("現在の持込品が新しいバックパックに収まりません");
           window.EFRGrid?.flash?.();
@@ -3148,7 +3162,7 @@
             </div>
           `;
         },
-        {fixedColumns:window.EFRGrid.carryColumns}
+        {fixedColumns:window.EFRGrid.carryColumns,shape:window.EFRGrid.carryShape}
       );
 
       document.getElementById("loadoutCarry").innerHTML=

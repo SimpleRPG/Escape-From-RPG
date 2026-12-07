@@ -1901,6 +1901,16 @@ function backpackProgressionCapacity(item){
     Number(item.baseCapacity ?? item.capacity ?? 0)
   );
 
+  // マスク登録済みのバッグは形状テーブルが正本（従来式から±1以内）。
+  const maskData=backpackMaskData(item);
+  if(maskData&&base>0){
+    const rarity=Math.min(
+      5,
+      Math.max(1,Math.floor(Number(item.rarity)||1))
+    );
+    return maskData.caps[rarity-1];
+  }
+
   return Math.max(
     0,
     Math.round(
@@ -1976,6 +1986,87 @@ const BACKPACK_BASE_CAPACITY_BY_NAME=Object.freeze({
   "タクティカルバックパック":12,
   "大型バックパック":18
 });
+
+/* バッグ形状（マスク）正本データ。
+ * mask: ★1 の行文字列（1=使用可能マス）。growth: ★1→★5 の追加マス順序 [x,y]。
+ * caps: レア度1..5 のマス数（従来の容量式 round(基本容量×倍率) から±1以内で、
+ * 「行・列に1マスだけの並びができない」形状が成立する値に調整したもの）。
+ * 検証: efr_bughunt の bagshape ファミリー（全バッグ×全レア度）。 */
+const BACKPACK_GRID_MASKS={
+  "小型バックパック":{cols:3,caps:[6,6,6,8,9],
+    mask:["111","111"],
+    growth:[[1,2],[0,2],[2,2]]},
+  "ウエストポーチ":{cols:3,caps:[8,9,9,9,12],
+    mask:["111","111","110"],
+    growth:[[2,2],[0,3],[2,3],[1,3]]},
+  "折りたたみバッグ":{cols:3,caps:[9,9,11,12,12],
+    mask:["111","111","111"],
+    growth:[[0,3],[1,3],[2,3]]},
+  "ショルダーバッグ":{cols:3,caps:[10,11,12,12,15],
+    mask:["011","111","111","110"],
+    growth:[[2,3],[0,0],[0,4],[2,4],[1,4]]},
+  "トートバッグ":{cols:3,caps:[10,11,12,12,15],
+    mask:["111","111","110","110"],
+    growth:[[2,3],[2,2],[0,4],[2,4],[1,4]]},
+  "タクティカルバックパック":{cols:4,caps:[12,12,14,16,17],
+    mask:["1111","1111","1111"],
+    growth:[[1,3],[0,3],[0,4],[1,4],[2,3]]},
+  "デイパック":{cols:4,caps:[12,12,14,16,17],
+    mask:["1111","1111","1111"],
+    growth:[[2,3],[3,3],[2,4],[1,4],[0,3]]},
+  "レザーバッグ":{cols:4,caps:[14,15,17,18,20],
+    mask:["1111","1111","1111","1100"],
+    growth:[[3,3],[3,4],[2,4],[1,4],[0,4],[2,3]]},
+  "スカウトパック":{cols:4,caps:[15,16,18,20,22],
+    mask:["1111","1111","1111","1110"],
+    growth:[[3,3],[3,4],[0,4],[2,4],[1,4],[0,5],[1,5]]},
+  "キャンバスリュック":{cols:4,caps:[16,16,19,21,23],
+    mask:["1111","1111","1111","1111"],
+    growth:[[1,4],[0,4],[3,4],[1,5],[3,5],[2,4],[2,5]]},
+  "ボストンバッグ":{cols:4,caps:[16,17,19,21,23],
+    mask:["1111","1111","1111","1100","1100"],
+    growth:[[3,3],[0,5],[1,5],[2,4],[2,5],[2,3],[3,4]]},
+  "大型バックパック":{cols:4,caps:[18,19,21,23,26],
+    mask:["1111","1111","1111","1111","1100"],
+    growth:[[2,4],[0,5],[2,5],[1,5],[3,4],[1,6],[0,6],[3,5]]},
+  "医療リュック":{cols:4,caps:[18,19,21,23,26],
+    mask:["1111","1111","1111","0111","0111"],
+    growth:[[0,3],[3,5],[1,5],[1,6],[3,6],[2,6],[0,4],[2,5]]},
+  "ハイキングリュック":{cols:5,caps:[20,22,24,26,29],
+    mask:["11111","11111","11111","11111"],
+    growth:[[3,4],[1,4],[0,4],[4,4],[3,5],[1,5],[2,5],[0,5],[2,4]]},
+  "パトロールパック":{cols:5,caps:[22,24,26,29,32],
+    mask:["11111","11111","11111","11111","11000"],
+    growth:[[4,4],[2,4],[4,5],[3,5],[0,5],[3,4],[2,5],[1,5],[0,6],[1,6]]},
+  "工事用バッグ":{cols:5,caps:[22,24,26,29,32],
+    mask:["11111","11111","11111","01111","01110"],
+    growth:[[3,5],[2,5],[4,4],[0,3],[1,5],[0,4],[4,5],[0,5],[0,6],[1,6]]},
+  "登山リュック":{cols:5,caps:[26,28,31,34,38],
+    mask:["11111","11111","11111","11111","11110","11000"],
+    growth:[[3,5],[2,5],[2,6],[4,4],[0,6],[2,7],[4,5],[0,7],[3,6],[1,7],[1,6],[4,6]]},
+  "軍用リュック":{cols:5,caps:[28,30,33,36,41],
+    mask:["11111","11111","11111","11111","11111","11100"],
+    growth:[[0,6],[2,6],[2,7],[4,5],[0,7],[1,6],[3,6],[3,5],[4,6],[1,7],[2,8],[0,8],[1,8]]},
+  "防水ドライバッグ":{cols:5,caps:[24,26,28,31,35],
+    mask:["11111","11111","11111","11111","11110"],
+    growth:[[3,5],[2,5],[3,6],[2,6],[1,6],[0,5],[0,6],[4,5],[1,5],[4,4],[4,6]]},
+  "フレームリュック":{cols:6,caps:[30,32,35,39,44],
+    mask:["111111","111111","111111","111111","111111"],
+    growth:[[3,5],[1,5],[3,6],[1,6],[2,5],[1,7],[4,6],[0,7],[2,6],[5,6],[5,5],[4,5],[0,6],[0,5]]},
+  "サバイバルパック":{cols:6,caps:[32,35,38,42,46],
+    mask:["111111","111111","111111","111111","111111","110000"],
+    growth:[[1,6],[3,5],[0,6],[5,5],[4,5],[2,5],[3,6],[1,7],[0,7],[5,6],[3,7],[2,7],[4,6],[2,6]]},
+  "遠征リュック":{cols:6,caps:[34,37,40,44,49],
+    mask:["111111","111111","111111","111111","111111","111100"],
+    growth:[[0,6],[2,6],[4,5],[4,6],[5,5],[3,6],[1,6],[0,7],[1,7],[2,7],[1,8],[2,8],[0,8],[3,7],[5,6]]},
+  "エクスペディションパック":{cols:6,caps:[38,41,45,49,55],
+    mask:["111111","111111","111111","111111","111111","111111","110000"],
+    growth:[[2,6],[2,7],[3,7],[1,7],[3,8],[2,8],[5,6],[2,9],[1,8],[4,6],[1,9],[0,7],[0,8],[3,6],[0,9],[4,7],[5,7]]},
+  "タイタンパック":{cols:6,caps:[40,43,47,52,58],
+    mask:["111111","111111","111111","111111","111111","111111","111100"],
+    growth:[[4,6],[1,7],[4,7],[4,8],[5,8],[0,7],[1,8],[3,7],[5,6],[3,8],[2,7],[0,8],[1,9],[2,8],[2,9],[3,9],[0,9],[5,7]]},
+};
+
 
 [
   ...Object.values(save.equipment||{}),
@@ -3830,10 +3921,10 @@ function backpackCapacityForItem(item){
 }
 
 function refreshBackpackCapacity(){
-  player.backpackCapacity=
-    backpackCapacityForItem(equippedBackpack())+
-    // 防具オプション（収納拡張）
-    (window.EFREquipmentOptions?.statBonuses?.().bagBonus || 0);
+  // 携行容量の正本はバッグ形状（マスク＋拡張）。形状のマス数が
+  // そのまま容量になる（防具オプションの収納拡張は形状の拡張分
+  // として取り込まれる）。
+  player.backpackCapacity=carryGridShape().count;
 
   // マス容量とは別に、装備・携行品全体の重量上限を持つ。
   // バッグ容量1マスにつき2kgを基準とし、最低20kgを確保する。
@@ -3861,6 +3952,9 @@ function backpackGridCols(item){
   if(!item)return EFR_POCKET_GRID_COLUMNS;
 
   ensureBackpackProgression(item);
+
+  const maskData=backpackMaskData(item);
+  if(maskData)return maskData.cols;
 
   const stamped=Number(item.gridCols);
   if(
@@ -4053,7 +4147,8 @@ function equipItem(item){
     }
 
     try{
-      inventoryGridLayout(nextLoot,player.backpackCapacity,carryGridColumnsFor(save.equipment?.backpack || null,nextLoot));
+      const swapShape=carryGridShape();
+      inventoryGridLayout(nextLoot,swapShape.count,swapShape.cols,swapShape);
     }catch(error){
       logMessage("ペットを交換するとバッグが満杯になります");
       inventoryGridFlash();
@@ -4086,8 +4181,7 @@ function equipItem(item){
     if(!old){
       // 初回装備（ポケット→バッグ）は入替ではない。
       // 中身はそのまま持ち越し、新しいバッグの形で配置し直す。
-      const newCapacity=
-        backpackCapacityForItem(nextBackpack);
+      const nextShape=carryGridShapeFor(nextBackpack);
 
       const nextLoot=
         player.loot
@@ -4095,7 +4189,7 @@ function equipItem(item){
           .map(cloneItem);
 
       try{
-        inventoryGridLayout(nextLoot,newCapacity,carryGridColumnsFor(nextBackpack,nextLoot));
+        inventoryGridLayout(nextLoot,nextShape.count,nextShape.cols,nextShape);
       }catch(error){
         logMessage("現在の荷物が新しいバッグに収まりません");
         inventoryGridFlash();
@@ -4197,7 +4291,8 @@ function equipItem(item){
   }
 
   try{
-    inventoryGridLayout(nextLoot,player.backpackCapacity,carryGridColumnsFor(save.equipment?.backpack || null,nextLoot));
+    const swapShape=carryGridShape();
+      inventoryGridLayout(nextLoot,swapShape.count,swapShape.cols,swapShape);
   }catch(error){
     logMessage("装備を交換するとバッグが満杯になります");
     inventoryGridFlash();
@@ -4363,23 +4458,22 @@ function swapBagWithLootSource(bagItem){
       ? [...foundContents]
       : [...player.loot,...foundContents];
 
-  const nextCapacity=
-    backpackCapacityForItem(bagItem)+
-    (window.EFREquipmentOptions?.statBonuses?.().bagBonus || 0);
+  const nextShape=carryGridShapeFor(bagItem);
 
   try{
     inventoryGridLayout(
       nextCarry.map(item=>cloneItem(item)),
-      nextCapacity,
-      carryGridColumnsFor(bagItem,nextCarry)
+      nextShape.count,
+      nextShape.cols,
+      nextShape
     );
   }catch(_){
     logMessage("バッグの中身が収まりません");
     return false;
   }
 
-  // 自分の持ち物を古いバッグへ詰め直す（バッグ自身の容量・
-  // 列数で詰める。入り切らない分は同じルート先に別枠で残す）。
+  // 自分の持ち物を古いバッグへ詰め直す（バッグ自身の形状で
+  // 詰める。入り切らない分は同じルート先に別枠で残す）。
   const packedContents=[];
   const overflow=[];
 
@@ -4390,13 +4484,20 @@ function swapBagWithLootSource(bagItem){
       0,
       Number(oldBag.baseCapacity ?? oldBag.capacity)||0
     );
-    const oldCols=Math.max(1,Number(oldBag.gridCols)||3);
+    const oldShape=
+      backpackMaskShape(oldBag,1)||
+      (oldCapacity>0
+        ? rectGridShape(
+            Math.max(1,Number(oldBag.gridCols)||3),
+            oldCapacity
+          )
+        : null);
 
     for(const item of player.loot){
       const trial=[...packedContents,item];
       const pack=
-        oldCapacity>0
-          ? inventoryGridPack(trial,oldCapacity,oldCols)
+        oldShape
+          ? inventoryGridPack(trial,oldShape.count,oldShape.cols,oldShape)
           : null;
 
       if(pack){
@@ -4450,10 +4551,12 @@ function swapBagWithLootSource(bagItem){
   refreshBackpackCapacity();
 
   try{
+    const newCarryShape=carryGridShape();
     inventoryGridLayout(
       player.loot,
-      player.backpackCapacity,
-      carryGridColumns()
+      newCarryShape.count,
+      newCarryShape.cols,
+      newCarryShape
     );
   }catch(_){
     // クローンでの事前確認と同じ条件のため通常は到達しない。
@@ -4829,6 +4932,161 @@ function movePlayer(dx,dy,dt){
   player.y=Math.max(25,Math.min(WORLD_H-25,player.y));
 }
 
+
+/* 形状オブジェクト: {cols, rows, count, cells:Set<線形index y*cols+x>} */
+function gridShapeBuild(cols,cellList){
+  const cells=new Set();
+  let rows=0;
+  for(const pair of cellList){
+    const x=pair[0],y=pair[1];
+    cells.add(y*cols+x);
+    if(y+1>rows)rows=y+1;
+  }
+  return {cols,rows,count:cells.size,cells};
+}
+
+function gridShapeIsValid(shape){
+  const cols=shape.cols,cells=shape.cells;
+  if(!cells.size)return false;
+  const rowCount={},colCount={};
+  for(const idx of cells){
+    const x=idx%cols,y=Math.floor(idx/cols);
+    rowCount[y]=(rowCount[y]||0)+1;
+    colCount[x]=(colCount[x]||0)+1;
+  }
+  for(const y in rowCount)if(rowCount[y]===1)return false;
+  for(const x in colCount)if(colCount[x]===1)return false;
+  const start=cells.values().next().value;
+  const seen=new Set([start]);
+  const queue=[start];
+  while(queue.length){
+    const cur=queue.pop();
+    const x=cur%cols,y=Math.floor(cur/cols);
+    const ns=[[x+1,y],[x-1,y],[x,y+1],[x,y-1]];
+    for(const pair of ns){
+      const nx=pair[0],ny=pair[1];
+      if(nx<0||ny<0||nx>=cols)continue;
+      const n=ny*cols+nx;
+      if(cells.has(n)&&!seen.has(n)){seen.add(n);queue.push(n);}
+    }
+  }
+  return seen.size===cells.size;
+}
+
+/* 形状を target マスまで拡張する（ポケット分・各種容量ボーナス用）。
+ * 順序: 最終行を左→右に埋める → 以後は2行帯を2マス幅ブロック単位で
+ * 左→右に埋める。途中で「行・列に1マスだけ」や非連結が生じたら、
+ * 解消するまで次のマスも有効化する（切り上げは解消に必要な分だけ。
+ * 底辺が右寄せのマスクでは橋渡しマスまで数マス要ることがある）。 */
+function extendGridShape(shape,target){
+  const cols=shape.cols;
+  const cells=new Set(shape.cells);
+  const want=Math.max(
+    cells.size,
+    Math.floor(Number(target)||cells.size)
+  );
+  const snapshot=()=>{
+    let rows=0;
+    for(const idx of cells)rows=Math.max(rows,Math.floor(idx/cols)+1);
+    return {cols,rows,count:cells.size,cells};
+  };
+  if(cells.size>=want)return snapshot();
+
+  const cand=[];
+  const rows0=shape.rows;
+  let lastMaxX=-1;
+  for(const idx of cells){
+    if(Math.floor(idx/cols)===rows0-1){
+      lastMaxX=Math.max(lastMaxX,idx%cols);
+    }
+  }
+  for(let x=lastMaxX+1;x<cols;x++)cand.push((rows0-1)*cols+x);
+  for(let by=rows0;by<rows0+80;by+=2){
+    for(let bx=0;bx<cols;bx+=2){
+      cand.push(by*cols+bx);
+      if(bx+1<cols)cand.push(by*cols+bx+1);
+      cand.push((by+1)*cols+bx);
+      if(bx+1<cols)cand.push((by+1)*cols+bx+1);
+    }
+  }
+  let i=0;
+  while(cells.size<want&&i<cand.length){cells.add(cand[i]);i++;}
+  while(i<cand.length&&!gridShapeIsValid(snapshot())){
+    cells.add(cand[i]);i++;
+  }
+  return snapshot();
+}
+
+function backpackMaskData(item){
+  if(!item)return null;
+  return BACKPACK_GRID_MASKS[String(item.name||"")]||null;
+}
+
+/* バッグ単体の形状（そのバッグのレア度でのマスクそのもの）。
+ * rarityOverride を渡すとそのレア度の形状（旧バッグ詰め直し用）。 */
+function backpackMaskShape(item,rarityOverride){
+  const data=backpackMaskData(item);
+  if(!data)return null;
+  ensureBackpackProgression(item);
+  const rarity=Math.min(
+    5,
+    Math.max(1,Math.floor(Number(rarityOverride||item.rarity)||1))
+  );
+  const target=data.caps[rarity-1];
+  const list=[];
+  data.mask.forEach((row,y)=>{
+    [...row].forEach((c,x)=>{if(c==="1")list.push([x,y]);});
+  });
+  const add=Math.max(0,target-list.length);
+  for(let i=0;i<add;i++){
+    const g=data.growth[i];
+    if(g)list.push(g);
+  }
+  return gridShapeBuild(data.cols,list);
+}
+
+function rectGridShape(cols,count){
+  const list=[];
+  const n=Math.max(1,Math.floor(Number(count)||1));
+  for(let i=0;i<n;i++)list.push([i%cols,Math.floor(i/cols)]);
+  return gridShapeBuild(cols,list);
+}
+
+function currentBagBonusCells(){
+  return Math.max(
+    0,
+    Math.floor(
+      Number(window.EFREquipmentOptions?.statBonuses?.().bagBonus)||0
+    )
+  );
+}
+
+/* 携行グリッドの形状。バッグのマスクを正本とし、容量の目標値
+ * （ポケット基礎+バッグ容量+各種ボーナス）まで拡張したもの。
+ * マスク未登録のバッグ（将来追加分など）は従来の長方形で代替する。 */
+function backpackCarryShape(item){
+  const target=
+    backpackCapacityForItem(item)+currentBagBonusCells();
+  const base=item?backpackMaskShape(item):null;
+  if(!base){
+    const cols=item?backpackGridCols(item):EFR_POCKET_GRID_COLUMNS;
+    const rows=Math.max(1,Math.ceil(target/cols));
+    const rect=gridShapeBuild(
+      cols,
+      Array.from({length:rows*cols},(_,i)=>[i%cols,Math.floor(i/cols)])
+    );
+    return extendGridShape(rect,target);
+  }
+  return extendGridShape(base,target);
+}
+
+function carryGridShape(){
+  return backpackCarryShape(equippedBackpack()||null);
+}
+
+function carryGridShapeFor(bagItem){
+  return backpackCarryShape(bagItem||null);
+}
 
 const INVENTORY_GRID_SPECS=Object.freeze({
   // 近接武器
@@ -5355,12 +5613,14 @@ function inventoryGridColumns(capacity,items){
   return inventoryGridColumnCandidates(capacity,items)[0];
 }
 
-function inventoryGridCanPlace(placed,item,x,y,columns,capacity){
+function inventoryGridCanPlace(placed,item,x,y,columns,capacity,shape){
   const [w,h]=inventoryGridSize(item);
   const px=Number(x);
   const py=Number(y);
-  const cols=Number(columns);
-  const cap=Math.max(1,Math.floor(Number(capacity)||1));
+  const cols=shape?shape.cols:Number(columns);
+  const cap=shape
+    ? shape.count
+    : Math.max(1,Math.floor(Number(capacity)||1));
 
   if(
     !Number.isInteger(px)||
@@ -5376,7 +5636,11 @@ function inventoryGridCanPlace(placed,item,x,y,columns,capacity){
 
   for(let yy=py;yy<py+h;yy++){
     for(let xx=px;xx<px+w;xx++){
-      if(yy*cols+xx>=cap)return false;
+      if(shape){
+        if(!shape.cells.has(yy*cols+xx))return false;
+      }else if(yy*cols+xx>=cap){
+        return false;
+      }
     }
   }
 
@@ -5394,9 +5658,11 @@ function inventoryGridCanPlace(placed,item,x,y,columns,capacity){
   });
 }
 
-function inventoryGridPack(items,capacity,fixedColumns){
+function inventoryGridPack(items,capacity,fixedColumns,shape){
   const list=Array.isArray(items)?items:[];
-  const cap=Math.max(1,Math.floor(Number(capacity)||1));
+  const cap=shape
+    ? shape.count
+    : Math.max(1,Math.floor(Number(capacity)||1));
   if(inventoryGridUsed(list)>cap)return null;
 
   const work=list.map((item,index)=>({
@@ -5413,12 +5679,14 @@ function inventoryGridPack(items,capacity,fixedColumns){
   });
 
   const columnOptions=
-    Number.isInteger(fixedColumns) && fixedColumns>0
-      ? [fixedColumns]
-      : inventoryGridColumnCandidates(cap,work.map(entry=>entry.item));
+    shape
+      ? [shape.cols]
+      : Number.isInteger(fixedColumns) && fixedColumns>0
+        ? [fixedColumns]
+        : inventoryGridColumnCandidates(cap,work.map(entry=>entry.item));
 
   for(const columns of columnOptions){
-    const rows=Math.ceil(cap/columns);
+    const rows=shape?shape.rows:Math.ceil(cap/columns);
     const placed=[];
     const positions=Array(list.length);
     const memo=new Set();
@@ -5439,7 +5707,7 @@ function inventoryGridPack(items,capacity,fixedColumns){
 
       for(let y=0;y<rows;y++){
         for(let x=0;x<columns;x++){
-          if(!inventoryGridCanPlace(placed,entry.item,x,y,columns,cap))continue;
+          if(!inventoryGridCanPlace(placed,entry.item,x,y,columns,cap,shape))continue;
           placed.push({gridX:x,gridY:y,gridW:w,gridH:h,slots:w*h});
           positions[entry.index]={x,y};
           if(search(depth+1))return true;
@@ -5454,9 +5722,11 @@ function inventoryGridPack(items,capacity,fixedColumns){
   return null;
 }
 
-function inventoryGridLayout(items,capacity,fixedColumns){
+function inventoryGridLayout(items,capacity,fixedColumns,shape){
   const list=Array.isArray(items)?items:[];
-  const cap=Math.max(1,Math.floor(Number(capacity)||1));
+  const cap=shape
+    ? shape.count
+    : Math.max(1,Math.floor(Number(capacity)||1));
   let normalizedLegacy=false;
 
   for(let i=0;i<list.length;i++){
@@ -5469,27 +5739,31 @@ function inventoryGridLayout(items,capacity,fixedColumns){
   }
 
   const columns=
-    Number.isInteger(fixedColumns) && fixedColumns>0
-      ? fixedColumns
-      : inventoryGridColumns(cap,list);
+    shape
+      ? shape.cols
+      : Number.isInteger(fixedColumns) && fixedColumns>0
+        ? fixedColumns
+        : inventoryGridColumns(cap,list);
   const valid=list.every((item,index)=>
     inventoryGridCanPlace(
       list.slice(0,index),item,
-      Number(item?.gridX),Number(item?.gridY),columns,cap
+      Number(item?.gridX),Number(item?.gridY),columns,cap,shape
     )
   );
   if(valid){
     return {
       changed:normalizedLegacy,
       columns,
-      rows:Math.max(
-        Math.ceil(cap/columns),
-        ...list.map(item=>Number(item.gridY||0)+inventoryGridSize(item)[1])
-      )
+      rows:shape
+        ? shape.rows
+        : Math.max(
+            Math.ceil(cap/columns),
+            ...list.map(item=>Number(item.gridY||0)+inventoryGridSize(item)[1])
+          )
     };
   }
 
-  const packed=inventoryGridPack(list,cap,fixedColumns);
+  const packed=inventoryGridPack(list,cap,fixedColumns,shape);
   if(!packed)throw new Error("GRID_LAYOUT_FAILED");
   let changed=normalizedLegacy;
   list.forEach((item,index)=>{
@@ -5503,10 +5777,12 @@ function inventoryGridLayout(items,capacity,fixedColumns){
   return {
     changed,
     columns:packed.columns,
-    rows:Math.max(
-      Math.ceil(cap/packed.columns),
-      ...list.map(item=>Number(item.gridY||0)+inventoryGridSize(item)[1])
-    )
+    rows:shape
+      ? shape.rows
+      : Math.max(
+          Math.ceil(cap/packed.columns),
+          ...list.map(item=>Number(item.gridY||0)+inventoryGridSize(item)[1])
+        )
   };
 }
 
@@ -5517,22 +5793,26 @@ function inventoryGridUsed(items){
   },0);
 }
 
-function inventoryGridMove(items,capacity,index,x,y,fixedColumns){
+function inventoryGridMove(items,capacity,index,x,y,fixedColumns,shape){
   const list=Array.isArray(items)?items:[];
   const item=list[index];
   if(!item)return false;
-  const cap=Math.max(1,Math.floor(Number(capacity)||1));
+  const cap=shape
+    ? shape.count
+    : Math.max(1,Math.floor(Number(capacity)||1));
   const columns=
-    Number.isInteger(fixedColumns) && fixedColumns>0
-      ? fixedColumns
-      : inventoryGridColumns(cap,list);
+    shape
+      ? shape.cols
+      : Number.isInteger(fixedColumns) && fixedColumns>0
+        ? fixedColumns
+        : inventoryGridColumns(cap,list);
   const targetX=Math.floor(Number(x));
   const targetY=Math.floor(Number(y));
   if(!Number.isFinite(targetX)||!Number.isFinite(targetY))return false;
 
   const original={x:item.gridX,y:item.gridY};
   const others=list.filter((_,i)=>i!==index);
-  if(inventoryGridCanPlace(others,item,targetX,targetY,columns,cap)){
+  if(inventoryGridCanPlace(others,item,targetX,targetY,columns,cap,shape)){
     if(Number(item.gridX)===targetX&&Number(item.gridY)===targetY)return false;
     item.gridX=targetX;
     item.gridY=targetY;
@@ -5546,7 +5826,7 @@ function inventoryGridMove(items,capacity,index,x,y,fixedColumns){
   );
   clones[index].gridX=targetX;
   clones[index].gridY=targetY;
-  const packed=inventoryGridPack(clones,cap,fixedColumns);
+  const packed=inventoryGridPack(clones,cap,fixedColumns,shape);
   if(!packed){
     item.gridX=original.x;
     item.gridY=original.y;
@@ -5560,14 +5840,14 @@ function inventoryGridMove(items,capacity,index,x,y,fixedColumns){
   return true;
 }
 
-function inventoryGridCanFit(items,capacity,fixedColumns){
+function inventoryGridCanFit(items,capacity,fixedColumns,shape){
   const clones=(Array.isArray(items)?items:[]).map(item=>
     typeof item==="string"
       ?{name:item,kind:"material",amount:1,slots:1}
       :Object.assign({},item)
   );
   try{
-    inventoryGridLayout(clones,capacity,fixedColumns);
+    inventoryGridLayout(clones,capacity,fixedColumns,shape);
     return true;
   }catch(error){
     return false;
@@ -5575,18 +5855,16 @@ function inventoryGridCanFit(items,capacity,fixedColumns){
 }
 
 function inventoryGridFlash(){const target=document.querySelector(".efrSlotItem.efrSelected,.loadoutSlot.efrSelected,.efrPetCageCard.efrSelected,.loadoutKeySlot.efrSelected");if(!target)return;target.classList.remove("efrPlacementFailed");void target.offsetWidth;target.classList.add("efrPlacementFailed");window.setTimeout(()=>target.classList.remove("efrPlacementFailed"),1000);}
-function inventoryGridAdd(items,item,capacity,x,y,fixedColumns){const list=Array.isArray(items)?items:[];if(!item)return false;list.push(item);let ok=false;if(Number.isFinite(Number(x))&&Number.isFinite(Number(y)))ok=inventoryGridMove(list,capacity,list.length-1,x,y,fixedColumns);else if(inventoryGridCanFit(list,capacity,fixedColumns)){inventoryGridLayout(list,capacity,fixedColumns);ok=true;}if(!ok){list.pop();inventoryGridFlash();}return ok;}
+function inventoryGridAdd(items,item,capacity,x,y,fixedColumns,shape){const list=Array.isArray(items)?items:[];if(!item)return false;list.push(item);let ok=false;if(Number.isFinite(Number(x))&&Number.isFinite(Number(y)))ok=inventoryGridMove(list,capacity,list.length-1,x,y,fixedColumns,shape);else if(inventoryGridCanFit(list,capacity,fixedColumns,shape)){inventoryGridLayout(list,capacity,fixedColumns,shape);ok=true;}if(!ok){list.pop();inventoryGridFlash();}return ok;}
 
 /* 携行グリッド（レイドのバッグ／出撃準備の持込）の形状。
- * 列数は装備中のバッグ自身の gridCols（バッグ未装備なら
- * ポケットの2列）で決まり、行数は容量から導かれる。列数の
- * 正本は carryGridColumns()（game.js の refreshBackpackCapacity
- * 直後）。同じバッグの間は形が変わらないので、容量ボーナスで
- * 行が伸びてもアイテムが飛んで見えることはない。
- * 描画は使用可能なマスだけを出す。容量外のマスは DOM に出さ
+ * 形状の正本はバッグのマスク（BACKPACK_GRID_MASKS）＋容量目標への
+ * 拡張で、carryGridShape() が返す形状オブジェクトが配置・描画の
+ * 基準になる。列数の互換値は carryGridColumns()。
+ * 描画はマスクのマスだけを出す。マスク外のマスは DOM に出さ
  * ない（タップ判定・パッドのセル列挙はどちらも .efrSlotCell を
- * 見るため、出さなければ操作対象にもならない）。枠は使用可能
- * ブロックちょうどになる。 */
+ * 見るため、出さなければ操作対象にもならない）。枠はマスクの
+ * 外形ちょうどになる。 */
 
 function renderInventoryGrid(
   items,
@@ -5595,10 +5873,13 @@ function renderInventoryGrid(
   options={}
 ){
   const list=Array.isArray(items)?items:[];
-  const cap=Math.max(
-    1,
-    Math.floor(Number(capacity)||1)
-  );
+  const shape=options.shape||null;
+  const cap=shape
+    ? shape.count
+    : Math.max(
+        1,
+        Math.floor(Number(capacity)||1)
+      );
 
   const fixedColumns=
     Number.isInteger(options.fixedColumns) && options.fixedColumns>0
@@ -5609,31 +5890,44 @@ function renderInventoryGrid(
     options.layout===false
       ? {
           changed:false,
-          columns:fixedColumns || inventoryGridColumns(cap),
-          rows:Math.ceil(
-            cap/(fixedColumns || inventoryGridColumns(cap))
-          )
+          columns:shape
+            ? shape.cols
+            : fixedColumns || inventoryGridColumns(cap),
+          rows:shape
+            ? shape.rows
+            : Math.ceil(
+                cap/(fixedColumns || inventoryGridColumns(cap))
+              )
         }
-      : inventoryGridLayout(list,cap,fixedColumns);
+      : inventoryGridLayout(list,cap,fixedColumns,shape);
 
-  // 描くのは使用可能なマス（容量分）だけ。単一行のブロックでは
-  // セルが無い末尾の列トラックも落とし、枠が使用ブロックちょうど
-  // の幅になるようにする（アイテムは単一行なら容量内に収まる
-  // ため、末尾トラックにアイテムが乗ることはない）。
+  // 描くのは使用可能なマスだけ。形状がある場合はマスクのマスだけを
+  // 出す（マスク外は DOM に出さない＝操作対象にもならない）。
+  // 単一行のブロックではセルが無い末尾の列トラックも落とし、枠が
+  // 使用ブロックちょうどの幅になるようにする（アイテムは単一行なら
+  // 容量内に収まるため、末尾トラックにアイテムが乗ることはない）。
   const cellCount=cap;
 
   const renderColumns=
-    layout.rows<=1
-      ? Math.min(layout.columns,cellCount)
-      : layout.columns;
+    shape
+      ? shape.cols
+      : layout.rows<=1
+        ? Math.min(layout.columns,cellCount)
+        : layout.columns;
 
-  const cells=Array.from(
-    {length:cellCount},
-    (_,index)=>{
-      const x=index%layout.columns;
-      const y=Math.floor(index/layout.columns);
+  const cellPositions=shape
+    ? [...shape.cells]
+        .sort((a,b)=>a-b)
+        .map(idx=>[idx%shape.cols,Math.floor(idx/shape.cols)])
+    : Array.from(
+        {length:cellCount},
+        (_,index)=>[
+          index%layout.columns,
+          Math.floor(index/layout.columns)
+        ]
+      );
 
-      return `
+  const cells=cellPositions.map(([x,y])=>`
         <button
           type="button"
           class="efrSlotCell"
@@ -5645,9 +5939,7 @@ function renderInventoryGrid(
             grid-row:${y+1};
           "
         ></button>
-      `;
-    }
-  ).join("");
+      `).join("");
 
   const cards=list.map((item,index)=>{
     const [w,h]=inventoryGridSize(item);
@@ -5708,6 +6000,10 @@ window.EFRGrid={
   render:renderInventoryGrid,
   get carryColumns(){return carryGridColumns();},
   carryColumnsFor:carryGridColumnsFor,
+  get carryShape(){return carryGridShape();},
+  carryShapeFor:carryGridShapeFor,
+  bagShape:backpackMaskShape,
+  shapeIsValid:gridShapeIsValid,
   pocketColumns:EFR_POCKET_GRID_COLUMNS
 };
 
@@ -5778,6 +6074,116 @@ function migrateLegacyWeaponParts(){
 }
 
 migrateLegacyWeaponParts();
+
+/* 旧セーブ移行（バッグ形状マスク化）: 携行品を新しいバッグ形状へ
+ * 詰め直す。収まらない品は面積の大きい順に外して倉庫へ逃がす。
+ * 倉庫にも入らない品だけは元の配置のまま携行に残す（品を消失
+ * させることは絶対にしない）。 */
+function repackLootIntoCarryShape(items){
+  const shape=carryGridShape();
+  const clones=(Array.isArray(items)?items:[]).map(item=>cloneItem(item));
+  try{
+    inventoryGridLayout(clones,shape.count,shape.cols,shape);
+    return {kept:clones,spilled:[]};
+  }catch(_){
+    // 詰め直しが必要なケースへ進む。
+  }
+  const order=clones
+    .map((item,index)=>({area:inventoryGridUsed([item]),index}))
+    .sort((a,b)=>b.area-a.area||a.index-b.index);
+  const removed=new Set();
+  for(const entry of order){
+    removed.add(entry.index);
+    const kept=clones.filter((_,i)=>!removed.has(i));
+    const trial=kept.map(item=>cloneItem(item));
+    try{
+      inventoryGridLayout(trial,shape.count,shape.cols,shape);
+      inventoryGridLayout(kept,shape.count,shape.cols,shape);
+      return {
+        kept,
+        spilled:clones.filter((_,i)=>removed.has(i))
+      };
+    }catch(_){
+      // さらに外して試す。
+    }
+  }
+  return {kept:[],spilled:clones};
+}
+
+function migrateBagGridMasks(){
+  if(!save||Number(save.bagGridMaskVersion||0)>=1)return false;
+
+  const lootSets=[];
+  if(Array.isArray(save.stagedLoot)&&save.stagedLoot.length){
+    lootSets.push({
+      get:()=>save.stagedLoot,
+      set:value=>{save.stagedLoot=value;}
+    });
+  }
+  const snapLoot=save.raidSnapshot?.player?.loot;
+  if(Array.isArray(snapLoot)&&snapLoot.length){
+    lootSets.push({
+      get:()=>save.raidSnapshot.player.loot,
+      set:value=>{save.raidSnapshot.player.loot=value;}
+    });
+  }
+  if(!lootSets.length){
+    save.bagGridMaskVersion=1;
+    return false;
+  }
+
+  if(!Array.isArray(save.stash))save.stash=[];
+  const stashCapacity=baseStorageCapacity();
+  let changed=false;
+
+  for(const entry of lootSets){
+    const result=repackLootIntoCarryShape(entry.get());
+    if(result.spilled.length){
+      changed=true;
+    }
+    entry.set(result.kept);
+
+    for(const item of result.spilled){
+      const trialStash=save.stash.map(stashItem=>cloneItem(stashItem));
+      trialStash.push(cloneItem(item));
+      let placed=false;
+      try{
+        if(inventoryGridCanFit(trialStash,stashCapacity)){
+          save.stash.push(item);
+          inventoryGridLayout(save.stash,stashCapacity);
+          placed=true;
+        }
+      }catch(_){
+        placed=false;
+      }
+      if(!placed){
+        // 最後の手段: 元の配置のまま携行へ戻す（消失させない）。
+        item.gridOverflow=true;
+        entry.get().push(item);
+        console.warn(
+          "[EFR] bag mask migration: item kept in carry overflow:",
+          item?.name
+        );
+      }
+      changed=true;
+    }
+  }
+
+  save.bagGridMaskVersion=1;
+  if(changed){
+    console.info(
+      "[EFR] bag mask migration: staged loot repacked into mask shape"
+    );
+  }
+  persist();
+  return changed;
+}
+
+try{
+  migrateBagGridMasks();
+}catch(error){
+  console.warn("[EFR] bag mask migration failed (will retry):",error);
+}
 
 const ITEM_WEIGHT_SPECS=Object.freeze({
   "変異核":8,
@@ -6363,10 +6769,12 @@ function backpackCanFit(item){
     ...plan.additions
   ];
 
+  const fitShape=carryGridShape();
   return window.EFRGrid?.canFit?.(
     candidate,
-    player.backpackCapacity,
-    carryGridColumns()
+    fitShape.count,
+    fitShape.cols,
+    fitShape
   )??false;
 }
 
@@ -6390,7 +6798,8 @@ function addToBackpack(item){
       !(window.EFRGrid?.canFit?.(
         [...player.loot,...potionPlan.additions],
         player.backpackCapacity,
-        carryGridColumns()
+        carryGridColumns(),
+        carryGridShape()
       )??false)
     ){
       window.EFRGrid?.flash?.();
@@ -6412,7 +6821,8 @@ function addToBackpack(item){
     window.EFRGrid?.layout?.(
       player.loot,
       player.backpackCapacity,
-      carryGridColumns()
+      carryGridColumns(),
+      carryGridShape()
     );
     renderInventory();
     return true;
@@ -6424,7 +6834,8 @@ function addToBackpack(item){
     !(window.EFRGrid?.canFit?.(
       [...player.loot,...plan.additions],
       player.backpackCapacity,
-      carryGridColumns()
+      carryGridColumns(),
+      carryGridShape()
     )??false)
   ){
     window.EFRGrid?.flash?.();
@@ -6445,7 +6856,8 @@ function addToBackpack(item){
   window.EFRGrid?.layout?.(
     player.loot,
     player.backpackCapacity,
-    carryGridColumns()
+    carryGridColumns(),
+    carryGridShape()
   );
   renderInventory();
   return true;
@@ -8244,7 +8656,7 @@ function renderInventory(){
           </div>
         `;
       },
-      {fixedColumns:carryGridColumns()}
+      {fixedColumns:carryGridColumns(),shape:carryGridShape()}
     );
 
     inventoryContentsEl.innerHTML=
@@ -8408,14 +8820,17 @@ function unequipEquipmentToBag(slot,cell){
       index,
       Number(cell.x),
       Number(cell.y),
-      carryGridColumns()
+      carryGridColumns(),
+      carryGridShape()
     );
   }else{
     try{
+      const fallbackShape=carryGridShape();
       inventoryGridLayout(
         player.loot,
-        player.backpackCapacity,
-        carryGridColumns()
+        fallbackShape.count,
+        fallbackShape.cols,
+        fallbackShape
       );
       moved=true;
     }catch(error){
@@ -9241,7 +9656,8 @@ function performItemDrop(source,target){
       index,
       target.cell.x,
       target.cell.y,
-      carryGridColumns()
+      carryGridColumns(),
+      carryGridShape()
     );
 
     if(moved){
@@ -9657,7 +10073,8 @@ function bindInventoryGridEvents(){
         inventoryGridSelection,
         Number(cell.dataset.gridCellX),
         Number(cell.dataset.gridCellY),
-        carryGridColumns()
+        carryGridColumns(),
+        carryGridShape()
       );
 
     if(moved){
@@ -10340,8 +10757,13 @@ function generateEnemyBagContents(bag){
     0,
     Number(bag.baseCapacity ?? bag.capacity)||0
   );
-  const cols=Math.max(1,Number(bag.gridCols)||3);
   if(capacity<=0)return contents;
+
+  // 中身はバッグ単体の形状（★1マスク）で詰める。マスク未登録の
+  // バッグは従来の長方形で代替する。
+  const bagShape=
+    backpackMaskShape(bag,1)||
+    rectGridShape(Math.max(1,Number(bag.gridCols)||3),capacity);
 
   const targetCells=Math.max(
     1,
@@ -10363,7 +10785,7 @@ function generateEnemyBagContents(bag){
 
       const trial=[...contents,candidate];
       if(inventoryGridUsed(trial)>capacity)continue;
-      if(!inventoryGridPack(trial,capacity,cols))continue;
+      if(!inventoryGridPack(trial,bagShape.count,bagShape.cols,bagShape))continue;
 
       contents.push(candidate);
       if(inventoryGridUsed(contents)>=targetCells)break;
@@ -11987,7 +12409,7 @@ function attack(){
         };
 
         // 収納できない場合は木を残し、耐久も消費しない。
-        if(!inventoryGridAdd(player.loot,wood,player.backpackCapacity,undefined,undefined,carryGridColumns())){
+        if(!inventoryGridAdd(player.loot,wood,player.backpackCapacity,undefined,undefined,carryGridColumns(),carryGridShape())){
           logMessage("インベントリに空きがありません。木材を回収できません");
           return;
         }
@@ -12507,6 +12929,12 @@ window.EFRGame={
   refreshBackpackCapacity,
   backpackCapacityForItem,
   backpackGridColumnsForItem:(item,items)=>carryGridColumnsFor(item || null,items),
+  backpackGridMasks:BACKPACK_GRID_MASKS,
+  backpackMaskShape,
+  backpackCarryShape,
+  carryGridShape,
+  gridShapeIsValid,
+  extendGridShape,
   itemWeight,
   ensureItemWeight,
   backpackWeight,
