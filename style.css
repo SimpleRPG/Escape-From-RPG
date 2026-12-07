@@ -7183,3 +7183,50 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
   max-width:100%;
   margin:0 auto;
 }
+
+/* HUB DENSITY 2026-12-07 (v2, Kiria): 拠点ハブ（倉庫・拠点を
+   含む）の余白を詰めて密度を上げる。窓のパディング、ヘッダー、
+   タブ、本文の上下余白を圧縮する。セル寸法には触らない。 */
+.efrHubWindow{
+  padding:clamp(10px,2vw,18px);
+}
+.efrHubHeader{
+  padding-bottom:6px;
+}
+.efrHubTabs{
+  margin:6px 0;
+  gap:5px;
+}
+.efrHubTabs button{
+  padding:6px 10px;
+}
+.hubShopModeSwitch,
+.hubShopCategorySwitch{
+  margin:6px 0;
+}
+#efrHubContent{
+  padding-bottom:10px;
+}
+
+/* HUB PIXEL TEXTURE 2026-12-07 (v3, Kiria): 倉庫ハブも
+   「緩いドット絵」の質感に寄せる。フラットな面＋4px市松
+   ディザ＋角の立った枠、内側余白は約7px。 */
+.efrHubWindow{
+  padding:clamp(7px,2vw,14px);
+  background-color:#12161d;
+  background-image:
+    repeating-conic-gradient(
+      rgba(255,255,255,.022) 0% 25%,
+      rgba(0,0,0,.055) 0% 50%);
+  background-size:4px 4px;
+  border:2px solid #3a4450;
+  border-radius:3px;
+  box-shadow:inset 0 0 0 1px #05070a;
+}
+.efrHubHeader{
+  border-bottom:2px solid #2b333e;
+}
+.efrHubTabs button{
+  border-radius:2px;
+  background:#1d242e;
+}

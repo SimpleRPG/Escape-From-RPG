@@ -395,6 +395,35 @@
     kitchen:"🍳"
   });
 
+  // 拠点グリッドはアイコンだけで判別する（2026-12-07 きりあ）。
+  // 施設・農機・温室はドット絵アイコン（assets/items/svg/icon/）を
+  // 使い、絵文字はフォールバックに回す。錬金台・訓練場は
+  // FACILITY_ICONS に無く 🏠 に化けていたため、ここで全施設を
+  // 個別アイコンに揃える。
+  const FACILITY_PIXEL_ICONS=Object.freeze({
+    storage:"fac_storage",
+    shop:"fac_shop",
+    workbench:"fac_workbench",
+    workshop:"fac_workshop",
+    maintenance:"fac_maintenance",
+    medical:"fac_medical",
+    research:"fac_research",
+    kitchen:"fac_kitchen",
+    alchemy:"fac_alchemy",
+    training:"fac_training",
+    seed_maker:"fac_seed_maker",
+    preserving_jar:"fac_preserving_jar",
+    flour_mill:"fac_flour_mill",
+    greenhouse:"fac_greenhouse"
+  });
+
+  function facilityPixelIcon(key){
+    const icon=FACILITY_PIXEL_ICONS[key];
+    return icon
+      ? `<img class="gardenFacilityIcon" src="assets/items/svg/icon/${icon}.svg" alt="" draggable="false">`
+      : null;
+  }
+
   let selectedType="field";
   let selectedFacilityKey=null;
   let selectedFacilityId=null;
@@ -2050,7 +2079,33 @@
           (!object&&selectedEmptyCell&&selectedEmptyCell.x===x&&selectedEmptyCell.y===y?" active":"")+
           (cropState?.ready?" gardenCropReady":"")+
           (treeState?.ready?" gardenTreeReady":"")+
-          (fruitTreeState?.ready?" gardenTreeReady":"");
+          (fruitTreeState?.ready?" gardenTreeReady":"")+
+          (object?.type==="farmMachine"&&object.processing?" gardenMachineBusy":"")+
+          (object?.type==="farmMachine"&&!object.processing&&object.outputItem?" gardenMachineReady":"");
+
+        // グリッドのマスはアイコンのみ（名前・状態テキストは
+        // タップ後の詳細側に残す）。施設・農機・温室はドット絵。
+        const pixelIconKey=
+          object?.type==="facility"
+            ? object.facilityKey
+            : object?.type==="farmMachine"
+              ? object.machineType
+              : object?.type==="greenhouse"
+                ? "greenhouse"
+                : null;
+        const objectIcon=
+          (pixelIconKey?facilityPixelIcon(pixelIconKey):null)||
+          (object?.type==="facility"
+            ? (FACILITY_ICONS[object.facilityKey]||"🏠")
+            : object?.type==="farmMachine"
+              ? (def?.icon||"⚙️")
+              : fruitTreeState
+                ? (fruitTreeDef?.icon||"🌳")
+                : cropState
+                ? (!cropState.planted?"🌱":(cropState.definition?.icon||"🌿"))
+                : treeState
+                  ? (treeState.ready?"🌳":"🌱")
+                  : (def?.icon||"🌿"));
 
         cells.push(`
           <button
@@ -2060,41 +2115,15 @@
             data-garden-type="${escapeHtml(selectedType)}"
             data-garden-x="${x}"
             data-garden-y="${y}"
+            ${object?`aria-label="${escapeHtml(facilityDef?.name||fruitTreeDef?.name||def?.name||"設備")}"`:""}
           >
             ${
               object
                 ? `
-                  <span class="gardenObjectIcon">${object.type==="facility"
-                    ? (FACILITY_ICONS[object.facilityKey]||"🏠")
-                    : object.type==="farmMachine"
-                      ? (def?.icon||"⚙️")
-                      : fruitTreeState
-                        ? (fruitTreeDef?.icon||"🌳")
-                        : cropState
-                        ? (!cropState.planted?"🌱":(cropState.definition?.icon||"🌿"))
-                        : treeState
-                          ? (treeState.ready?"🌳":"🌱")
-                          : (def?.icon||"🌿")}</span>
-                  <strong>${escapeHtml(facilityDef?.name||fruitTreeDef?.name||def?.name||"設備")}</strong>
-                  <small>${object.type==="facility"
-                    ? "Lv."+facilityLevel(object.facilityKey)
-                    : object.type==="farmMachine"
-                      ? (object.processing?"加工中・残り"+Math.max(0,Number(object.processing.remainingDays)||0)+"日":object.outputItem?"完成品を回収":"入力待ち")
-                      : fruitTreeState
-                        ? (fruitTreeState.fruitCount>0
-                          ? "果実×"+fruitTreeState.fruitCount
-                          : fruitTreeState.ready
-                            ? fruitTreeDef?.season+"に結実"
-                            : "成熟まで残り"+fruitTreeState.remaining+"日")
-                        : cropState
-                        ? (!cropState.planted?"畑を管理":cropState.wilted?"枯れています":cropState.ready?"収穫可能":("残り"+cropState.remaining+"日"))
-                        : treeState
-                          ? (treeState.ready?"伐採可能":("残り"+treeState.remaining+"探索"))
-                          : "タップで撤去"}</small>
+                  <span class="gardenObjectIcon">${objectIcon}</span>
                 `
                 : `
                   <span>＋</span>
-                  <small>建てる</small>
                 `
             }
           </button>

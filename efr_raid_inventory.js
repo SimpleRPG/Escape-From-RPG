@@ -350,7 +350,7 @@
       Math.round(water/survivalMax*100);
 
     const foodCard=`
-      <div class="raidInventoryStatusCard raidInventoryStatusVitals">
+      <div class="raidInventoryStatusCard raidInventoryStatusVitals raidStatusFood">
         <span>食糧</span>
         <strong>${Math.round(food)}/${survivalMax}</strong>
         <i style="--raid-status-rate:${foodRate}%"></i>
@@ -358,7 +358,7 @@
     `;
 
     const waterCard=`
-      <div class="raidInventoryStatusCard raidInventoryStatusVitals">
+      <div class="raidInventoryStatusCard raidInventoryStatusVitals raidStatusWater">
         <span>水分</span>
         <strong>${Math.round(water)}/${survivalMax}</strong>
         <i style="--raid-status-rate:${waterRate}%"></i>
@@ -443,7 +443,7 @@
     const mpCard=
       equippedWeapon?.magicStaff
         ? `
-          <div class="raidInventoryStatusCard raidInventoryStatusVitals">
+          <div class="raidInventoryStatusCard raidInventoryStatusVitals raidStatusMp">
             <span>MP</span>
             <strong>${mp}/${maxMp}</strong>
             <i style="--raid-status-rate:${mpRate}%"></i>
@@ -452,7 +452,7 @@
         : "";
 
     status.innerHTML=`
-      <div class="raidInventoryStatusCard raidInventoryStatusVitals">
+      <div class="raidInventoryStatusCard raidInventoryStatusVitals raidStatusHp">
         <span>HP</span>
         <strong>${hp}/${maxHp}</strong>
         <i style="--raid-status-rate:${hpRate}%"></i>

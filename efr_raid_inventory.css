@@ -1895,3 +1895,427 @@ button:active{
 #inventoryPanel.efrRaidInventoryModal .efrGearDiffEven{
   color:#9fb0c1;
 }
+
+/* INSPECT SPLIT + HEADER FIT + DENSITY 2026-12-07 (v2, Kiria):
+   1) ステータスと装備を分離: 左帯は .raidInspectStrip（縦フレックス）
+      の中に「ステータス」セクション（#raidInventoryStatus のみ）と
+      「装備」セクション（#equipmentSlots のみ）を別セクションとして
+      積む。旧 .raidInspectEquipment（details 一体型）は廃止。
+   2) 見出しのはみ出し修正: 見出しは折り返しも省略（…）もさせず、
+      短い文言＋余白圧縮で 390px に収める。バッグ見出しは
+      「自分のバッグ」に短縮し、値ピルは空なら隠す。ルートの
+      アクションボタンは文言短縮（全て回収／自動：…／閉じる）済みで、
+      省略表示を解除する。
+   3) 余白圧縮: パネル・見出し・グリッド領域のパディングと
+      ギャップを詰め、密度を上げる。セル寸法には触らない。 */
+#inventoryPanel.efrRaidInventoryModal{
+  padding:10px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip{
+  grid-column:1;
+  grid-row:1;
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  min-width:0;
+  min-height:0;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStatusSec{
+  flex:0 1 auto;
+  min-height:0;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectEquipSec{
+  flex:1 1 auto;
+  min-height:0;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStatusSec .raidInventoryStatus{
+  max-height:none;
+  flex:1 1 auto;
+  min-height:0;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectEquipSec .raidEquipHint{
+  display:none;
+}
+/* 見出し: 折り返し・省略なしで収める */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectSectionHead{
+  min-height:30px;
+  padding:4px 7px;
+  gap:6px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectSectionHead strong{
+  white-space:nowrap;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip .raidInspectSectionHead,
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectLootGear .raidInspectSectionHead{
+  padding:3px 5px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip .raidInspectSectionHead::before,
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectLootGear .raidInspectSectionHead::before{
+  display:none;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectLootGear .efrInspectHeadTitle strong{
+  overflow:visible;
+  text-overflow:clip;
+}
+#inventoryPanel.efrRaidInventoryModal
+#raidInventoryBagValue:empty{
+  display:none;
+}
+#inventoryPanel.efrRaidInventoryModal
+#lootPanel .lootHeaderActions button{
+  overflow:visible;
+  text-overflow:clip;
+}
+/* 余白圧縮 */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectHeader{
+  min-height:40px;
+  padding:6px 10px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectGrid{
+  padding:5px;
+  gap:5px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.lootContents{
+  padding:6px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryGridArea{
+  padding:4px;
+  align-content:start;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryStatus{
+  padding:3px 4px 0;
+  gap:3px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.equipmentSlots{
+  padding:4px 5px 5px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidWishlistPanel>summary{
+  min-height:32px;
+  padding:4px 10px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectDivider{
+  min-height:20px;
+  padding:1px 8px;
+}
+
+/* PIXEL TEXTURE + MOCK HEADINGS + STATUS CELLS 2026-12-07 (v3, Kiria):
+   見た目の基準は きりあ のモック（構成・密度・見出しの作り）と
+   「緩いドット絵」の質感。滑らかなグラデーションは使わず、
+   フラットな面＋4px市松ディザ＋太めの枠＋区切り線で
+   ドット絵のゲーム画面に寄せる。レイアウト構造（A案）と
+   操作系（ドラッグ・全回収・折りたたみ・整理・▲▼）は不変。
+   - パネル内側余白は約7px、見出しは左アクセントバー＋
+     タイトル/サブを1行に収める（切れない・重ならない）。
+   - 装備帯は 84px に細くし、アイコン＋1文字ラベル
+     （頭・胴・脚・主・副・鞄）。
+   - ステータスはモックのセル形: ラベルと数値を同じ行、
+     その下に色付きの区切りバー（HP赤/MP紫/食糧黄/水分青）。 */
+#inventoryPanel.efrRaidInventoryModal{
+  padding:7px;
+  background-color:#10141a;
+  background-image:
+    repeating-conic-gradient(
+      rgba(255,255,255,.022) 0% 25%,
+      rgba(0,0,0,.055) 0% 50%);
+  background-size:4px 4px;
+  border:2px solid #3a4450;
+  border-radius:3px;
+  box-shadow:
+    inset 0 0 0 1px #05070a,
+    0 10px 34px #000;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectGrid{
+  grid-template-columns:84px minmax(0,1fr);
+  padding:4px;
+  gap:4px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectSection{
+  background:#131922;
+  border:2px solid #2b333e;
+  border-radius:3px;
+  box-shadow:inset 0 0 0 1px #05070a;
+}
+/* 見出し: 左アクセントバー＋タイトル/サブ1行 */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectSectionHead{
+  min-height:26px;
+  padding:3px 6px;
+  gap:5px;
+  background:#171e28;
+  border-left:4px solid #d8a23a;
+  border-bottom:1px solid #2b333e;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectSectionHead::before{
+  display:none;
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrInspectHeadTitle{
+  display:flex;
+  align-items:baseline;
+  gap:6px;
+  min-width:0;
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrInspectHeadTitle small{
+  display:inline;
+  white-space:nowrap;
+  color:#8f98a5;
+  font-size:9px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip .raidInspectSectionHead,
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectLootGear .raidInspectSectionHead{
+  padding:3px 5px;
+}
+/* 敵装備帯のサブは帯幅ではタイトルと競合するため従来どおり隠す
+   （行そのものが内容を示し、相手名は境目バーに出る）。 */
+/* ステータス: セル＋バーの形（ラベルと数値は同じ行） */
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryStatus{
+  max-height:none;
+  padding:4px;
+  gap:3px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryStatusCard{
+  flex-wrap:wrap;
+  row-gap:2px;
+  padding:3px 5px;
+  background:#171e28;
+  border:1px solid #333d49;
+  border-radius:2px;
+  box-shadow:inset 0 0 0 1px #05070a;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryStatusCard span{
+  font-size:8px;
+  color:#9aa7b4;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryStatusCard strong{
+  margin-left:auto;
+  font-size:10px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryStatusCard i{
+  display:block;
+  flex:0 0 100%;
+  height:4px;
+  margin-top:1px;
+  border-radius:0;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 5px,
+      rgba(5,7,10,.6) 5px 6px),
+    linear-gradient(
+      90deg,
+      #7389a5 var(--raid-status-rate),
+      #242c35 var(--raid-status-rate));
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusHp i{
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 5px,
+      rgba(5,7,10,.6) 5px 6px),
+    linear-gradient(
+      90deg,
+      #d84f4f var(--raid-status-rate),
+      #242c35 var(--raid-status-rate));
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusMp i{
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 5px,
+      rgba(5,7,10,.6) 5px 6px),
+    linear-gradient(
+      90deg,
+      #8a6fe8 var(--raid-status-rate),
+      #242c35 var(--raid-status-rate));
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusFood i{
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 5px,
+      rgba(5,7,10,.6) 5px 6px),
+    linear-gradient(
+      90deg,
+      #d8a23a var(--raid-status-rate),
+      #242c35 var(--raid-status-rate));
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusWater i{
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 5px,
+      rgba(5,7,10,.6) 5px 6px),
+    linear-gradient(
+      90deg,
+      #4f9fd8 var(--raid-status-rate),
+      #242c35 var(--raid-status-rate));
+}
+/* 装備帯: アイコン＋1文字ラベル */
+#inventoryPanel.efrRaidInventoryModal
+.equipmentSlots{
+  padding:4px;
+  gap:3px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.equipmentSlot{
+  padding:3px 4px;
+  background:#171e28;
+  border:1px solid #333d49;
+  border-radius:2px;
+  box-shadow:inset 0 0 0 1px #05070a;
+}
+#inventoryPanel.efrRaidInventoryModal
+.equipmentSlot .efrItemIcon{
+  width:24px;
+  height:24px;
+  min-width:24px;
+  min-height:24px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.equipmentSlotName{
+  font-size:9px;
+  color:#c8d2dd;
+}
+#inventoryPanel.efrRaidInventoryModal
+.equipmentSlotLabel{
+  display:flex;
+  align-items:center;
+  gap:4px;
+}
+/* 見出し内のピル・ボタン: フラットなドット枠 */
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryCount{
+  padding:1px 5px;
+  background:#0b0f14;
+  border:1px solid #333d49;
+  border-radius:2px;
+  font-size:10px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectSectionHead button{
+  border-radius:2px;
+  background:#1d242e;
+}
+/* 境目バー: フラット＋区切りバー */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectDivider{
+  min-height:20px;
+  padding:1px 7px;
+  background:#171e28;
+  border:1px solid #333d49;
+  border-radius:2px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectDividerBar{
+  height:5px;
+  border-radius:0;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 5px,
+      rgba(5,7,10,.6) 5px 6px),
+    #242c35;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectDividerBar i{
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 5px,
+      rgba(5,7,10,.6) 5px 6px),
+    #6aa9e9;
+}
+/* グリッド領域と敵装備の行もフラットに */
+#inventoryPanel.efrRaidInventoryModal
+.lootContents{
+  padding:5px;
+  background:#0b0f14;
+  border-radius:0 0 2px 2px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrGearSlotRow{
+  background:#171e28;
+  border:1px solid #333d49;
+  border-radius:2px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectHeader{
+  min-height:36px;
+  padding:5px 8px;
+  background:#171e28;
+  border-bottom:2px solid #2b333e;
+}
+
+/* INSPECT v3 FIX 2026-12-07: ステータスのグリッド行が
+   コンテナ高さに均等に引き伸ばされ、カード（28px）が
+   14px の行に潰れて重なっていた。帯の中ではステータスを
+   フレックス縦積みに切り替え、カードは自然な高さを保ち、
+   あふれたらステータス領域内をスクロールさせる。
+   あわせて敵装備帯の見出しと▲バッジのはみ出しを直す。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStatusSec .raidInventoryStatus{
+  display:flex;
+  flex-direction:column;
+  flex:1 1 auto;
+  min-height:0;
+  overflow:auto;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStatusSec .raidInventoryStatusCard{
+  flex:0 0 auto;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectLootGear .efrInspectHeadTitle strong{
+  font-size:10px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectLootGear .efrInspectCollapseBtn{
+  min-height:18px;
+  min-width:0;
+  padding:1px 3px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrGearSlotRow .efrItemIcon img{
+  max-width:38px;
+  max-height:30px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrGearDiff{
+  font-size:9px;
+  white-space:nowrap;
+}

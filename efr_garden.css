@@ -410,3 +410,82 @@
 .gardenCell:not(.occupied)>span:first-child{
   font-size:18px;
 }
+
+/* BASE GRID ICON-ONLY + DENSITY 2026-12-07 (v2, Kiria):
+   拠点グリッドのマスはアイコンのみ（名前・「建てる」・状態の
+   文字は出さない。詳細はタップ後のパネル側に残る）。施設・
+   農機・温室はドット絵アイコン（.gardenFacilityIcon）で判別する。
+   農機の状態は色で示す: 加工中は琥珀のドット、完成品ありは
+   作物の収穫可能と同じ緑枠。あわせてグリッドの余白を詰める。 */
+.gardenGrid{
+  gap:5px;
+  padding:5px;
+}
+
+.gardenGrid .gardenCell{
+  padding:2px;
+}
+
+.gardenObjectIcon{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  line-height:1;
+}
+
+.gardenFacilityIcon{
+  display:block;
+  width:20px;
+  height:20px;
+  image-rendering:pixelated;
+}
+
+.gardenMachineBusy{
+  position:relative;
+}
+
+.gardenMachineBusy::after{
+  content:"";
+  position:absolute;
+  top:2px;
+  right:2px;
+  width:5px;
+  height:5px;
+  border-radius:50%;
+  background:#e8b23a;
+  box-shadow:0 0 0 1px rgba(0,0,0,.45);
+}
+
+.gardenMachineReady{
+  border-color:#92c66a !important;
+  background:#263b22 !important;
+}
+
+/* BASE PIXEL TEXTURE 2026-12-07 (v3, Kiria): 拠点グリッドも
+   調査画面と同じ「緩いドット絵」の質感に寄せる。フラットな面＋
+   4px市松ディザ＋角の立った枠。グラデーションは使わない。 */
+.gardenGrid{
+  background-color:#10151c;
+  background-image:
+    repeating-conic-gradient(
+      rgba(255,255,255,.022) 0% 25%,
+      rgba(0,0,0,.055) 0% 50%);
+  background-size:4px 4px;
+  border:2px solid #2b333e;
+  border-radius:3px;
+  box-shadow:inset 0 0 0 1px #05070a;
+}
+
+.gardenGrid .gardenCell{
+  border:1px solid #333d49;
+  border-radius:2px;
+  box-shadow:inset 0 0 0 1px #05070a;
+}
+
+.gardenObjectIcon img{
+  image-rendering:pixelated;
+}
+
+.gardenMachineBusy::after{
+  border-radius:0;
+}

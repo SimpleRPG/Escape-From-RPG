@@ -197,27 +197,37 @@
 
       <div class="raidInspectGrid">
 
-      <details class="raidInspectSection raidInspectEquipment" open>
-        <summary class="raidInspectSectionHead">
-          <div>
-            <strong>ステータス</strong>
+      <div class="raidInspectStrip">
+        <section class="raidInspectSection raidInspectStatusSec">
+          <div class="raidInspectSectionHead">
+            <div>
+              <strong>ステータス</strong>
+            </div>
           </div>
-        </summary>
 
-        <p class="raidEquipHint">長押しで詳細</p>
+          <div id="raidInventoryStatus" class="raidInventoryStatus"></div>
+        </section>
 
-        <div id="raidInventoryStatus" class="raidInventoryStatus"></div>
+        <section class="raidInspectSection raidInspectEquipSec">
+          <div class="raidInspectSectionHead">
+            <div>
+              <strong>装備</strong>
+            </div>
+          </div>
 
-        <div
-          id="equipmentSlots"
-          class="equipmentSlots"
-        ></div>
-      </details>
+          <p class="raidEquipHint">長押しで詳細</p>
+
+          <div
+            id="equipmentSlots"
+            class="equipmentSlots"
+          ></div>
+        </section>
+      </div>
 
       <section class="raidInspectSection raidInspectBag">
         <div class="raidInspectSectionHead">
           <div class="efrInspectHeadTitle" data-collapse-toggle>
-            <strong>自分のインベントリ</strong>
+            <strong>自分のバッグ</strong>
           </div>
 
           <strong
@@ -241,7 +251,7 @@
             class="efrInspectCollapseBtn"
             data-collapse-toggle
             aria-expanded="true"
-            aria-label="自分のインベントリを開閉"
+            aria-label="自分のバッグを開閉"
           >⌃</button>
         </div>
 
@@ -305,12 +315,12 @@
             <button
               id="lootCollectAllBtn"
               type="button"
-            >回収可能を全回収</button>
+            >全て回収</button>
 
             <button
               id="lootAutoCollectBtn"
               type="button"
-            >自動回収：OFF</button>
+            >自動：OFF</button>
 
             <button
               id="lootPauseBtn"
@@ -320,7 +330,7 @@
             <button
               id="closeLootBtn"
               type="button"
-            >コンテナを閉じる</button>
+            >閉じる</button>
           </div>
 
           <button

@@ -3204,6 +3204,7 @@ const saveChance=jobWheelEffects().lockpickChance||0;if(!(saveChance>0&&Math.ran
     loot.push(
       Math.random()<0.65
         ?{
+          name:"部品",
           type:"部品",
           kind:"loot",
           value:0,
@@ -3675,6 +3676,7 @@ function generateRaid(resume){
         items.push({
           x:b.x+40+rng()*(b.w-80),
           y:b.y+40+rng()*(b.h-80),
+          name:"回復薬",
           type:"回復薬",
           kind:"heal",
           value:25,
@@ -9276,9 +9278,9 @@ function renderInventory(){
     ["head","頭",eq.head],
     ["chest","胴",eq.chest],
     ["legs","脚",eq.legs],
-    ["weapon1","武器1",eq.weapon1],
-    ["weapon2","武器2",eq.weapon2],
-    ["backpack","バッグ",eq.backpack]
+    ["weapon1","主",eq.weapon1],
+    ["weapon2","副",eq.weapon2],
+    ["backpack","鞄",eq.backpack]
   ];
 
   equipmentSlotsEl.innerHTML=slots.map(([key,label,item])=>{
@@ -11818,6 +11820,7 @@ function generateContainerLoot(container){
     loot.push(catalogItem("大型バックパック"));
   }else if(primaryLootRoll<.99){
     loot.push({
+      name:"回復薬",
       type:"回復薬",
       kind:"heal",
       value:25,
@@ -11825,6 +11828,7 @@ function generateContainerLoot(container){
     });
   }else{
     loot.push({
+      name:"部品",
       type:"部品",
       kind:"loot",
       value:0,
@@ -11942,6 +11946,7 @@ function createPackBonusLootItem(){
     !temp.loot.length
   ){
     return {
+      name:"部品",
       type:"部品",
       kind:"loot",
       value:0,
@@ -12652,8 +12657,8 @@ function renderLootPanel(){
 
     lootAutoCollectBtn.textContent=
       threshold===null
-        ? "自動回収：OFF"
-        : `自動回収：${threshold}G以上`;
+        ? "自動：OFF"
+        : `自動：${threshold}G以上`;
   }
 
   const lootValueTotalEl=
