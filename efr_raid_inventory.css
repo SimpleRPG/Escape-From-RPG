@@ -1768,7 +1768,10 @@ button:active{
 }
 #inventoryPanel.efrRaidInventoryModal
 .raidInspectLootGear .raidInventoryCount{
-  font-size:10px;
+  /* The 92px strip cannot fit title + count badge + collapse
+     button; the count is dropped here (the gear rows themselves
+     are directly countable, and the divider names the opponent). */
+  display:none;
 }
 #inventoryPanel.efrRaidInventoryModal
 .raidInspectLootGear .efrInspectHeadTitle{
