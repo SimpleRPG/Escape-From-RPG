@@ -2677,6 +2677,21 @@ button:disabled{
   pointer-events:auto;
 }
 
+/* バッグ形状グリッド: 区画の隙間はバッグの生地として見せる */
+.efrBagGrid{
+  background:
+    repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 2px,transparent 2px 4px),
+    repeating-linear-gradient(90deg,rgba(0,0,0,.20) 0 2px,transparent 2px 4px),
+    #171310;
+}
+.efrSlotPocketFrame{
+  border:1px solid rgba(216,207,174,.50);
+  border-radius:6px;
+  background:rgba(216,207,174,.05);
+  box-shadow:0 0 0 1px rgba(0,0,0,.35) inset;
+  pointer-events:none;
+}
+
 
 .efrSlotGrid{
   display:grid;

@@ -718,8 +718,8 @@ const equipmentCatalog=[
   {name:"チタンレギンス",kind:"armor",slotType:"legs",reduction:7,weight:3.1,durability:150,maxDurability:150,slots:1},
 
   // ===== 装備大量追加（バックパック +21） =====
-  {name:"ウエストポーチ",kind:"backpack",slotType:"backpack",capacity:8,gridCols:3,slots:2},
-  {name:"折りたたみバッグ",kind:"backpack",slotType:"backpack",capacity:9,gridCols:3,slots:2},
+  {name:"ウエストポーチ",kind:"backpack",slotType:"backpack",capacity:8,gridCols:5,slots:2},
+  {name:"折りたたみバッグ",kind:"backpack",slotType:"backpack",capacity:9,gridCols:4,slots:2},
   {name:"ショルダーバッグ",kind:"backpack",slotType:"backpack",capacity:10,gridCols:3,slots:2},
   {name:"トートバッグ",kind:"backpack",slotType:"backpack",capacity:10,gridCols:3,slots:2},
   {name:"デイパック",kind:"backpack",slotType:"backpack",capacity:12,gridCols:4,slots:2},
@@ -732,13 +732,13 @@ const equipmentCatalog=[
   {name:"工事用バッグ",kind:"backpack",slotType:"backpack",capacity:22,gridCols:5,slots:3},
   {name:"パトロールパック",kind:"backpack",slotType:"backpack",capacity:22,gridCols:5,slots:3},
   {name:"防水ドライバッグ",kind:"backpack",slotType:"backpack",capacity:24,gridCols:5,slots:3},
-  {name:"登山リュック",kind:"backpack",slotType:"backpack",capacity:26,gridCols:5,slots:3},
-  {name:"軍用リュック",kind:"backpack",slotType:"backpack",capacity:28,gridCols:5,slots:3},
+  {name:"登山リュック",kind:"backpack",slotType:"backpack",capacity:26,gridCols:6,slots:3},
+  {name:"軍用リュック",kind:"backpack",slotType:"backpack",capacity:28,gridCols:6,slots:3},
   {name:"フレームリュック",kind:"backpack",slotType:"backpack",capacity:30,gridCols:6,slots:3},
   {name:"サバイバルパック",kind:"backpack",slotType:"backpack",capacity:32,gridCols:6,slots:3},
-  {name:"遠征リュック",kind:"backpack",slotType:"backpack",capacity:34,gridCols:6,slots:3},
-  {name:"エクスペディションパック",kind:"backpack",slotType:"backpack",capacity:38,gridCols:6,slots:3},
-  {name:"タイタンパック",kind:"backpack",slotType:"backpack",capacity:40,gridCols:6,slots:3},
+  {name:"遠征リュック",kind:"backpack",slotType:"backpack",capacity:34,gridCols:7,slots:3},
+  {name:"エクスペディションパック",kind:"backpack",slotType:"backpack",capacity:38,gridCols:7,slots:3},
+  {name:"タイタンパック",kind:"backpack",slotType:"backpack",capacity:40,gridCols:7,slots:3},
 ];
 
 function catalogItem(name){
@@ -1993,78 +1993,30 @@ const BACKPACK_BASE_CAPACITY_BY_NAME=Object.freeze({
  * 「行・列に1マスだけの並びができない」形状が成立する値に調整したもの）。
  * 検証: efr_bughunt の bagshape ファミリー（全バッグ×全レア度）。 */
 const BACKPACK_GRID_MASKS={
-  "小型バックパック":{cols:3,caps:[6,6,6,8,9],
-    mask:["111","111"],
-    growth:[[1,2],[0,2],[2,2]]},
-  "ウエストポーチ":{cols:3,caps:[8,9,9,9,12],
-    mask:["111","111","110"],
-    growth:[[2,2],[0,3],[2,3],[1,3]]},
-  "折りたたみバッグ":{cols:3,caps:[9,9,11,12,12],
-    mask:["111","111","111"],
-    growth:[[0,3],[1,3],[2,3]]},
-  "ショルダーバッグ":{cols:3,caps:[10,11,12,12,15],
-    mask:["011","111","111","110"],
-    growth:[[2,3],[0,0],[0,4],[2,4],[1,4]]},
-  "トートバッグ":{cols:3,caps:[10,11,12,12,15],
-    mask:["111","111","110","110"],
-    growth:[[2,3],[2,2],[0,4],[2,4],[1,4]]},
-  "タクティカルバックパック":{cols:4,caps:[12,12,14,16,17],
-    mask:["1111","1111","1111"],
-    growth:[[1,3],[0,3],[0,4],[1,4],[2,3]]},
-  "デイパック":{cols:4,caps:[12,12,14,16,17],
-    mask:["1111","1111","1111"],
-    growth:[[2,3],[3,3],[2,4],[1,4],[0,3]]},
-  "レザーバッグ":{cols:4,caps:[14,15,17,18,20],
-    mask:["1111","1111","1111","1100"],
-    growth:[[3,3],[3,4],[2,4],[1,4],[0,4],[2,3]]},
-  "スカウトパック":{cols:4,caps:[15,16,18,20,22],
-    mask:["1111","1111","1111","1110"],
-    growth:[[3,3],[3,4],[0,4],[2,4],[1,4],[0,5],[1,5]]},
-  "キャンバスリュック":{cols:4,caps:[16,16,19,21,23],
-    mask:["1111","1111","1111","1111"],
-    growth:[[1,4],[0,4],[3,4],[1,5],[3,5],[2,4],[2,5]]},
-  "ボストンバッグ":{cols:4,caps:[16,17,19,21,23],
-    mask:["1111","1111","1111","1100","1100"],
-    growth:[[3,3],[0,5],[1,5],[2,4],[2,5],[2,3],[3,4]]},
-  "大型バックパック":{cols:4,caps:[18,19,21,23,26],
-    mask:["1111","1111","1111","1111","1100"],
-    growth:[[2,4],[0,5],[2,5],[1,5],[3,4],[1,6],[0,6],[3,5]]},
-  "医療リュック":{cols:4,caps:[18,19,21,23,26],
-    mask:["1111","1111","1111","0111","0111"],
-    growth:[[0,3],[3,5],[1,5],[1,6],[3,6],[2,6],[0,4],[2,5]]},
-  "ハイキングリュック":{cols:5,caps:[20,22,24,26,29],
-    mask:["11111","11111","11111","11111"],
-    growth:[[3,4],[1,4],[0,4],[4,4],[3,5],[1,5],[2,5],[0,5],[2,4]]},
-  "パトロールパック":{cols:5,caps:[22,24,26,29,32],
-    mask:["11111","11111","11111","11111","11000"],
-    growth:[[4,4],[2,4],[4,5],[3,5],[0,5],[3,4],[2,5],[1,5],[0,6],[1,6]]},
-  "工事用バッグ":{cols:5,caps:[22,24,26,29,32],
-    mask:["11111","11111","11111","01111","01110"],
-    growth:[[3,5],[2,5],[4,4],[0,3],[1,5],[0,4],[4,5],[0,5],[0,6],[1,6]]},
-  "登山リュック":{cols:5,caps:[26,28,31,34,38],
-    mask:["11111","11111","11111","11111","11110","11000"],
-    growth:[[3,5],[2,5],[2,6],[4,4],[0,6],[2,7],[4,5],[0,7],[3,6],[1,7],[1,6],[4,6]]},
-  "軍用リュック":{cols:5,caps:[28,30,33,36,41],
-    mask:["11111","11111","11111","11111","11111","11100"],
-    growth:[[0,6],[2,6],[2,7],[4,5],[0,7],[1,6],[3,6],[3,5],[4,6],[1,7],[2,8],[0,8],[1,8]]},
-  "防水ドライバッグ":{cols:5,caps:[24,26,28,31,35],
-    mask:["11111","11111","11111","11111","11110"],
-    growth:[[3,5],[2,5],[3,6],[2,6],[1,6],[0,5],[0,6],[4,5],[1,5],[4,4],[4,6]]},
-  "フレームリュック":{cols:6,caps:[30,32,35,39,44],
-    mask:["111111","111111","111111","111111","111111"],
-    growth:[[3,5],[1,5],[3,6],[1,6],[2,5],[1,7],[4,6],[0,7],[2,6],[5,6],[5,5],[4,5],[0,6],[0,5]]},
-  "サバイバルパック":{cols:6,caps:[32,35,38,42,46],
-    mask:["111111","111111","111111","111111","111111","110000"],
-    growth:[[1,6],[3,5],[0,6],[5,5],[4,5],[2,5],[3,6],[1,7],[0,7],[5,6],[3,7],[2,7],[4,6],[2,6]]},
-  "遠征リュック":{cols:6,caps:[34,37,40,44,49],
-    mask:["111111","111111","111111","111111","111111","111100"],
-    growth:[[0,6],[2,6],[4,5],[4,6],[5,5],[3,6],[1,6],[0,7],[1,7],[2,7],[1,8],[2,8],[0,8],[3,7],[5,6]]},
-  "エクスペディションパック":{cols:6,caps:[38,41,45,49,55],
-    mask:["111111","111111","111111","111111","111111","111111","110000"],
-    growth:[[2,6],[2,7],[3,7],[1,7],[3,8],[2,8],[5,6],[2,9],[1,8],[4,6],[1,9],[0,7],[0,8],[3,6],[0,9],[4,7],[5,7]]},
-  "タイタンパック":{cols:6,caps:[40,43,47,52,58],
-    mask:["111111","111111","111111","111111","111111","111111","111100"],
-    growth:[[4,6],[1,7],[4,7],[4,8],[5,8],[0,7],[1,8],[3,7],[5,6],[3,8],[2,7],[0,8],[1,9],[2,8],[2,9],[3,9],[0,9],[5,7]]},
+  "小型バックパック": {cols:3,caps:[6,6,6,8,9],mask:["111","111"],growth:[[0,3],[1,3],[2,3]]},
+  "ウエストポーチ": {cols:5,caps:[8,9,9,9,12],mask:["11011","11011"],growth:[[2,1],[0,2],[1,2],[2,2]]},
+  "折りたたみバッグ": {cols:4,caps:[9,9,11,12,12],mask:["1110","1110","1110"],growth:[[3,0],[3,1],[3,2]]},
+  "ショルダーバッグ": {cols:3,caps:[10,11,12,12,15],mask:["111","111","110","110"],growth:[[2,2],[2,3],[0,5],[1,5],[2,5]]},
+  "トートバッグ": {cols:3,caps:[10,11,12,12,15],mask:["111","111","011","011"],growth:[[0,2],[0,3],[0,5],[1,5],[2,5]]},
+  "タクティカルバックパック": {cols:4,caps:[12,12,14,16,17],mask:["1111","1111","0000","1100","1100"],growth:[[2,3],[2,4],[3,3],[3,4],[0,2]]},
+  "デイパック": {cols:4,caps:[12,12,14,16,17],mask:["1100","1100","0000","1111","1111"],growth:[[2,0],[2,1],[3,0],[3,1],[0,2]]},
+  "レザーバッグ": {cols:4,caps:[14,15,17,18,20],mask:["1111","1111","1100","0000","0110","0110"],growth:[[2,2],[3,2],[1,3],[2,3],[0,3],[3,3]]},
+  "スカウトパック": {cols:4,caps:[15,16,18,20,22],mask:["1110","1111","1111","1111"],growth:[[3,0],[0,4],[1,4],[2,4],[3,4],[0,5],[1,5]]},
+  "キャンバスリュック": {cols:4,caps:[16,16,19,21,23],mask:["0110","0110","1111","1111","1111"],growth:[[0,5],[1,5],[2,5],[0,1],[3,5],[3,1],[0,0]]},
+  "ボストンバッグ": {cols:4,caps:[16,17,19,21,23],mask:["1111","1111","1111","0000","0110","0110"],growth:[[1,3],[2,3],[0,3],[3,3],[0,4],[3,4],[3,5]]},
+  "大型バックパック": {cols:4,caps:[18,19,21,23,26],mask:["1111","1111","1110","1110","0000","0110","0110"],growth:[[3,2],[3,3],[1,4],[2,4],[0,4],[3,4],[0,5],[3,5]]},
+  "医療リュック": {cols:4,caps:[18,19,21,23,26],mask:["1111","1111","1111","0000","1101","1101"],growth:[[0,3],[1,3],[2,3],[2,4],[2,5],[3,3],[0,6],[1,6]]},
+  "ハイキングリュック": {cols:5,caps:[20,22,24,26,29],mask:["01110","11111","11111","11111","00000","01100"],growth:[[1,6],[2,6],[0,0],[4,0],[1,4],[2,4],[3,4],[3,5],[3,6]]},
+  "パトロールパック": {cols:5,caps:[22,24,26,29,32],mask:["11111","11111","11111","11111","00000","11000"],growth:[[0,4],[1,4],[2,4],[2,5],[3,4],[3,5],[4,4],[4,5],[0,6],[1,6]]},
+  "工事用バッグ": {cols:5,caps:[22,24,26,29,32],mask:["11111","11111","11111","00000","11111","00000","00011"],growth:[[0,3],[4,3],[2,6],[1,3],[2,3],[0,5],[1,5],[2,7],[3,7],[4,7]]},
+  "登山リュック": {cols:6,caps:[26,28,31,34,38],mask:["001100","111111","111111","111111","000000","111111"],growth:[[1,0],[4,0],[0,4],[5,4],[1,4],[2,4],[3,4],[4,4],[1,6],[2,6],[3,6],[4,6]]},
+  "軍用リュック": {cols:6,caps:[28,30,33,36,41],mask:["111111","111111","111111","000000","111111","110011"],growth:[[2,5],[3,5],[0,3],[5,3],[2,3],[1,3],[3,3],[4,3],[0,6],[1,6],[2,6],[3,6],[4,6]]},
+  "防水ドライバッグ": {cols:5,caps:[24,26,28,31,35],mask:["11111","11111","11111","11111","00000","01100","01100"],growth:[[3,5],[3,6],[1,4],[2,4],[3,4],[0,4],[4,4],[1,7],[2,7],[3,7],[0,5]]},
+  "フレームリュック": {cols:6,caps:[30,32,35,39,44],mask:["011110","111111","111111","111111","000000","011110","011110"],growth:[[0,0],[5,0],[0,5],[0,6],[1,4],[5,5],[5,6],[2,4],[3,4],[0,4],[4,4],[5,4],[0,7],[1,7]]},
+  "サバイバルパック": {cols:6,caps:[32,35,38,42,46],mask:["111111","111111","111111","111111","000000","110011","110011"],growth:[[2,5],[3,5],[3,6],[2,6],[0,4],[5,4],[1,4],[2,4],[3,4],[4,4],[0,7],[1,7],[4,7],[5,7]]},
+  "遠征リュック": {cols:7,caps:[34,37,40,44,49],mask:["1111111","1111111","1111111","1111111","0000000","0011100","0011100"],growth:[[1,5],[1,6],[2,4],[5,5],[5,6],[3,4],[1,4],[4,4],[6,5],[6,6],[0,4],[5,4],[6,4],[0,5],[0,6]]},
+  "エクスペディションパック": {cols:7,caps:[38,41,45,49,55],mask:["1111111","1111111","1111111","1111111","0000000","1110011","1110011"],growth:[[3,5],[4,5],[3,6],[4,6],[0,4],[6,4],[1,4],[2,4],[3,4],[4,4],[5,4],[0,7],[1,7],[3,7],[4,7],[5,7],[6,7]]},
+  "タイタンパック": {cols:7,caps:[40,43,47,52,58],mask:["0011110","1111111","1111111","1111111","1111111","0000000","1100011","1100011"],growth:[[0,5],[6,5],[1,0],[3,6],[4,6],[3,7],[4,7],[1,5],[2,5],[4,5],[5,5],[3,5],[0,8],[1,8],[5,8],[6,8],[3,8],[4,8]]},
 };
 
 
@@ -4945,39 +4897,80 @@ function gridShapeBuild(cols,cellList){
   return {cols,rows,count:cells.size,cells};
 }
 
+/* 形状の妥当性（v2: 区画ルール）。バッグは「メイン収納＋ポケット群」の
+ * 区画（コンポーネント）で構成されるものとし、各区画は
+ *  - チャンキー: 外接矩形が縦横とも2以上かつ4マス以上、または
+ *  - スロット: 1xN / Nx1 の直線（N>=2。本体に沿ったスロット行を含む）
+ * のどちらかであること。チャンキー区画内では「先端マス」
+ * （直交隣接が1つだけのマス＝1個だけ飛び出た形）を禁止する。
+ * 区画同士は生地（空白）で離れていてよい（連結は要求しない）。 */
+function gridShapeComponents(shape){
+  const cols=shape.cols,cells=shape.cells;
+  const seen=new Set();
+  const comps=[];
+  for(const start of cells){
+    if(seen.has(start))continue;
+    const comp=[];
+    const queue=[start];
+    seen.add(start);
+    while(queue.length){
+      const cur=queue.pop();
+      comp.push(cur);
+      const x=cur%cols,y=Math.floor(cur/cols);
+      const ns=[[x+1,y],[x-1,y],[x,y+1],[x,y-1]];
+      for(const pair of ns){
+        const nx=pair[0],ny=pair[1];
+        if(nx<0||ny<0||nx>=cols)continue;
+        const n=ny*cols+nx;
+        if(cells.has(n)&&!seen.has(n)){seen.add(n);queue.push(n);}
+      }
+    }
+    comps.push(comp);
+  }
+  return comps;
+}
+
 function gridShapeIsValid(shape){
   const cols=shape.cols,cells=shape.cells;
   if(!cells.size)return false;
-  const rowCount={},colCount={};
-  for(const idx of cells){
+  const degree=(idx)=>{
     const x=idx%cols,y=Math.floor(idx/cols);
-    rowCount[y]=(rowCount[y]||0)+1;
-    colCount[x]=(colCount[x]||0)+1;
-  }
-  for(const y in rowCount)if(rowCount[y]===1)return false;
-  for(const x in colCount)if(colCount[x]===1)return false;
-  const start=cells.values().next().value;
-  const seen=new Set([start]);
-  const queue=[start];
-  while(queue.length){
-    const cur=queue.pop();
-    const x=cur%cols,y=Math.floor(cur/cols);
+    let n=0;
     const ns=[[x+1,y],[x-1,y],[x,y+1],[x,y-1]];
     for(const pair of ns){
       const nx=pair[0],ny=pair[1];
-      if(nx<0||ny<0||nx>=cols)continue;
-      const n=ny*cols+nx;
-      if(cells.has(n)&&!seen.has(n)){seen.add(n);queue.push(n);}
+      if(nx<0||ny<0)continue;
+      if(cells.has(ny*cols+nx))n++;
+    }
+    return n;
+  };
+  for(const comp of gridShapeComponents(shape)){
+    let minX=cols,maxX=-1,minY=Infinity,maxY=-1;
+    for(const idx of comp){
+      const x=idx%cols,y=Math.floor(idx/cols);
+      if(x<minX)minX=x;
+      if(x>maxX)maxX=x;
+      if(y<minY)minY=y;
+      if(y>maxY)maxY=y;
+    }
+    const w=maxX-minX+1,h=maxY-minY+1;
+    const isSlot=(w===1&&h>=2&&comp.length===h)||
+      (h===1&&w>=2&&comp.length===w);
+    const isChunky=w>=2&&h>=2&&comp.length>=4;
+    if(!isSlot&&!isChunky)return false;
+    if(!isSlot){
+      for(const idx of comp)if(degree(idx)===1)return false;
     }
   }
-  return seen.size===cells.size;
+  for(const idx of cells)if(degree(idx)===0)return false;
+  return true;
 }
 
 /* 形状を target マスまで拡張する（ポケット分・各種容量ボーナス用）。
- * 順序: 最終行を左→右に埋める → 以後は2行帯を2マス幅ブロック単位で
- * 左→右に埋める。途中で「行・列に1マスだけ」や非連結が生じたら、
- * 解消するまで次のマスも有効化する（切り上げは解消に必要な分だけ。
- * 底辺が右寄せのマスクでは橋渡しマスまで数マス要ることがある）。 */
+ * v2: 既存の区画には触らず、本体の下に生地1行を挟んで
+ * 「底ポケット帯」を2x2ブロック単位（左→右、帯ごと）で追加していく。
+ * 目標到達後、区画ルール（先端マス禁止など）に反する場合は
+ * ストリームを続けて解消する（切り上げは解消に必要な分だけ）。 */
 function extendGridShape(shape,target){
   const cols=shape.cols;
   const cells=new Set(shape.cells);
@@ -4993,15 +4986,8 @@ function extendGridShape(shape,target){
   if(cells.size>=want)return snapshot();
 
   const cand=[];
-  const rows0=shape.rows;
-  let lastMaxX=-1;
-  for(const idx of cells){
-    if(Math.floor(idx/cols)===rows0-1){
-      lastMaxX=Math.max(lastMaxX,idx%cols);
-    }
-  }
-  for(let x=lastMaxX+1;x<cols;x++)cand.push((rows0-1)*cols+x);
-  for(let by=rows0;by<rows0+80;by+=2){
+  const gapY=shape.rows+1;
+  for(let by=gapY;by<gapY+80;by+=2){
     for(let bx=0;bx<cols;bx+=2){
       cand.push(by*cols+bx);
       if(bx+1<cols)cand.push(by*cols+bx+1);
@@ -5010,9 +4996,13 @@ function extendGridShape(shape,target){
     }
   }
   let i=0;
-  while(cells.size<want&&i<cand.length){cells.add(cand[i]);i++;}
+  const skipExisting=()=>{
+    while(i<cand.length&&cells.has(cand[i]))i++;
+  };
+  skipExisting();
+  while(cells.size<want&&i<cand.length){cells.add(cand[i]);i++;skipExisting();}
   while(i<cand.length&&!gridShapeIsValid(snapshot())){
-    cells.add(cand[i]);i++;
+    cells.add(cand[i]);i++;skipExisting();
   }
   return snapshot();
 }
@@ -5941,6 +5931,32 @@ function renderInventoryGrid(
         ></button>
       `).join("");
 
+  // 区画（ポケット）ごとの枠。矩形に埋まった区画の外接矩形へ
+  // フレームを重ね、生地の上にポケットが付いている見た目にする。
+  const frames=shape
+    ? gridShapeComponents(shape).map(comp=>{
+        let minX=shape.cols,maxX=-1,minY=Infinity,maxY=-1;
+        for(const idx of comp){
+          const cx=idx%shape.cols,cy=Math.floor(idx/shape.cols);
+          if(cx<minX)minX=cx;
+          if(cx>maxX)maxX=cx;
+          if(cy<minY)minY=cy;
+          if(cy>maxY)maxY=cy;
+        }
+        const w=maxX-minX+1,h=maxY-minY+1;
+        if(comp.length!==w*h)return "";
+        return `
+          <div
+            class="efrSlotPocketFrame"
+            style="
+              grid-column:${minX+1}/span ${w};
+              grid-row:${minY+1}/span ${h};
+            "
+          ></div>
+        `;
+      }).join("")
+    : "";
+
   const cards=list.map((item,index)=>{
     const [w,h]=inventoryGridSize(item);
     const x=Number(item.gridX||0);
@@ -5975,13 +5991,14 @@ function renderInventoryGrid(
     used:inventoryGridUsed(list),
     html:`
       <div
-        class="efrSlotGrid"
+        class="efrSlotGrid${shape?" efrBagGrid":""}"
         style="
           --efr-grid-cols:${renderColumns};
           --efr-grid-rows:${layout.rows};
         "
       >
         ${cells}
+        ${frames}
         ${cards}
       </div>
     `
@@ -6111,7 +6128,7 @@ function repackLootIntoCarryShape(items){
 }
 
 function migrateBagGridMasks(){
-  if(!save||Number(save.bagGridMaskVersion||0)>=1)return false;
+  if(!save||Number(save.bagGridMaskVersion||0)>=2)return false;
 
   const lootSets=[];
   if(Array.isArray(save.stagedLoot)&&save.stagedLoot.length){
@@ -6128,7 +6145,7 @@ function migrateBagGridMasks(){
     });
   }
   if(!lootSets.length){
-    save.bagGridMaskVersion=1;
+    save.bagGridMaskVersion=2;
     return false;
   }
 
@@ -6169,7 +6186,7 @@ function migrateBagGridMasks(){
     }
   }
 
-  save.bagGridMaskVersion=1;
+  save.bagGridMaskVersion=2;
   if(changed){
     console.info(
       "[EFR] bag mask migration: staged loot repacked into mask shape"

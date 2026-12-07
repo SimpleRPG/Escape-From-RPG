@@ -688,8 +688,8 @@
     {name:"セラミックレギンス",facility:"workshop",level:5,cost:{"金属板":5,"ボルト":6,"鉄くず":5,"硬化樹脂材":1},make:()=>({name:"セラミックレギンス",kind:"armor",slotType:"legs",reduction:7,durability:140,maxDurability:140,slots:1,weight:3.3})},
     {name:"チタンレギンス",facility:"workshop",level:5,cost:{"金属板":5,"ボルト":6,"鉄くず":5,"チタン合金材":1},make:()=>({name:"チタンレギンス",kind:"armor",slotType:"legs",reduction:7,durability:150,maxDurability:150,slots:1,weight:3.1})},
     /* ===== 装備大量追加：バックパックレシピ ===== */
-    {name:"ウエストポーチ",facility:"workshop",level:1,cost:{"布":2,"革":1,"ボルト":1,"麻布":2},make:()=>({name:"ウエストポーチ",kind:"backpack",slotType:"backpack",capacity:8,gridCols:3,slots:2,weight:2.5})},
-    {name:"折りたたみバッグ",facility:"workshop",level:1,cost:{"布":3,"革":1,"ボルト":1,"帆布":1},make:()=>({name:"折りたたみバッグ",kind:"backpack",slotType:"backpack",capacity:9,gridCols:3,slots:2,weight:2.6})},
+    {name:"ウエストポーチ",facility:"workshop",level:1,cost:{"布":2,"革":1,"ボルト":1,"麻布":2},make:()=>({name:"ウエストポーチ",kind:"backpack",slotType:"backpack",capacity:8,gridCols:5,slots:2,weight:2.5})},
+    {name:"折りたたみバッグ",facility:"workshop",level:1,cost:{"布":3,"革":1,"ボルト":1,"帆布":1},make:()=>({name:"折りたたみバッグ",kind:"backpack",slotType:"backpack",capacity:9,gridCols:4,slots:2,weight:2.6})},
     {name:"ショルダーバッグ",facility:"workshop",level:1,cost:{"布":3,"革":1,"ボルト":1,"デニム布":1},make:()=>({name:"ショルダーバッグ",kind:"backpack",slotType:"backpack",capacity:10,gridCols:3,slots:2,weight:2.7})},
     {name:"トートバッグ",facility:"workshop",level:1,cost:{"布":3,"革":1,"ボルト":1,"ナイロン布":2},make:()=>({name:"トートバッグ",kind:"backpack",slotType:"backpack",capacity:10,gridCols:3,slots:2,weight:2.7})},
     {name:"デイパック",facility:"workshop",level:1,cost:{"布":3,"革":1,"ボルト":1,"防水布":1},make:()=>({name:"デイパック",kind:"backpack",slotType:"backpack",capacity:12,gridCols:4,slots:2,weight:2.9})},
@@ -702,13 +702,13 @@
     {name:"工事用バッグ",facility:"workshop",level:3,cost:{"布":4,"革":2,"ボルト":2,"ヒンジ":1,"金属フレーム":1},make:()=>({name:"工事用バッグ",kind:"backpack",slotType:"backpack",capacity:22,gridCols:5,slots:3,weight:4.1})},
     {name:"パトロールパック",facility:"workshop",level:3,cost:{"布":4,"革":2,"ボルト":2,"取っ手":2,"補強ベルト":1},make:()=>({name:"パトロールパック",kind:"backpack",slotType:"backpack",capacity:22,gridCols:5,slots:3,weight:4.1})},
     {name:"防水ドライバッグ",facility:"workshop",level:3,cost:{"布":4,"革":2,"ボルト":2,"合成皮革":1,"防水布":1},make:()=>({name:"防水ドライバッグ",kind:"backpack",slotType:"backpack",capacity:24,gridCols:5,slots:3,weight:4.4})},
-    {name:"登山リュック",facility:"workshop",level:3,cost:{"布":4,"革":3,"ボルト":2,"皮革シート":1,"収納ポーチ":1},make:()=>({name:"登山リュック",kind:"backpack",slotType:"backpack",capacity:26,gridCols:5,slots:3,weight:4.6})},
-    {name:"軍用リュック",facility:"workshop",level:3,cost:{"布":5,"革":3,"ボルト":3,"補強ベルト":2,"皮革シート":1},make:()=>({name:"軍用リュック",kind:"backpack",slotType:"backpack",capacity:28,gridCols:5,slots:3,weight:4.9})},
+    {name:"登山リュック",facility:"workshop",level:3,cost:{"布":4,"革":3,"ボルト":2,"皮革シート":1,"収納ポーチ":1},make:()=>({name:"登山リュック",kind:"backpack",slotType:"backpack",capacity:26,gridCols:6,slots:3,weight:4.6})},
+    {name:"軍用リュック",facility:"workshop",level:3,cost:{"布":5,"革":3,"ボルト":3,"補強ベルト":2,"皮革シート":1},make:()=>({name:"軍用リュック",kind:"backpack",slotType:"backpack",capacity:28,gridCols:6,slots:3,weight:4.9})},
     {name:"フレームリュック",facility:"workshop",level:4,cost:{"布":5,"革":3,"ボルト":3,"麻布":1,"ナイロン布":1,"金属フレーム":1},make:()=>({name:"フレームリュック",kind:"backpack",slotType:"backpack",capacity:30,gridCols:6,slots:3,weight:5.1})},
     {name:"サバイバルパック",facility:"workshop",level:4,cost:{"布":5,"革":3,"ボルト":3,"帆布":1,"補強ストラップ":1,"金属フレーム":1},make:()=>({name:"サバイバルパック",kind:"backpack",slotType:"backpack",capacity:32,gridCols:6,slots:3,weight:5.3})},
-    {name:"遠征リュック",facility:"workshop",level:4,cost:{"布":5,"革":3,"ボルト":3,"デニム布":2,"合成皮革":1,"金属フレーム":1},make:()=>({name:"遠征リュック",kind:"backpack",slotType:"backpack",capacity:34,gridCols:6,slots:3,weight:5.6})},
-    {name:"エクスペディションパック",facility:"workshop",level:4,cost:{"布":6,"革":3,"ボルト":3,"ナイロン布":1,"デニム布":1,"金属フレーム":1},make:()=>({name:"エクスペディションパック",kind:"backpack",slotType:"backpack",capacity:38,gridCols:6,slots:3,weight:6.1})},
-    {name:"タイタンパック",facility:"workshop",level:4,cost:{"布":6,"革":4,"ボルト":3,"防水布":1,"ロープ":1,"金属フレーム":1},make:()=>({name:"タイタンパック",kind:"backpack",slotType:"backpack",capacity:40,gridCols:6,slots:3,weight:6.3})},
+    {name:"遠征リュック",facility:"workshop",level:4,cost:{"布":5,"革":3,"ボルト":3,"デニム布":2,"合成皮革":1,"金属フレーム":1},make:()=>({name:"遠征リュック",kind:"backpack",slotType:"backpack",capacity:34,gridCols:7,slots:3,weight:5.6})},
+    {name:"エクスペディションパック",facility:"workshop",level:4,cost:{"布":6,"革":3,"ボルト":3,"ナイロン布":1,"デニム布":1,"金属フレーム":1},make:()=>({name:"エクスペディションパック",kind:"backpack",slotType:"backpack",capacity:38,gridCols:7,slots:3,weight:6.1})},
+    {name:"タイタンパック",facility:"workshop",level:4,cost:{"布":6,"革":4,"ボルト":3,"防水布":1,"ロープ":1,"金属フレーム":1},make:()=>({name:"タイタンパック",kind:"backpack",slotType:"backpack",capacity:40,gridCols:7,slots:3,weight:6.3})},
   ];
 
   const AMMO_TIER_RULES=Object.freeze({
