@@ -139,7 +139,7 @@
   const REQUIRED_TREE_EXPEDITIONS=3;
   const TREE_WOOD_YIELD=3;
   const LEGACY_SEED_NAME="野菜の種";
-  function makeCrop(label,seedName,icon,seasons,days,regrowDays,baseValue){
+  function makeCrop(label,seedName,icon,seasons,days,regrowDays,baseValue,size){
     return Object.freeze({
       label,
       seedName,
@@ -160,8 +160,8 @@
         waterRestore:0,
         weight:.25,
         slots:1,
-        gridW:1,
-        gridH:1
+        gridW:size?size[0]:1,
+        gridH:size?size[1]:1
       })
     });
   }
@@ -169,41 +169,41 @@
   const FARM_SEASONS=Object.freeze(["春","夏","秋","冬"]);
 
   const CROP=Object.freeze({
-    wheat:makeCrop("小麦","小麦の種","🌾",["夏","秋"],4,0,10),
-    carrot:makeCrop("ニンジン","ニンジンの種","🥕",["春"],3,0,15),
+    wheat:makeCrop("小麦","小麦の種","🌾",["夏","秋"],4,0,10,[1,2]),
+    carrot:makeCrop("ニンジン","ニンジンの種","🥕",["春"],3,0,15,[1,2]),
     potato:makeCrop("ジャガイモ","ジャガイモの種","🥔",["春"],6,0,15),
     tomato:makeCrop("トマト","トマトの種","🍅",["夏"],11,4,20),
-    corn:makeCrop("トウモロコシ","トウモロコシの種","🌽",["夏","秋"],14,4,20),
+    corn:makeCrop("トウモロコシ","トウモロコシの種","🌽",["夏","秋"],14,4,20,[1,2]),
     strawberry:makeCrop("イチゴ","イチゴの種","🍓",["春"],8,3,25),
     cabbage:makeCrop("キャベツ","キャベツの種","🥬",["春"],6,0,20),
-    melon:makeCrop("メロン","メロンの種","🍈",["夏"],12,0,35),
+    melon:makeCrop("メロン","メロンの種","🍈",["夏"],12,0,35,[2,2]),
     blueberry:makeCrop("ブルーベリー","ブルーベリーの種","🫐",["夏"],9,3,25),
-    pumpkin:makeCrop("カボチャ","カボチャの種","🎃",["秋"],13,0,40),
-    eggplant:makeCrop("ナス","ナスの種","🍆",["秋"],8,4,30),
+    pumpkin:makeCrop("カボチャ","カボチャの種","🎃",["秋"],13,0,40,[2,2]),
+    eggplant:makeCrop("ナス","ナスの種","🍆",["秋"],8,4,30,[1,2]),
     cranberry:makeCrop("クランベリー","クランベリーの種","🫐",["秋"],10,3,30),
     bluejazz:makeCrop("ブルージャズ","ブルージャズの種","💠",["春"],7,0,8),
-    cauliflower:makeCrop("カリフラワー","カリフラワーの種","☁️",["春"],12,0,22),
+    cauliflower:makeCrop("カリフラワー","カリフラワーの種","☁️",["春"],12,0,22,[2,1]),
     coffeebean:makeCrop("コーヒー豆","コーヒーの種","☕",["春","夏"],10,2,8),
     garlic:makeCrop("ニンニク","ニンニクの種","🧄",["春"],4,0,8),
     greenbean:makeCrop("サヤエンドウ","サヤエンドウの種","🫛",["春"],10,3,8),
-    kale:makeCrop("ケール","ケールの種","🥬",["春"],6,0,14),
-    parsnip:makeCrop("パースニップ","パースニップの種","🥖",["春"],4,0,8),
-    rhubarb:makeCrop("ルバーブ","ルバーブの種","🍡",["春"],13,0,28),
+    kale:makeCrop("ケール","ケールの種","🥬",["春"],6,0,14,[2,1]),
+    parsnip:makeCrop("パースニップ","パースニップの種","🥖",["春"],4,0,8,[1,2]),
+    rhubarb:makeCrop("ルバーブ","ルバーブの種","🍡",["春"],13,0,28,[1,2]),
     tulip:makeCrop("チューリップ","チューリップの種","🌷",["春"],6,0,8),
-    unmilledrice:makeCrop("玄米","玄米の種","🍚",["春"],8,0,8),
+    unmilledrice:makeCrop("玄米","玄米の種","🍚",["春"],8,0,8,[2,1]),
     hops:makeCrop("ホップ","ホップの種","🍀",["夏"],11,1,8),
     hotpepper:makeCrop("トウガラシ","トウガラシの種","🌶️",["夏"],5,3,8),
     poppy:makeCrop("ポピー","ポピーの種","🌺",["夏"],7,0,18),
     radish:makeCrop("ラディッシュ","ラディッシュの種","🔴",["夏"],6,0,11),
-    redcabbage:makeCrop("赤キャベツ","赤キャベツの種","🟣",["夏"],9,0,32),
+    redcabbage:makeCrop("赤キャベツ","赤キャベツの種","🟣",["夏"],9,0,32,[2,1]),
     starfruit:makeCrop("スターフルーツ","スターフルーツの種","⭐",["夏"],13,0,60),
     summerspangle:makeCrop("サマースパングル","サマースパングルの種","🌼",["夏"],8,0,11),
     summersquash:makeCrop("サマースクワッシュ","サマースクワッシュの種","🥒",["夏"],6,3,8),
-    sunflower:makeCrop("ヒマワリ","ヒマワリの種","🌻",["夏","秋"],8,0,10),
-    amaranth:makeCrop("アマランサス","アマランサスの種","🌸",["秋"],7,0,19),
+    sunflower:makeCrop("ヒマワリ","ヒマワリの種","🌻",["夏","秋"],8,0,10,[1,2]),
+    amaranth:makeCrop("アマランサス","アマランサスの種","🌸",["秋"],7,0,19,[1,2]),
     artichoke:makeCrop("アーティチョーク","アーティチョークの種","🫒",["秋"],8,0,20),
     beet:makeCrop("ビーツ","ビーツの種","🍒",["秋"],6,0,12),
-    bokchoy:makeCrop("チンゲンサイ","チンゲンサイの種","🌱",["秋"],4,0,10),
+    bokchoy:makeCrop("チンゲンサイ","チンゲンサイの種","🌱",["秋"],4,0,10,[2,1]),
     broccoli:makeCrop("ブロッコリー","ブロッコリーの種","🥦",["秋"],8,4,9),
     fairyrose:makeCrop("フェアリーローズ","フェアリーローズの種","🌹",["秋"],12,0,36),
     grape:makeCrop("ブドウ","ブドウの種","🍇",["秋"],10,3,10),
@@ -211,11 +211,11 @@
     powdermelon:makeCrop("パウダーメロン","パウダーメロンの種","❄️",["冬"],7,0,8),
     ancientfruit:makeCrop("古代のフルーツ","古代の種","🔮",["春","夏","秋"],28,7,60),
     cactusfruit:makeCrop("サボテンフルーツ","サボテンの種","🌵",["夏","秋"],12,3,9),
-    pineapple:makeCrop("パイナップル","パイナップルの種","🍍",["夏"],14,7,38),
+    pineapple:makeCrop("パイナップル","パイナップルの種","🍍",["夏"],14,7,38,[1,2]),
     sweetgemberry:makeCrop("スイートジェムベリー","スイートジェムベリーの種","💎",["秋"],24,0,60),
     taroroot:makeCrop("タロイモの根","タロイモの根の種","🌱",["夏"],10,0,12),
     tealeaves:makeCrop("茶葉","茶の種","🍵",["春","夏","秋"],20,1,8),
-    daikon:makeCrop("大根","大根の種","🧊",["冬"],7,0,20),
+    daikon:makeCrop("大根","大根の種","🧊",["冬"],7,0,20,[1,2]),
     hakusai:makeCrop("白菜","白菜の種","🥗",["冬"],10,0,25),
     spinach:makeCrop("ほうれん草","ほうれん草の種","🌿",["冬"],5,3,20),
     negi:makeCrop("ネギ","ネギの種","🎍",["冬"],6,4,18),
@@ -224,7 +224,7 @@
   const FRUIT_TREES=Object.freeze({
     cherry:Object.freeze({
       name:"サクランボの木",icon:"🍒",
-      fruitName:"サクランボ",saplingName:"サクランボの苗木",
+      fruitName:"サクランボ",harvestName:"サクランボ",saplingName:"サクランボの苗木",
       saplingBaseValue:50,season:"春",growthDays:28,baseValue:25,
       harvestItem:Object.freeze({
         name:"サクランボ",kind:"heal",value:15,
@@ -234,7 +234,7 @@
     }),
     orange:Object.freeze({
       name:"オレンジの木",icon:"🍊",
-      fruitName:"オレンジ",saplingName:"オレンジの苗木",
+      fruitName:"オレンジ",harvestName:"オレンジ",saplingName:"オレンジの苗木",
       saplingBaseValue:50,season:"夏",growthDays:28,baseValue:25,
       harvestItem:Object.freeze({
         name:"オレンジ",kind:"heal",value:15,
@@ -244,7 +244,7 @@
     }),
     peach:Object.freeze({
       name:"モモの木",icon:"🍑",
-      fruitName:"モモ",saplingName:"モモの苗木",
+      fruitName:"モモ",harvestName:"モモ",saplingName:"モモの苗木",
       saplingBaseValue:50,season:"夏",growthDays:28,baseValue:25,
       harvestItem:Object.freeze({
         name:"モモ",kind:"heal",value:15,
@@ -254,7 +254,7 @@
     }),
     apple:Object.freeze({
       name:"リンゴの木",icon:"🍎",
-      fruitName:"リンゴ",saplingName:"リンゴの苗木",
+      fruitName:"リンゴ",harvestName:"リンゴ",saplingName:"リンゴの苗木",
       saplingBaseValue:50,season:"秋",growthDays:28,baseValue:30,
       harvestItem:Object.freeze({
         name:"リンゴ",kind:"heal",value:15,
@@ -264,7 +264,7 @@
     }),
     pomegranate:Object.freeze({
       name:"ザクロの木",icon:"🔴",
-      fruitName:"ザクロ",saplingName:"ザクロの苗木",
+      fruitName:"ザクロ",harvestName:"ザクロ",saplingName:"ザクロの苗木",
       saplingBaseValue:50,season:"秋",growthDays:28,baseValue:30,
       harvestItem:Object.freeze({
         name:"ザクロ",kind:"heal",value:15,
@@ -274,7 +274,7 @@
     }),
     apricot:Object.freeze({
       name:"アプリコットの木",icon:"🟠",
-      fruitName:"アプリコット",saplingName:"アプリコットの苗木",
+      fruitName:"アプリコット",harvestName:"アプリコット",saplingName:"アプリコットの苗木",
       saplingBaseValue:50,season:"春",growthDays:28,baseValue:20,
       harvestItem:Object.freeze({
         name:"アプリコット",kind:"heal",value:15,
@@ -284,17 +284,17 @@
     }),
     banana:Object.freeze({
       name:"バナナの木",icon:"🍌",
-      fruitName:"バナナ",saplingName:"バナナの苗木",
+      fruitName:"バナナ",harvestName:"バナナ",saplingName:"バナナの苗木",
       saplingBaseValue:50,season:"夏",growthDays:28,baseValue:30,
       harvestItem:Object.freeze({
         name:"バナナ",kind:"heal",value:15,
         foodRestore:25,waterRestore:0,weight:.25,
-        slots:1,gridW:1,gridH:1,farmBaseValue:30
+        slots:1,gridW:1,gridH:2,farmBaseValue:30
       })
     }),
     mango:Object.freeze({
       name:"マンゴーの木",icon:"🥭",
-      fruitName:"マンゴー",saplingName:"マンゴーの苗木",
+      fruitName:"マンゴー",harvestName:"マンゴー",saplingName:"マンゴーの苗木",
       saplingBaseValue:50,season:"夏",growthDays:28,baseValue:28,
       harvestItem:Object.freeze({
         name:"マンゴー",kind:"heal",value:15,

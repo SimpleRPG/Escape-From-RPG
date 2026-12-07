@@ -1566,3 +1566,329 @@ button:active{
   border:1px solid #303640;
   border-radius:6px;
 }
+
+/* INSPECT LAYOUT A (ROW SPLIT) 2026-12-07 (Kiria decision):
+   Top half = player, bottom half = enemy (for containers the
+   bottom half is the contents at full width). In each half the
+   LEFT is equipment as a narrow vertical strip (slots stacked
+   vertically in humanoid order: head, chest, legs, weapons,
+   backpack) and the RIGHT is the bag, kept wide (bag capacities
+   grew in the same update, so width goes to the bag).
+   A thin divider row with the opponent name + capacity bar
+   sits between the halves (.raidInspectDivider).
+   Cell size stays the unified --efr-cell-size (shrunk globally
+   to 26/32/36px on the same day); no per-screen override. */
+#inventoryPanel.efrRaidInventoryModal .raidInspectGrid{
+  grid-template-columns:92px minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);
+}
+#inventoryPanel.efrRaidInventoryModal .raidInspectGrid.efrLootOpen{
+  grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);
+}
+#inventoryPanel.efrRaidInventoryModal .raidInspectEquipment{
+  grid-column:1;
+  grid-row:1;
+  /* A案の縦帯では内側スクロールで吸収するため、旧レイアウト用
+     の min-height:min-content（行をはみ出させる設定）を解除する。 */
+  min-height:0;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInspectBag{
+  grid-column:2;
+  grid-row:1;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInspectDivider{
+  grid-column:1 / -1;
+  grid-row:2;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-height:22px;
+  padding:2px 8px;
+  background:#1a212b;
+  border:1px solid #39424f;
+  border-radius:8px;
+  font-size:11px;
+  color:#dbe2ea;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInspectDivider strong{
+  flex:0 1 auto;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInspectDividerBar{
+  flex:1 1 auto;
+  height:6px;
+  background:#0d1116;
+  border-radius:3px;
+  overflow:hidden;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInspectDividerBar i{
+  display:block;
+  height:100%;
+  width:0%;
+  background:#6aa9e9;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInspectDivider span{
+  flex:0 0 auto;
+  color:#9fb0c1;
+  font-size:10px;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInspectLootGear{
+  grid-column:1;
+  grid-row:3;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInspectContainer{
+  grid-column:2;
+  grid-row:3;
+  max-height:none;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectGrid.efrLootOpen:not(.efrGearOpen)
+.raidInspectContainer{
+  grid-column:1 / -1;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInventoryGridArea,
+#inventoryPanel.efrRaidInventoryModal .raidContainerGridArea,
+#inventoryPanel.efrRaidInventoryModal .raidLootGearGridArea{
+  flex:1 1 auto;
+  min-height:0;
+  max-height:none;
+  overflow:auto;
+}
+/* Equipment strip: slots in a single vertical column, compact.
+   The base .equipmentSlots uses a 3-col humanoid area template
+   (status screen); the strip overrides it with a 1-col stack in
+   humanoid order (head, chest, legs, weapon1, weapon2, backpack). */
+#inventoryPanel.efrRaidInventoryModal .equipmentSlots{
+  grid-template-columns:minmax(0,1fr);
+  grid-template-areas:
+    "head"
+    "chest"
+    "legs"
+    "weapon1"
+    "weapon2"
+    "backpack";
+  gap:4px;
+  flex:1 1 auto;
+  min-height:0;
+  overflow:auto;
+}
+#inventoryPanel.efrRaidInventoryModal .equipmentSlot{
+  min-height:0;
+  padding:3px 4px;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInventoryStatus{
+  font-size:10px;
+  line-height:1.4;
+}
+/* Enemy gear strip: slot rows instead of grid cells. */
+#inventoryPanel.efrRaidInventoryModal .efrGearSlotList{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+}
+#inventoryPanel.efrRaidInventoryModal .efrGearSlotRow{
+  width:auto;
+  height:auto;
+  aspect-ratio:auto;
+  display:flex;
+  align-items:center;
+  flex:0 0 auto;
+  padding:3px 4px;
+}
+#inventoryPanel.efrRaidInventoryModal .efrGearSlotRow>div{
+  min-width:0;
+  display:flex;
+  align-items:center;
+  gap:4px;
+  font-size:10px;
+  line-height:1.3;
+  overflow:hidden;
+}
+#inventoryPanel.efrRaidInventoryModal .efrGearSlotRow .efrItemIcon{
+  flex:0 0 auto;
+}
+#inventoryPanel.efrRaidInventoryModal .efrGearSlotRow .efrItemIcon img{
+  max-width:56px;
+  max-height:36px;
+  width:auto;
+  height:auto;
+}
+
+/* INSPECT IMPROVEMENTS (2-5) + STRIP FIXES 2026-12-07:
+   2) Rarity frame colors on every inspect surface (same palette
+      as loot cells / bag items: 1 gray, 2 green, 3 blue,
+      4 purple, 5 gold) + a glow on 4/5 so high rarity pops.
+   3) Drag cell highlights (placeable bright / blocked dimmed).
+   4) Enemy gear power-diff badges (▲▼).
+   5) Bag sort (repack) button.
+   Strip fixes: status cards become compact single-column rows
+   in the narrow equipment strip; gear-strip sub-label hidden. */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectEquipment .raidEquipHint,
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectEquipment .raidInspectSummaryNote,
+#inventoryPanel.efrRaidInventoryModal #lootGearSub{
+  display:none;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInventoryStatus{
+  grid-template-columns:minmax(0,1fr);
+  gap:3px;
+  padding:4px 4px 0;
+  flex:0 1 auto;
+  max-height:42%;
+  overflow:auto;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInventoryStatusCard{
+  min-height:0;
+  padding:2px 5px;
+  display:flex;
+  align-items:baseline;
+  gap:4px;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInventoryStatusCard span{
+  font-size:8px;
+  white-space:nowrap;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInventoryStatusCard strong{
+  margin-top:0;
+  font-size:10px;
+}
+#inventoryPanel.efrRaidInventoryModal .raidInventoryStatusCard small,
+#inventoryPanel.efrRaidInventoryModal .raidInventoryStatusCard i{
+  display:none;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectLootGear .raidInspectSectionHead{
+  flex-wrap:nowrap;
+  min-height:0;
+  padding:4px 5px;
+  gap:3px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectLootGear .raidInventoryCount{
+  font-size:10px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectLootGear .efrInspectHeadTitle{
+  flex:1 1 auto;
+  min-width:0;
+  overflow:hidden;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectLootGear .efrInspectHeadTitle strong{
+  display:block;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectLootGear .efrInspectCollapseBtn{
+  min-height:20px;
+  padding:1px 4px;
+}
+#inventoryPanel.efrRaidInventoryModal .efrInspectHeadTitle strong{
+  font-size:11px;
+  white-space:nowrap;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectContainer .raidInspectSectionHead{
+  flex-wrap:wrap;
+  row-gap:4px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectContainer .lootHeaderActions{
+  flex-wrap:wrap;
+  row-gap:4px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectContainer .lootHeaderActions button{
+  flex:0 1 auto;
+}
+#inventoryPanel.efrRaidInventoryModal .efrInspectSortBtn{
+  flex:0 0 auto;
+  min-height:26px;
+  padding:3px 9px;
+  font-size:11px;
+  background:#232b35;
+  color:#dbe2ea;
+  border:1px solid #39424f;
+  border-radius:7px;
+}
+/* 2) rarity frames: equipment slots + enemy gear rows */
+#inventoryPanel.efrRaidInventoryModal .equipmentSlot.efrRarity1,
+#inventoryPanel.efrRaidInventoryModal .efrGearSlotRow.efrLootRarity1{
+  border-color:#c2c8d0;
+}
+#inventoryPanel.efrRaidInventoryModal .equipmentSlot.efrRarity2,
+#inventoryPanel.efrRaidInventoryModal .efrGearSlotRow.efrLootRarity2{
+  border-color:#78d69a;
+}
+#inventoryPanel.efrRaidInventoryModal .equipmentSlot.efrRarity3,
+#inventoryPanel.efrRaidInventoryModal .efrGearSlotRow.efrLootRarity3{
+  border-color:#66b9ff;
+}
+#inventoryPanel.efrRaidInventoryModal .equipmentSlot.efrRarity4,
+#inventoryPanel.efrRaidInventoryModal .efrGearSlotRow.efrLootRarity4{
+  border-color:#c18cff;
+}
+#inventoryPanel.efrRaidInventoryModal .equipmentSlot.efrRarity5,
+#inventoryPanel.efrRaidInventoryModal .efrGearSlotRow.efrLootRarity5{
+  border-color:#ffd06b;
+}
+/* 2) high-rarity glow across all modal item surfaces */
+#inventoryPanel.efrRaidInventoryModal .efrRarity4,
+#inventoryPanel.efrRaidInventoryModal .efrLootRarity4{
+  box-shadow:0 0 7px rgba(193,140,255,.55);
+}
+#inventoryPanel.efrRaidInventoryModal .efrRarity5,
+#inventoryPanel.efrRaidInventoryModal .efrLootRarity5{
+  box-shadow:0 0 10px rgba(255,208,107,.8);
+}
+/* 3) drag cell highlights */
+#inventoryPanel.efrRaidInventoryModal .efrSlotCell.efrCellPlaceable{
+  background:rgba(104,211,145,.30) !important;
+  box-shadow:inset 0 0 0 1px rgba(104,211,145,.85);
+}
+#inventoryPanel.efrRaidInventoryModal .efrSlotCell.efrCellBlocked{
+  background:rgba(8,9,11,.62) !important;
+}
+/* Section visibility: the generic .hidden (0,1,0) loses to the
+   sections' own display:flex rule (1,2,0), so hidden sections
+   kept rendering (e.g. the gear strip under a container's
+   full-width loot panel). Re-assert it at section scope. */
+#inventoryPanel.efrRaidInventoryModal .raidInspectSection.hidden,
+#inventoryPanel.efrRaidInventoryModal .raidInspectDivider.hidden{
+  display:none;
+}
+/* Loot cells in the modal: the shared .efrLootGrid rule gives
+   cells aspect-ratio:1/1, which makes a multi-row item's box
+   as tall as its width span and overlap the row below (exposed
+   by the smaller cells + larger item footprints). The modal
+   sizes cells by their grid span instead. */
+#inventoryPanel.efrRaidInventoryModal
+.raidContainerGridArea .efrLootCell{
+  aspect-ratio:auto;
+  align-self:stretch;
+}
+/* 4) enemy gear power diff */
+#inventoryPanel.efrRaidInventoryModal .efrGearSlotRow>div{
+  flex:1 1 auto;
+}
+#inventoryPanel.efrRaidInventoryModal .efrGearDiff{
+  flex:0 0 auto;
+  font-size:10px;
+  font-weight:700;
+  padding:1px 4px;
+  border-radius:4px;
+  background:#12171d;
+}
+#inventoryPanel.efrRaidInventoryModal .efrGearDiffUp{
+  color:#7ee2a0;
+}
+#inventoryPanel.efrRaidInventoryModal .efrGearDiffDown{
+  color:#e88a8a;
+}
+#inventoryPanel.efrRaidInventoryModal .efrGearDiffEven{
+  color:#9fb0c1;
+}

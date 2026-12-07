@@ -232,6 +232,12 @@
 
           <button
             type="button"
+            id="raidBagSortBtn"
+            class="efrInspectSortBtn"
+          >整理</button>
+
+          <button
+            type="button"
             class="efrInspectCollapseBtn"
             data-collapse-toggle
             aria-expanded="true"
@@ -242,6 +248,45 @@
         <div
           id="inventoryContents"
           class="lootContents raidInventoryGridArea"
+        ></div>
+      </section>
+
+      <div
+        id="inspectDivider"
+        class="raidInspectDivider hidden"
+      >
+        <strong id="inspectDividerName"></strong>
+        <div class="raidInspectDividerBar"><i id="inspectDividerFill"></i></div>
+        <span id="inspectDividerText"></span>
+      </div>
+
+      <section
+        id="lootGearPanel"
+        class="raidInspectSection raidInspectLootGear hidden"
+      >
+        <div class="raidInspectSectionHead">
+          <div class="efrInspectHeadTitle" data-collapse-toggle>
+            <strong>敵の装備</strong>
+            <small id="lootGearSub">敵の武器・防具・バッグ</small>
+          </div>
+
+          <strong
+            id="lootGearCount"
+            class="raidInventoryCount"
+          ></strong>
+
+          <button
+            type="button"
+            class="efrInspectCollapseBtn"
+            data-collapse-toggle
+            aria-expanded="true"
+            aria-label="敵の装備を開閉"
+          >⌃</button>
+        </div>
+
+        <div
+          id="lootGearContents"
+          class="lootContents raidLootGearGridArea"
         ></div>
       </section>
 
