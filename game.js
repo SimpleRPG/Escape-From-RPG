@@ -4300,6 +4300,10 @@ function equipLootItemFromSource(item,slot){
   }
 
   const temporaryItem=cloneItem(item);
+
+  // 装備側へ渡るクローンに、敵装備の印は持ち込まない。
+  delete temporaryItem.enemyGearSlot;
+
   player.loot.push(temporaryItem);
 
   // ドラッグで特定の装備枠へ落とした時は、その枠へ装備する
@@ -4625,6 +4629,10 @@ function collectLootItemFromSource(item){
     // クローン前に消す（失敗しても同一参照の判定は残る）。
     delete item.enemyWornBag;
   }
+
+  // 敵装備の印も、クローンが持ち物側へ渡る前に消す（上の
+  // enemyWornBag と同じ作法）。
+  delete item.enemyGearSlot;
 
   if(!addToBackpack(item)){
     return false;
@@ -10863,9 +10871,19 @@ function enemyGearLootItems(enemy){
   if(!gear)return [];
 
   const items=[];
-  if(gear.weapon)items.push(gear.weapon);
+  // 武器・防具にも装備バッグの enemyWornBag と同じ理由で印を付ける
+  // （スナップショット復元後は gear との参照同一性が崩れるため、
+  // 調査画面の装備／バッグ振り分けを品側の印でも判定できるように）。
+  // 印はルート先を離れる時に消す（removeLootFromSource 等）。
+  if(gear.weapon){
+    gear.weapon.enemyGearSlot="weapon";
+    items.push(gear.weapon);
+  }
   for(const slot of ["head","chest","legs"]){
-    if(gear.armor?.[slot])items.push(gear.armor[slot]);
+    if(gear.armor?.[slot]){
+      gear.armor[slot].enemyGearSlot=slot;
+      items.push(gear.armor[slot]);
+    }
   }
   if(gear.backpack){
     // 中身はバッグ自身に持たせる（「バッグごと入れ替え」で中身
@@ -11443,6 +11461,85 @@ function isEnemyWornBag(source,item){
 }
 
 /*
+ * その品が、ルート先の敵が身につけていた装備そのものか。
+ * 装備バッグは isEnemyWornBag 側で判定し、ここでは "backpack" を
+ * 返す。死体の直下の品だけが対象で、バッグの中身やポケットの品
+ * （死体プロファイルの抽選で出た装備品を含む）は対象外。
+ * 参照同一性が崩れるスナップショット復元後は、enemyGearLootItems
+ * が付けた enemyGearSlot の印で判定する。
+ */
+function enemyGearSlotFor(source,item){
+  if(
+    !source ||
+    !item ||
+    !(source.dead===true||source.corpse===true) ||
+    !Array.isArray(source.loot) ||
+    !source.loot.includes(item)
+  ){
+    return null;
+  }
+
+  if(isEnemyWornBag(source,item)){
+    return "backpack";
+  }
+
+  const gear=source.gear;
+
+  if(gear){
+    if(gear.weapon && gear.weapon===item){
+      return "weapon";
+    }
+
+    for(const slot of ["head","chest","legs"]){
+      if(gear.armor?.[slot]===item){
+        return slot;
+      }
+    }
+  }
+
+  const marked=item.enemyGearSlot;
+
+  if(
+    marked==="weapon" ||
+    marked==="head" ||
+    marked==="chest" ||
+    marked==="legs"
+  ){
+    return marked;
+  }
+
+  return null;
+}
+
+/*
+ * 調査画面の表示グループ（敵の死体のみ）。
+ * "gear"=敵の装備、"bag"=装備バッグの中身、"other"=それ以外
+ * （ポケットの品）。死体でないルート先では null を返し、従来の
+ * 一括表示にする。
+ */
+function lootGroupKeyFor(source,item,wornBag){
+  if(enemyGearSlotFor(source,item)){
+    return "gear";
+  }
+
+  if(
+    wornBag &&
+    findBagOwner(source,item)===wornBag
+  ){
+    return "bag";
+  }
+
+  if(
+    source &&
+    (source.dead===true||source.corpse===true)
+  ){
+    return "other";
+  }
+
+  return null;
+}
+
+/*
  * バッグ単体で持ち去る（回収・装備）時は、中身はその場に残す。
  * 中身をルート先の直下の品として並べ直し、バッグは空にする
  * （従来「バッグと中身は別々に出る」挙動と等価）。
@@ -11484,6 +11581,9 @@ function removeLootFromSource(item){
     if(item?.kind==="backpack"){
       delete item.enemyWornBag;
     }
+
+    // 敵装備の印も、ルート先を離れたら消す。
+    delete item.enemyGearSlot;
 
     return;
   }
@@ -11530,9 +11630,46 @@ function renderLootPanel(){
     !!openContainer &&
     Array.isArray(openContainer.loot);
 
+  /*
+   * 敵の死体では、装備とバッグの中身を分けて出す（プレイヤー側の
+   * ステータス／バッグの分かれ方に合わせる）。振り分けは表示だけ
+   * で、openLoot の並び・判明カウント・回収規則は従来どおり。
+   * 装備が1品も無い死体と、死体以外のルート先は従来の一括表示。
+   */
+  const corpseSource=
+    progressiveSource &&
+    (openContainer.dead===true||openContainer.corpse===true)
+      ? openContainer
+      : null;
+
+  const wornBag=corpseSource
+    ? openContainer.loot.find(
+        item=>isEnemyWornBag(openContainer,item)
+      ) || null
+    : null;
+
+  const groupKeys=openLoot.map(item=>
+    corpseSource
+      ? lootGroupKeyFor(openContainer,item,wornBag)
+      : null
+  );
+
+  const grouped=
+    !!corpseSource &&
+    groupKeys.some(key=>key==="gear");
+
+  if(!grouped){
+    groupKeys.fill(null);
+  }
+
   lootContents.classList.toggle(
     "efrLootGrid",
-    progressiveSource
+    progressiveSource && !grouped
+  );
+
+  lootContents.classList.toggle(
+    "efrLootGrouped",
+    grouped
   );
 
   const total=openLoot.length;
@@ -11625,6 +11762,63 @@ function renderLootPanel(){
   if(!openLoot.length){
     lootContents.innerHTML="<div class='lootItem'><span>空です</span></div>";
     return;
+  }
+
+  // グループ表示の時は、行の受け皿（見出し＋グリッド）を先に用意
+  // する。行そのものの作りは一括表示と完全に同じ。
+  const groupGrids={};
+
+  if(grouped){
+    const groupDefs=[
+      ["gear","装備","敵の武器・防具・バッグ"],
+      ["bag","バッグの中身",wornBag ? String(wornBag.name||"") : ""],
+      ["other","所持品","ポケットの品"]
+    ];
+
+    for(const [key,label,sub] of groupDefs){
+      const memberCount=groupKeys.filter(
+        groupKey=>groupKey===key
+      ).length;
+
+      if(!memberCount)continue;
+
+      const group=document.createElement("div");
+
+      group.className="efrLootGroup";
+      group.dataset.lootGroup=key;
+
+      const head=document.createElement("div");
+
+      head.className="efrLootGroupHead";
+
+      const title=document.createElement("strong");
+
+      title.textContent=label;
+      head.appendChild(title);
+
+      if(sub){
+        const subEl=document.createElement("small");
+
+        subEl.textContent=sub;
+        head.appendChild(subEl);
+      }
+
+      const count=document.createElement("span");
+
+      count.className="efrLootGroupCount";
+      count.textContent=memberCount+"品";
+      head.appendChild(count);
+
+      group.appendChild(head);
+
+      const grid=document.createElement("div");
+
+      grid.className="efrLootGroupGrid efrLootGrid";
+      group.appendChild(grid);
+
+      lootContents.appendChild(group);
+      groupGrids[key]=grid;
+    }
   }
 
   openLoot.forEach((item,index)=>{
@@ -11738,7 +11932,9 @@ function renderLootPanel(){
         badge.className="efrSlotAmount";
         badge.textContent="中身"+item.contents.length;
         info.appendChild(badge);
-      }else if(findBagOwner(openContainer,item)){
+      }else if(!grouped && findBagOwner(openContainer,item)){
+        // グループ表示では「バッグの中身」の見出しが同じ役をする
+        // ため、バッジは付けない。
         row.classList.add("efrLootInBag");
 
         const badge=document.createElement("b");
@@ -11751,7 +11947,12 @@ function renderLootPanel(){
 
     row.appendChild(info);
 
-    lootContents.appendChild(row);
+    const targetGrid=
+      grouped
+        ? groupGrids[groupKeys[index]]
+        : null;
+
+    (targetGrid||lootContents).appendChild(row);
   });
 
   window.EFRPet?.mountPetIcons?.(lootPanel);
@@ -11844,6 +12045,9 @@ function collectRevealedLoot(minValue=0){
       // （collectLootItemFromSource と同じ）。
       delete item.enemyWornBag;
     }
+
+    // 敵装備の印も、クローン前に消す（同上）。
+    delete item.enemyGearSlot;
 
     if(addToBackpack(item)){
       removeLootFromSource(item);

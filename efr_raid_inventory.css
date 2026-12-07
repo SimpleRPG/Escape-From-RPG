@@ -1452,3 +1452,117 @@ button:active{
   font-size:14px;
   line-height:1;
 }
+
+/* ENEMY LOOT GROUPS + LOOT HEAD DENSITY 2026-12-07:
+   敵の死体では装備／バッグの中身／所持品をグループ見出しで分ける
+   （renderLootPanel が .efrLootGrouped を付ける）。グループの
+   グリッドは一括表示と同じ6列・共有セル寸法で、見出し分だけが
+   増える。あわせてルート見出しのボタン群を専用行に落とし、
+   タイトル行とボタン行の2段に整える（従来はボタンが不揃いに
+   折り返して見出しだけで3段近く食っていた）。セル寸法
+   （--efr-cell-size）には触らない。 */
+#inventoryPanel.efrRaidInventoryModal
+#lootPanel .raidInspectSectionHead{
+  flex-wrap:wrap;
+  row-gap:5px;
+}
+
+#inventoryPanel.efrRaidInventoryModal
+#lootPanel .lootHeaderActions{
+  order:3;
+  flex:1 1 100%;
+  max-width:none;
+  justify-content:stretch;
+  flex-wrap:nowrap;
+  gap:5px;
+}
+
+#inventoryPanel.efrRaidInventoryModal
+#lootPanel .lootHeaderActions button{
+  flex:1 1 0;
+  min-height:30px;
+  padding:4px 3px;
+  font-size:9px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+/* 2段になった見出し分、グリッド側の上限を詰める */
+#inventoryPanel.efrRaidInventoryModal
+.raidContainerGridArea{
+  max-height:calc(36vh - 76px);
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.raidContainerGridArea.efrLootGrouped{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  align-items:stretch;
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.efrLootGroup{
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.efrLootGroupHead{
+  display:flex;
+  align-items:baseline;
+  gap:6px;
+  padding:0 2px;
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.efrLootGroupHead strong{
+  font-size:11px;
+  letter-spacing:.05em;
+  color:#d6dbe1;
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.efrLootGroupHead small{
+  font-size:9px;
+  color:#858e9b;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.efrLootGroupCount{
+  margin-left:auto;
+  flex:0 0 auto;
+  font-size:9px;
+  color:#aeb6c1;
+}
+
+#inventoryPanel.efrRaidInventoryModal
+.efrLootGroupGrid.efrLootGrid{
+  display:grid;
+  grid-template-columns:
+    repeat(6,var(--raid-loot-cell-size));
+  grid-auto-rows:var(--raid-loot-cell-size);
+  gap:0;
+  width:max-content;
+  max-width:100%;
+  margin:0 auto;
+  min-height:var(--raid-loot-cell-size);
+  align-content:start;
+  background:
+    linear-gradient(#292f38 1px,transparent 1px),
+    linear-gradient(90deg,#292f38 1px,transparent 1px),
+    #0b0e12;
+  background-size:
+    var(--raid-loot-cell-size)
+    var(--raid-loot-cell-size),
+    var(--raid-loot-cell-size)
+    var(--raid-loot-cell-size),
+    auto;
+  border:1px solid #303640;
+  border-radius:6px;
+}
