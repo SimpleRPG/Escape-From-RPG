@@ -372,32 +372,37 @@
     // Lv・職は探索中に変わらないため、バッグを開いた時だけ
     // 表示する。仮クレジットも有料脱出以外では使わないため、
     // ここ（と有料脱出地点）でのみ確認する。
-    const levelCard=`
-      <div class="raidInventoryStatusCard">
-        <span>Lv</span>
-        <strong>${Math.max(1,Number(g.save?.player?.level||1))}</strong>
-      </div>
-    `;
+    // モック準拠の上部ステータスパネル: Lv・職・仮クレジットは
+    // チップ列へ移す（値の出所と計算は従来カードと同じ）。
+    const levelValue=
+      Math.max(1,Number(g.save?.player?.level||1));
 
-    const classCard=`
-      <div class="raidInventoryStatusCard">
-        <span>職</span>
-        <strong>${
-          window.EFRMagic?.CLASS?.[
-            g.save?.player?.classId
-          ]?.name ||
-          "Melee / 近接"
-        }</strong>
-      </div>
-    `;
+    const className=
+      window.EFRMagic?.CLASS?.[
+        g.save?.player?.classId
+      ]?.name ||
+      "Melee / 近接";
 
-    const creditsCard=`
-      <div class="raidInventoryStatusCard">
-        <span>仮クレジット</span>
-        <strong>${
-          window.EFRMissions?.getRaidCredits?.() ?? 0
-        }</strong>
-        <small>有料脱出で使用</small>
+    const creditsValue=
+      window.EFRMissions?.getRaidCredits?.() ?? 0;
+
+    const chipsHtml=`
+      <div class="raidStatusChips">
+        <div class="raidStatusChip">
+          <span>Lv</span>
+          <strong>${levelValue}</strong>
+        </div>
+
+        <div class="raidStatusChip">
+          <span>職</span>
+          <strong>${className}</strong>
+        </div>
+
+        <div class="raidStatusChip raidStatusChipCredits">
+          <span>仮クレジット</span>
+          <strong>${creditsValue}</strong>
+          <small>有料脱出で使用</small>
+        </div>
       </div>
     `;
 
@@ -451,33 +456,43 @@
         `
         : "";
 
+    const weightRate=
+      weightCapacity>0
+        ? Math.max(
+            0,
+            Math.min(
+              100,
+              Math.round(weight/weightCapacity*100)
+            )
+          )
+        : 0;
+
     status.innerHTML=`
-      <div class="raidInventoryStatusCard raidInventoryStatusVitals raidStatusHp">
-        <span>HP</span>
-        <strong>${hp}/${maxHp}</strong>
-        <i style="--raid-status-rate:${hpRate}%"></i>
-      </div>
+      ${chipsHtml}
 
-      ${mpCard}
+      <div class="raidStatusCells">
+        <div class="raidInventoryStatusCard raidInventoryStatusVitals raidStatusHp">
+          <span>HP</span>
+          <strong>${hp}/${maxHp}</strong>
+          <i style="--raid-status-rate:${hpRate}%"></i>
+        </div>
 
-      ${foodCard}
+        ${mpCard}
 
-      ${waterCard}
+        ${foodCard}
 
-      ${levelCard}
+        ${waterCard}
 
-      ${classCard}
+        ${defenseCard}
 
-      ${defenseCard}
+        ${staffCard}
 
-      ${creditsCard}
-
-      ${staffCard}
-
-      <div class="raidInventoryStatusCard">
-        <span>重量</span>
-        <strong${weightCapacity>0 && weight>weightCapacity ? ' style="color:#e88"' : ""}>${weight.toFixed(1)}/${weightCapacity>0?weightCapacity.toFixed(1):"—"}</strong>
-        <small>${weightCapacity>0 && weight>weightCapacity ? "超過：移動速度低下" : "携行重量"}</small>
+        <div class="raidInventoryStatusCard raidStatusWeight">
+          <span>重量</span>
+          <strong${weightCapacity>0 && weight>weightCapacity ? ' style="color:#e88"' : ""}>${weight.toFixed(1)}/${weightCapacity>0?weightCapacity.toFixed(1):"—"}</strong>
+          <i style="--raid-status-rate:${weightRate}%"></i>
+          <small>${weightCapacity>0 && weight>weightCapacity ? "超過：移動速度低下" : "携行重量"}</small>
+        </div>
       </div>
     `;
 
@@ -490,6 +505,128 @@
       bagCount.textContent=
         `${used}/${capacity}`;
     }
+  }
+
+  /*
+   * バッグ横の詳細パネル（モックの ITEM INSPECT 位置）。
+   * 読み取り専用: 表示するのは選択中アイテムの名前・説明・
+   * 能力値と、既存コードが計算する総合力の差分（▲▼）だけ。
+   * 操作は従来どおりドラッグと情報バー（#efrItemStrip）に任せ、
+   * ここにはボタンを置かない。選択状態は game.js の
+   * itemStripSelection を正とし、情報バーの再描画に追随する。
+   */
+  function renderDetail(){
+    const host=
+      document.getElementById(
+        "raidInspectDetail"
+      );
+
+    if(!host){
+      return;
+    }
+
+    const g=G();
+    const selection=g?.itemStripSelection;
+
+    const valid=
+      !!selection &&
+      !!selection.item &&
+      (
+        typeof g?.itemStripSelectionValid!=="function" ||
+        g.itemStripSelectionValid(selection)
+      );
+
+    if(!valid){
+      host.innerHTML=`
+        <div class="raidDetailKicker">アイテム詳細</div>
+        <p class="raidDetailEmptyText">アイテムを選択すると、ここに詳細を表示します</p>
+      `;
+      return;
+    }
+
+    const item=selection.item;
+
+    const name=
+      g.inventoryItemName?.(item) ||
+      item.name ||
+      "";
+
+    const amount=
+      Number(item.amount||0)>1
+        ? " ×"+Number(item.amount)
+        : "";
+
+    const icon=
+      g.itemIconMarkup?.(item,true) || "";
+
+    const parts=
+      g.itemStripStatParts?.(item) || [];
+
+    const description=
+      typeof item.description==="string" &&
+      item.description
+        ? `<p class="raidDetailDesc">${item.description}</p>`
+        : "";
+
+    // 総合力（IP）と、対応スロットの装備中アイテムとの差分。
+    // 情報バー（renderItemStrip）と同じ計算・同じ条件で出す。
+    let ipHtml="";
+
+    const ip=g.itemPower?.(item);
+
+    if(ip!==null && ip!==undefined){
+      let diffHtml="";
+      const slot=g.itemStripNaturalSlot?.(item);
+      const equipped=
+        slot ? g.save?.equipment?.[slot] : null;
+
+      if(equipped && equipped!==item){
+        const equippedIp=g.itemPower(equipped);
+
+        if(
+          equippedIp!==null &&
+          equippedIp!==undefined
+        ){
+          const diff=
+            Math.round(ip)-Math.round(equippedIp);
+
+          const cls=
+            diff>0
+              ? "efrGearDiffUp"
+              : diff<0
+                ? "efrGearDiffDown"
+                : "efrGearDiffEven";
+
+          const mark=
+            diff>0
+              ? "▲"+diff
+              : diff<0
+                ? "▼"+(-diff)
+                : "±0";
+
+          diffHtml=
+            ` <span class="efrGearDiff ${cls}">${mark}</span>`;
+        }
+      }
+
+      ipHtml=
+        `<div class="raidDetailIp">総合力 ${Math.round(ip)}${diffHtml}</div>`;
+    }
+
+    host.innerHTML=`
+      <div class="raidDetailKicker">アイテム詳細</div>
+      <div class="raidDetailMain">
+        ${icon}
+        <strong class="raidDetailName">${name}${amount}</strong>
+      </div>
+      ${description}
+      <div class="raidDetailStats">${
+        parts
+          .map(part=>`<span class="raidDetailChip">${part}</span>`)
+          .join("")
+      }</div>
+      ${ipHtml}
+    `;
   }
 
   function decoratePanel(){
@@ -507,6 +644,7 @@
     );
 
     renderStatus();
+    renderDetail();
   }
 
   function bind(){
@@ -654,6 +792,7 @@
       statusTimer=setTimeout(()=>{
         statusTimer=null;
         renderStatus();
+        renderDetail();
       },0);
     };
 
@@ -671,6 +810,23 @@
       attributes:true,
       attributeFilter:["class"]
     });
+
+    // 詳細パネルは選択（情報バー #efrItemStrip の再描画）に追随する。
+    // 情報バーは選択のたびに innerHTML と hidden が変わるため、
+    // その変化を観察して詳細側を同じ選択で描き直す。
+    const strip=
+      document.getElementById("efrItemStrip");
+
+    if(strip){
+      const detailObserver=
+        new MutationObserver(scheduleStatus);
+
+      detailObserver.observe(strip,{
+        childList:true,
+        attributes:true,
+        attributeFilter:["class"]
+      });
+    }
   }
 
   function boot(){

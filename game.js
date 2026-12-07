@@ -14130,6 +14130,12 @@ window.EFRGame={
     bagSwap:swapBagWithLootSource
   },
   setItemStripSelection,
+  get itemStripSelection(){return itemStripSelection},
+  itemStripSelectionValid,
+  itemStripStatParts,
+  itemStripNaturalSlot,
+  itemIconMarkup,
+  inventoryItemName,
   clearItemStripSelection,
   toggleWeaponSlot,
   equippedWeapon,

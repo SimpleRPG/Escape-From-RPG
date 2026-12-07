@@ -2319,3 +2319,312 @@ button:active{
   font-size:9px;
   white-space:nowrap;
 }
+
+/* INSPECT MOCK ARRANGEMENT 2026-12-08 (v4, Kiria):
+   v3 は質感だけを借りて並びは A 案のままだったため、きりあの
+   モックと印象が大きくずれた（「渡したのと随分違う」）。
+   今回は並び自体をモックに寄せる:
+   1) ステータスは左帯から出し、窓の幅いっぱいの上部パネルへ。
+      チップ列（Lv/職/仮クレジット）＋セル列（ラベルと数値を
+      同じ行にし、下に区切りバー）。
+   2) 装備帯はアイコンスロットとして読める形に（アイコン＋
+      下に1文字ラベル。空きは薄いシルエット＋破線枠で示す）。
+   3) バッグの横に読み取り専用の詳細パネル（選択中アイテムの
+      名前・説明・能力値・総合力差分）。操作系は従来どおり
+      ドラッグ＋情報バーで、ここにはボタンを置かない。
+   4) バッグ/コンテナの地には全面に薄い格子を敷き、マスク形
+      だけが黒地に浮く見え方をやめる（モックのバッグ面）。
+   質感（フラット＋微ディザ＋2px枠、滑らかなグラデーション
+   なし）・統一セル寸法・既存の全機能は v3 から不変。 */
+
+/* --- 1) 上部ステータスパネル --- */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStatusPanel{
+  flex:0 0 auto;
+  margin:4px 4px 0;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStatusPanel .raidInventoryStatus{
+  display:block;
+  flex:none;
+  max-height:none;
+  overflow:visible;
+  padding:4px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusChips{
+  display:flex;
+  gap:4px;
+  margin-bottom:4px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusChip{
+  flex:1 1 0;
+  min-width:0;
+  display:flex;
+  align-items:baseline;
+  gap:5px;
+  padding:3px 6px;
+  background:#0b0f14;
+  border:1px solid #333d49;
+  border-radius:2px;
+  box-shadow:inset 0 0 0 1px #05070a;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusChip span{
+  font-size:8px;
+  color:#9aa7b4;
+  white-space:nowrap;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusChip strong{
+  margin-left:auto;
+  font-size:11px;
+  white-space:nowrap;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusChip small{
+  font-size:8px;
+  color:#77828f;
+  white-space:nowrap;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusChipCredits{
+  border-color:#6b5a2e;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusChipCredits strong{
+  color:#e8d28b;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusCells{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:4px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusCells .raidInventoryStatusCard{
+  min-width:0;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusWeight i{
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 5px,
+      rgba(5,7,10,.6) 5px 6px),
+    linear-gradient(
+      90deg,
+      #a8a04c var(--raid-status-rate),
+      #242c35 var(--raid-status-rate));
+}
+
+/* --- 2) 装備帯: アイコンスロット --- */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip .equipmentSlot{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:1px;
+  padding:4px 2px;
+  text-align:center;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip .equipmentSlotLabel{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:1px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip .equipmentSlotLabel .efrItemIcon{
+  order:1;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip .equipmentSlotName{
+  order:2;
+  font-size:8px;
+  color:#9aa7b4;
+}
+/* 空きスロット: 薄いシルエット（部位別）＋破線枠 */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip .equipmentSlotLabel::before{
+  content:"";
+  order:1;
+  display:none;
+  width:24px;
+  height:24px;
+  background-repeat:no-repeat;
+  background-position:center;
+  background-size:24px 24px;
+  opacity:.45;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip
+.equipmentSlot:not(:has(.efrItemIcon)) .equipmentSlotLabel::before{
+  display:block;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip
+.equipmentSlot:not(:has(.efrItemIcon)){
+  border-style:dashed;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip
+.equipmentSlot[data-equip-slot="head"] .equipmentSlotLabel::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b96a3' d='M12 3a8 8 0 0 1 8 8v2H4v-2a8 8 0 0 1 8-8zM3 15h18v3H3z'/%3E%3C/svg%3E");
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip
+.equipmentSlot[data-equip-slot="chest"] .equipmentSlotLabel::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b96a3' d='M7 3l5 2 5-2 3 5v13H4V8z'/%3E%3C/svg%3E");
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip
+.equipmentSlot[data-equip-slot="legs"] .equipmentSlotLabel::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b96a3' d='M6 3h12l1 18h-6l-1-10-1 10H5z'/%3E%3C/svg%3E");
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip
+.equipmentSlot[data-equip-slot="weapon1"] .equipmentSlotLabel::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b96a3' d='M17 2h5v5L11 18H7v-4zM6 15l3 3-2 3-3-3z'/%3E%3C/svg%3E");
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip
+.equipmentSlot[data-equip-slot="weapon2"] .equipmentSlotLabel::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b96a3' d='M16 3c3 1 5 4 5 7L10 21H6v-4z'/%3E%3C/svg%3E");
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectStrip
+.equipmentSlot[data-equip-slot="backpack"] .equipmentSlotLabel::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b96a3' d='M10 2h4v3h-4zM8 6a4 4 0 0 1 8 0v13a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2z'/%3E%3C/svg%3E");
+}
+
+/* --- 3) バッグ横の詳細パネル --- */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectBagBody{
+  flex:1 1 auto;
+  min-height:0;
+  display:flex;
+  gap:4px;
+  padding:4px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectBagBody .raidInventoryGridArea{
+  flex:1 1 auto;
+  min-width:0;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectDetail{
+  flex:0 0 118px;
+  min-width:0;
+  overflow:auto;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  padding:5px;
+  background:#10151c;
+  border:1px solid #333d49;
+  border-radius:2px;
+  box-shadow:inset 0 0 0 1px #05070a;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidDetailKicker{
+  font-size:8px;
+  letter-spacing:.14em;
+  color:#9aa7b4;
+  border-left:3px solid #d8a23a;
+  padding-left:4px;
+  white-space:nowrap;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidDetailMain{
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidDetailMain .efrItemIcon{
+  width:30px;
+  height:30px;
+  min-width:30px;
+  min-height:30px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidDetailName{
+  font-size:11px;
+  line-height:1.3;
+  overflow-wrap:anywhere;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidDetailDesc{
+  margin:0;
+  font-size:9px;
+  line-height:1.5;
+  color:#aeb9c6;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidDetailStats{
+  display:flex;
+  flex-wrap:wrap;
+  gap:3px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidDetailChip{
+  font-size:8px;
+  padding:2px 4px;
+  background:#171e28;
+  border:1px solid #333d49;
+  border-radius:2px;
+  color:#c8d2dd;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidDetailIp{
+  font-size:9px;
+  color:#c8d2dd;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidDetailEmptyText{
+  margin:0;
+  font-size:9px;
+  line-height:1.5;
+  color:#77828f;
+}
+
+/* --- 4) バッグ/コンテナ面: 全面の薄い格子 --- */
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryGridArea,
+#inventoryPanel.efrRaidInventoryModal
+.raidContainerGridArea{
+  background-color:#0c1015;
+  background-image:
+    linear-gradient(
+      rgba(148,170,196,.05) 1px,
+      transparent 1px),
+    linear-gradient(
+      90deg,
+      rgba(148,170,196,.05) 1px,
+      transparent 1px);
+  background-size:
+    var(--efr-cell-size) var(--efr-cell-size);
+}
+
+/* v4 追補: 390px 実測で見つけた詰まり2点の修正。
+   - 仮クレジットチップは「有料脱出で使用」の小文字が右端で
+     切れたため、チップ幅を広げ小文字を小さくする。
+   - バッグ見出しは見込み額ピルが出ると「自分のバッグ」が
+     欠けたため、ピル類を2行目へ回して省略表示に頼らない。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusChipCredits{
+  flex:1.7 1 0;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusChip small{
+  font-size:7px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectBag .raidInspectSectionHead{
+  flex-wrap:wrap;
+  row-gap:2px;
+}
