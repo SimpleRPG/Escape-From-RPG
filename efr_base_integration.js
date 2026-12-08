@@ -304,7 +304,7 @@
     {name:"コイのびっくり揚げ",facility:"kitchen",level:3,researchable:false,cost:{"魚":4},make:()=>({"name":"コイのびっくり揚げ","kind":"heal","value":13,"foodRestore":18,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
     {name:"ハッシュドポテト",facility:"kitchen",level:3,researchable:false,cost:{"ジャガイモ":1,"油":1},make:()=>({"name":"ハッシュドポテト","kind":"heal","value":13,"foodRestore":18,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
     {name:"パンケーキ",facility:"kitchen",level:2,researchable:false,cost:{"小麦粉":1,"卵":1},make:()=>({"name":"パンケーキ","kind":"heal","value":13,"foodRestore":18,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
-    {name:"サーモンディナー",facility:"kitchen",level:4,researchable:false,cost:{"魚":1,"アマランサス":1,"ケール":1},make:()=>({"name":"サーモンディナー","kind":"heal","value":19,"foodRestore":25,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
+    {name:"サーモンディナー",facility:"kitchen",level:4,researchable:false,cost:{"魚":1,"アマランサス":1,"ケール":1,"レモン":1},make:()=>({"name":"サーモンディナー","kind":"heal","value":19,"foodRestore":25,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
     {name:"フィッシュタコス",facility:"kitchen",level:5,researchable:false,cost:{"魚":1,"コーンミール":1,"赤キャベツ":1,"マヨネーズ":1},make:()=>({"name":"フィッシュタコス","kind":"heal","value":25,"foodRestore":33,"weight":0.5,"slots":1,"gridW":1,"gridH":1})},
     {name:"バスのサクサク揚げ",facility:"kitchen",level:3,researchable:false,cost:{"魚":1,"小麦粉":1,"油":1},make:()=>({"name":"バスのサクサク揚げ","kind":"heal","value":13,"foodRestore":18,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
     {name:"揚げトウガラシ",facility:"kitchen",level:4,researchable:false,cost:{"トウガラシ":1,"チーズ":1},make:()=>({"name":"揚げトウガラシ","kind":"heal","value":19,"foodRestore":26,"weight":0.5,"slots":1,"gridW":1,"gridH":1,"foodBuff":{"name":"揚げトウガラシ","duration":420,speedMultiplier:1.2}})},

@@ -132,6 +132,11 @@
       name:"マンゴーの木",icon:"🥭",
       desc:"苗木を植える。成熟後、夏に結実する",
       cost:{"マンゴーの苗木":1},fruitTree:true
+    },
+    fruit_lemon:{
+      name:"レモンの木",icon:"🍋",
+      desc:"苗木を植える。成熟後、夏に結実する",
+      cost:{"レモンの苗木":1},fruitTree:true
     }
   };
 
@@ -300,6 +305,16 @@
         name:"マンゴー",kind:"heal",value:15,
         foodRestore:25,waterRestore:0,weight:.25,
         slots:1,gridW:1,gridH:1,farmBaseValue:28
+      })
+    }),
+    lemon:Object.freeze({
+      name:"レモンの木",icon:"🍋",
+      fruitName:"レモン",harvestName:"レモン",saplingName:"レモンの苗木",
+      saplingBaseValue:50,season:"夏",growthDays:28,baseValue:25,
+      harvestItem:Object.freeze({
+        name:"レモン",kind:"heal",value:15,
+        foodRestore:25,waterRestore:0,weight:.25,
+        slots:1,gridW:1,gridH:1,farmBaseValue:25
       })
     }),
   });
