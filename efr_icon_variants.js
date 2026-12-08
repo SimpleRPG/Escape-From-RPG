@@ -10,6 +10,14 @@
  */
 window.EFR_ICON_VARIANTS = {
   "armorHeavy__3x2": 1,
+  "armorLight__3x2": 1,
+  "vest__3x2": 1,
+  "packSmall__2x3": 1,
+  "pack_boston__2x3": 1,
+  "pack_canvas__2x3": 1,
+  "pack_leather__2x3": 1,
+  "pack_scout__2x3": 1,
+  "pack_tactical__2x3": 1,
   "axeLarge__1x3": 1,
   "cable__1x4": 1,
   "halberd__1x2": 1,
