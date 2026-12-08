@@ -1,12 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="32" viewBox="0 0 16 32" shape-rendering="crispEdges">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 32" shape-rendering="crispEdges">
 <rect x="7" y="2" width="3" height="1" fill="#26201c"/>
-<rect x="7" y="3" width="1" height="1" fill="#26201c"/>
-<rect x="8" y="3" width="1" height="1" fill="#9d8b7a"/>
-<rect x="9" y="3" width="1" height="1" fill="#26201c"/>
+<rect x="7" y="3" width="3" height="1" fill="#26201c"/>
 <rect x="7" y="4" width="3" height="1" fill="#26201c"/>
-<rect x="7" y="5" width="1" height="1" fill="#26201c"/>
-<rect x="8" y="5" width="1" height="1" fill="#cbab8b"/>
-<rect x="9" y="5" width="1" height="1" fill="#26201c"/>
+<rect x="7" y="5" width="3" height="1" fill="#26201c"/>
 <rect x="7" y="6" width="1" height="1" fill="#26201c"/>
 <rect x="8" y="6" width="1" height="1" fill="#a9743f"/>
 <rect x="9" y="6" width="1" height="1" fill="#26201c"/>
@@ -69,12 +65,8 @@
 <rect x="7" y="25" width="1" height="1" fill="#26201c"/>
 <rect x="8" y="25" width="1" height="1" fill="#a9743f"/>
 <rect x="9" y="25" width="1" height="1" fill="#26201c"/>
-<rect x="7" y="26" width="1" height="1" fill="#26201c"/>
-<rect x="8" y="26" width="1" height="1" fill="#654525"/>
-<rect x="9" y="26" width="1" height="1" fill="#26201c"/>
+<rect x="7" y="26" width="3" height="1" fill="#26201c"/>
 <rect x="7" y="27" width="3" height="1" fill="#26201c"/>
-<rect x="7" y="28" width="1" height="1" fill="#26201c"/>
-<rect x="8" y="28" width="1" height="1" fill="#9d8b7a"/>
-<rect x="9" y="28" width="1" height="1" fill="#26201c"/>
+<rect x="7" y="28" width="3" height="1" fill="#26201c"/>
 <rect x="7" y="29" width="3" height="1" fill="#26201c"/>
 </svg>

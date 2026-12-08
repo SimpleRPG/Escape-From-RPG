@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="48" viewBox="0 0 16 48" shape-rendering="crispEdges">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 48" shape-rendering="crispEdges">
 <rect x="9" y="5" width="3" height="1" fill="#19160f"/>
 <rect x="9" y="6" width="1" height="1" fill="#19160f"/>
 <rect x="10" y="6" width="2" height="1" fill="#d2d4cc"/>
@@ -15,7 +15,7 @@
 <rect x="10" y="9" width="4" height="1" fill="#d2d4cc"/>
 <rect x="14" y="9" width="1" height="1" fill="#4d5152"/>
 <rect x="15" y="9" width="1" height="1" fill="#19160f"/>
-<rect x="8" y="10" width="1" height="1" fill="#4d5152"/>
+<rect x="8" y="10" width="1" height="1" fill="#19160f"/>
 <rect x="9" y="10" width="5" height="1" fill="#d2d4cc"/>
 <rect x="14" y="10" width="1" height="1" fill="#4d5152"/>
 <rect x="15" y="10" width="1" height="1" fill="#19160f"/>
@@ -35,19 +35,15 @@
 <rect x="9" y="14" width="3" height="1" fill="#d2d4cc"/>
 <rect x="12" y="14" width="3" height="1" fill="#4d5152"/>
 <rect x="15" y="14" width="1" height="1" fill="#19160f"/>
-<rect x="8" y="15" width="1" height="1" fill="#19160f"/>
-<rect x="9" y="15" width="1" height="1" fill="#4d5152"/>
+<rect x="8" y="15" width="2" height="1" fill="#19160f"/>
 <rect x="10" y="15" width="1" height="1" fill="#d2d4cc"/>
 <rect x="11" y="15" width="4" height="1" fill="#4d5152"/>
 <rect x="15" y="15" width="1" height="1" fill="#19160f"/>
 <rect x="8" y="16" width="2" height="1" fill="#19160f"/>
 <rect x="10" y="16" width="5" height="1" fill="#4d5152"/>
 <rect x="15" y="16" width="1" height="1" fill="#19160f"/>
-<rect x="7" y="17" width="2" height="1" fill="#19160f"/>
-<rect x="9" y="17" width="1" height="1" fill="#8c572b"/>
-<rect x="10" y="17" width="1" height="1" fill="#19160f"/>
-<rect x="11" y="17" width="3" height="1" fill="#4d5152"/>
-<rect x="14" y="17" width="1" height="1" fill="#19160f"/>
+<rect x="7" y="17" width="4" height="1" fill="#19160f"/>
+<rect x="11" y="17" width="4" height="1" fill="#4d5152"/>
 <rect x="7" y="18" width="2" height="1" fill="#19160f"/>
 <rect x="9" y="18" width="1" height="1" fill="#c58a4a"/>
 <rect x="10" y="18" width="1" height="1" fill="#19160f"/>

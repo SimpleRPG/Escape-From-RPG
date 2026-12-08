@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="48" viewBox="0 0 16 48" shape-rendering="crispEdges">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 48" shape-rendering="crispEdges">
 <rect x="6" y="2" width="5" height="1" fill="#4d5152"/>
 <rect x="6" y="3" width="9" height="1" fill="#4d5152"/>
 <rect x="6" y="4" width="9" height="1" fill="#4d5152"/>
@@ -22,8 +22,7 @@
 <rect x="6" y="10" width="2" height="1" fill="#4d5152"/>
 <rect x="8" y="10" width="2" height="1" fill="#8e9492"/>
 <rect x="10" y="10" width="1" height="1" fill="#d2d4cc"/>
-<rect x="11" y="10" width="1" height="1" fill="#4d5152"/>
-<rect x="12" y="10" width="3" height="1" fill="#8e9492"/>
+<rect x="11" y="10" width="4" height="1" fill="#8e9492"/>
 <rect x="15" y="10" width="1" height="1" fill="#4d5152"/>
 <rect x="6" y="11" width="2" height="1" fill="#4d5152"/>
 <rect x="8" y="11" width="2" height="1" fill="#8e9492"/>
