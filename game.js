@@ -8838,26 +8838,26 @@ function itemIconKey(item){
     "セラミックアーマー":"armorHeavy",
     "突撃アーマー":"armorHeavy",
     "チタンアーマー":"armorHeavy",
-    "作業ズボン":"bootsLight",
-    "登山パンツ":"bootsLight",
-    "革のレギンス":"bootsLight",
-    "防寒ズボン":"bootsLight",
-    "狩猟ズボン":"bootsLight",
-    "膝当てセット":"bootsLight",
-    "ライダースパンツ":"bootsLight",
-    "消防ズボン":"bootsLight",
-    "タクティカルパンツ":"boots",
-    "チェーンレギンス":"boots",
-    "防刃レギンス":"boots",
-    "ケブラーレギンス":"boots",
-    "迷彩レギンス":"boots",
-    "プレートレギンス":"bootsTactical",
-    "防弾レギンス":"bootsTactical",
-    "カーボンレギンス":"bootsTactical",
-    "工兵レギンス":"bootsTactical",
-    "重装レギンス":"bootsTactical",
-    "セラミックレギンス":"bootsTactical",
-    "チタンレギンス":"bootsTactical",
+    "作業ズボン":"pantsLight",
+    "登山パンツ":"pantsLight",
+    "革のレギンス":"leggingsLight",
+    "防寒ズボン":"pantsLight",
+    "狩猟ズボン":"pantsLight",
+    "膝当てセット":"kneepads",
+    "ライダースパンツ":"pantsLight",
+    "消防ズボン":"pantsLight",
+    "タクティカルパンツ":"pants",
+    "チェーンレギンス":"leggings",
+    "防刃レギンス":"leggings",
+    "ケブラーレギンス":"leggings",
+    "迷彩レギンス":"leggings",
+    "プレートレギンス":"leggingsHeavy",
+    "防弾レギンス":"leggingsHeavy",
+    "カーボンレギンス":"leggingsHeavy",
+    "工兵レギンス":"leggingsHeavy",
+    "重装レギンス":"leggingsHeavy",
+    "セラミックレギンス":"leggingsHeavy",
+    "チタンレギンス":"leggingsHeavy",
     "ウエストポーチ":"packSmall",
     "折りたたみバッグ":"packSmall",
     "ショルダーバッグ":"packSmall",
@@ -8916,6 +8916,11 @@ function itemIconKey(item){
                               ? "weapon"
                               : "item"
     );
+}
+
+function itemIconAssetKey(item){
+  const model=window.efrGunModelIcon?.(item);
+  return model?.assetKey || itemIconKey(item);
 }
 
 function itemIconMarkup(item,revealed=true){
@@ -9144,12 +9149,14 @@ function itemIconMarkup(item,revealed=true){
     const pixelHeight=gridH*displayScale;
     const masterWidth=masterSize?.[0] ?? pixelWidth;
     const masterHeight=masterSize?.[1] ?? pixelHeight;
-    const asset=`assets/items/svg/武器/${key}.svg`;
+    const assetKey=itemIconAssetKey(item);
+    const asset=`assets/items/svg/武器/${assetKey}.svg`;
 
     return `
       <span
         class="efrItemIcon efrItemIcon-${key} efrItemIconRarity${rarity} efrItemIconPixel"
         data-icon-key="${key}"
+        data-icon-model="${assetKey}"
         data-icon-rarity="${rarity}"
         data-pixel-master="${masterWidth}x${masterHeight}"
         data-grid-w="${gridW}"
@@ -9241,7 +9248,8 @@ function itemIconMarkup(item,revealed=true){
  */
 window.EFRItemIcons={
   markup:itemIconMarkup,
-  key:itemIconKey
+  key:itemIconKey,
+  assetKey:itemIconAssetKey
 };
 
 /*

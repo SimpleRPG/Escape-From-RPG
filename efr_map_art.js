@@ -684,8 +684,9 @@
     if (!key) return false;
 
     const isWeapon = item?.kind === "weapon" || item?.kind === "firearm";
+    const assetKey = window.EFRItemIcons?.assetKey?.(item) || key;
     const path = isWeapon
-      ? `assets/items/svg/武器/${key}.svg`
+      ? `assets/items/svg/武器/${assetKey}.svg`
       : `assets/items/svg/icon/${key}.svg`;
     const image = ready(path);
     if (!image) return false;
