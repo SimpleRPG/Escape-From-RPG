@@ -1,0 +1,71 @@
+/*
+ * EFR アイコンのグリッド占有比バリアント（2026-12-08、案A）
+ *
+ * アイテムのグリッド占有 [gridW, gridH] の約分比に合わせた
+ * 非正方形アイコン版の登録表。版ファイルは
+ * assets/items/svg/icon/<key>__<rw>x<rh>.svg（1マス=32px で描画）。
+ * itemIconMarkup がこの表を引き、版がある占有比では版を、
+ * 無ければ従来の正方形アイコン <key>.svg を使う。
+ * このファイル自体が無い/読めない環境では全て従来アイコンになる。
+ */
+window.EFR_ICON_VARIANTS = {
+  "axeLarge__1x2": 1,
+  "axe__1x3": 1,
+  "bat__1x3": 1,
+  "battleaxe__1x3": 1,
+  "bolt__5x2": 1,
+  "bow__1x2": 1,
+  "chainsaw__1x3": 1,
+  "club__1x2": 1,
+  "club__1x3": 1,
+  "compoundBow__1x2": 1,
+  "crossbow__3x2": 1,
+  "crowbar__1x3": 1,
+  "dish_cheese__2x1": 1,
+  "dish_oil__1x2": 1,
+  "dish_sugar__2x1": 1,
+  "dish_vinegar__1x2": 1,
+  "flail__1x3": 1,
+  "greatsword__1x3": 1,
+  "greatsword__1x4": 1,
+  "halberd__1x4": 1,
+  "hammer__1x3": 1,
+  "katana__1x2": 1,
+  "katana__1x3": 1,
+  "katana__1x4": 1,
+  "knife__1x2": 1,
+  "longsword__1x3": 1,
+  "machete__1x2": 1,
+  "machete__1x3": 1,
+  "marksman__2x1": 1,
+  "morningstar__1x3": 1,
+  "naginata__1x4": 1,
+  "pipe__1x3": 1,
+  "rifle__2x1": 1,
+  "shears__1x2": 1,
+  "shield__2x3": 1,
+  "shortsword__1x2": 1,
+  "shortsword__1x3": 1,
+  "shortsword__1x4": 1,
+  "shotgun__4x1": 1,
+  "sickle__1x3": 1,
+  "smg__3x2": 1,
+  "sniper__5x2": 1,
+  "spear__1x4": 1,
+  "staffFire__1x3": 1,
+  "staffIce__1x3": 1,
+  "staffLightning__1x3": 1,
+  "staff__1x3": 1,
+  "tonfa__1x2": 1,
+  "warhammer__1x3": 1
+};
+
+window.efrIconFileName = function (key, gridW, gridH) {
+  var w = Math.max(1, gridW | 0), h = Math.max(1, gridH | 0);
+  var a = w, b = h;
+  while (b) { var t = a % b; a = b; b = t; }
+  var rk = key + "__" + (w / a) + "x" + (h / a);
+  return (window.EFR_ICON_VARIANTS && window.EFR_ICON_VARIANTS[rk])
+    ? rk + ".svg"
+    : key + ".svg";
+};

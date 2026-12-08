@@ -9187,6 +9187,11 @@ function itemIconMarkup(item,revealed=true){
   const [gridW,gridH]=inventoryGridSize(item);
   const pixelWidth=gridW*19;
   const pixelHeight=gridH*19;
+  // グリッド占有比バリアント（efr_icon_variants.js）: 占有比に
+  // 合わせた非正方形版があればそちらを、無ければ従来アイコン。
+  const iconFile=window.efrIconFileName
+    ? window.efrIconFileName(key,gridW,gridH)
+    : `${key}.svg`;
 
   return `
     <span
@@ -9201,7 +9206,7 @@ function itemIconMarkup(item,revealed=true){
     >
       <span class="efrItemIconGlow"></span>
       <img
-        src="assets/items/svg/icon/${key}.svg"
+        src="assets/items/svg/icon/${iconFile}"
         width="${pixelWidth}"
         height="${pixelHeight}"
         alt=""
