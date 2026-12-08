@@ -3255,6 +3255,20 @@ const saveChance=jobWheelEffects().lockpickChance||0;if(!(saveChance>0&&Math.ran
     return;
   }
 
+  // 記念碑級オブジェクト（6×6）: 鍵エリアの大当たり枠の一部として
+  // ごく低確率で出現する運搬目標（提案書 efr_grid_scale_proposal §4）。
+  if(Math.random()<0.08){
+    loot.push({
+      name:"記念碑オブジェクト",
+      kind:"valuable",
+      rarity:5,
+      weight:40,
+      slots:36,
+      value:0
+    });
+    return;
+  }
+
   const jackpot=
     Math.random()<0.5
       ?catalogItem("防護ベスト")
@@ -6269,7 +6283,7 @@ try{
 }
 
 const ITEM_WEIGHT_SPECS=Object.freeze({
-  "変異核":8,
+  "変異核":8,"ソーラーパネル":15,"長尺フレーム":18,"記念碑オブジェクト":40,
   "ナイフ":0.8,
   "ショートソード":1.2,
   "鉄パイプ":1.8,
@@ -7970,7 +7984,7 @@ function itemIconKey(item){
     "鋲":"mat_smallpart_12",
     "滑車":"mat_gear_01",
     "油圧シリンダー":"mat_pipe_01",
-    "装甲板":"mat_plateH_01",
+    "装甲板":"mat_plateH_01","ソーラーパネル":"solarPanel","長尺フレーム":"longFrame",
     "爆薬素材":"mat_box_01",
     "硬化樹脂材":"mat_box_02",
     "堆肥（ほうれん草）":"mat_compost_01",
@@ -8703,7 +8717,7 @@ function itemIconKey(item){
     "貴重品":"valuable",
     "懐中時計":"watch",
     "宝石":"gem",
-    "金塊":"goldBar",
+    "金塊":"goldBar","紋章板":"plateCrest","金箔パネル":"plateGold","大型記録板":"plateRecord","記念碑オブジェクト":"monument",
     "極秘文書":"secretDoc",
     // ===== 装備アイコン（自動生成: tools/apply_rename_icons.mjs） =====
     "木刀":"katana",
@@ -11201,7 +11215,10 @@ const VALUABLE_ITEMS=[
   {name:"懐中時計",weight:.2,normalWeight:55,upperWeight:25},
   {name:"宝石",weight:.1,normalWeight:20,upperWeight:32},
   {name:"金塊",weight:1.2,normalWeight:17,upperWeight:30},
-  {name:"極秘文書",weight:.1,normalWeight:8,upperWeight:13}
+  {name:"極秘文書",weight:.1,normalWeight:8,upperWeight:13},
+  {name:"紋章板",weight:2.5,normalWeight:4,upperWeight:10},
+  {name:"金箔パネル",weight:3,normalWeight:3,upperWeight:8},
+  {name:"大型記録板",weight:4,normalWeight:4,upperWeight:10}
 ];
 
 function randomValuableItem(upperBand=false){
