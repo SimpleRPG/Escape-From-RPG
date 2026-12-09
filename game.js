@@ -558,6 +558,17 @@ function drawDamageNumbers(){
 
 let activeWeaponSlot = 1;
 
+/* 二刀流ペア（近接職）のランタイム状態。
+   pairNextSlot: 次に振る手の武器スロット番号（主手＝アクティブ枠から交互）。
+   pairCdBySlot: スロットごとの残りクールダウン（手ごとに独立した間隔）。 */
+let pairNextSlot = 1;
+let pairCdBySlot = {1:0, 2:0};
+
+function resetPairState(){
+  pairNextSlot=activeWeaponSlot;
+  pairCdBySlot={1:0, 2:0};
+}
+
 const efrAim = {
   active: false,
   pointerId: null
@@ -1638,6 +1649,7 @@ function resetSaveData(){
   noiseStepTimer=0;
   noiseEvents.length=0;
   activeWeaponSlot=1;
+  resetPairState();
 
   player.x=RAID_START_POSITION.x;
   player.y=RAID_START_POSITION.y;
@@ -2577,7 +2589,7 @@ const JOB_WHEELS={
     wheelNode("a2_power",2,"a","b","剛腕","近接ダメージ +8%",{meleeDamageMultiplier:1.08}),
     wheelNode("a3_rush",3,"a","a","疾風連撃","必殺技クールダウン −15%",{meleeSpecialCdMultiplier:0.85}),
     wheelNode("a3_heavy",3,"a","b","渾身","近接ダメージ +10%",{meleeDamageMultiplier:1.1}),
-    wheelNode("a_key",4,"a","","絶技","必殺技ヒット時、次回をクールダウンなしで撃てる",{meleeChain:true}),
+    wheelNode("a_key",4,"a","","絶技","必殺技ヒット時、次回をクールダウンなしで撃てる。両手武器同士の二刀流も解放される（攻撃間隔+25%・副手ダメージ×0.4）",{meleeChain:true,dualWieldTwoHanded:true}),
     wheelNode("b2_guard",2,"b","a","鉄壁の構え","被ダメージ −6%",{damageTakenMultiplier:0.94}),
     wheelNode("b2_hp",2,"b","b","肉体の強さ","最大HP +10",{maxHpBonus:10}),
     wheelNode("b3_wall",3,"b","a","不動","被ダメージ −8%",{damageTakenMultiplier:0.92}),
@@ -3092,7 +3104,7 @@ for(const classId of Object.keys(JOB_WHEELS)){
 }
 const WHEEL_ADD_KEYS=["maxHpBonus","maxMpBonus","backpackCapacityBonus","weightCapacityBonus","potionStackBonus","ammoStackBonus","aimConeBonus","zoneDurationAdd","decoyDurationAdd","petMaxHpBonus","defenseUpReductionBonus","meleeRangeBonus","buffDurationAdd","moveBuffDurationAdd","revealSpeedAdd","lockedLootBonus","throwableSaveChance","lockpickChance","weightPenaltyRelief","seedChanceBonus","gatherBonus"];
 const WHEEL_MULT_KEYS=["speedMultiplier","meleeDamageMultiplier","firearmDamageMultiplier","damageTakenMultiplier","lowHpDamageTakenMultiplier","dotTakenMultiplier","contaminationMultiplier","detectionGainMultiplier","noiseMultiplier","reloadMultiplier","spreadMultiplier","meleeSpecialCdMultiplier","healMultiplier","spellHealMultiplier","spellPowerMultiplier","mpRegenMultiplier","castTimeMultiplier","behaviorMpMultiplier","burnDamageMultiplier","zoneRadiusMultiplier","petAttackMultiplier","petAttackIntervalMultiplier","petMoveSpeedMultiplier","petTrackingRangeMultiplier","petDamageTakenMultiplier","unseenDamageMultiplier","firearmWeightMultiplier","craftCostMultiplier","ammoCraftCostMultiplier","craftBatchMultiplier","ammoBatchMultiplier","throwableDamageMultiplier","spellMpCostMultiplier"];
-const WHEEL_FLAG_KEYS=["molotovIgnite","undyingElixir","smokeScreen","meleeChain","detectionFreezeOnSpecial","meteorMastery","supportAura","petReviveOnce","extractPetBonus","mpRegenMissingScaling","focusFire"];
+const WHEEL_FLAG_KEYS=["molotovIgnite","undyingElixir","smokeScreen","meleeChain","detectionFreezeOnSpecial","meteorMastery","supportAura","petReviveOnce","extractPetBonus","mpRegenMissingScaling","focusFire","dualWieldTwoHanded"];
 function defaultWheelEffects(){
   const fx={};
   for(const k of WHEEL_ADD_KEYS)fx[k]=0;
@@ -4400,6 +4412,7 @@ function generateRaid(resume){
   attackTimer=0;
   attackFlash=0;
   player.swing=null;
+  resetPairState();
 
   const rng=mulberry32(world.seed+777);
 
@@ -4618,6 +4631,66 @@ function equippedWeapon(slot=activeWeaponSlot){
   window.EFREquipmentOptions?.applyStatMods?.(result);
 
   return result;
+}
+
+/* ===== 二刀流（近接職の武器スロット1+2ペア運用） =====
+   片手／両手の分類は既存データ（武器名の型）から決める。両手武器は
+   原則ペア不可で、近接・連撃キーストーン「絶技」の解放フラグ
+   dualWieldTwoHanded を持つ場合だけ両手武器を含むペアが成立する。
+
+   【両手武器の一覧（16種）】
+   長柄：槍・竹槍・三叉槍・薙刀・ハルバード・グレイブ・パルチザン
+   大型刃：大剣・クレイモア・ツヴァイヘンダー・野太刀・斬馬刀
+   大型斧：戦斧（手斧・斧は片手）
+   大型鈍器：両手戦鎚・大金槌（戦鎚・ハンマー・金槌は片手）
+   その他：チェーンソー
+   上記以外の近接武器（短剣・刀類・ナイフ・棍・鎌・農具など）は全て片手。
+   盾（isShield）は武器とは別扱いで、振らずに軽減だけを担う。 */
+const TWO_HANDED_MELEE_PATTERN=
+  /槍|薙刀|ハルバード|グレイブ|パルチザン|大剣|クレイモア|ツヴァイヘンダー|野太刀|斬馬刀|戦斧|両手戦鎚|大金槌|チェーンソー/;
+
+function meleeHandedness(item){
+  if(!item || item.kind!=="weapon" || item.magicStaff)return null;
+  if(item.isShield)return "shield";
+  return TWO_HANDED_MELEE_PATTERN.test(String(item.name||""))
+    ? "two"
+    : "one";
+}
+
+/* ペア成立時は {mainSlot, offSlot, mainItem, offItem, mainHand,
+   offHand, twoHanded, offDamageMult, cdMult} を、不成立時は null を返す。
+   主手＝アクティブ武器枠、副手＝もう一方の枠。△（toggleWeaponSlot）で
+   アクティブ枠が入れ替われば主手・副手も入れ替わる。 */
+function dualWieldState(){
+  if(save?.player?.classId!=="melee")return null;
+
+  const mainSlot=activeWeaponSlot;
+  const offSlot=mainSlot===1 ? 2 : 1;
+  const mainItem=save.equipment?.["weapon"+mainSlot];
+  const offItem=save.equipment?.["weapon"+offSlot];
+  if(!mainItem || !offItem)return null;
+
+  const mainHand=meleeHandedness(mainItem);
+  const offHand=meleeHandedness(offItem);
+  // 銃・杖・投擲・ペット等がどちらかに入っていれば従来の切替動作。
+  if(!mainHand || !offHand)return null;
+  // 盾が主手のときは従来動作（盾で殴る）。盾は副手でのみ構える。
+  if(mainHand==="shield")return null;
+
+  const involvesTwo=mainHand==="two" || offHand==="two";
+  if(involvesTwo && !jobWheelEffects().dualWieldTwoHanded)return null;
+
+  return {
+    mainSlot,
+    offSlot,
+    mainItem,
+    offItem,
+    mainHand,
+    offHand,
+    twoHanded:involvesTwo,
+    offDamageMult:involvesTwo ? 0.4 : 0.5,
+    cdMult:involvesTwo ? 1.25 : 1
+  };
 }
 
 function equippedArmor(){
@@ -5576,6 +5649,9 @@ function returnEquipmentToLootSource(slot){
 function toggleWeaponSlot(slot){
   if(slot!==1 && slot!==2)return;
   activeWeaponSlot=slot;
+  // 二刀流ペア時はアクティブ枠＝主手。切り替えは主手・副手の入れ替え
+  // になり、新しい主手から振り始める。
+  pairNextSlot=slot;
   renderInventory();
 }
 function currentBuilding(){
@@ -14420,7 +14496,28 @@ function attack(){
     logMessage("使用を中断した");
   }
 
-  const weapon=equippedWeapon();
+  /* 二刀流ペア時は振る手を選ぶ。交互指定の手を優先し、その手が
+     クールダウン中ならもう片方、それも駄目なら今回は振らない。
+     副手が盾のときは主手しか振らない（盾は構えるだけ）。
+     handFactor は副手のダメージ倍率（ペア外は常に1）。 */
+  const pair=dualWieldState();
+  let swingSlot=activeWeaponSlot;
+  let handFactor=1;
+
+  if(pair){
+    const order=
+      pair.offHand==="shield"
+        ? [pair.mainSlot]
+        : pairNextSlot===pair.offSlot
+          ? [pair.offSlot,pair.mainSlot]
+          : [pair.mainSlot,pair.offSlot];
+    const ready=order.find(s=>(pairCdBySlot[s]||0)<=0);
+    if(ready===undefined)return;
+    swingSlot=ready;
+    if(swingSlot===pair.offSlot)handFactor=pair.offDamageMult;
+  }
+
+  const weapon=equippedWeapon(swingSlot);
 
   if(weapon.magicStaff){
     window.EFRMagic?.castSpell?.(0);
@@ -14443,7 +14540,22 @@ function attack(){
     return;
   }
 
-  attackTimer=weapon.cooldown || .35;
+  if(pair){
+    /* ペア時は手ごとにクールダウンを持つ。全体ゲート（attackTimer）は
+       「次にどちらかの手が振れるまでの時間」に合わせ、保持入力の
+       ポーリングでも交互のリズムが崩れないようにする。 */
+    const cd=(weapon.cooldown || .35)*pair.cdMult;
+    pairCdBySlot[swingSlot]=cd;
+    const otherSlot=swingSlot===1 ? 2 : 1;
+    const otherSwings=
+      swingSlot===pair.offSlot || pair.offHand!=="shield";
+    attackTimer=otherSwings
+      ? Math.max(0,pairCdBySlot[otherSlot]||0)
+      : cd;
+    pairNextSlot=otherSwings ? otherSlot : pair.mainSlot;
+  }else{
+    attackTimer=weapon.cooldown || .35;
+  }
   attackFlash=.14;
   startMeleeSwing(weapon);
 
@@ -14551,7 +14663,7 @@ function attack(){
       }
 
       if(targetTree){
-        const savedChopAxe=save.equipment["weapon"+activeWeaponSlot];
+        const savedChopAxe=save.equipment["weapon"+swingSlot];
         const durability=Number(
           savedChopAxe?.durability??savedChopAxe?.maxDurability??60
         );
@@ -14604,7 +14716,7 @@ function attack(){
   }
 
   const savedWeapon=
-    save.equipment["weapon"+activeWeaponSlot];
+    save.equipment["weapon"+swingSlot];
 
   if(
     !window.EFRTraining?.isActive?.() &&
@@ -14646,7 +14758,8 @@ function attack(){
     player.petStealthTimer=0;
   }
 
-  const baseDamage=characterWeaponDamage(weapon);
+  // 二刀流ペアの副手はダメージ倍率（×0.5／両手ペア時は×0.4）がかかる。
+  const baseDamage=characterWeaponDamage(weapon)*handFactor;
   // 影討ち系（盗賊）: 未検知の敵への攻撃はダメージ倍率がかかる
   const unseenMult=(!target.alerted && (Number(target.detection)||0)<1)
     ? jobWheelEffects().unseenDamageMultiplier
@@ -15132,6 +15245,10 @@ window.EFRGame={
   inventoryItemName,
   clearItemStripSelection,
   toggleWeaponSlot,
+  dualWieldState,
+  meleeHandedness,
+  get pairNextSlot(){return pairNextSlot},
+  get pairCdBySlot(){return pairCdBySlot},
   equippedWeapon,
   equippedArmor,
   addToBackpack,
@@ -16757,6 +16874,9 @@ function update(dt){
     0,
     attackTimer-dt
   );
+
+  pairCdBySlot[1]=Math.max(0,pairCdBySlot[1]-dt);
+  pairCdBySlot[2]=Math.max(0,pairCdBySlot[2]-dt);
 
   /*
    * 射撃継続はpointermoveではなくゲーム更新側で処理する。
@@ -19341,15 +19461,27 @@ function draw(){
       ? save.equipment.weapon1
       : save.equipment.weapon2;
 
+  /* 二刀流ペア時は両手の武器名を出し、ラベルで主手・副手を示す。 */
+  const pairHud=dualWieldState();
+
   setHudText(
     weaponEl,
-    activeWeaponHud?.kind==="pet"
-      ? "ペット"
-      : activeWeaponHud?.name || "素手"
+    pairHud
+      ? (pairHud.mainItem?.name || "素手")+
+        "＋"+
+        (pairHud.offItem?.name || "")
+      : activeWeaponHud?.kind==="pet"
+        ? "ペット"
+        : activeWeaponHud?.name || "素手"
   );
 
   if(weaponSlotLabelEl){
-    setHudText(weaponSlotLabelEl,"武器"+activeWeaponSlot);
+    setHudText(
+      weaponSlotLabelEl,
+      pairHud
+        ? "主"+pairHud.mainSlot+" 副"+pairHud.offSlot
+        : "武器"+activeWeaponSlot
+    );
   }
 
   if(weaponSlotCellEl){
@@ -19620,6 +19752,7 @@ function recoverRaidStall(){
 
   attackTimer=0;
   attackFlash=0;
+  resetPairState();
   interactionTarget=null;
   interactBtn.classList.add("hidden");
   hideLootPanel();
@@ -19753,9 +19886,16 @@ function loop(time){
     });
     window.EFRErrorHandler?.beat?.();
 
-    const dt=Math.min(
-      .033,
-      (time-lastTime)/1000 || 0
+    /* dt は [0, .033] にクランプする。rAF の time と performance.now()
+       の原点ずれで負値になると、全クールダウンが逆に伸びてしまう
+       （ヘッドレス環境で実際に発生し、二刀流の手別クールダウンでも
+       再現したため下限を追加）。 */
+    const dt=Math.max(
+      0,
+      Math.min(
+        .033,
+        (time-lastTime)/1000 || 0
+      )
     );
 
     lastTime=time;
