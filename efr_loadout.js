@@ -50,19 +50,11 @@
   }
 
   function stashCapacity(){
+    // 容量の正本は EFRBaseCore.storageCapacity（倉庫レベル式）。
     return Number(
+      window.EFRBaseCore?.storageCapacity?.() ||
       window.EFRHub?.storageCapacity?.() ||
-      (
-        24+
-        Math.max(
-          0,
-          (G().save.base?.level||1)-1
-        )*4+
-        Math.max(
-          0,
-          (G().save.base?.facilities?.storage||1)-1
-        )*10
-      )
+      40
     );
   }
 
@@ -549,8 +541,10 @@
           <div class="loadoutWarehouse loadoutBox">
             <h3>倉庫</h3>
             <p class="loadoutHint">長押しで詳細</p>
+            <div id="loadoutWarehouseInfo" class="loadoutWarehouseInfo"></div>
             <div id="loadoutFilters" class="loadoutFilters"></div>
             <div id="loadoutStash" class="loadoutList"></div>
+            <div id="loadoutCases" class="loadoutCases"></div>
 
             <div class="loadoutWarehousePets">
               <h3>🐾 動物ケージ</h3>
@@ -574,6 +568,22 @@
     `;
 
     document.body.appendChild(panel);
+
+    // 倉庫レベル強化・ケース装着／取り外しはこのパネル専用の操作。
+    // 実処理は EFRBaseCore 側（保存・再描画まで共通）。
+    panel.addEventListener("click",event=>{
+      const button=event.target.closest("[data-warehouse-action]");
+      if(!button)return;
+      const action=button.dataset.warehouseAction;
+      if(action==="upgrade"){
+        window.EFRBaseCore?.upgradeWarehouse?.();
+      }else if(action==="equip"){
+        window.EFRBaseCore?.equipCase?.(Number(button.dataset.index));
+      }else if(action==="detach"){
+        window.EFRBaseCore?.detachCase?.(Number(button.dataset.slot));
+      }
+      render();
+    });
 
     tap(
       panel.querySelector("#loadoutClose"),
@@ -707,10 +717,185 @@
 
     let lastPanelActivation=0;
 
+    // ケースが絡む転送（ケース⇔倉庫／持込／装備）の共通処理。
+    // カテゴリ制限は EFRBaseCore.caseAccepts で判定し、違反は
+    // フラッシュ＋ログで拒否する。ケース内の配置はプレイヤーの
+    // 移動でのみ変わり、自動整理でケースを跨いだ再配置はしない。
+    const caseContainerOf=el=>el?.closest?.("[data-case-slot]")||null;
+
+    const containerDescriptor=(kindName,caseSlot)=>{
+      if(kindName==="case"){
+        const caseItem=window.EFRBaseCore?.equippedCase?.(caseSlot);
+        if(!caseItem)return null;
+        const spec=window.EFRBaseCore?.caseSpec?.(caseItem);
+        if(!spec)return null;
+        return {
+          type:"case",
+          caseSlot,
+          caseItem,
+          items:Array.isArray(caseItem.items)?caseItem.items:[],
+          capacity:spec.cells,
+          fixedColumns:spec.cols
+        };
+      }
+      if(kindName==="stash"){
+        return {
+          type:"stash",
+          items:G().save.stash||[],
+          capacity:stashCapacity(),
+          fixedColumns:undefined
+        };
+      }
+      return {
+        type:"carry",
+        items:G().player.loot||[],
+        capacity:capacity(),
+        fixedColumns:window.EFRGrid?.carryColumns
+      };
+    };
+
+    const handleCaseTransfer=(gridCell)=>{
+      const destCaseBox=caseContainerOf(gridCell);
+      const dest=destCaseBox
+        ? containerDescriptor("case",Number(destCaseBox.dataset.caseSlot))
+        : containerDescriptor(
+            gridCell.closest("#loadoutStash")?"stash":"carry"
+          );
+      if(!dest||!transferSelection)return;
+
+      const sel=transferSelection;
+
+      // 鍵・ケージからケースへの転送は扱わない。
+      if(sel.source==="keyStorage"||sel.source==="cage")return;
+
+      let source=null;
+      let item=null;
+      let fromEquipment=false;
+
+      if(sel.source==="equipment"){
+        if(sel.slotName==="backpack")return;
+        item=G().save.equipment?.[sel.slotName];
+        if(!item)return;
+        fromEquipment=true;
+      }else{
+        source=containerDescriptor(
+          sel.source==="case"?"case":sel.source,
+          sel.caseSlot
+        );
+        if(!source)return;
+        item=source.items[Number(sel.index)];
+        if(!item)return;
+      }
+
+      if(
+        dest.type==="case" &&
+        !window.EFRBaseCore?.caseAccepts?.(dest.caseItem,item)
+      ){
+        window.EFRGrid?.flash?.();
+        G().logMessage?.(
+          String(item?.name||"アイテム")+"は"+
+          String(dest.caseItem.name||"ケース")+"には入れられません"
+        );
+        return;
+      }
+
+      const x=Number(gridCell.dataset.gridCellX);
+      const y=Number(gridCell.dataset.gridCellY);
+
+      // 同一コンテナ内の移動。
+      if(
+        !fromEquipment &&
+        source &&
+        source.type===dest.type &&
+        (source.type!=="case"||source.caseSlot===dest.caseSlot)
+      ){
+        const moved=window.EFRGrid?.move?.(
+          dest.items,
+          dest.capacity,
+          Number(sel.index),
+          x,
+          y,
+          dest.fixedColumns
+        );
+        if(moved){
+          save();
+          transferSelection=null;
+          render();
+        }
+        return;
+      }
+
+      const candidate=clone(item);
+      candidate.gridX=undefined;
+      candidate.gridY=undefined;
+
+      if(dest.type==="carry"){
+        G().ensureItemWeight?.(candidate);
+        const nextWeight=
+          carriedWeight()+(G().itemWeight?.(candidate)||0);
+        if(nextWeight>carriedWeightCapacity()+0.0001){
+          alert("装備・持込品の重量上限を超えています。");
+          return;
+        }
+      }
+
+      // 倉庫への素材・弾薬は既存作法どおりスタックへ寄せる。
+      if(
+        dest.type==="stash" &&
+        !fromEquipment &&
+        (item.kind==="ammo"||item.kind==="material")
+      ){
+        if(!window.EFRBaseCore?.addStashItem?.(candidate,{silent:true})){
+          window.EFRGrid?.flash?.();
+          return;
+        }
+        source.items.splice(Number(sel.index),1);
+        save();
+        G().renderInventory?.();
+        transferSelection=null;
+        render();
+        return;
+      }
+
+      dest.items.push(candidate);
+      const destIndex=dest.items.length-1;
+      const moved=window.EFRGrid?.move?.(
+        dest.items,
+        dest.capacity,
+        destIndex,
+        x,
+        y,
+        dest.fixedColumns
+      );
+      if(!moved){
+        dest.items.pop();
+        return;
+      }
+
+      if(fromEquipment){
+        G().save.equipment[sel.slotName]=null;
+      }else{
+        source.items.splice(Number(sel.index),1);
+      }
+
+      save();
+      G().renderInventory?.();
+      transferSelection=null;
+      render();
+    };
+
     // グリッドのマスへの転送（装備／鍵／ケージ／倉庫⇔持込）。
     // タップ処理からも、装備枠のダブルタップ／ドラッグの
     // 自動配置からも同じ規則で使う。
     const handleGridCellTap=(gridCell)=>{
+      if(
+        caseContainerOf(gridCell) ||
+        transferSelection?.source==="case"
+      ){
+        handleCaseTransfer(gridCell);
+        return;
+      }
+
       const container=
         gridCell.closest(
           "#loadoutStash,#loadoutCarry"
@@ -753,20 +938,7 @@
 
         const destinationCapacity=
           destination==="stash"
-            ? Number(
-                window.EFRHub?.storageCapacity?.() ||
-                (
-                  24+
-                  Math.max(
-                    0,
-                    (G().save.base?.level||1)-1
-                  )*4+
-                  Math.max(
-                    0,
-                    (G().save.base?.facilities?.storage||1)-1
-                  )*10
-                )
-              )
+            ? stashCapacity()
             : capacity();
 
         const candidate=clone(item);
@@ -945,20 +1117,7 @@
 
       const destinationCapacity=
         destination==="stash"
-          ? Number(
-              window.EFRHub?.storageCapacity?.() ||
-              (
-                24+
-                Math.max(
-                  0,
-                  (G().save.base?.level||1)-1
-                )*4+
-                Math.max(
-                  0,
-                  (G().save.base?.facilities?.storage||1)-1
-                )*10
-              )
-            )
+          ? stashCapacity()
           : capacity();
 
       if(source===destination){
@@ -1205,6 +1364,7 @@
           document
             .querySelectorAll(
               "#loadoutStash .efrSlotItem,"+
+              "#loadoutCases .efrSlotItem,"+
               "#loadoutCarry .efrSlotItem,"+
               ".efrPetCageCard,"+
               ".loadoutKeySlot,"+
@@ -1228,6 +1388,32 @@
           gridItem.dataset.gridItemIndex
         );
 
+        const caseBox=
+          gridItem.closest("[data-case-slot]");
+
+        if(
+          Number.isInteger(index) &&
+          caseBox
+        ){
+          transferSelection={
+            source:"case",
+            caseSlot:Number(caseBox.dataset.caseSlot),
+            index
+          };
+
+          document
+            .querySelectorAll(
+              "#loadoutStash .efrSlotItem,"+
+              "#loadoutCases .efrSlotItem,"+
+              "#loadoutCarry .efrSlotItem"
+            )
+            .forEach(el=>{
+              el.classList.remove("efrSelected");
+            });
+
+          gridItem.classList.add("efrSelected");
+        }
+
         const container=
           gridItem.closest(
             "#loadoutStash,#loadoutCarry"
@@ -1248,6 +1434,7 @@
           document
             .querySelectorAll(
               "#loadoutStash .efrSlotItem,"+
+              "#loadoutCases .efrSlotItem,"+
               "#loadoutCarry .efrSlotItem"
             )
             .forEach(el=>{
@@ -1328,6 +1515,7 @@
         document
           .querySelectorAll(
             "#loadoutStash .efrSlotItem,"+
+              "#loadoutCases .efrSlotItem,"+
             "#loadoutCarry .efrSlotItem,"+
             ".efrPetCageCard,"+
             ".loadoutKeySlot"
@@ -1408,6 +1596,7 @@
         document
           .querySelectorAll(
             "#loadoutStash .efrSlotItem,"+
+              "#loadoutCases .efrSlotItem,"+
             "#loadoutCarry .efrSlotItem"
           )
           .forEach(el=>{
@@ -1870,6 +2059,7 @@
           document
             .querySelectorAll(
               "#loadoutStash .efrSlotItem,"+
+              "#loadoutCases .efrSlotItem,"+
               "#loadoutCarry .efrSlotItem,"+
               ".efrPetCageCard,"+
               ".loadoutKeySlot,"+
@@ -2831,19 +3021,7 @@
     const equipment=saveData.equipment || {};
     const stash=saveData.stash || [];
 
-    const storageCapacity=
-      window.EFRHub?.storageCapacity?.() ||
-      (
-        24+
-        Math.max(
-          0,
-          (saveData.base?.level||1)-1
-        )*4+
-        Math.max(
-          0,
-          (saveData.base?.facilities?.storage||1)-1
-        )*10
-      );
+    const storageCapacity=stashCapacity();
 
     const carryCapacity=
       capacity();
@@ -3064,7 +3242,9 @@
                       data-index="${originalIndex}"
                     >${saleProtected?"保護解除":"売却保護"}</button>
                   `
-                  : inlineHost && item?.kind==="blueprint"
+                  : item?.kind==="storageCase"
+                    ? `<button data-warehouse-action="equip" data-index="${originalIndex}">装着</button>`
+                    : inlineHost && item?.kind==="blueprint"
                     ? `<button data-action="useBlueprint" data-index="${originalIndex}">使用</button>`
                     : inlineHost && G().isFoodDrinkConsumable?.(item)
                       ? `<button data-action="useStashConsumable" data-index="${originalIndex}">使用</button>`
@@ -3131,6 +3311,141 @@
               該当するアイテムはありません
             </div>
           `;
+    }
+
+    // 倉庫レベル表示・強化導線と、装着ケースのグリッド群。
+    const warehouseInfo=document.getElementById("loadoutWarehouseInfo");
+    if(warehouseInfo){
+      const core=window.EFRBaseCore;
+      const level=core?.warehouseLevel?.()||1;
+      const baseCap=core?.warehouseBaseCapacity?.()||storageCapacity;
+      const slotCount=core?.warehouseSlotCount?.()||0;
+      const upgrade=core?.warehouseUpgradeCost?.();
+      const costText=upgrade
+        ? Object.entries(upgrade.materials)
+            .map(([n,c])=>n+"×"+c).join("・")+" ＋ 所持金"+upgrade.currency
+        : "";
+      warehouseInfo.innerHTML=`
+        <div class="loadoutWarehouseInfoRow">
+          <span>倉庫Lv.${level}（基本容量 ${baseCap}マス／ケース枠 ${slotCount}）</span>
+          ${upgrade
+            ? `<button type="button" data-warehouse-action="upgrade">Lv.${upgrade.level}へ強化（${costText}）</button>`
+            : `<span>最大レベル</span>`}
+        </div>
+      `;
+    }
+
+    const casesHost=document.getElementById("loadoutCases");
+    if(casesHost){
+      const core=window.EFRBaseCore;
+      const slotCount=core?.warehouseSlotCount?.()||0;
+      const sections=[];
+
+      for(let caseSlot=0;caseSlot<slotCount;caseSlot++){
+        const caseItem=core?.equippedCase?.(caseSlot);
+
+        if(!caseItem){
+          sections.push(`
+            <div class="loadoutCase loadoutCaseEmpty" data-case-slot="${caseSlot}">
+              <h4>ケース枠 ${caseSlot+1}</h4>
+              <p class="loadoutEmptyNote">空き（倉庫にあるケースの「装着」で使えます）</p>
+            </div>
+          `);
+          continue;
+        }
+
+        const spec=core?.caseSpec?.(caseItem);
+        const caseItems=Array.isArray(caseItem.items)?caseItem.items:[];
+        let caseGridHtml="";
+
+        if(window.EFRGrid&&spec){
+          const caseLayout=window.EFRGrid.layout(
+            caseItems,
+            spec.cells,
+            spec.cols
+          );
+          if(caseLayout.changed)save();
+
+          const caseGrid=window.EFRGrid.render(
+            caseItems,
+            spec.cells,
+            (item,caseIndex)=>{
+              const saleMode=Boolean(
+                inlineHost && window.EFRHub?.isStorageSellMode?.()
+              );
+              const saleInfo=saleMode
+                ? window.EFRHub?.storageCaseSellInfo?.(caseSlot,caseIndex)
+                : null;
+              const saleProtected=Boolean(
+                saleInfo?.protected || item?.sellProtected===true
+              );
+              const saleSelected=Boolean(
+                saleInfo &&
+                window.EFRHub?.isStorageSellSelected?.(saleInfo.key)
+              );
+
+              return `
+                <div class="efrSlotItemBody">
+                  ${window.EFRItemIcons?.markup?.(item,true) || ""}
+                  ${item.amount
+                    ? `<b class="efrSlotAmount">×${item.amount}</b>`
+                    : ""}
+                  ${G().itemChargesLabel?.(item)
+                    ? `<b class="efrSlotAmount">${G().itemChargesLabel(item)}</b>`
+                    : ""}
+                  ${saleMode
+                    ? `
+                      <small>${saleProtected?"売却保護中":saleSelected?"✓ 選択中":"タップして選択"} / 売却価格：${Number(saleInfo?.price)||0}</small>
+                      <button
+                        data-action="toggleStorageSaleProtection"
+                        data-sell-type="case${caseSlot}"
+                        data-index="${caseIndex}"
+                      >${saleProtected?"保護解除":"売却保護"}</button>
+                    `
+                    : ""}
+                </div>
+              `;
+            },
+            {layout:false,fixedColumns:spec.cols}
+          );
+          caseGridHtml=caseGrid.html;
+          if(caseGrid.changed)save();
+        }
+
+        const caseUsed=window.EFRGrid
+          ? window.EFRGrid.used(caseItems)
+          : caseItems.length;
+
+        sections.push(`
+          <div class="loadoutCase" data-case-slot="${caseSlot}">
+            <div class="loadoutCaseHead">
+              <h4>${name(caseItem)}（${caseUsed}/${spec?spec.cells:0}マス）</h4>
+              <button type="button" data-warehouse-action="detach" data-slot="${caseSlot}">外す</button>
+            </div>
+            ${caseGridHtml}
+          </div>
+        `);
+      }
+
+      casesHost.innerHTML=slotCount
+        ? sections.join("")
+        : `<p class="loadoutEmptyNote">ケース装着枠は倉庫Lv.2で解放されます。</p>`;
+
+      if(inlineHost && window.EFRHub?.isStorageSellMode?.()){
+        casesHost.querySelectorAll(".efrSlotItem").forEach(element=>{
+          const box=element.closest("[data-case-slot]");
+          if(!box)return;
+          const target=window.EFRHub?.storageCaseSellInfo?.(
+            Number(box.dataset.caseSlot),
+            Number(element.dataset.gridItemIndex)
+          );
+          const selected=Boolean(
+            target &&
+            window.EFRHub?.isStorageSellSelected?.(target.key)
+          );
+          element.classList.toggle("efrSelected",selected);
+        });
+      }
     }
 
     const loot=G().player.loot || [];

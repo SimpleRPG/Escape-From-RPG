@@ -9,14 +9,14 @@
   const FACILITIES={
     storage:{
       name:"倉庫",
-      desc:"保管上限を増やす",
+      desc:"倉庫の運用設備（容量は倉庫Lvで拡張）",
       max:5,
       unlock:1,
       cost:[
-        {"鉄くず":3},
-        {"木材":4,"布":2,"松材":1,"麻縄":1,"ロープ":1},
-        {"木材":4,"金属板":2,"金属部品":1,"杉材":2,"綿布":1,"革":1},
-        {"加工金属":2,"木材":3,"革":2,"集成材":1,"収納ポーチ":1,"ヒンジ":2,"竹材":1,"補強ストラップ":1,"木製フレーム":1}
+        {"鉄くず":3,"木材":2},
+        {"木材":5,"布":3,"松材":2,"麻縄":2,"ロープ":1,"釘":2},
+        {"木材":6,"金属板":3,"金属部品":2,"杉材":3,"綿布":2,"革":2,"ヒンジ":2},
+        {"加工金属":4,"木材":5,"革":3,"集成材":2,"収納ポーチ":2,"ヒンジ":3,"竹材":2,"補強ストラップ":2,"木製フレーム":2,"金属フレーム":1}
       ]
     },
     shop:{
@@ -32,10 +32,10 @@
       max:5,
       unlock:1,
       cost:[
-        {"鉄くず":3,"木材":2,"鉄鉱石":2,"釘":2,"鋲":2},
-        {"鉄くず":4,"金属板":2,"金属部品":1,"石炭":2,"樫材":1,"ワイヤー":1},
-        {"加工金属":2,"金属パイプ":1,"精密機械部品":1,"鋼材":1,"木製グリップ":1,"リベット":2,"切削油":1,"銅板":1},
-        {"加工金属":3,"鉄くず":3,"強化素材":1,"駆動ユニット":1,"バネ鋼材":1,"金属フレーム":1,"潤滑剤":1,"黒檀材":1,"ニッケル合金材":1,"空圧バルブ":1}
+        {"鉄くず":4,"木材":3,"鉄鉱石":2,"釘":3,"鋲":2,"石材":1},
+        {"鉄くず":6,"金属板":3,"金属部品":2,"石炭":3,"樫材":2,"ワイヤー":2,"歯車":1},
+        {"加工金属":4,"金属パイプ":2,"精密機械部品":2,"鋼材":2,"木製グリップ":2,"リベット":3,"切削油":2,"銅板":2,"工具鋼":1},
+        {"加工金属":6,"鉄くず":5,"強化素材":2,"駆動ユニット":2,"バネ鋼材":2,"金属フレーム":2,"潤滑剤":2,"黒檀材":2,"ニッケル合金材":1,"空圧バルブ":1,"タングステン鋼材":1}
       ]
     },
     workshop:{
@@ -44,10 +44,10 @@
       max:5,
       unlock:2,
       cost:[
-        {"木材":4,"鉄くず":2,"革":1,"牛革":1,"麻布":1,"獣皮":1},
-        {"木材":4,"高品質金属":2,"金属部品":1,"真鍮材":1,"皮革シート":1,"桐材":1,"染料":1,"特殊接着剤":1},
-        {"加工金属":2,"木材":3,"精密機械部品":1,"青銅材":1,"補強ベルト":1,"桜材":1,"チェーン":1,"複合繊維材":1,"木工部品":1},
-        {"加工金属":3,"木材":3,"強化素材":1,"回路基板":1,"ステンレス鋼":1,"防弾布材":1,"装甲板":1,"紫檀材":1,"チタン合金材":1,"断熱シート":1,"ダイヤモンド":1}
+        {"木材":5,"鉄くず":3,"革":2,"牛革":1,"麻布":2,"獣皮":1,"麻縄":1},
+        {"木材":6,"高品質金属":3,"金属部品":2,"真鍮材":2,"皮革シート":2,"桐材":2,"染料":1,"特殊接着剤":1,"補強ストラップ":1},
+        {"加工金属":4,"木材":5,"精密機械部品":2,"青銅材":2,"補強ベルト":2,"桜材":2,"チェーン":2,"複合繊維材":1,"木工部品":2,"皮革シート":1},
+        {"加工金属":6,"木材":5,"強化素材":2,"回路基板":2,"ステンレス鋼":2,"防弾布材":2,"装甲板":1,"紫檀材":2,"チタン合金材":1,"断熱シート":2,"ダイヤモンド":1,"黒檀材":1}
       ]
     },
     maintenance:{
@@ -56,10 +56,10 @@
       max:5,
       unlock:2,
       cost:[
-        {"鉄くず":4,"金属板":1,"砂鉄":2,"取っ手":1,"磁石":2},
-        {"鉄くず":4,"歯車":2,"金属部品":1,"潤滑油":2,"グリース":1,"キャスター":1},
-        {"加工金属":2,"精密機械部品":1,"工具鋼":1,"油圧シリンダー":1,"パッキン":2,"防錆剤":1,"鉛板":1,"ガスケット":1,"ホース":1},
-        {"加工金属":3,"鉄くず":3,"強化素材":1,"回路基板":1,"タングステン鋼材":1,"サーボユニット":1,"防錆コーティング":1,"フィルター":1,"統合センサー":1,"圧力計":1}
+        {"鉄くず":5,"金属板":2,"砂鉄":3,"取っ手":1,"磁石":2,"釘":2},
+        {"鉄くず":6,"歯車":3,"金属部品":2,"潤滑油":3,"グリース":2,"キャスター":2,"ボルト":2},
+        {"加工金属":4,"精密機械部品":2,"工具鋼":2,"油圧シリンダー":1,"パッキン":3,"防錆剤":2,"鉛板":2,"ガスケット":2,"ホース":2,"銅板":1},
+        {"加工金属":6,"鉄くず":5,"強化素材":2,"回路基板":2,"タングステン鋼材":2,"サーボユニット":1,"防錆コーティング":2,"フィルター":2,"統合センサー":1,"圧力計":1,"駆動ユニット":1}
       ]
     },
     medical:{
@@ -68,10 +68,10 @@
       max:5,
       unlock:2,
       cost:[
-        {"布":3,"プラスチック":2,"包帯":2,"消毒液":1},
-        {"医療素材":3,"滅菌ガーゼ":2,"金属部品":1,"ゴム手袋":2,"ラテックス":1,"滅菌パック":1,"応急処置素材":1},
-        {"医療繊維素材":1,"医療素材":3,"精密機械部品":1,"縫合セット":1,"酸素マスク":1,"シリコーン":1,"保存液":1,"輸液チューブ":1,"冷却ジェル":1},
-        {"加工金属":2,"医療素材":2,"医療キット素材":1,"化学試薬セット":1,"輸液セット":1,"防護スーツ素材":1,"血清":1,"培養キット":1,"ビタミン原末":1,"培養液":1,"絹布":1}
+        {"布":4,"プラスチック":3,"包帯":3,"消毒液":2,"綿布":1},
+        {"医療素材":4,"滅菌ガーゼ":3,"金属部品":2,"ゴム手袋":3,"ラテックス":2,"滅菌パック":2,"応急処置素材":2,"ガラス":1},
+        {"医療繊維素材":2,"医療素材":5,"精密機械部品":2,"縫合セット":2,"酸素マスク":1,"シリコーン":2,"保存液":2,"輸液チューブ":2,"冷却ジェル":2,"エタノール":1},
+        {"加工金属":4,"医療素材":4,"医療キット素材":2,"化学試薬セット":2,"輸液セット":2,"防護スーツ素材":1,"血清":2,"培養キット":1,"ビタミン原末":2,"培養液":2,"絹布":2,"試薬":1}
       ]
     },
     kitchen:{
@@ -80,10 +80,10 @@
       max:5,
       unlock:1,
       cost:[
-        {"木材":3,"鉄くず":2,"調味塩":1,"木炭":1},
-        {"金属板":2,"ガラス":2,"金属部品":1,"胡椒":1,"だし素材":1,"粘土":1,"コルク":2},
-        {"加工金属":2,"木材":3,"精密機械部品":1,"醤油":1,"味噌":1,"香辛料":1,"石材":1},
-        {"加工金属":3,"木材":2,"高品質金属":2,"強化素材":1,"金属ケース":1,"干し椎茸":1,"料理酒":1,"みりん":1,"酵母":1,"防水布":1}
+        {"木材":4,"鉄くず":3,"調味塩":2,"木炭":2,"石材":1},
+        {"金属板":3,"ガラス":3,"金属部品":2,"胡椒":2,"だし素材":2,"粘土":2,"コルク":2,"銅板":1},
+        {"加工金属":3,"木材":5,"精密機械部品":2,"醤油":2,"味噌":2,"香辛料":2,"石材":2,"金属板":1},
+        {"加工金属":5,"木材":4,"高品質金属":3,"強化素材":2,"金属ケース":2,"干し椎茸":2,"料理酒":2,"みりん":2,"酵母":2,"防水布":2,"ガラス":2}
       ]
     },
     research:{
@@ -92,10 +92,10 @@
       max:5,
       unlock:1,
       cost:[
-        {"ガラス":2,"ケーブル":2,"プラスチック":1,"抵抗器":2,"リード線":1},
-        {"電子部品":3,"ケーブル":2,"金属部品":1,"コンデンサ":2,"ダイオード":1,"記録ユニット":1,"石英":1},
-        {"加工金属":2,"電子制御部品":1,"精密機械部品":1,"制御基板":1,"光ファイバー":1,"シリコンウェハ":1,"硫酸":1,"錫材":1,"電源ユニット":1,"塩酸":1},
-        {"加工金属":2,"センサーユニット":1,"回路基板":1,"強化素材":1,"演算ユニット":1,"通信ユニット":1,"水晶":1,"アメジスト":1,"翡翠":1,"金材":1,"GPSモジュール":1,"エメラルド":1,"音響ユニット":1,"プラチナ材":1}
+        {"ガラス":3,"ケーブル":3,"プラスチック":2,"抵抗器":3,"リード線":2,"銅板":1},
+        {"電子部品":4,"ケーブル":3,"金属部品":2,"コンデンサ":3,"ダイオード":2,"記録ユニット":1,"石英":2,"ワイヤー":2},
+        {"加工金属":4,"電子制御部品":2,"精密機械部品":2,"制御基板":2,"光ファイバー":2,"シリコンウェハ":1,"硫酸":2,"錫材":2,"電源ユニット":1,"塩酸":1,"真鍮材":1},
+        {"加工金属":5,"センサーユニット":2,"回路基板":2,"強化素材":2,"演算ユニット":1,"通信ユニット":1,"水晶":2,"アメジスト":1,"翡翠":1,"金材":1,"GPSモジュール":1,"エメラルド":1,"音響ユニット":1,"プラチナ材":1,"光学ユニット":1}
       ]
     }
   };
@@ -106,10 +106,10 @@
     max:5,
     unlock:2,
     cost:[
-      {"ガラス":3,"鉄くず":2,"ワックス":1,"乾燥剤":1},
-      {"ガラス":2,"化学薬品":2,"金属部品":1,"エタノール":1,"硝石":2,"硫黄":1,"工業用塩":1},
-      {"加工金属":2,"精密機械部品":1,"試薬":1,"硬化樹脂材":1,"触媒":1,"黒曜石":1,"銀材":1,"過酸化水素":1,"アセトン":1},
-      {"加工金属":3,"化学試薬セット":1,"強化素材":1,"爆薬素材":1,"導電ペースト":1,"琥珀":1,"真珠":1,"ルビー":1,"プラチナ塊":1,"サファイア":1}
+      {"ガラス":4,"鉄くず":3,"ワックス":2,"乾燥剤":2,"粘土":1},
+      {"ガラス":4,"化学薬品":3,"金属部品":2,"エタノール":2,"硝石":3,"硫黄":2,"工業用塩":2,"コルク":2},
+      {"加工金属":4,"精密機械部品":2,"試薬":2,"硬化樹脂材":2,"触媒":1,"黒曜石":1,"銀材":1,"過酸化水素":2,"アセトン":2,"石英":1},
+      {"加工金属":6,"化学試薬セット":2,"強化素材":2,"爆薬素材":1,"導電ペースト":2,"琥珀":1,"真珠":1,"ルビー":1,"プラチナ塊":1,"サファイア":1,"ダイヤモンド":1}
     ]
   };
 
@@ -124,15 +124,15 @@
 
   const FACILITY_BUILD_COSTS=Object.freeze({
     storage:Object.freeze({}),
-    shop:Object.freeze({"木材":1}),
-    workbench:Object.freeze({"木材":1}),
-    workshop:Object.freeze({"木材":1}),
-    maintenance:Object.freeze({"木材":1}),
-    medical:Object.freeze({"木材":1}),
-    research:Object.freeze({"木材":1}),
-    training:Object.freeze({"木材":1}),
-    kitchen:Object.freeze({"木材":1}),
-    alchemy:Object.freeze({"木材":1})
+    shop:Object.freeze({"木材":2,"鉄くず":1}),
+    workbench:Object.freeze({"木材":2,"鉄くず":1}),
+    workshop:Object.freeze({"木材":2,"革":1}),
+    maintenance:Object.freeze({"木材":2,"鉄くず":1}),
+    medical:Object.freeze({"木材":2,"布":1}),
+    research:Object.freeze({"木材":2,"ガラス":1}),
+    training:Object.freeze({"木材":2}),
+    kitchen:Object.freeze({"木材":2,"石材":1}),
+    alchemy:Object.freeze({"木材":2,"ガラス":1})
   });
 
   const recipeId=name=>"recipe."+encodeURIComponent(String(name));
@@ -1249,6 +1249,10 @@
       );
     }
 
+    if(kind==="storageCase"){
+      return Math.max(0,Math.floor(Number(item.value)||0));
+    }
+
     return fallbackUnitBaseValue(item);
   }
 
@@ -1714,6 +1718,29 @@
           stock:state.rotationStock[supply.id]
         });
       }
+      // 倉庫ケース（装着式スタッシュ）は雑貨屋で常時販売。
+      // 在庫は日替わり在庫と同じ枠で管理し、上限1まで補充される。
+      // 万能ケースは同ティアの専用ケースより高くする。
+      for(const caseType of Object.keys(CASE_TYPES)){
+        for(let tierIndex=0;tierIndex<CASE_TIERS.length;tierIndex++){
+          const caseItem=makeCaseItem(caseType,tierIndex);
+          if(!caseItem)continue;
+          const id="case:"+caseType+":"+tierIndex;
+          if(!(id in state.rotationStock))state.rotationStock[id]=1;
+          products.push({
+            id,
+            name:caseItem.name,
+            category:"倉庫ケース",
+            item:caseItem,
+            price:caseType==="universal"
+              ? Math.floor(CASE_TIERS[tierIndex].price*1.5)
+              : CASE_TIERS[tierIndex].price,
+            store:"雑貨屋",
+            stock:state.rotationStock[id]
+          });
+        }
+      }
+
       const partCatalog=window.EFRMagic?.spellCatalog?.()||[];
       for(const spellId of state.spellOffer.ids){
         const def=partCatalog.find(entry=>entry.id===spellId);
@@ -1944,6 +1971,7 @@
       let petId="";
       let item=null;
       let identity="";
+      let caseSlot=-1;
 
       if(source==="stash"){
         index=Math.floor(Number(entry?.index));
@@ -2023,6 +2051,33 @@
             : 3
         };
         identity="key:"+index;
+      }else if(/^case\d+$/.test(source)){
+        caseSlot=Number(source.slice(4));
+        const w=warehouseState();
+        const caseItem=w&&Array.isArray(w.cases)?w.cases[caseSlot]:null;
+        if(!isCaseItem(caseItem)||!Array.isArray(caseItem.items)){
+          return {success:false,count:0,total:0};
+        }
+
+        index=Math.floor(Number(entry?.index));
+        if(
+          !Number.isInteger(index) ||
+          index<0 ||
+          index>=caseItem.items.length
+        ){
+          return {success:false,count:0,total:0};
+        }
+
+        item=caseItem.items[index];
+        if(
+          !item ||
+          typeof item==="string" ||
+          (entry?.item && item!==entry.item)
+        ){
+          return {success:false,count:0,total:0};
+        }
+
+        identity=source+":"+index;
       }else{
         return {success:false,count:0,total:0};
       }
@@ -2041,7 +2096,7 @@
 
       if(
         (
-          source==="stash" &&
+          (source==="stash"||caseSlot>=0) &&
           item.kind!=="pet" &&
           item.sellProtected===true
         ) ||
@@ -2060,7 +2115,7 @@
         return {success:false,count:0,total:0};
       }
 
-      plans.push({source,index,petId,item,price});
+      plans.push({source,index,petId,item,price,caseSlot});
     }
 
     const soldMaterialTotals=Object.create(null);
@@ -2090,6 +2145,25 @@
     const soldPetIds=new Set(
       plans.filter(plan=>plan.petId).map(plan=>plan.petId)
     );
+
+    // Remove selected case entries (per case, descending indices).
+    const caseRemovals=new Map();
+    for(const plan of plans){
+      if(plan.caseSlot===undefined||plan.caseSlot<0)continue;
+      if(!caseRemovals.has(plan.caseSlot))caseRemovals.set(plan.caseSlot,[]);
+      caseRemovals.get(plan.caseSlot).push(plan.index);
+    }
+    if(caseRemovals.size){
+      const w=warehouseState();
+      for(const [slot,indices] of caseRemovals){
+        const caseItem=w&&Array.isArray(w.cases)?w.cases[slot]:null;
+        if(!isCaseItem(caseItem)||!Array.isArray(caseItem.items))continue;
+        indices.sort((a,b)=>b-a);
+        for(const index of indices){
+          caseItem.items.splice(index,1);
+        }
+      }
+    }
 
     // Remove selected stash entries and all references to a sold pet.
     for(let i=stash.length-1;i>=0;i--){
@@ -2282,14 +2356,6 @@
     if(index<0){
       log(facility.name+"は設置されていません");
       return false;
-    }
-    if(key==="storage"){
-      const used=Number(window.EFRGrid?.used?.(a.save.stash||[])??(a.save.stash||[]).length);
-      const baseCapacity=12+Math.max(0,(b.level||1)-1)*4;
-      if(used>baseCapacity){
-        log("倉庫の撤去は、保管中のアイテムが基本容量"+baseCapacity+"マス以内になってから行えます");
-        return false;
-      }
     }
     garden.objects.splice(index,1);
     a.persist?.();
@@ -2713,12 +2779,301 @@
     return clone(f.cost?.[lv-1]||{});
   }
 
+  // ---- 倉庫レベルと装着式スタッシュ（ケース） ----
+  // 基本倉庫の容量は倉庫レベルで決まる（Lv.1=40マス、Lvごとに+10、
+  // 最大Lv.10=130マス）。旧来の「倉庫施設レベル×6＋拠点Lv×4」式は
+  // 廃止し、容量の正本はここに一本化する。倉庫施設そのものは設置・
+  // 強化の対象として残るが、容量には関与しない。
+  const WAREHOUSE_MAX_LEVEL=10;
+
+  // 倉庫Lvの強化コスト（目標レベル→素材＋所持金）。素材は入手経路の
+  // 異なるものを広く散らし、高Lvほど重くする（2026-12-09方針）。
+  const WAREHOUSE_LEVEL_COSTS=Object.freeze({
+    2:{materials:Object.freeze({"木材":4,"鉄くず":3,"布":2}),currency:200},
+    3:{materials:Object.freeze({"木材":5,"金属板":2,"麻縄":2,"釘":2}),currency:350},
+    4:{materials:Object.freeze({"金属板":3,"金属部品":2,"革":2,"松材":2}),currency:550},
+    5:{materials:Object.freeze({"加工金属":2,"杉材":3,"綿布":2,"ヒンジ":2,"ロープ":2}),currency:800},
+    6:{materials:Object.freeze({"加工金属":3,"金属部品":3,"集成材":2,"竹材":2,"補強ストラップ":2}),currency:1100},
+    7:{materials:Object.freeze({"加工金属":4,"精密機械部品":2,"木製フレーム":2,"革":3,"金属フレーム":1}),currency:1500},
+    8:{materials:Object.freeze({"強化素材":1,"加工金属":4,"鋼材":2,"収納ポーチ":2,"チェーン":2}),currency:2000},
+    9:{materials:Object.freeze({"強化素材":2,"精密機械部品":3,"ステンレス鋼":2,"複合繊維材":2,"駆動ユニット":1}),currency:2600},
+    10:{materials:Object.freeze({"強化素材":3,"加工金属":6,"チタン合金材":1,"装甲板":1,"統合センサー":1,"木製フレーム":3}),currency:3300}
+  });
+
+  function warehouseState(){
+    const a=G();
+    if(!a?.save)return null;
+    const save=a.save;
+    let w=save.warehouse;
+    if(!w||typeof w!=="object"||Array.isArray(w)){
+      // 旧セーブ移行：倉庫レベルは旧・倉庫施設レベルを引き継ぐ
+      // （最低1）。ケース装着枠はレベルから導かれるため移行不要。
+      const legacyLevel=Math.max(
+        1,
+        Math.floor(Number(save.base?.facilities?.storage)||1)
+      );
+      w=save.warehouse={
+        level:Math.min(WAREHOUSE_MAX_LEVEL,legacyLevel),
+        cases:[]
+      };
+    }
+    w.level=Math.max(
+      1,
+      Math.min(WAREHOUSE_MAX_LEVEL,Math.floor(Number(w.level)||1))
+    );
+    if(!Array.isArray(w.cases))w.cases=[];
+    return w;
+  }
+
+  function warehouseLevel(){
+    return warehouseState()?.level||1;
+  }
+
+  function warehouseBaseCapacity(){
+    return 40+(warehouseLevel()-1)*10;
+  }
+
+  function warehouseSlotCount(){
+    return Math.floor(warehouseLevel()/2);
+  }
+
   function storageCapacity(){
-    const b=base();
-    const storageLevel=facilityLevel("storage");
-    const cap=12+storageLevel*6+Math.max(0,(b?.level||1)-1)*4;
     const used=window.EFRGrid?.used?.(G()?.save?.stash||[])||0;
-    return Math.max(cap,used);
+    return Math.max(warehouseBaseCapacity(),used);
+  }
+
+  function warehouseUpgradeCost(){
+    const level=warehouseLevel();
+    if(level>=WAREHOUSE_MAX_LEVEL)return null;
+    const entry=WAREHOUSE_LEVEL_COSTS[level+1];
+    if(!entry)return null;
+    return {
+      level:level+1,
+      materials:clone(entry.materials),
+      currency:entry.currency
+    };
+  }
+
+  function upgradeWarehouse(){
+    const a=G();
+    if(!a?.save)return false;
+    const w=warehouseState();
+    const cost=warehouseUpgradeCost();
+    if(!w||!cost){
+      log("倉庫は最大レベルです");
+      return false;
+    }
+    if(currency()<cost.currency){
+      log("倉庫の強化に必要な所持金が不足しています");
+      return false;
+    }
+    const candidate=normalizeStashItems(a.save.stash||[]);
+    if(!canPayFromStash(candidate,cost.materials)){
+      log("倉庫の強化に必要な素材が不足しています");
+      return false;
+    }
+    for(const [name,count] of Object.entries(cost.materials)){
+      if(!consumeMaterialFromList(candidate,name,count)){
+        log("倉庫の強化素材の消費に失敗しました");
+        return false;
+      }
+    }
+    try{
+      window.EFRGrid?.layout?.(candidate,storageCapacity());
+    }catch(error){
+      log("倉庫の配置を維持できないため強化を中止しました");
+      return false;
+    }
+    a.save.stash.splice(0,a.save.stash.length,...candidate);
+    if(!spendCurrency(cost.currency)){
+      log("倉庫の強化に必要な所持金が不足しています");
+      return false;
+    }
+    w.level=cost.level;
+    a.persist?.();
+    a.renderInventory?.();
+    window.EFRHub?.render?.();
+    window.EFRLoadout?.render?.();
+    log(
+      "倉庫をLv."+cost.level+"へ強化しました（基本容量"+
+      warehouseBaseCapacity()+"マス／装着枠"+warehouseSlotCount()+"）"
+    );
+    return true;
+  }
+
+  // ケースの種別とティア。専用ケースはティア内で全て同サイズ・同形、
+  // 万能ケースだけ制限なしの代償に小さい（2026-12-09決定）。
+  const CASE_TYPES=Object.freeze({
+    weapon:Object.freeze({
+      name:"武器ケース",
+      kinds:Object.freeze(["weapon","firearm","ammo","weaponPart"])
+    }),
+    material:Object.freeze({
+      name:"素材箱",
+      kinds:Object.freeze(["material","loot"])
+    }),
+    medical:Object.freeze({
+      name:"医療箱",
+      kinds:Object.freeze(["heal","mpRestore"])
+    }),
+    universal:Object.freeze({
+      name:"万能ケース",
+      kinds:null
+    })
+  });
+
+  const CASE_TIERS=Object.freeze([
+    Object.freeze({name:"初級",cells:36,cols:6,universalCells:24,universalCols:6,price:800}),
+    Object.freeze({name:"中級",cells:54,cols:9,universalCells:36,universalCols:6,price:2000}),
+    Object.freeze({name:"上級",cells:72,cols:9,universalCells:48,universalCols:6,price:4500}),
+    Object.freeze({name:"超級",cells:90,cols:10,universalCells:60,universalCols:6,price:9000})
+  ]);
+
+  function caseTierOf(item){
+    const tier=Math.floor(Number(item?.tier));
+    return Number.isInteger(tier)&&tier>=0&&tier<CASE_TIERS.length
+      ? tier
+      : 0;
+  }
+
+  function isCaseItem(item){
+    return Boolean(
+      item &&
+      item.kind==="storageCase" &&
+      CASE_TYPES[String(item.caseType||"")]
+    );
+  }
+
+  function caseSpec(item){
+    const tier=CASE_TIERS[caseTierOf(item)];
+    if(!tier)return null;
+    if(item?.caseType==="universal"){
+      return {cells:tier.universalCells,cols:tier.universalCols};
+    }
+    return {cells:tier.cells,cols:tier.cols};
+  }
+
+  function makeCaseItem(caseType,tierIndex){
+    const type=CASE_TYPES[String(caseType||"")];
+    const tier=CASE_TIERS[Number(tierIndex)];
+    if(!type||!tier)return null;
+    return {
+      name:type.name+"（"+tier.name+"）",
+      kind:"storageCase",
+      caseType:String(caseType),
+      tier:Number(tierIndex),
+      slots:4,
+      gridW:2,
+      gridH:2,
+      weight:3,
+      value:Math.floor(tier.price*(caseType==="universal"?1.5:1)*0.5),
+      items:[]
+    };
+  }
+
+  // ケースへ入れられる品かどうか。ケース自体はどのケースにも
+  // 入れられない（入れ子防止）。杖（magicStaff）は武器として扱う。
+  function caseAccepts(caseItem,item){
+    if(!isCaseItem(caseItem)||!item)return false;
+    if(item.kind==="storageCase")return false;
+    // ペット参照はケージ／持込の管理対象なのでケースへは入れない。
+    if(item.kind==="pet")return false;
+    const kinds=CASE_TYPES[caseItem.caseType]?.kinds;
+    if(!kinds)return true;
+    if(kinds.includes(String(item.kind||"")))return true;
+    if(item.magicStaff===true&&kinds.includes("weapon"))return true;
+    return false;
+  }
+
+  function equippedCase(slot){
+    const w=warehouseState();
+    if(!w)return null;
+    const index=Math.floor(Number(slot));
+    if(!Number.isInteger(index)||index<0||index>=warehouseSlotCount()){
+      return null;
+    }
+    const entry=w.cases[index];
+    return isCaseItem(entry)?entry:null;
+  }
+
+  function equipCase(stashIndex){
+    const a=G();
+    if(!a?.save)return false;
+    const w=warehouseState();
+    if(!w)return false;
+    const stash=Array.isArray(a.save.stash)?a.save.stash:[];
+    const index=Math.floor(Number(stashIndex));
+    const item=stash[index];
+    if(!isCaseItem(item)){
+      log("装着できるケースを選択してください");
+      return false;
+    }
+    const slots=warehouseSlotCount();
+    if(!slots){
+      log("ケース装着枠は倉庫Lv.2で解放されます");
+      return false;
+    }
+    let target=-1;
+    for(let i=0;i<slots;i++){
+      if(!isCaseItem(w.cases[i])){target=i;break;}
+    }
+    if(target<0){
+      log("ケース装着枠に空きがありません");
+      return false;
+    }
+    stash.splice(index,1);
+    if(!Array.isArray(item.items))item.items=[];
+    delete item.gridX;
+    delete item.gridY;
+    w.cases[target]=item;
+    try{
+      window.EFRGrid?.layout?.(a.save.stash,storageCapacity());
+    }catch(error){
+      // 倉庫側の再配置に失敗しても装着自体は成立させる
+      // （容量は使用量を下回らないため配置は維持できるはず）。
+    }
+    a.persist?.();
+    a.renderInventory?.();
+    window.EFRHub?.render?.();
+    window.EFRLoadout?.render?.();
+    log(String(item.name||"ケース")+"を装着しました");
+    return true;
+  }
+
+  function detachCase(slot){
+    const a=G();
+    if(!a?.save)return false;
+    const w=warehouseState();
+    if(!w)return false;
+    const index=Math.floor(Number(slot));
+    const entry=Number.isInteger(index)?w.cases[index]:null;
+    if(!isCaseItem(entry)){
+      log("取り外せるケースがありません");
+      return false;
+    }
+    const contents=Array.isArray(entry.items)?entry.items:[];
+    const caseAsStashItem=clone(entry);
+    caseAsStashItem.items=[];
+    delete caseAsStashItem.gridX;
+    delete caseAsStashItem.gridY;
+    // バッグ入替と同じ作法：中身を全て基本倉庫へ戻し、入らなければ
+    // 取り外し自体を中止する。ケース本体も2×2として倉庫へ戻る。
+    const added=addStashItems(
+      [...contents.map(item=>clone(item)),caseAsStashItem],
+      {allOrNothing:true,silent:true}
+    );
+    if(!added.success){
+      window.EFRGrid?.flash?.();
+      log("倉庫に空きがないため、ケースを取り外せません");
+      return false;
+    }
+    w.cases[index]=null;
+    a.persist?.();
+    a.renderInventory?.();
+    window.EFRHub?.render?.();
+    window.EFRLoadout?.render?.();
+    log(String(entry.name||"ケース")+"を取り外しました");
+    return true;
   }
 
   function canAddStashItems(items){
@@ -2762,7 +3117,9 @@
   }
 
   function isDismantleTarget(item){
-    return Boolean(item&&["weapon","firearm","armor","backpack"].includes(item.kind));
+    // 杖の実データは kind:"weapon"＋magicStaff:true（レベル字段も
+    // weaponLevel）だが、kind:"staff" の個体が来ても対象に含める。
+    return Boolean(item&&["weapon","firearm","armor","backpack","staff"].includes(item.kind));
   }
 
   function dismantleBlockReason(item){
@@ -2821,7 +3178,7 @@
 
   function dismantleStashEquipment(index){
     const a=G();
-    if(!a||!hasFacility("maintenance",2))return false;
+    if(!a||!hasFacility("maintenance",1))return false;
     if(!Array.isArray(a.save?.stash)){
       log("倉庫の装備を確認できません");
       return false;
@@ -2845,9 +3202,33 @@
       return false;
     }
 
+    // 杖は分解前に、セット済みの魔法を魔法パーツとして倉庫へ排出
+    // する（銃の「パーツを外してください」式のブロックにはしない）。
+    // 排出分も回収素材と一括で格納判定し、入らなければ分解自体を
+    // 中止する。
+    const ejecta=[];
+    if(item.magicStaff===true||item.kind==="staff"){
+      for(const spell of Array.isArray(item.spells)?item.spells:[]){
+        const spellId=String(spell?.id||"");
+        if(!spellId)continue;
+        ejecta.push({
+          name:String(spell?.name||spellId),
+          kind:"spellPart",
+          spellId,
+          slots:1,
+          weight:.1,
+          gridW:1,
+          gridH:1
+        });
+      }
+    }
+
     const materials=dismantleYield(item);
-    const rewards=Object.entries(materials)
-      .map(([name,amount])=>({...materialItem(name,1,1),amount}));
+    const rewards=[
+      ...ejecta,
+      ...Object.entries(materials)
+        .map(([name,amount])=>({...materialItem(name,1,1),amount}))
+    ];
     const original=clone(a.save.stash);
 
     a.save.stash.splice(index,1);
@@ -2862,13 +3243,17 @@
     a.persist?.();
     a.renderInventory?.();
     window.EFRHub?.render?.();
-    log(String(item.name||"装備")+"を分解しました: "+dismantleYieldText(item,materials));
+    log(
+      String(item.name||"装備")+"を分解しました: "+
+      dismantleYieldText(item,materials)+
+      (ejecta.length?" ／ 魔法パーツ×"+ejecta.length+"を排出":"")
+    );
     return true;
   }
 
   function repair(slot){
     const a=G(),w=a?.save?.equipment?.[slot];if(!a||!w)return false;
-    if(!hasFacility("maintenance",1))return false;
+    if(!hasFacility("maintenance",2))return false;
     const max=Number(w.maxDurability||w.durability||100),cur=Number(w.durability??max);
     if(cur>=max){log("修理は必要ありません");return false}
     const cost=Math.max(1,Math.ceil((max-cur)/35));
@@ -2985,14 +3370,14 @@
     const n=Math.max(2,Math.min(10,Math.floor(Number(targetLevel)||2)));
     const table={
       2:{"高品質金属":2,"接着剤":1},
-      3:{"高品質金属":3,"加工金属":1,"真鍮材":1},
-      4:{"加工金属":2,"精密機械部品":1,"鋼材":1},
-      5:{"精密機械部品":2,"強化素材":1,"バネ鋼材":1},
-      6:{"加工金属":2,"強化素材":1,"回路基板":1,"駆動ユニット":1},
-      7:{"強化素材":2,"回路基板":1,"光学ユニット":1,"統合センサー":1},
-      8:{"強化素材":2,"回路基板":2,"光学ユニット":1,"サーボユニット":1},
-      9:{"強化素材":3,"回路基板":2,"光学ユニット":2,"チタン合金材":1},
-      10:{"強化素材":4,"回路基板":3,"光学ユニット":2,"装甲板":1}
+      3:{"高品質金属":4,"加工金属":1,"真鍮材":1,"銅板":1},
+      4:{"加工金属":3,"精密機械部品":1,"鋼材":1,"ボルト":2},
+      5:{"精密機械部品":2,"強化素材":2,"バネ鋼材":1,"歯車":1},
+      6:{"加工金属":3,"強化素材":2,"回路基板":1,"駆動ユニット":1,"潤滑剤":1},
+      7:{"強化素材":3,"回路基板":2,"光学ユニット":1,"統合センサー":1,"工具鋼":1},
+      8:{"強化素材":4,"回路基板":2,"光学ユニット":2,"サーボユニット":1,"タングステン鋼材":1},
+      9:{"強化素材":5,"回路基板":3,"光学ユニット":2,"チタン合金材":2,"ステンレス鋼":1},
+      10:{"強化素材":6,"回路基板":4,"光学ユニット":3,"装甲板":2,"ニッケル合金材":1}
     };
     return adjustEquipmentUpgradeCost(table[n]||{},item,n,"level");
   }
@@ -3005,9 +3390,9 @@
     const n=Math.max(2,Math.min(5,Math.floor(Number(targetRarity)||2)));
     const table={
       2:{"高品質金属":6,"接着剤":2,"電子部品":1,"皮革シート":1},
-      3:{"高品質金属":4,"加工金属":2,"精密機械部品":1,"青銅材":1},
-      4:{"精密機械部品":2,"電子制御部品":2,"強化素材":1,"複合繊維材":1},
-      5:{"強化素材":3,"回路基板":2,"光学ユニット":1,"演算ユニット":1}
+      3:{"高品質金属":5,"加工金属":3,"精密機械部品":1,"青銅材":1,"染料":1},
+      4:{"精密機械部品":3,"電子制御部品":2,"強化素材":2,"複合繊維材":1,"防弾布材":1},
+      5:{"強化素材":5,"回路基板":3,"光学ユニット":2,"演算ユニット":1,"チタン合金材":1}
     };
     return adjustEquipmentUpgradeCost(table[n]||{},item,n,"rarity");
   }
@@ -3787,6 +4172,21 @@
     facilityCost,
     upgradeFacility,
     storageCapacity,
+    warehouseState,
+    warehouseLevel,
+    warehouseBaseCapacity,
+    warehouseSlotCount,
+    warehouseUpgradeCost,
+    upgradeWarehouse,
+    caseTypes:CASE_TYPES,
+    caseTiers:CASE_TIERS,
+    isCaseItem,
+    caseSpec,
+    makeCaseItem,
+    caseAccepts,
+    equippedCase,
+    equipCase,
+    detachCase,
     currency,
     addCurrency,
     spendCurrency,

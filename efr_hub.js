@@ -201,6 +201,30 @@
       });
     });
 
+    // 装着ケースの中身も売却対象にする（キーは "case<枠>:<index>"）。
+    const warehouseCases=
+      window.EFRBaseCore?.warehouseState?.()?.cases;
+    (Array.isArray(warehouseCases)?warehouseCases:[])
+      .forEach((caseItem,caseSlot)=>{
+        if(!window.EFRBaseCore?.isCaseItem?.(caseItem))return;
+        const items=Array.isArray(caseItem.items)?caseItem.items:[];
+        items.forEach((item,index)=>{
+          if(!item||typeof item==="string")return;
+          if(item.kind==="pet")return;
+          const price=itemSellPrice(item);
+          if(price<=0)return;
+          targets.push({
+            key:"case"+caseSlot+":"+index,
+            source:"case"+caseSlot,
+            index,
+            item,
+            label:itemName(item)+"（"+String(caseItem.name||"ケース")+"）",
+            price,
+            protected:item.sellProtected===true
+          });
+        });
+      });
+
     animals.forEach(animal=>{
       const id=String(animal?.id||"");
       if(
@@ -341,6 +365,34 @@
       );
       render();
       return;
+    }else if(/^case\d+$/.test(source)){
+      const caseSlot=Number(source.slice(4));
+      const warehouseCases=
+        window.EFRBaseCore?.warehouseState?.()?.cases;
+      const caseItem=Array.isArray(warehouseCases)
+        ? warehouseCases[caseSlot]
+        : null;
+      if(
+        !window.EFRBaseCore?.isCaseItem?.(caseItem) ||
+        !Array.isArray(caseItem.items) ||
+        !Number.isInteger(i) ||
+        i<0 ||
+        i>=caseItem.items.length
+      ){
+        a.logMessage?.("保護対象のアイテムが見つかりません");
+        render();
+        return;
+      }
+
+      target=caseItem.items[i];
+      if(!target || typeof target==="string"){
+        a.logMessage?.("保護対象のアイテムが見つかりません");
+        render();
+        return;
+      }
+
+      label=itemName(target);
+      selectionKey=storageSellTargetKey(source,i);
     }else{
       return;
     }
@@ -406,7 +458,9 @@
       index:target.index,
       petId:target.petId,
       keyType:target.item?.keyType,
-      item:target.source==="stash"?target.item:undefined
+      item:(target.source==="stash"||/^case\d+$/.test(target.source))
+        ? target.item
+        : undefined
     }));
 
     endStorageSellMode();
@@ -951,12 +1005,12 @@
     // する（出撃準備の装備枠から開いた場合を含む）。実処理は整備台
     // のボタンと同じ X().repair(slot) で、費用計算・素材消費・
     // 保存は全て共通。表示条件も整備台に合わせる（バッグは対象外、
-    // 整備台Lv.1未満では出さない）。
+    // 整備台Lv.2未満では出さない）。
     const repairAvailable=
       itemDetailSource?.type==="equipment" &&
       item.kind!=="backpack" &&
       Number(item.maxDurability||0)>0 &&
-      facilityLevel("maintenance")>=1;
+      facilityLevel("maintenance")>=2;
 
     const repairNeeded=
       repairAvailable &&
@@ -1732,7 +1786,7 @@
       weaponDetailSource?.type==="equipment" &&
       weapon.kind!=="backpack" &&
       Number(weapon.maxDurability||0)>0 &&
-      facilityLevel("maintenance")>=1;
+      facilityLevel("maintenance")>=2;
 
     const repairNeeded=
       repairAvailable &&
@@ -2327,6 +2381,14 @@
         }
 
         const itemEl=e.target.closest(".efrSlotItem");
+        const caseBox=itemEl?.closest?.("[data-case-slot]");
+        if(itemEl && caseBox){
+          toggleStorageSellTarget(
+            "case"+caseBox.dataset.caseSlot,
+            Number(itemEl.dataset.gridItemIndex)
+          );
+          return;
+        }
         if(itemEl && (
           itemEl.closest("#loadoutStash") ||
           !document.getElementById("efrLoadoutMount")
@@ -2343,6 +2405,11 @@
         !e.target.closest("button:not(.efrSlotCell)")
       ){
         const itemEl=e.target.closest(".efrSlotItem");
+
+        // ケース内アイテムの移動は出撃準備側の転送処理が担う。
+        if(itemEl && itemEl.closest("[data-case-slot]")){
+          return;
+        }
 
         if(itemEl){
           const index=Number(
@@ -2373,6 +2440,7 @@
 
         if(
           cell &&
+          !cell.closest("[data-case-slot]") &&
           storageGridSelection!==null
         ){
           const a=A();
@@ -5756,7 +5824,7 @@
       <div class="hubSection">
         <h3>整備台・修理・装備改造</h3>
         <p>強化は成功率制です。失敗時は素材を消費しますが、装備のレベル／レアリティは変化しません。</p>
-        <p>整備台Lv.${limits.level}：修理Lv.1／分解Lv.2／装備強化Lv.3。強化上限はLv.${limits.maxLevel||"未解放"}・レアリティ${limits.maxRarity?rarityLabels[limits.maxRarity]:"未解放"}です（Lv.4：Lv.7/Rare、Lv.5：Lv.10/Legendary）。</p>
+        <p>整備台Lv.${limits.level}：分解Lv.1／修理Lv.2／装備強化Lv.3。強化上限はLv.${limits.maxLevel||"未解放"}・レアリティ${limits.maxRarity?rarityLabels[limits.maxRarity]:"未解放"}です（Lv.4：Lv.7/Rare、Lv.5：Lv.10/Legendary）。</p>
 
         <div class="hubUpgradeGrid">
           ${slots.map(([slot,label])=>{
@@ -5996,12 +6064,12 @@
         </div>
 
         <div class="hubSection">
-          <h3>装備分解（整備台Lv.2）</h3>
+          <h3>装備分解（整備台Lv.1）</h3>
           <p>素材を倉庫へ格納できない場合は分解されません。</p>
           <div class="hubUpgradeGrid">
             ${
-              limits.level<2
-                ? `<div class="hubUpgrade"><span>整備台Lv.2で解放</span></div>`
+              limits.level<1
+                ? `<div class="hubUpgrade"><span>整備台Lv.1で解放</span></div>`
                 : (A()?.save?.stash||[])
                   .map((item,index)=>({item,index}))
                   .filter(({item})=>X()?.isDismantleTarget?.(item))
@@ -6238,6 +6306,13 @@
     )||null;
   }
 
+  function storageCaseSellInfo(caseSlot,index){
+    return storageSellTargets().find(target=>
+      target.source==="case"+Number(caseSlot) &&
+      Number(target.index)===Number(index)
+    )||null;
+  }
+
   function isStorageSellSelected(key){
     return storageSellSelection.has(String(key||""));
   }
@@ -6255,7 +6330,7 @@
     const stash=Array.isArray(a.save.stash)?a.save.stash:[];
     const stashUsed=window.EFRGrid?.used?.(stash) ?? stash.length;
     stats.textContent=
-      `所持金 ${currency()} / 脱出 ${a.save.escapes||0}回 / 拠点Lv.${base?.level ?? 1} / 倉庫 ${stashUsed}/${storageCapacity()}マス`;
+      `所持金 ${currency()} / 脱出 ${a.save.escapes||0}回 / 拠点Lv.${base?.level ?? 1} / 倉庫Lv.${window.EFRBaseCore?.warehouseLevel?.()||1} ${stashUsed}/${storageCapacity()}マス`;
   }
 
   function render(){
@@ -6393,6 +6468,7 @@
     refreshStats,
     isStorageSellMode,
     storageSellInfo,
+    storageCaseSellInfo,
     isStorageSellSelected,
     openWeaponDetail,
     openItemDetail,

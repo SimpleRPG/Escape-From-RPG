@@ -6150,9 +6150,21 @@ function migrateLegacyWeaponParts(){
     .map(item=>cloneItem(item));
   candidate.push(...converted);
 
-  const capacity=24+
-    Math.max(0,(Number(save.base?.level)||1)-1)*4+
-    Math.max(0,(Number(save.base?.facilities?.storage)||1)-1)*10;
+  // 倉庫容量は倉庫レベル式（40＋(Lv-1)×10、使用量を下回らない）。
+  const legacyWarehouseLevel=Math.max(
+    1,
+    Math.min(
+      10,
+      Math.floor(
+        Number(save.warehouse?.level)||
+        Math.max(1,Number(save.base?.facilities?.storage)||1)
+      )
+    )
+  );
+  const capacity=Math.max(
+    40+(legacyWarehouseLevel-1)*10,
+    inventoryGridUsed(candidate)
+  );
 
   try{
     inventoryGridLayout(candidate,capacity);
