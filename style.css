@@ -7267,3 +7267,20 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
   border-radius:2px;
   background:#1d242e;
 }
+
+/* レイドイベント（行商人モーダル）の売買行 */
+.efrEventShopHead{margin:16px 0 8px;font-size:14px;}
+.efrEventShopRow{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:7px 10px;
+  margin-bottom:6px;
+  border:1px solid #334155;
+  border-radius:9px;
+  background:#1a2637;
+  font-size:13px;
+}
+.efrEventShopRow .efrMissionButton{min-height:34px;padding:4px 12px;flex:0 0 auto;}
+.efrEventShopRow .efrMissionButton:disabled{opacity:.45;}

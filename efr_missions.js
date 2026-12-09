@@ -343,6 +343,29 @@
     return Math.max(0, Math.floor(Number(state?.pendingCredits) || 0));
   }
 
+  /* レイド内イベント用：仮クレジットの増減（脱出時の精算は
+   * settleRaidCredits がそのまま担う）。 */
+  function addRaidCredits(amount) {
+    const state = ensureWorldState();
+    const delta = Math.max(0, Math.floor(Number(amount) || 0));
+    if (!state || state.settled || delta <= 0) return false;
+    state.pendingCredits = Math.max(
+      0,
+      Math.floor(Number(state.pendingCredits) || 0) + delta
+    );
+    return true;
+  }
+
+  function spendRaidCredits(amount) {
+    const state = ensureWorldState();
+    const cost = Math.max(0, Math.floor(Number(amount) || 0));
+    if (!state || state.settled) return false;
+    const current = Math.max(0, Math.floor(Number(state.pendingCredits) || 0));
+    if (current < cost) return false;
+    state.pendingCredits = current - cost;
+    return true;
+  }
+
   /* 探索HUDの常駐トラッカー用：受注中ミッションの進捗を1件1行の
    * テキストで返す（表示側は game.js の updateHudMissions）。 */
   function getActiveMissionProgress() {
@@ -1214,6 +1237,8 @@
     getConditionalExits,
     interactConditionalExit,
     getRaidCredits,
+    addRaidCredits,
+    spendRaidCredits,
     getActiveMissionProgress,
     settleRaidCredits,
     extractAtPoint,

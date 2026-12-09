@@ -1931,6 +1931,7 @@
           <span class="efrHubTabGroup">拠点</span>
           <button data-tab="garden">🏠 拠点</button>
           <button data-tab="base">施設</button>
+          <button data-tab="commissions">📋 依頼</button>
           <span class="efrHubTabGroup">物資</span>
           <button data-tab="storage">倉庫</button>
           <button data-tab="craft">クラフト</button>
@@ -6409,6 +6410,7 @@
     const content=document.getElementById("efrHubContent");
 
     if(tab==="base")content.innerHTML=renderBase();
+    if(tab==="commissions")content.innerHTML=window.EFRCommissions?.renderBoard?.()||"";
     if(tab==="storage")content.innerHTML=renderStorage();
     if(tab==="craft"){content.innerHTML=renderCraft();applyCraftFilter();}
     if(tab==="shop")content.innerHTML=renderShop();
@@ -6478,7 +6480,7 @@
     ensure();
     endStorageSellMode();
     hubMode=requestedTab==="character"?"status":"base";
-    tab=["garden","base","storage","craft","shop","upgrade","research","wishlist","character"].includes(requestedTab)
+    tab=["garden","base","storage","craft","shop","upgrade","research","wishlist","character","commissions"].includes(requestedTab)
       ? requestedTab
       : "garden";
     render();

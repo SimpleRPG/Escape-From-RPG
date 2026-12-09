@@ -317,6 +317,76 @@
     );
   }
 
+  /* レイドイベント用：珍しい模様の個体を確実に出現させる。
+   * 捕獲までの流れ（調査→仲間にする→脱出で正式加入）は通常の
+   * 野生遭遇と完全に同じ経路を使う。出現条件も通常どおり
+   * 調教師のみ（isTrainer ゲートを尊重）。 */
+  function spawnRareWildPet(){
+    const g=G();
+
+    if(
+      !g ||
+      !g.world ||
+      !isTrainer()
+    ){
+      return false;
+    }
+
+    // 通常の野生遭遇が先に発生していた場合は、その個体が
+    // 「珍しい模様の個体」だったことにする（出現枠の競合回避）。
+    if(wildPets.length){
+      const pet=wildPets[0];
+      if(!pet.rareVariant){
+        pet.rareVariant=true;
+        pet.variantLabel="珍しい模様";
+        pet.name="珍しい模様の"+pet.name;
+        pet.size=1.15;
+      }
+      g.logMessage?.(
+        "よく見ると、珍しい模様の動物だ！"
+      );
+      return true;
+    }
+
+    const pool=wildPetCandidateTypes();
+
+    const type=
+      pool[
+        Math.floor(
+          Math.random()*pool.length
+        )
+      ]||
+      Object.keys(PET_TYPES)[0];
+
+    const spawn=findWildPetSpawn();
+
+    if(!spawn){
+      return false;
+    }
+
+    const animal=normalizeAnimal({type});
+    animal.rareVariant=true;
+    animal.variantLabel="珍しい模様";
+    animal.name="珍しい模様の"+animal.name;
+    animal.size=1.15;
+
+    wildPets.push({
+      ...animal,
+      x:spawn.x,
+      y:spawn.y,
+      inspected:false,
+      wanderTimer:1.5+Math.random()*2.5,
+      wanderX:spawn.x,
+      wanderY:spawn.y
+    });
+
+    g.logMessage?.(
+      "珍しい模様の動物の気配がある！"
+    );
+
+    return true;
+  }
+
   function getNearestWildPet(x,y,maxDistance=38){
     let best=null;
     let bestDistance=Infinity;
@@ -439,6 +509,8 @@
     animal.downed=false;
 
     g.save.animals.push(animal);
+
+    window.EFRCommissions?.noteAction?.("petTame",1);
 
     g.logMessage?.(
       animal.name+
@@ -1654,6 +1726,7 @@
       ){
         pet.xp-=xpNext(pet.level);
         pet.level++;
+        window.EFRCommissions?.noteAction?.("petLevel",1);
         pet.skillPoints=
           Math.max(
             0,
@@ -4188,6 +4261,7 @@
     WILD_PET_ENVIRONMENT_POOLS,
     ensure,
     prepareWildEncounter,
+    spawnRareWildPet,
     resetWildEncounter,
     getNearestWildPet,
     inspectWildPet,

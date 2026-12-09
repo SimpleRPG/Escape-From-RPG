@@ -1344,12 +1344,22 @@
   function shopPurchasePrice(item){
     const baseValue=itemBasicValue(item);
     if(!item||baseValue<=0)return 0;
-    const price=Math.max(
+    let price=Math.max(
       itemSellPrice(item)+1,
       Math.ceil(baseValue*ECONOMY_BUY_RATE)
     );
     if(window.EFRGarden?.dayState?.(0)?.id==="market"){
-      return Math.max(1,Math.floor(price*0.85));
+      price=Math.max(1,Math.floor(price*0.85));
+    }
+    // レイドイベント（負傷した生存者）の恩返し：期限内は1割引。
+    const favorUntil=Number(G()?.save?.survivorFavorUntilDay);
+    const today=Number(
+      window.EFRGarden?.calendar?.()?.dayIndex ??
+      G()?.save?.base?.garden?.completedExpeditions ??
+      0
+    );
+    if(Number.isFinite(favorUntil)&&today<favorUntil){
+      price=Math.max(1,Math.floor(price*0.9));
     }
     return price;
   }
@@ -4380,6 +4390,7 @@
     window.EFRLoadout?.render?.();
     log(recipeDisplayName(recipe)+"をクラフトしました");
     if(facility==="alchemy")a.awardJobActionXP?.("alchemyCraft");
+    window.EFRCommissions?.noteAction?.("craft",1);
     return true;
   }
 

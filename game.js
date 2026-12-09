@@ -1282,6 +1282,7 @@ function captureRaidSnapshot(){
       missions:window.EFRMissions?.snapshotRaidState?.()||null,
       pet:window.EFRPet?.snapshotRaidState?.()||null,
       contamination:window.EFRContamination?.snapshotFlags?.()||null,
+      events:window.EFREvents?.snapshotRaidState?.()||null,
       traps:cloneForSnapshot(activeTraps),
       barricades:cloneForSnapshot(activeBarricades)
     };
@@ -14156,6 +14157,15 @@ function nearestInteraction(){
     }
   }
 
+  const eventTargets=window.EFREvents?.getInteractables?.()||[];
+  for(const eventTarget of eventTargets){
+    const d=Math.hypot(player.x-eventTarget.x,player.y-eventTarget.y);
+    if(d<48&&d<bestDistance){
+      best={type:eventTarget.type,target:eventTarget,distance:d};
+      bestDistance=d;
+    }
+  }
+
   const extractionPoint=window.EFRMissions?.getExtractionPoint?.();
   if(extractionPoint){
     const d=Math.hypot(
@@ -14218,6 +14228,7 @@ function nearestInteraction(){
 function updateInteraction(){
   if(
     window.EFRMissions?.isModalOpen?.() ||
+    window.EFREvents?.isModalOpen?.() ||
     (inventoryPanel && !inventoryPanel.classList.contains("hidden")) ||
     (lootPanel && !lootPanel.classList.contains("hidden"))
   ){
@@ -14236,6 +14247,10 @@ function updateInteraction(){
 
   if(interactionTarget.type==="mission"){
     interactBtn.textContent="調べる";
+  }else if(interactionTarget.type==="eventMerchant"){
+    interactBtn.textContent="行商人と取引する";
+  }else if(interactionTarget.type==="eventSurvivor"){
+    interactBtn.textContent="生存者を助ける";
   }else if(interactionTarget.type==="paidExit"){
     const fee=interactionTarget.target.fee;
     const current=
@@ -14291,6 +14306,7 @@ function interact(){
 
   const execute=()=>{
     if(window.EFRMissions?.isModalOpen?.())return;
+    if(window.EFREvents?.isModalOpen?.())return;
     // バッグ／ルート表示中は背後を調べない（updateInteraction の表示ガードと同じ条件）。
     if(inventoryPanel && !inventoryPanel.classList.contains("hidden"))return;
     if(lootPanel && !lootPanel.classList.contains("hidden"))return;
@@ -14300,6 +14316,14 @@ function interact(){
 
     if(interactionTarget.type==="mission"){
       window.EFRMissions?.openModal?.(target.id);
+      return;
+    }
+
+    if(
+      interactionTarget.type==="eventMerchant" ||
+      interactionTarget.type==="eventSurvivor"
+    ){
+      window.EFREvents?.interact?.(interactionTarget.type);
       return;
     }
 
@@ -16452,6 +16476,7 @@ function update(dt){
   window.EFRErrorHandler?.beat?.();
 
   if(window.EFRMissions?.isModalOpen?.())return;
+  if(window.EFREvents?.isModalOpen?.())return;
 
   updateSurvival(dt);
   updateConsumableBuffs(dt);
@@ -19838,6 +19863,7 @@ function start(resume){
   if(resume){
     // ミッションの進行は running が立ってからでないと復元できない。
     window.EFRMissions?.restoreRaidState?.(resume.missions);
+    window.EFREvents?.restoreRaidState?.(resume.events);
     logMessage("探索を再開しました");
   }
   raidSnapshotTimer=0;

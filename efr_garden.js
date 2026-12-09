@@ -1908,6 +1908,7 @@
       return false;
     }
     window.EFRGame?.awardJobActionXP?.("harvestCrop");
+    window.EFRCommissions?.noteAction?.("harvest",harvestAmount);
 
     // 温室保護された畑では、収穫時に種が戻ることがある（基本率3% +
     // ホイール・鍬・品質の積み上げ。100%以上で確定 + 余りで追加抽選）。

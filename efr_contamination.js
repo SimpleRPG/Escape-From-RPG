@@ -699,6 +699,20 @@
     snapshotFlags,
     restoreFlags,
     // 常駐HUDの汚染チップ用：プレイヤーが今いるゾーン種別（無ければ null）
-    playerZoneType: () => runtimeState?.playerZone || null
+    playerZoneType: () => runtimeState?.playerZone || null,
+    // レイドイベント（汚染嵐）用：装備・バフ込みの複合汚染耐性（0..0.9）
+    playerResistance: () => {
+      const game = getGame();
+      if (!game) return 0;
+      return contaminationResistanceOf(game).resistance;
+    },
+    // レイドイベント（汚染嵐）用：汚染系の高レア素材を1つ抽選する
+    rollContaminationItem: () => {
+      const { candidates, rarityOf } = highRarityMaterialPool();
+      if (!candidates.length) return null;
+      if (Math.random() < 0.10) return coreItem();
+      const name = candidates[Math.floor(Math.random() * candidates.length)];
+      return materialItem(name, rarityOf(name));
+    }
   };
 })();
