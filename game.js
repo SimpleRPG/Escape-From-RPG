@@ -3244,6 +3244,30 @@ function spendCharacterSkill(key){
   return true;
 }
 
+// 最大MPの正本はこの1式だけ：基礎100＋クラス基礎行＋技能magic×10＋
+// ホイールmaxMpBonus＋装備オプションmaxMpBonus。
+// 拠点表示（applyCharacterGrowth）とレイド開始（applyEFRClassBonuses）の
+// 両方がこれを使う。以前は2式が競合し、後者が前者を上書きするため
+// レイド中だけ技能・装備分が黙って消えていた（監査F-3）。
+function computePlayerMaxMP(){
+  const skills=save.player?.skills||{};
+  const wheelFx=jobWheelEffects();
+  const optBonuses=
+    window.EFREquipmentOptions?.statBonuses?.() ||
+    {maxHpBonus:0,maxMpBonus:0};
+  const classState={};
+  window.EFRMagic?.applyClassPlayerBonuses?.(classState,save);
+  const classBonus=Number(classState.classBonus?.maxMPBonus||0)||0;
+
+  return (
+    100+
+    classBonus+
+    Math.max(0,Number(skills.magic||0))*10+
+    (Number(wheelFx.maxMpBonus)||0)+
+    (Number(optBonuses.maxMpBonus)||0)
+  );
+}
+
 function applyCharacterGrowth(){
   const skills=save.player?.skills||{};
   const wheelFx=jobWheelEffects();
@@ -3261,12 +3285,7 @@ function applyCharacterGrowth(){
   player.maxHp=player.baseMaxHp;
 
   player.baseMaxMP=100;
-
-  player.maxMP=
-    player.baseMaxMP+
-    Math.max(0,Number(skills.magic||0))*10+
-    wheelFx.maxMpBonus+
-    (optBonuses.maxMpBonus||0);
+  player.maxMP=computePlayerMaxMP();
 
   player.baseBackpackCapacity=4;
 
@@ -4269,13 +4288,14 @@ function applyEFRClassBonuses(){
   // スキルホイールの効果をクラスボーナスへ合算（速度・MP・武器ダメージ）
   const wheelFx=jobWheelEffects();
   b.speedMultiplier=(Number(b.speedMultiplier)||1)*wheelFx.speedMultiplier;
-  b.maxMPBonus=(Number(b.maxMPBonus)||0)+wheelFx.maxMpBonus;
+  // 最大MPは computePlayerMaxMP() が正本（クラス基礎行はそちらで加算する
+  // ため、ここで b.maxMPBonus へホイール分を重ねない）。
   b.meleeDamageMultiplier=(Number(b.meleeDamageMultiplier)||1)*wheelFx.meleeDamageMultiplier;
   b.firearmDamageMultiplier=(Number(b.firearmDamageMultiplier)||1)*wheelFx.firearmDamageMultiplier;
 
   player.speed=(player.baseSpeed||185)*b.speedMultiplier;
 
-  player.maxMP=(player.baseMaxMP||100)+b.maxMPBonus;
+  player.maxMP=computePlayerMaxMP();
   player.mp=Math.min(player.mp,player.maxMP);
 
   const baseCapacity=player.baseBackpackCapacity||4;
@@ -12135,14 +12155,14 @@ const CONTAINER_LOOT_PROFILES={
   "机":{food:.04,water:.03,favorChance:.10,favorSegments:[["parts",100]],valuable:.34,valuableUpper:0,materialChance:.40,materialAmount2:0,materialPool:[["鉄くず",22],["プラスチック",14],["ケーブル",12],["電子部品",12],["ガラス",10],["バッテリー",8],["銅線",8],["接着剤",7],["布",4],["木材",3]]},
   "箱":{food:.06,water:.04,favorChance:0,favorSegments:[],valuable:.26,valuableUpper:0,materialChance:.50,materialAmount2:0,materialPool:[["鉄くず",26],["木材",14],["布",13],["プラスチック",11],["ガラス",9],["革",8],["繊維",7],["樹脂",6],["アルミ片",3],["ゴム片",3]]},
   "ロッカー":{food:.05,water:.03,favorChance:.45,favorSegments:[["armor",100]],valuable:.24,valuableUpper:0,materialChance:.35,materialAmount2:0,materialPool:[["鉄くず",20],["布",19],["革",14],["繊維",13],["プラスチック",10],["ゴム片",8],["アルミ片",6],["ケーブル",5],["接着剤",5]]},
-  "工具箱":{food:.02,water:.01,favorChance:.15,favorSegments:[["parts",100]],valuable:.22,valuableUpper:0,materialChance:.95,materialAmount2:.25,materialPool:[["鉄くず",55],["ボルト",12],["ネジ",12],["釘",7],["ワイヤー",3],["スプリング",3],["金属板",3],["金属パイプ",2],["歯車",1],["アルミ片",2]]},
+  "工具箱":{food:.02,water:.01,favorChance:.15,favorSegments:[["parts",100]],valuable:.22,valuableUpper:0,materialChance:.95,materialAmount2:.25,materialPool:[["鉄くず",55],["ボルト",12],["ネジ",12],["釘",7],["ワイヤー",3],["スプリング",3],["金属板",3],["火薬",3],["金属パイプ",2],["歯車",1],["アルミ片",2]]},
   "キャビネット":{food:.02,water:.02,favorChance:.10,favorSegments:[["parts",100]],valuable:.32,valuableUpper:0,materialChance:.45,materialAmount2:0,materialPool:[["鉄くず",25],["電子部品",13],["ケーブル",12],["プラスチック",11],["バッテリー",8],["ガラス",8],["銅線",8],["絶縁材",6],["コネクタ",5],["ヒューズ",4]]},
-  "車":{food:.05,water:.05,favorChance:.08,favorSegments:[["heal",100]],valuable:.22,valuableUpper:0,materialChance:.70,materialAmount2:.15,materialPool:[["鉄くず",30],["ゴム片",13],["バッテリー",10],["金属板",10],["ケーブル",9],["ワイヤー",7],["ボルト",6],["ネジ",6],["アルミ片",5],["モーター",2],["ヒューズ",2]]},
-  "部品棚":{food:.01,water:.01,favorChance:.18,favorSegments:[["parts",100]],valuable:.22,valuableUpper:0,materialChance:.95,materialAmount2:.25,materialPool:[["鉄くず",52],["ボルト",10],["ネジ",10],["金属板",6],["金属パイプ",5],["歯車",5],["スプリング",4],["軸受",3],["モーター",2],["アルミ片",2],["電子部品",1]]},
+  "車":{food:.05,water:.05,favorChance:.08,favorSegments:[["heal",100]],valuable:.22,valuableUpper:0,materialChance:.70,materialAmount2:.15,materialPool:[["鉄くず",30],["ゴム片",13],["バッテリー",10],["金属板",10],["ケーブル",9],["ワイヤー",7],["ボルト",6],["ネジ",6],["アルミ片",5],["モーター",2],["ヒューズ",2],["火薬",2]]},
+  "部品棚":{food:.01,water:.01,favorChance:.18,favorSegments:[["parts",100]],valuable:.22,valuableUpper:0,materialChance:.95,materialAmount2:.25,materialPool:[["鉄くず",52],["ボルト",10],["ネジ",10],["金属板",6],["金属パイプ",5],["歯車",5],["スプリング",4],["軸受",3],["火薬",3],["モーター",2],["アルミ片",2],["電子部品",1]]},
   "薬品棚":{food:0,water:.03,favorChance:.50,favorSegments:[["heal",100]],valuable:.16,valuableUpper:0,materialChance:.55,materialAmount2:0,materialPool:[["医療素材",24],["医療テープ",16],["滅菌ガーゼ",16],["布",12],["医療キット素材",10],["医療繊維素材",8],["化学薬品",7],["ガラス",4],["プラスチック",3]]},
   "冷蔵庫":{food:.50,water:.22,favorChance:0,favorSegments:[],valuable:.14,valuableUpper:0,materialChance:.15,materialAmount2:0,materialPool:[["調味塩",22],["胡椒",18],["酵母",16],["だし素材",16],["醤油",14],["味噌",14]]},
   "食料棚":{food:.38,water:.10,favorChance:0,favorSegments:[],valuable:.18,valuableUpper:0,materialChance:.30,materialAmount2:0,materialPool:[["調味塩",16],["胡椒",12],["酵母",12],["だし素材",12],["醤油",10],["味噌",10],["香辛料",10],["木材",6],["布",6],["プラスチック",6]]},
-  "武器庫":{food:.01,water:.01,favorChance:.58,favorSegments:[["weapon",78],["staff",22]],valuable:.30,valuableUpper:0,materialChance:.45,materialAmount2:0,materialPool:[["鉄くず",25],["火薬",15],["金属板",12],["金属パイプ",10],["歯車",8],["スプリング",8],["ボルト",7],["ネジ",7],["研磨材",4],["工具鋼",4]]},
+  "武器庫":{food:.01,water:.01,favorChance:.58,favorSegments:[["weapon",78],["staff",22]],valuable:.30,valuableUpper:0,materialChance:.45,materialAmount2:0,materialPool:[["鉄くず",25],["火薬",25],["金属板",12],["金属パイプ",10],["歯車",8],["スプリング",8],["ボルト",7],["ネジ",7],["研磨材",4],["工具鋼",4]]},
   "書棚":{food:.02,water:.01,favorChance:0,favorSegments:[],valuable:.42,valuableUpper:.15,materialChance:.20,materialAmount2:0,materialPool:[["鉄くず",12],["プラスチック",17],["ガラス",14],["布",13],["木材",16],["革",12],["繊維",10],["接着剤",6]]},
   "金庫":{food:0,water:0,favorChance:0,favorSegments:[],valuable:.68,valuableUpper:.40,materialChance:.12,materialAmount2:0,materialPool:[["高品質金属",30],["金属板",24],["鉄くず",14],["ガラス",10],["プラスチック",8],["電子部品",14]]},
   "ゴミ箱":{food:.05,water:.02,favorChance:0,favorSegments:[],valuable:.05,valuableUpper:0,materialChance:.70,materialAmount2:0,materialPool:[["鉄くず",35],["プラスチック",15],["ガラス",13],["布",11],["アルミ片",10],["ゴム片",8],["樹脂",5],["接着剤",3]]}
@@ -12631,7 +12651,7 @@ function generateContainerLoot(container){
     loot.push({
       name:"魔力回復薬",
       kind:"mpRestore",
-      value:35,
+      value:50,
       slots:1,
       weight:.5
     });

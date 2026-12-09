@@ -419,6 +419,7 @@
 
     /* --- 素材加工。工作台へ統一 --- */
     {name:"加工金属",facility:"workbench",level:1,researchable:false,cost:{"鉄くず":3},make:()=>materialItem("加工金属",1,1)},
+    {name:"火薬",facility:"workbench",level:2,researchable:false,cost:{"硝石":2,"硫黄":1,"木炭":1},description:"硝石・硫黄・木炭から火薬を調合する（弾薬の圧力弁）。",make:()=>materialItem("火薬",1,1)},
     {name:"回路基板",facility:"workbench",level:2,researchable:false,cost:{"電子部品":2,"ガラス":1,"プラスチック":1},make:()=>materialItem("回路基板",.5,2)},
     {name:"医療キット素材",facility:"workbench",level:2,researchable:false,cost:{"医療素材":2,"布":2,"プラスチック":1},make:()=>materialItem("医療キット素材",.5,1)},
 
@@ -506,8 +507,8 @@
 
     {name:"9mm弾",facility:"workbench",level:1,cost:{"火薬":1,"鉄くず":1,"ネジ":1},make:()=>({name:"9mm",kind:"ammo",ammoType:"9mm",ammoLevel:1,ammoUnitWeight:.008,amount:12,weight:.096,slots:1})},
     {name:"12ゲージ弾",facility:"workbench",level:1,cost:{"火薬":2,"鉄くず":1,"布":1,"鉛鉱石":1},make:()=>({name:"12ゲージ",kind:"ammo",ammoType:"12ゲージ",ammoLevel:1,ammoUnitWeight:.035,amount:6,weight:.21,slots:1})},
-    {name:"5.56mm弾",facility:"workbench",level:2,cost:{"火薬":2,"高品質金属":1,"ネジ":1},make:()=>({name:"5.56mm",kind:"ammo",ammoType:"5.56mm",ammoLevel:1,ammoUnitWeight:.012,amount:10,weight:.12,slots:1})},
-    {name:"7.62mm弾",facility:"workbench",level:2,cost:{"火薬":2,"高品質金属":1,"ボルト":1,"銅板":1},make:()=>({name:"7.62mm",kind:"ammo",ammoType:"7.62mm",ammoLevel:1,ammoUnitWeight:.025,amount:8,weight:.2,slots:1})},
+    {name:"5.56mm弾",facility:"workbench",level:2,cost:{"火薬":2,"高品質金属":1,"ネジ":1},make:()=>({name:"5.56mm",kind:"ammo",ammoType:"5.56mm",ammoLevel:1,ammoUnitWeight:.012,amount:12,weight:.144,slots:1})},
+    {name:"7.62mm弾",facility:"workbench",level:2,cost:{"火薬":2,"高品質金属":1,"ボルト":1,"銅板":1},make:()=>({name:"7.62mm",kind:"ammo",ammoType:"7.62mm",ammoLevel:1,ammoUnitWeight:.025,amount:10,weight:.25,slots:1})},
     {name:"応急包帯",facility:"medical",level:1,researchable:false,cost:{"布":2,"医療素材":1,"接着剤":1},make:()=>({name:"応急包帯",kind:"heal",value:25,useSeconds:1,weight:.4,slots:1})},
     {name:"医療キット",facility:"medical",level:2,cost:{"布":2,"医療素材":2,"接着剤":1,"縫合糸":1},make:()=>({name:"医療キット",kind:"heal",value:50,useSeconds:1.5,weight:.6,slots:1})},
     {name:"高性能医療キット",facility:"medical",level:3,cost:{"布":2,"医療素材":3,"接着剤":2,"滅菌パック":1},make:()=>({name:"高性能医療キット",kind:"heal",value:75,useSeconds:2,weight:.8,slots:1})},
@@ -729,8 +730,8 @@
   const AMMO_TIER_FAMILIES=Object.freeze([
     Object.freeze({caliber:"9mm",amount:12,unitWeight:.008,cost:Object.freeze({"火薬":1,"鉄くず":1,"ネジ":1})}),
     Object.freeze({caliber:"12ゲージ",amount:6,unitWeight:.035,cost:Object.freeze({"火薬":2,"鉄くず":1,"布":1})}),
-    Object.freeze({caliber:"5.56mm",amount:10,unitWeight:.012,cost:Object.freeze({"火薬":2,"高品質金属":1,"ネジ":1})}),
-    Object.freeze({caliber:"7.62mm",amount:8,unitWeight:.025,cost:Object.freeze({"火薬":2,"高品質金属":1,"ボルト":1})}),
+    Object.freeze({caliber:"5.56mm",amount:12,unitWeight:.012,cost:Object.freeze({"火薬":2,"高品質金属":1,"ネジ":1})}),
+    Object.freeze({caliber:"7.62mm",amount:10,unitWeight:.025,cost:Object.freeze({"火薬":2,"高品質金属":1,"ボルト":1})}),
     Object.freeze({caliber:"矢",amount:12,unitWeight:.020,cost:Object.freeze({"木材":1,"鉄くず":1}),tierExtraCost:ARROW_TIER_EXTRA_COSTS})
   ]);
 
@@ -1354,11 +1355,39 @@
   }
 
   // ---- 店舗・ラインナップ・在庫 ----
-  // 雑貨屋と種苗店は日替わりラインナップ（日付から決定的に選出、在庫は持ち越さない）。
+  // 雑貨屋・料理屋・武具屋・魔法店は日替わりラインナップ（日付から決定的に選出、在庫は持ち越さない）。
   // 武具屋と魔法店は枠ごとに在庫1、買われると2日後に次の品が入荷する。
   // 応急包帯だけは常時・無限（最低ランクの回復薬）。
   const SHOP_RESTOCK_DAYS=2;
-  const SHOP_ROTATION_SLOTS={"雑貨屋":8,"種苗店":12,"魔法店":4};
+  // 店舗再編（2026-12-10）：弾薬・投擲物は武具屋、MP回復は魔法店、
+  // 雑貨屋はHP回復・素材・バッグ（倉庫ケース）の主軸に寄せた。
+  // 武具屋の日替わり枠は弾薬の特価枠（常時在庫とは別枠）。
+  // 店舗再編 Part 4（2026-12-10）：種苗店を廃止し種・苗は雑貨屋へ統合。
+  // 雑貨屋の8枠の中で種が埋没しないよう、種・苗専用の確保枠を設ける。
+  // 新店舗「料理屋」は料理（調理済み）と食材を日替わりで出す。
+  // 料理と食材の両方が毎日並ぶよう、食材にも確保枠を設ける。
+  const SHOP_ROTATION_SLOTS={"雑貨屋":8,"料理屋":8,"武具屋":4,"魔法店":4};
+  const SHOP_SEED_RESERVE_SLOTS=4;
+  const SHOP_INGREDIENT_RESERVE_SLOTS=3;
+  const SHOP_INGREDIENT_MATERIALS=Object.freeze([
+    "調味塩","胡椒","酵母","だし素材","醤油","味噌","料理酒","みりん","香辛料","干し椎茸"
+  ]);
+  // 弾薬は武具屋で常時販売（割高）。在庫は発数単位で管理し、
+  // 日付が変わると上限まで補充される（rotationStock の日次リセットで吸収）。
+  // 日替わり枠の弾薬（通常レート×1.5）は特価として別枠で共存する。
+  const AMMO_ALWAYS_BUY_RATE=2.0;
+  const AMMO_ALWAYS_STOCK_CAPS=Object.freeze({
+    "9mm":120,"12ゲージ":60,"5.56mm":120,"7.62mm":80,"矢":240
+  });
+  const AMMO_ALWAYS_RECIPE_NAMES=Object.freeze([
+    "9mm弾","12ゲージ弾","5.56mm弾","7.62mm弾","矢"
+  ]);
+
+  function shopAmmoAlwaysPrice(item){
+    const baseValue=itemBasicValue(item);
+    if(!item||baseValue<=0)return 0;
+    return Math.max(1,Math.ceil(baseValue*AMMO_ALWAYS_BUY_RATE));
+  }
   const SHOP_SLOT_COUNTS={armory:4,magic:3,staff:1};
   const SHOP_STORE_OF_SLOT={armory:"武具屋",magic:"魔法店",staff:"魔法店"};
   // 食料・飲料は雑貨屋で常時販売。在庫は日替わり在庫と同じ枠で管理し、
@@ -1415,8 +1444,10 @@
   }
 
   function shopStoreFor(product){
-    if(product.id.startsWith("seed:")||product.id.startsWith("fruit-tree-sapling:"))return "種苗店";
+    if(product.id.startsWith("dish:")||product.id.startsWith("ingredient:"))return "料理屋";
     if(product.item?.kind==="mpRestore")return "魔法店";
+    if(product.item?.kind==="ammo")return "武具屋";
+    if(product.item?.kind==="throwable")return "武具屋";
     if(
       product.item?.kind==="heal" &&
       (!!product.item?.foodBuff || !!product.item?.drinkBuff) &&
@@ -1669,30 +1700,114 @@
       });
     }
 
+    // 料理屋の料理：調理台（kitchen）レシピのうち、調理済みアイテム
+    // （kind:"heal"）を出すものを候補にする。価格は通常の購入レート。
+    for(const recipe of EXTRA_RECIPES){
+      if(!recipe||recipe.facility!=="kitchen"||typeof recipe.make!=="function")continue;
+      let item=null;
+      try{item=normalizeStashItem(recipe.make());}catch(error){item=null;}
+      if(!item||item.kind!=="heal")continue;
+      candidates.push({
+        id:"dish:"+recipe.name,
+        name:String(item.name||recipe.name),
+        category:"料理",
+        item,
+        price:shopPurchasePrice(item)
+      });
+    }
+
+    // 料理屋の食材：作物の収穫物・果物と、調味料などの食材素材。
+    const ingredientNames=new Set();
+    const pushIngredient=(harvestName,template)=>{
+      if(!harvestName||ingredientNames.has(harvestName))return;
+      ingredientNames.add(harvestName);
+      const item=normalizeStashItem({...template,amount:1});
+      if(!item)return;
+      candidates.push({
+        id:"ingredient:"+harvestName,
+        name:harvestName,
+        category:"食材",
+        item,
+        price:shopPurchasePrice(item)
+      });
+    };
+    for(const crop of cropCatalog){
+      if(crop.harvestItem)pushIngredient(crop.harvestName,crop.harvestItem);
+    }
+    for(const tree of Object.values(window.EFRGarden?.fruitTreeCatalog||{})){
+      if(tree.harvestItem)pushIngredient(tree.harvestName,tree.harvestItem);
+    }
+    for(const name of SHOP_INGREDIENT_MATERIALS){
+      pushIngredient(name,{name,kind:"material",slots:1,gridW:1,gridH:1,weight:.1});
+    }
+
     const state=shopState();
     const today=shopToday();
     if(state&&reconcileShop(state,today))G()?.persist?.();
 
     const products=[];
     if(state){
-      for(const store of ["雑貨屋","種苗店","魔法店"]){
+      for(const store of ["雑貨屋","料理屋","武具屋","魔法店"]){
         const pool=candidates.filter(product=>shopStoreFor(product)===store);
         const fixed=pool.filter(product=>rotationStockFor(product)===null);
         const rotating=pool.filter(product=>rotationStockFor(product)!==null);
         const taken=new Set(fixed.map(product=>product.id));
         const lineup=[...fixed];
         const slotCount=Math.max(0,SHOP_ROTATION_SLOTS[store]-fixed.length);
-        for(let i=0;i<slotCount;i++){
-          if(!rotating.length)break;
-          const start=shopHash(store+":"+today+":"+i)%rotating.length;
-          let chosen=null;
-          for(let k=0;k<rotating.length;k++){
-            const candidate=rotating[(start+k)%rotating.length];
-            if(!taken.has(candidate.id)){chosen=candidate;break;}
+        const pickRotating=(poolList,count,tag)=>{
+          const picked=[];
+          for(let i=0;i<count;i++){
+            if(!poolList.length)break;
+            const start=shopHash(store+":"+today+":"+tag+i)%poolList.length;
+            let chosen=null;
+            for(let k=0;k<poolList.length;k++){
+              const candidate=poolList[(start+k)%poolList.length];
+              if(!taken.has(candidate.id)){chosen=candidate;break;}
+            }
+            if(!chosen)break;
+            taken.add(chosen.id);
+            picked.push(chosen);
           }
-          if(!chosen)break;
-          taken.add(chosen.id);
-          lineup.push(chosen);
+          return picked;
+        };
+        if(store==="雑貨屋"){
+          // 種・苗の確保枠：先に種プールから優先的に選び、
+          // 余った枠（種が少ない日）は通常プールへ回す。
+          const seedPool=rotating.filter(product=>
+            product.id.startsWith("seed:")||product.id.startsWith("fruit-tree-sapling:")
+          );
+          const seedPicks=pickRotating(
+            seedPool,
+            Math.min(SHOP_SEED_RESERVE_SLOTS,slotCount),
+            "seed"
+          );
+          lineup.push(...seedPicks);
+          lineup.push(...pickRotating(rotating,slotCount-seedPicks.length,"main"));
+        }else if(store==="料理屋"){
+          // 食材の確保枠＋料理の主軸：食材を確保枠だけ先に取り、
+          // 残りは料理プールから埋め、不足分は全体から補う。
+          const ingredientPool=rotating.filter(product=>
+            product.id.startsWith("ingredient:")
+          );
+          const dishPool=rotating.filter(product=>
+            product.id.startsWith("dish:")
+          );
+          const ingredientPicks=pickRotating(
+            ingredientPool,
+            Math.min(SHOP_INGREDIENT_RESERVE_SLOTS,slotCount),
+            "ingredient"
+          );
+          lineup.push(...ingredientPicks);
+          lineup.push(...pickRotating(dishPool,slotCount-ingredientPicks.length,"dish"));
+          if(lineup.length-fixed.length<slotCount){
+            lineup.push(...pickRotating(
+              rotating,
+              slotCount-(lineup.length-fixed.length),
+              "main"
+            ));
+          }
+        }else{
+          lineup.push(...pickRotating(rotating,slotCount,"main"));
         }
         for(const product of lineup){
           product.store=store;
@@ -1718,6 +1833,32 @@
           price:supply.price,
           store:"雑貨屋",
           stock:state.rotationStock[supply.id]
+        });
+      }
+      // 弾薬は武具屋で常時販売（割高・基準価値×2.0）。在庫は発数単位で
+      // rotationStock に持ち、日付が変わると上限まで補充される。
+      // 1回の購入は1バッチ（item.amount 発）で、在庫はバッチ分だけ減る。
+      // 日替わり枠の同種弾薬（通常レート）は特価として別枠で共存する。
+      for(const recipeName of AMMO_ALWAYS_RECIPE_NAMES){
+        const source=candidates.find(product=>product.id==="recipe:"+recipeName);
+        if(!source)continue;
+        const item=normalizeStashItem({...source.item});
+        if(!item||item.kind!=="ammo")continue;
+        const ammoType=String(item.ammoType||item.name||"");
+        const cap=AMMO_ALWAYS_STOCK_CAPS[ammoType];
+        if(!cap)continue;
+        const id="ammo-always:"+ammoType;
+        if(!(id in state.rotationStock))state.rotationStock[id]=cap;
+        products.push({
+          id,
+          name:String(item.name||""),
+          category:"弾薬",
+          item,
+          price:shopAmmoAlwaysPrice(item),
+          store:"武具屋",
+          stock:state.rotationStock[id],
+          stockBatch:Math.max(1,Math.floor(Number(item.amount)||1)),
+          always:true
         });
       }
       // 倉庫ケース（装着式スタッシュ）は雑貨屋で常時販売。
@@ -1807,6 +1948,15 @@
       log("在庫切れです");
       return {success:false,reason:"stock"};
     }
+    // 発数単位で在庫を持つ常時販売（弾薬）は、1バッチ分に満たなければ買えない。
+    if(
+      product.stockBatch&&
+      product.stock!==null&&product.stock!==undefined&&
+      product.stock<product.stockBatch
+    ){
+      log("在庫切れです");
+      return {success:false,reason:"stock"};
+    }
 
     const balance=currency();
     if(balance<product.price){
@@ -1881,9 +2031,12 @@
         }
       }else if(product.stock!==null&&product.stock!==undefined){
         const current=state.rotationStock[product.id];
+        const units=product.stockBatch
+          ? Math.max(1,Math.floor(Number(product.stockBatch)||1))
+          : 1;
         state.rotationStock[product.id]=Math.max(
           0,
-          (typeof current==="number"?current:rotationStockFor(product)||0)-1
+          (typeof current==="number"?current:rotationStockFor(product)||0)-units
         );
       }
     }

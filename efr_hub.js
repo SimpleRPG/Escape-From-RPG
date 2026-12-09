@@ -5632,7 +5632,7 @@
     const a=A();
     const money=currency();
     const purchaseProducts=window.EFRBaseCore?.shopProducts?.()||[];
-    const storeOrder=["雑貨屋","武具屋","魔法店","種苗店"];
+    const storeOrder=["雑貨屋","料理屋","武具屋","魔法店"];
     const stores=storeOrder.filter(store=>purchaseProducts.some(product=>product.store===store));
     const activeStore=stores.includes(shopStore)?shopStore:(stores[0]||"雑貨屋");
     if(shopStore!==activeStore)shopStore=activeStore;
