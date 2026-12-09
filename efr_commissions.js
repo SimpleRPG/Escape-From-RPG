@@ -292,6 +292,17 @@
     if (changed) G()?.persist?.();
   }
 
+  /* 探索HUDの常駐トラッカー用：受注中の依頼を1件1行のテキストで返す
+   * （表示側は game.js の updateHudMissions がミッション行と合成する）。
+   * カウンタは board.active の実値をそのまま読む（並行管理はしない）。 */
+  function getActiveProgressLines() {
+    const board = ensureState();
+    if (!board || !Array.isArray(board.active)) return [];
+    return board.active.map(entry =>
+      `依頼：${entry.label} ${Math.max(0, Math.floor(Number(entry.progress) || 0))}/${entry.target}`
+    );
+  }
+
   // Called from source systems: craft (efr_base_integration.js),
   // harvest (efr_garden.js), pet level/tame (efr_pet.js).
   function noteAction(key, amount = 1) {
@@ -586,6 +597,7 @@
     exchangeFragments,
     noteAction,
     noteKill,
+    getActiveProgressLines,
     refreshExpiry,
     getState: ensureState,
     FRAGMENT_EXCHANGE_COST,

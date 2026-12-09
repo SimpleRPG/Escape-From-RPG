@@ -267,6 +267,24 @@ function notePlayerDamageDirection(sourceX, sourceY, amount) {
     1, Math.max(.35, (Number(amount) || 0) / 30)
   );
 }
+
+// 命中マーカー（与ダメージ側のフィードバック）。
+// 被弾方向（プレイヤー中心の赤い弧＋画面端フラッシュ）とは形・色・場所を
+// 変え、命中した敵の位置に小さな×印を短く出す。撃破はオレンジで大きく、
+// 表示も長くして一目で分かるようにする。状態は最新1件ずつだけを持ち、
+// 描画コストは定数オーダーに抑える。
+const HIT_MARK_MS = 200;
+const KILL_MARK_MS = 450;
+let hitMark = { x: 0, y: 0, until: 0 };
+let killMark = { x: 0, y: 0, until: 0 };
+
+function noteOutgoingHit(target, killed) {
+  if (!target) return;
+  const mark = killed ? killMark : hitMark;
+  mark.x = Number(target.x) || 0;
+  mark.y = Number(target.y) || 0;
+  mark.until = performance.now() + (killed ? KILL_MARK_MS : HIT_MARK_MS);
+}
 let attackFlash = 0;
 let noiseStepTimer = 0;
 const noiseEvents = [];
@@ -406,6 +424,11 @@ function resolveEnemyDamage(target,damage,opts){
     }
   }
 
+  // 命中マーカー：直接の命中だけを返す（DoTのtickでは出さない）。
+  if(target!==player && applied>0 && running && !opts?.dot){
+    noteOutgoingHit(target,false);
+  }
+
   if(target!==player && running){
     target.detection=1;
     target.alerted=true;
@@ -435,6 +458,8 @@ function resolveEnemyDamage(target,damage,opts){
 
   if(Number(target.hp||0)<=0 && !target.dead){
     target.dead=true;
+    // 撃破確認：DoTで倒した場合も含め、撃破は必ずマーカーで返す。
+    if(target!==player && running && hpBefore>0)noteOutgoingHit(target,true);
     if(hpBefore>0)gainPlayerXP(20,"enemy");
 
     // 防具オプション（応急処置）: 敵撃破時にHP回復
@@ -15160,6 +15185,7 @@ window.EFRGame={
   recoverRaidStall,
   applyDamage,
   resolveEnemyDamage,
+  noteOutgoingHit,
   assignEnemyGear,
   enemyGearReduction,
   addHitStop,
@@ -18505,13 +18531,16 @@ function setVitalBarFill(el,ratio){
 // プレイヤーのデバフを常駐HUDのチップで出す（従来は表示自体が無かった）。
 // 残り秒が変わる時だけDOMを組み直す。
 let hudDebuffSignature=null;
-/* ミッショントラッカー：バイタルの下に受注中ミッションの進捗を
- * テキスト行で常駐表示する。変化した時だけ書き換える。 */
+/* ミッショントラッカー：バイタルの下に受注中ミッションと
+ * 中期間の依頼の進捗をテキスト行で常駐表示する。
+ * 変化した時だけ書き換える。 */
 let hudMissionsCache="";
 function updateHudMissions(){
   if(!hudMissionsEl)return;
-  const lines=
-    window.EFRMissions?.getActiveMissionProgress?.() || [];
+  const lines=[
+    ...(window.EFRMissions?.getActiveMissionProgress?.() || []),
+    ...(window.EFRCommissions?.getActiveProgressLines?.() || [])
+  ];
   const text=lines.join("\n");
   if(text===hudMissionsCache)return;
   hudMissionsCache=text;
@@ -19356,6 +19385,9 @@ function draw(){
   /* 被弾方向はフィードバックなので夜の暗転より後に描く（夜でも見える）。 */
   drawPlayerHitDirection();
 
+  /* 命中マーカーも同じく夜の暗転より後に描く。 */
+  drawOutgoingHitMarks();
+
   /* 基準変換を戻し、draw() の外の描画へ解像度スケールを漏らさない。 */
   ctx.setTransform(1,0,0,1,0,0);
 }
@@ -19401,6 +19433,50 @@ function drawPlayerHitDirection(){
   ctx.arc(px,py,36,angle-.65,angle+.65);
   ctx.strokeStyle=`rgba(255,70,50,${(alpha*.75).toFixed(3)})`;
   ctx.lineWidth=5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// 命中マーカー：命中した敵の位置に×印を出す。命中は白く小さく短く、
+// 撃破はオレンジで大きく太く長く。被弾方向（赤い弧）とは色も形も違う。
+function drawOutgoingHitMarks(){
+  const now=performance.now();
+  drawOutgoingHitMark(hitMark,now,false);
+  drawOutgoingHitMark(killMark,now,true);
+}
+
+function drawOutgoingHitMark(mark,now,killed){
+  const remain=mark.until-now;
+  if(remain<=0)return;
+  const total=killed?KILL_MARK_MS:HIT_MARK_MS;
+  const alpha=Math.min(1,remain/(total*.45))*(killed?.95:.85);
+  if(alpha<=0)return;
+
+  const px=(mark.x-camera.x-CAMERA_VIEW_W/2)*CAMERA_ZOOM+W/2;
+  const py=(mark.y-camera.y-CAMERA_VIEW_H/2)*CAMERA_ZOOM+H/2;
+  if(px<-48||px>W+48||py<-48||py>H+48)return;
+
+  const age=1-remain/total;
+  const reach=(killed?12:8.5)*(1+.3*(1-age));
+  const gap=killed?4.5:3.5;
+
+  ctx.save();
+  ctx.lineCap="round";
+  ctx.beginPath();
+  for(const sx of [-1,1]){
+    for(const sy of [-1,1]){
+      ctx.moveTo(px+sx*gap,py+sy*gap);
+      ctx.lineTo(px+sx*(gap+reach),py+sy*(gap+reach));
+    }
+  }
+  // 暗い下地で明るい地面でも読めるようにする（ダメージポップと同じ作法）。
+  ctx.strokeStyle=`rgba(0,0,0,${(alpha*.55).toFixed(3)})`;
+  ctx.lineWidth=(killed?3.6:2.6)+2;
+  ctx.stroke();
+  ctx.strokeStyle=killed
+    ? `rgba(255,140,26,${alpha.toFixed(3)})`
+    : `rgba(255,255,255,${alpha.toFixed(3)})`;
+  ctx.lineWidth=killed?3.6:2.6;
   ctx.stroke();
   ctx.restore();
 }
