@@ -2327,7 +2327,8 @@
       }
     },{capture:true});
 
-    let lastPanelActivation=0;
+    const panelActivationGate=
+      window.EFRItemUI.activationGate("panel");
 
     const handlePanelTapCore=e=>{
       if(weaponDetailLongPress){
@@ -3350,7 +3351,7 @@
           !storageSellMode &&
           !event.target.closest("#loadoutStash [data-action]")
         )return;
-        lastPanelActivation=Date.now();
+        panelActivationGate.stamp();
         event.preventDefault();
         handlePanelTap(event);
       },
@@ -3365,8 +3366,7 @@
           !storageSellMode &&
           !event.target.closest("#loadoutStash [data-action]")
         )return;
-        if(Date.now()-lastPanelActivation<400){
-          lastPanelActivation=0;
+        if(!panelActivationGate.check("click")){
           return;
         }
 
@@ -3535,8 +3535,7 @@
         const selected=!protectedState&&storageSellSelection.has("stash:"+index);
         return `
           <div class="efrSlotItemBody">
-            ${window.EFRItemIcons?.markup?.(item,true)||""}
-            ${item?.amount?`<b class="efrSlotAmount">×${item.amount}</b>`:""}
+            ${window.EFRItemUI.cellCore(item,{charges:false})}
             ${storageSellMode
               ? `<small>${protectedState?"売却保護中":selected?"✓ 選択中":"タップして選択"} / 売却価格：${itemSellPrice(item)}</small><button data-action="toggleStorageSaleProtection" data-sell-type="stash" data-index="${index}">${protectedState?"保護解除":"売却保護"}</button>`
               : item?.kind==="blueprint"

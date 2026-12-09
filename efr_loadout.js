@@ -716,7 +716,8 @@
       }
     );
 
-    let lastPanelActivation=0;
+    const panelActivationGate=
+      window.EFRItemUI.activationGate("panel");
 
     // ケースが絡む転送（ケース⇔倉庫／持込／装備）の共通処理。
     // カテゴリ制限は EFRBaseCore.caseAccepts で判定し、違反は
@@ -1954,7 +1955,7 @@
           weaponLongPressTriggered=true;
           weaponLongPressSuppressUntil=
             Date.now()+450;
-          lastPanelActivation=Date.now();
+          panelActivationGate.stamp();
 
           if(keyType){
             openKeyDetail(keyType,keyUses);
@@ -2159,7 +2160,7 @@
         }
 
         if(weaponLongPressTriggered){
-          lastPanelActivation=Date.now();
+          panelActivationGate.stamp();
           weaponLongPressSuppressUntil=
             Date.now()+450;
 
@@ -2170,7 +2171,7 @@
           return;
         }
 
-        lastPanelActivation=Date.now();
+        panelActivationGate.stamp();
         event.preventDefault();
         handlePanelTap(event);
       },
@@ -2208,10 +2209,7 @@
           return;
         }
 
-        if(
-          Date.now()-lastPanelActivation<400
-        ){
-          lastPanelActivation=0;
+        if(!panelActivationGate.check("click")){
           return;
         }
 
@@ -3220,19 +3218,7 @@
               class="efrSlotItemBody ${matches(item) ? "" : "loadoutFilterDimmed"}"
               ${item?.magicStaff ? `data-magic-staff-stash-index="${originalIndex}"` : ""}
             >
-              ${
-                window.EFRItemIcons?.markup?.(item,true) || ""
-              }
-              ${
-                item.amount
-                  ? `<b class="efrSlotAmount">×${item.amount}</b>`
-                  : ""
-              }
-              ${
-                G().itemChargesLabel?.(item)
-                  ? `<b class="efrSlotAmount">${G().itemChargesLabel(item)}</b>`
-                  : ""
-              }
+              ${window.EFRItemUI.cellCore(item)}
               ${
                 saleMode
                   ? `
@@ -3387,13 +3373,7 @@
 
               return `
                 <div class="efrSlotItemBody">
-                  ${window.EFRItemIcons?.markup?.(item,true) || ""}
-                  ${item.amount
-                    ? `<b class="efrSlotAmount">×${item.amount}</b>`
-                    : ""}
-                  ${G().itemChargesLabel?.(item)
-                    ? `<b class="efrSlotAmount">${G().itemChargesLabel(item)}</b>`
-                    : ""}
+                  ${window.EFRItemUI.cellCore(item)}
                   ${saleMode
                     ? `
                       <small>${saleProtected?"売却保護中":saleSelected?"✓ 選択中":"タップして選択"} / 売却価格：${Number(saleInfo?.price)||0}</small>
@@ -3461,20 +3441,7 @@
               class="efrSlotItemBody"
               ${item?.magicStaff ? `data-magic-staff-carry-index="${index}"` : ""}
             >
-              ${
-                window.EFRItemIcons?.markup?.(item,true) || ""
-              }
-              ${
-                item.amount
-                  ? `<b class="efrSlotAmount">×${item.amount}</b>`
-                  : ""
-              }
-              ${
-                G().itemChargesLabel?.(item)
-                  ? `<b class="efrSlotAmount">${G().itemChargesLabel(item)}</b>`
-                  : ""
-              }
-
+              ${window.EFRItemUI.cellCore(item)}
             </div>
           `;
         },

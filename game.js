@@ -10230,17 +10230,7 @@ function renderInventory(){
         // 時に情報バー（#efrItemStrip）へ集約する。
         return `
           <div class="efrSlotItemBody">
-            ${itemIconMarkup(item,true)}
-            ${
-              item.amount
-                ? `<b class="efrSlotAmount">×${item.amount}</b>`
-                : ""
-            }
-            ${
-              itemChargesLabel(item)
-                ? `<b class="efrSlotAmount">${itemChargesLabel(item)}</b>`
-                : ""
-            }
+            ${window.EFRItemUI.cellCore(item)}
           </div>
         `;
       },
@@ -11655,7 +11645,8 @@ if(inventoryBtn && inventoryPanel){
 function bindInventoryGridEvents(){
   if(!inventoryContentsEl)return;
 
-  let lastActivation=0;
+  const activationGate=
+    window.EFRItemUI.activationGate("dedupe");
 
   const activate=event=>{
     if(
@@ -11666,17 +11657,9 @@ function bindInventoryGridEvents(){
       return;
     }
 
-    const now=Date.now();
-
-    if(
-      event.type==="click" &&
-      now-lastActivation<400
-    ){
-      lastActivation=0;
+    if(!activationGate.check(event.type)){
       return;
     }
-
-    lastActivation=now;
 
     if(event.type==="pointerup"){
       event.preventDefault();
@@ -20375,19 +20358,16 @@ window.addEventListener(
 function bindTap(button,handler,options={}){
   if(!button)return;
 
-  let lastActivation=0;
+  const activationGate=
+    window.EFRItemUI.activationGate("throttle");
 
   const activate=event=>{
-    const now=Date.now();
-
     if(
       !options.clickOnly &&
-      now-lastActivation<400
+      !activationGate.check(event.type)
     ){
       return;
     }
-
-    lastActivation=now;
 
     if(event.type==="pointerup"){
       event.preventDefault();
@@ -20436,7 +20416,8 @@ function bindTap(button,handler,options={}){
 function bindTapDelegate(container,selector,handler){
   if(!container)return;
 
-  let lastActivation=0;
+  const activationGate=
+    window.EFRItemUI.activationGate("dedupe");
 
   const activate=event=>{
     const button=event.target.closest(selector);
@@ -20448,17 +20429,9 @@ function bindTapDelegate(container,selector,handler){
       return;
     }
 
-    const now=Date.now();
-
-    if(
-      event.type==="click" &&
-      now-lastActivation<400
-    ){
-      lastActivation=0;
+    if(!activationGate.check(event.type)){
       return;
     }
-
-    lastActivation=now;
 
     if(event.type==="pointerup"){
       event.preventDefault();

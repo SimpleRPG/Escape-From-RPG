@@ -1026,6 +1026,24 @@
         key: "stash",
         kind: "cells",
         container: () => document.getElementById("loadoutStash")
+      },
+      {
+        key: "keys",
+        kind: "list",
+        elements: () => [
+          ...document.querySelectorAll("#loadoutKeys .loadoutKeySlot")
+        ],
+        keyOf: el => el.dataset.keyIndex
+      },
+      {
+        key: "cage",
+        kind: "list",
+        elements: () => [
+          ...document.querySelectorAll(
+            "#loadoutPetCage .efrPetCageCard"
+          )
+        ],
+        keyOf: el => el.dataset.petId
       }
     ];
   }
