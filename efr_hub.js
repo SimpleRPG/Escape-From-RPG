@@ -3580,7 +3580,9 @@
     const nextXp=
       a?.playerXpToNextLevel
         ? a.playerXpToNextLevel(sp.level||1)
-        : 50+(Math.max(1,(sp.level||1))-1)*50;
+        : Math.max(1,sp.level||1)<30
+          ? 50+(Math.max(1,(sp.level||1))-1)*50
+          : 1500;
 
     const classNames={
       melee:"近接",
@@ -3863,10 +3865,9 @@
     const job=sp.jobs?.[jobId]||{level:1,xp:0,points:0,wheel:{}};
     const level=Math.max(1,Number(job.level)||1);
     const points=Number(job.points)||0;
-    const atCap=level>=30;
     const nextXp=a?.playerXpToNextLevel
       ? a.playerXpToNextLevel(level)
-      : 50+(level-1)*50;
+      : level<30?50+(level-1)*50:1500;
 
     const posOf=new Map(def.nodes.map(n=>[n.id,wheelNodePos(n)]));
     const stateOf=new Map(def.nodes.map(n=>[n.id,wheelNodeState(a,job,n)]));
@@ -3965,7 +3966,7 @@
 
         <div class="efrWheelChips">
           <span>Lv.<b>${level}</b></span>
-          <span>XP <b>${atCap?"MAX":`${Number(job.xp)||0} / ${nextXp}`}</b></span>
+          <span>XP <b>${Number(job.xp)||0} / ${nextXp}</b></span>
           <span>ポイント <b>${points}</b></span>
         </div>
 

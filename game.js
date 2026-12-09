@@ -765,8 +765,6 @@ function catalogItem(name){
 const JOB_IDS=[
   "melee","gunner","rogue","mage","support","alchemist","trainer","farmer"
 ];
-const JOB_LEVEL_CAP=30;
-
 const defaultSave = {
   stash:[],
   animals:[],
@@ -2290,7 +2288,10 @@ const CHARACTER_SKILLS={
 };
 
 function playerXpToNextLevel(level){
-  return 50+(Math.max(1,level)-1)*50;
+  const lv=Math.max(1,level);
+  // Lv30未満は従来どおり 50×Lv。Lv30以降は 1,500 固定に平坦化する
+  // （レベル上限は撤廃済み。Lv49 で現行ホイール全振り分の 48pt が揃う）。
+  return lv<30?50+(lv-1)*50:1500;
 }
 
 function logMessage(message){
@@ -2417,21 +2418,13 @@ function gainJobXP(amount,reason=""){
 
   const amt=Math.max(0,amount||0);
 
-  // 上限到達後の余剰XPは bankedXp に貯める（プレステージへの継ぎ目）。
-  if(job.level>=JOB_LEVEL_CAP){
-    job.bankedXp=(job.bankedXp||0)+amt;
-    syncJobMirror();
-    return 0;
-  }
-
+  // レベル上限は撤廃済み：XPは常にレベルアップへ流れ、ポイントも
+  // 無制限に貯まる（bankedXp への退避は行わない）。
   job.xp=Math.max(0,(job.xp||0)+amt);
 
   let gained=0;
 
-  while(
-    job.level<JOB_LEVEL_CAP&&
-    job.xp>=playerXpToNextLevel(job.level)
-  ){
+  while(job.xp>=playerXpToNextLevel(job.level)){
     job.xp-=playerXpToNextLevel(job.level);
     job.level++;
     job.points=(job.points||0)+1;
@@ -2441,11 +2434,6 @@ function gainJobXP(amount,reason=""){
       "レベルアップ！ Lv."+job.level+
       " / スキルポイント +1"
     );
-  }
-
-  if(job.level>=JOB_LEVEL_CAP&&job.xp>0){
-    job.bankedXp=(job.bankedXp||0)+job.xp;
-    job.xp=0;
   }
 
   syncJobMirror();
@@ -2497,7 +2485,8 @@ function awardJobActionXP(key){
 
 /* ===== S3: 職業スキルホイール（設計書 §4） =====
    各職業: 内周6(コスト1) + 中周6(コスト2) + 外周6(コスト3) + キーストーン3(コスト4)
-   = 総コスト48。Lv30到達で得られるポイントは29（約60%）。
+   = 総コスト48。レベル上限は撤廃済みで、Lv49到達で全振り分の48ptが揃う
+   （Lv30以降は1レベル1,500XP固定。以降もポイントは増え続ける）。
    前提条件: 同じセクター・同じ列で1つ内側のノード。キーストーンは同セクター外周2つ。 */
 function wheelNode(id,ring,sector,col,name,desc,effects){
   return {id,ring,sector:sector||"",col:col||"",name,desc,effects:effects||{},cost:ring===1?1:ring===2?2:ring===3?3:4};
