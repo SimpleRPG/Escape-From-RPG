@@ -2558,6 +2558,7 @@
           (object?" occupied":"")+
           (!object&&selectedEmptyCell&&selectedEmptyCell.x===x&&selectedEmptyCell.y===y?" active":"")+
           (cropState?.ready?" gardenCropReady":"")+
+          (cropState?.wilted?" gardenCropWilted":"")+
           (treeState?.ready?" gardenTreeReady":"")+
           (fruitTreeState?.ready?" gardenTreeReady":"")+
           (object?.type==="farmMachine"&&object.processing?" gardenMachineBusy":"")+
@@ -2565,6 +2566,33 @@
 
         // グリッドのマスはアイコンのみ（名前・状態テキストは
         // タップ後の詳細側に残す）。施設・農機・温室はドット絵。
+        // 状態は色と記号で示す（UI READABILITY PASS 2026-12-10）:
+        // 成長バー（下端）・収穫可ドット（右上・緑）・枯死（彩度落とし
+        // ＋赤ドット）・施設Lv（下端の点の数）。凡例はグリッド下に置く。
+        const growState=cropState?.planted
+          ? cropState
+          : treeState?.planted
+            ? treeState
+            : fruitTreeState?.planted
+              ? fruitTreeState
+              : null;
+        const growTotal=growState
+          ? Math.max(1,(Number(growState.elapsed)||0)+(Number(growState.remaining)||0))
+          : 0;
+        const growRatio=growState
+          ? Math.min(1,Math.max(0,(Number(growState.elapsed)||0)/growTotal))
+          : 0;
+        const growBarHtml=growState&&!growState.wilted
+          ? `<span class="gardenGrowBar"><i style="width:${Math.round(growRatio*100)}%"></i></span>`
+          : "";
+        const facilityPipsHtml=object?.type==="facility"
+          ? (()=> {
+              const level=Math.max(0,Math.trunc(Number(facilityLevel(object.facilityKey))||0));
+              return level>0
+                ? `<span class="gardenLevelPips">${"<i></i>".repeat(Math.min(5,level))}</span>`
+                : "";
+            })()
+          : "";
         const pixelIconKey=
           object?.type==="facility"
             ? object.facilityKey
@@ -2573,6 +2601,13 @@
               : object?.type==="greenhouse"
                 ? "greenhouse"
                 : null;
+        const stagedCropIcon=cropState
+          ? (!cropState.planted
+            ? null
+            : cropState.wilted||cropState.ready||growRatio>=0.5
+              ? (cropState.definition?.icon||"🌿")
+              : "🌿")
+          : undefined;
         const objectIcon=
           (pixelIconKey?facilityPixelIcon(pixelIconKey):null)||
           (object?.type==="facility"
@@ -2582,9 +2617,9 @@
               : fruitTreeState
                 ? (fruitTreeDef?.icon||"🌳")
                 : cropState
-                ? (!cropState.planted?"🌱":(cropState.definition?.icon||"🌿"))
+                ? (stagedCropIcon===null?"":stagedCropIcon)
                 : treeState
-                  ? (treeState.ready?"🌳":"🌱")
+                  ? (treeState.ready?"🌳":(Number(treeState.elapsed)||0)>0?"🌿":"🌱")
                   : (def?.icon||"🌿"));
 
         cells.push(`
@@ -2599,9 +2634,13 @@
           >
             ${
               object
-                ? `
-                  <span class="gardenObjectIcon">${objectIcon}</span>
+                ? (cropState&&!cropState.planted
+                  ? `
+                  <span class="gardenObjectIcon gardenSoilIcon"></span>
                 `
+                  : `
+                  <span class="gardenObjectIcon">${objectIcon}</span>
+                `)+growBarHtml+facilityPipsHtml
                 : `
                   <span>＋</span>
                 `
@@ -2612,6 +2651,13 @@
     }
 
     const objectCount=g.objects.length;
+    const readyCount=g.objects.reduce((count,object)=>{
+      if(object?.type==="field")return count+(fieldProgress(object,g).ready?1:0);
+      if(object?.type==="tree")return count+(treeProgress(object,g).ready?1:0);
+      if(object?.type==="fruitTree")return count+(fruitTreeProgress(object,g).ready?1:0);
+      if(object?.type==="farmMachine")return count+(!object.processing&&object.outputItem?1:0);
+      return count;
+    },0);
     const upgradeCost=nextUpgradeCost();
     const upgradeAffordable=!!upgradeCost&&canUpgrade();
     const selectedField=g.objects.find(o=>
@@ -2799,6 +2845,7 @@
               ${cells.join("")}
             </div>
           </div>
+          <p class="gardenLegend"><i class="lgReady"></i>収穫・完成可<i class="lgBusy"></i>加工中<i class="lgWilt"></i>枯死／マス下のバー：成長度／マス下の点：施設Lv</p>
         </section>
     `;
     const buildSection=buildCell?`
@@ -2824,6 +2871,10 @@
           <div>
             <strong>配置数</strong>
             <span>${objectCount} / ${g.width*g.height}</span>
+          </div>
+          <div class="${readyCount>0?"gardenStatusAlert":""}">
+            <strong>収穫・完成</strong>
+            <span>${readyCount>0?readyCount+" 件":"なし"}</span>
           </div>
           <div>
             <strong>選択中</strong>

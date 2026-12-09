@@ -7284,3 +7284,48 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 }
 .efrEventShopRow .efrMissionButton{min-height:34px;padding:4px 12px;flex:0 0 auto;}
 .efrEventShopRow .efrMissionButton:disabled{opacity:.45;}
+
+/* UI READABILITY PASS 2026-12-10: ハブのタブバーを圧縮。
+   グループ見出しを細い左列にし、9ボタンを3行に収める
+   （従来は見出し行＋ボタン行で約204pxあった）。 */
+.efrHubPanel .efrHubWindow .efrHubTabs{
+  display:grid;
+  grid-template-columns:30px repeat(3,1fr);
+  gap:5px;
+  margin:6px 0 8px;
+  padding-bottom:8px;
+}
+
+.efrHubPanel .efrHubWindow .efrHubTabGroup{
+  grid-column:1;
+  align-self:center;
+  margin-top:0;
+  font-size:10px;
+  text-align:center;
+}
+
+.efrHubPanel .efrHubWindow .efrHubTabs button{
+  min-height:38px;
+  padding:5px 6px;
+  font-size:13px;
+}
+
+/* UI READABILITY PASS 2026-12-10: 個数バッジの欠け対策。
+   狭いマスではバッジ（例 ×12）がアイテム本体より幅広くなり、
+   本体の overflow:hidden で左端が切り取られていた。バッジを
+   圧縮して本体幅に収め、前面に出して読めるようにする
+   （共有グリッド部品: 倉庫・探索の両方に効く）。 */
+.efrSlotGrid .efrSlotItemBody{
+  position:relative;
+  z-index:2;
+}
+
+.efrSlotGrid .efrSlotAmount{
+  z-index:6;
+  right:1px;
+  bottom:1px;
+  padding:0 2px;
+  font-size:9px;
+  line-height:1.6;
+  white-space:nowrap;
+}

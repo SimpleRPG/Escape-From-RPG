@@ -489,3 +489,150 @@
 .gardenMachineBusy::after{
   border-radius:0;
 }
+
+/* UI READABILITY PASS 2026-12-10: 状態信号の強化。
+   アイコンのみ＋色で示す従来の設計言語は維持し、信号だけを
+   読める強さにする（成長バー・ドット・施設Lvの点・凡例）。 */
+.gardenGrid .gardenCell{
+  position:relative;
+}
+
+.gardenFacilityIcon{
+  width:calc(var(--efr-cell-size) - 2px);
+  height:calc(var(--efr-cell-size) - 2px);
+}
+
+.gardenCell span:first-child{
+  font-size:21px;
+}
+
+/* 成長バー（マス下端） */
+.gardenGrowBar{
+  position:absolute;
+  left:3px;
+  right:3px;
+  bottom:2px;
+  height:3px;
+  background:rgba(0,0,0,.6);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.35);
+  pointer-events:none;
+}
+
+.gardenGrowBar i{
+  display:block;
+  height:100%;
+  background:#7fb069;
+}
+
+.gardenCropReady .gardenGrowBar i,
+.gardenTreeReady .gardenGrowBar i{
+  background:#b7e26b;
+}
+
+/* 収穫・完成可ドット（右上・緑）。農機の完成も同じ印に統一 */
+.gardenCropReady::after,
+.gardenTreeReady::after,
+.gardenMachineReady::after{
+  content:"";
+  position:absolute;
+  top:2px;
+  right:2px;
+  width:8px;
+  height:8px;
+  background:#8ee04a;
+  box-shadow:0 0 0 1px rgba(0,0,0,.55);
+  pointer-events:none;
+}
+
+/* 加工中ドットを 5px から読める大きさへ */
+.gardenMachineBusy::after{
+  width:8px;
+  height:8px;
+}
+
+/* 枯死: 彩度を落とし、セピア＋赤ドットで示す */
+.gardenCropWilted{
+  border-color:#6e4a35 !important;
+  background:#2e2119 !important;
+}
+
+.gardenCropWilted .gardenObjectIcon{
+  filter:grayscale(.55) sepia(.45) brightness(.85);
+}
+
+.gardenCropWilted::after{
+  content:"";
+  position:absolute;
+  top:2px;
+  right:2px;
+  width:8px;
+  height:8px;
+  background:#d84f35;
+  box-shadow:0 0 0 1px rgba(0,0,0,.55);
+  pointer-events:none;
+}
+
+/* 空き畑は土のマス（若木の 🌱 と混同しないよう絵文字を使わない） */
+.gardenSoilIcon{
+  width:20px;
+  height:14px;
+  background:repeating-linear-gradient(180deg,#4a3823 0 3px,#38291a 3px 6px);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.45);
+}
+
+/* 施設Lv（マス下端の点の数） */
+.gardenLevelPips{
+  position:absolute;
+  left:0;
+  right:0;
+  bottom:4px;
+  display:flex;
+  justify-content:center;
+  gap:2px;
+  pointer-events:none;
+}
+
+.gardenLevelPips i{
+  width:4px;
+  height:4px;
+  background:#d8cfae;
+  box-shadow:0 0 0 1px rgba(0,0,0,.45);
+}
+
+/* 凡例（グリッド下の1行） */
+.gardenLegend{
+  margin:7px 2px 0;
+  color:#98a49b;
+  font-size:11px;
+  line-height:1.6;
+}
+
+.gardenLegend i{
+  display:inline-block;
+  width:7px;
+  height:7px;
+  margin:0 3px 0 9px;
+  vertical-align:0;
+  box-shadow:0 0 0 1px rgba(0,0,0,.5);
+}
+
+.gardenLegend i:first-child{
+  margin-left:0;
+}
+
+.gardenLegend .lgReady{background:#8ee04a}
+.gardenLegend .lgBusy{background:#e8b23a}
+.gardenLegend .lgWilt{background:#d84f35}
+
+/* ステータス行を4枚に圧縮し、収穫・完成がある時は緑で示す */
+.efrGardenStatus{
+  grid-template-columns:repeat(4,1fr);
+}
+
+.efrGardenStatus>div{
+  padding:8px;
+}
+
+.efrGardenStatus .gardenStatusAlert span{
+  color:#b7e26b;
+}
