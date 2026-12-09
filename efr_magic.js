@@ -10,7 +10,8 @@
     mage:{name:"魔術師",desc:"魔法運用に特化（MP回復）"},
     support:{name:"支援",desc:"回復・支援に特化"},
     alchemist:{name:"錬金術師",desc:"ポーションの使用に特化"},
-    trainer:{name:"調教師",desc:"ペットとの連携に特化"}
+    trainer:{name:"調教師",desc:"ペットとの連携に特化"},
+    farmer:{name:"農家",desc:"農具を武器に戦い、採取・栽培・品種改良に特化"}
   };
 
   const SPELLS=[
@@ -2218,7 +2219,8 @@ function clearProjectiles(){
     mage:{kind:"staff",spellId:"fire"},
     support:{kind:"staff",spellId:"heal"},
     alchemist:{kind:"recipe",name:"火炎瓶"},
-    trainer:{kind:"none"}
+    trainer:{kind:"none"},
+    farmer:{kind:"items",names:["鍬","斧"]}
   });
 
   function createClassStarter(classId){
@@ -2246,12 +2248,17 @@ function clearProjectiles(){
       return staff;
     }
 
+    return makeRecipeStarterItem(definition.name);
+  }
+
+  // レシピ名から初期装備アイテムを1つ作る（武器は Lv1・レア1 にそろえる）。
+  function makeRecipeStarterItem(name){
     const recipes=
       window.EFRContentExpansion?.__recipes;
     const recipe=
       Array.isArray(recipes)
         ? recipes.find(
-            entry=>entry?.name===definition.name &&
+            entry=>entry?.name===name &&
               typeof entry.make==="function"
           )
         : null;
@@ -2269,6 +2276,25 @@ function clearProjectiles(){
     }
 
     return item;
+  }
+
+  // 初期装備を配列で返す（農家のように複数アイテムを渡すクラス用）。
+  function createClassStarterItems(classId){
+    const definition=CLASS_STARTER_DEFINITIONS[classId];
+    if(!definition||definition.kind==="none")return [];
+
+    if(definition.kind==="items"){
+      const items=[];
+      for(const name of definition.names||[]){
+        const item=makeRecipeStarterItem(name);
+        if(!item)return [];
+        items.push(item);
+      }
+      return items;
+    }
+
+    const item=createClassStarter(classId);
+    return item?[item]:[];
   }
 
   function createClassStarterAmmo(item){
@@ -2364,8 +2390,10 @@ function clearProjectiles(){
       return true;
     }
 
-    const item=createClassStarter(classId);
-    if(!item)return false;
+    const items=createClassStarterItems(classId);
+    if(!items.length)return false;
+
+    const item=items[0];
 
     if(
       item.kind==="firearm" &&
@@ -2377,14 +2405,16 @@ function clearProjectiles(){
     const starterAmmo=createClassStarterAmmo(item);
 
     g.save.equipment=g.save.equipment || {};
-    const targetSlot=["weapon1","weapon2"].find(
+    const freeSlots=["weapon1","weapon2"].filter(
       slot=>!g.save.equipment[slot]
     );
+    const equippedItems=items.slice(0,freeSlots.length);
+    const overflowItems=items.slice(freeSlots.length);
     const starterAmmoFits=Boolean(
       starterAmmo&&g.backpackCanFit?.(starterAmmo)
     );
     const stashNeeded=[
-      ...(!targetSlot?[item]:[]),
+      ...overflowItems,
       ...(starterAmmo&&!starterAmmoFits?[starterAmmo]:[])
     ];
 
@@ -2396,11 +2426,14 @@ function clearProjectiles(){
       return false;
     }
 
-    if(targetSlot){
-      g.save.equipment[targetSlot]=item;
-    }else if(!window.EFRBaseCore?.addStashItem?.(item,{silent:true})){
-      g.logMessage?.("クラス装備を倉庫へ格納できません");
-      return false;
+    equippedItems.forEach((entry,index)=>{
+      g.save.equipment[freeSlots[index]]=entry;
+    });
+    for(const entry of overflowItems){
+      if(!window.EFRBaseCore?.addStashItem?.(entry,{silent:true})){
+        g.logMessage?.("クラス装備を倉庫へ格納できません");
+        return false;
+      }
     }
 
     if(starterAmmo){
@@ -2577,7 +2610,7 @@ function clearProjectiles(){
       cp.innerHTML=
         '<div class="efrClassWindow">'+
         '<h2>クラス選択</h2>'+
-        '<p>7クラスから選択できます。</p>'+
+        '<p>8クラスから選択できます。</p>'+
         '<div id="efrClassGrid" class="efrClassGrid"></div>'+
         '<button id="efrClassClose">閉じる</button>'+
         '</div>';
@@ -2681,7 +2714,8 @@ function clearProjectiles(){
       mage:{speedMultiplier:1,maxMPBonus:20,backpackCapacityBonus:0,meleeDamageMultiplier:1,firearmDamageMultiplier:1},
       support:{speedMultiplier:1,maxMPBonus:0,backpackCapacityBonus:0,meleeDamageMultiplier:1,firearmDamageMultiplier:1},
       alchemist:{speedMultiplier:1,maxMPBonus:0,backpackCapacityBonus:0,meleeDamageMultiplier:1,firearmDamageMultiplier:1},
-      trainer:{speedMultiplier:.95,maxMPBonus:0,backpackCapacityBonus:0,meleeDamageMultiplier:.92,firearmDamageMultiplier:.92}
+      trainer:{speedMultiplier:.95,maxMPBonus:0,backpackCapacityBonus:0,meleeDamageMultiplier:.92,firearmDamageMultiplier:.92},
+      farmer:{speedMultiplier:1,maxMPBonus:0,backpackCapacityBonus:0,meleeDamageMultiplier:1,firearmDamageMultiplier:.95}
     };
 
     player.classBonus=bonuses[id] || bonuses.melee;
@@ -2730,7 +2764,8 @@ function clearProjectiles(){
     mage:"初期装備：ファイアの杖",
     support:"初期装備：ヒールの杖",
     alchemist:"初期装備：火炎瓶",
-    trainer:"ペットと一緒に出撃できる"
+    trainer:"ペットと一緒に出撃できる",
+    farmer:"初期装備：鍬・斧"
   });
 
   // 初回モーダルは「まだ見ていないか」だけで判定する。

@@ -586,6 +586,11 @@
       g.useMeleeSpecial?.();
       return;
     }
+    // 農家：ツタの茂み（足止め）。
+    if (g.farmerVineAvailable?.()) {
+      g.useFarmerVine?.();
+      return;
+    }
     const pets = petList();
     if (!pets.length) return;
     const pet = window.EFRPet;
@@ -692,6 +697,12 @@
       items.push({
         label: "技：" + (spec?.name || "近接スキル"),
         run: () => g.useMeleeSpecial?.()
+      });
+    }
+    if (g.currentJobId?.() === "farmer") {
+      items.push({
+        label: "ツタの茂み（敵を減速）",
+        run: () => g.useFarmerVine?.()
       });
     }
     const pet = window.EFRPet;

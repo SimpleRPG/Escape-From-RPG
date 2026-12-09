@@ -3054,6 +3054,29 @@
         return;
       }
 
+      if(type==="gardenGreenhouseSelect"){
+        window.EFRGarden?.selectGreenhouse?.(
+          Number(action.dataset.gardenX),
+          Number(action.dataset.gardenY)
+        );
+        return;
+      }
+
+      if(type==="gardenBreedStart"){
+        window.EFRGarden?.startBreeding?.(action.dataset.crop);
+        return;
+      }
+
+      if(type==="gardenCrossBreedStart"){
+        window.EFRGarden?.startCrossBreeding?.(action.dataset.cross);
+        return;
+      }
+
+      if(type==="gardenBreedCollect"){
+        window.EFRGarden?.collectBreeding?.();
+        return;
+      }
+
       if(type==="gardenTreeSelect"){
         window.EFRGarden?.selectTree?.(
           Number(action.dataset.gardenX),
@@ -3566,7 +3589,8 @@
       mage:"魔術師",
       support:"支援",
       alchemist:"錬金術師",
-      trainer:"調教師"
+      trainer:"調教師",
+      farmer:"農家"
     };
 
     const classId=sp.classId||"melee";
@@ -3756,7 +3780,8 @@
     mage:"魔術師",
     support:"支援",
     alchemist:"錬金術師",
-    trainer:"調教師"
+    trainer:"調教師",
+    farmer:"農家"
   };
   const WHEEL_SECTOR_CENTERS={a:-90,b:30,c:150};
 

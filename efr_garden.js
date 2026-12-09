@@ -70,7 +70,7 @@
       name:"温室",
       icon:"🏡",
       desc:"5×5範囲内の畑を季節制限から保護する",
-      cost:{"木材":30,"ガラス":12,"加工金属":8}
+      cost:{"木材":60,"ガラス":25,"加工金属":16}
     },
     seed_maker:{
       name:"種製造機",
@@ -171,6 +171,35 @@
     });
   }
 
+  // 金策作物（農家専用）: 収穫物は食べ物ではなく売却専用の素材。
+  // 品質（produceQuality）が付けば売却価格に品質倍率が掛かる
+  // （efr_base_integration の itemSellPrice が作物表の baseValue を参照）。
+  function makeCashCrop(label,seedName,icon,seasons,days,baseValue){
+    return Object.freeze({
+      label,
+      seedName,
+      seedIcon:"🌰",
+      icon,
+      harvestName:label,
+      seasons:Object.freeze(seasons.slice()),
+      requiredExpeditions:days,
+      requiredDays:days,
+      regrowDays:0,
+      baseValue,
+      cashCrop:true,
+      harvestItem:Object.freeze({
+        name:label,
+        kind:"material",
+        farmBaseValue:baseValue,
+        rarity:3,
+        weight:.3,
+        slots:1,
+        gridW:1,
+        gridH:1
+      })
+    });
+  }
+
   const FARM_SEASONS=Object.freeze(["春","夏","秋","冬"]);
 
   const CROP=Object.freeze({
@@ -224,6 +253,13 @@
     hakusai:makeCrop("白菜","白菜の種","🥗",["冬"],10,0,25),
     spinach:makeCrop("ほうれん草","ほうれん草の種","🌿",["冬"],5,3,20),
     negi:makeCrop("ネギ","ネギの種","🎍",["冬"],6,4,18),
+    raspberry:makeCrop("ラズベリー","ラズベリーの種","🍒",["春","夏"],9,3,30),
+    paprika:makeCrop("パプリカ","パプリカの種","🫑",["夏"],10,3,28),
+    makuwauri:makeCrop("マクワウリ","マクワウリの種","🍐",["夏"],10,0,30,[2,1]),
+    truffle:makeCashCrop("トリュフ","トリュフの種","🍄",["秋","冬"],18,400),
+    saffron:makeCashCrop("サフラン","サフランの種","🌸",["秋"],14,300),
+    vanilla:makeCashCrop("バニラ","バニラの種","🌿",["夏"],20,350),
+    ginseng:makeCashCrop("高麗人参","高麗人参の種","🌱",["春","秋"],24,500),
   });
 
   const FRUIT_TREES=Object.freeze({
@@ -449,6 +485,7 @@
   let selectedTreeId=null;
   let selectedFarmMachineId=null;
   let selectedFruitTreeId=null;
+  let selectedGreenhouseId=null;
   let selectedSeedName=null;
   let selectedFertilizerKey="none";
   let activeExpedition=false;
@@ -714,6 +751,8 @@
 
   function isFieldGreenhouseProtected(field,g=ensureBase()){
     if(!field||field.type!=="field"||!g)return false;
+    // 農家の世話が行き届く畑は、温室と同じく季節制限から保護される。
+    if(isFarmer())return true;
     return (Array.isArray(g.objects)?g.objects:[]).some(object=>
       object?.type==="greenhouse"&&
       Math.abs(Number(object.x)-Number(field.x))<=2&&
@@ -735,6 +774,312 @@
     if(roll<0.70)return "normal";
     if(roll<0.92)return "silver";
     return "gold";
+  }
+
+  // ===== 品種改良（農家専用・温室） =====
+  // 品種は拠点状態 g.varieties に登録され、品種種子は「<品種名>の種」と
+  // いう固有名の素材として倉庫を流れる。収穫物は varietyId を持ち、
+  // 種製造機がそれを読み戻して品種種子を返す（並行システムは作らない）。
+  const VARIETY_TRAITS=Object.freeze({
+    quality:Object.freeze({id:"quality",label:"品質傾向",desc:"良い品質が出やすくなる"}),
+    yield:Object.freeze({id:"yield",label:"収量",desc:"収穫量が増える"}),
+    speed:Object.freeze({id:"speed",label:"成長速度",desc:"育つのが速くなる"})
+  });
+  const VARIETY_TRAIT_IDS=Object.freeze(Object.keys(VARIETY_TRAITS));
+  const BREEDING_DAYS=3;
+  const CROSS_BREEDING_DAYS=4;
+  // 異種交配: 両親の種/収穫物を1つずつ消費し、新作物の種が得られる。
+  const CROSSES=Object.freeze([
+    Object.freeze({id:"cross-raspberry",a:"strawberry",b:"blueberry",result:"raspberry"}),
+    Object.freeze({id:"cross-paprika",a:"tomato",b:"hotpepper",result:"paprika"}),
+    Object.freeze({id:"cross-makuwauri",a:"pumpkin",b:"melon",result:"makuwauri"})
+  ]);
+
+  function currentClassId(){
+    return String(A()?.save?.player?.classId||"");
+  }
+
+  function isFarmer(){
+    return currentClassId()==="farmer";
+  }
+
+  function ensureVarieties(g){
+    if(!g||typeof g!=="object")return {};
+    if(!g.varieties||typeof g.varieties!=="object")g.varieties={};
+    return g.varieties;
+  }
+
+  function varietyById(g,id){
+    if(!id)return null;
+    return ensureVarieties(g)[String(id)]||null;
+  }
+
+  function varietySeedName(variety){
+    return variety?String(variety.name||"")+"の種":"";
+  }
+
+  function varietyBySeedName(g,seedName){
+    const name=String(seedName||"");
+    if(!name.endsWith("の種"))return null;
+    for(const variety of Object.values(ensureVarieties(g))){
+      if(varietySeedName(variety)===name)return variety;
+    }
+    return null;
+  }
+
+  function varietySpeedFactor(variety){
+    if(!variety||!Array.isArray(variety.traits)||!variety.traits.includes("speed"))return 1;
+    const generation=Math.max(1,Math.trunc(Number(variety.generation)||1));
+    return Math.max(.5,1-(.15+.05*(generation-1)));
+  }
+
+  // 成熟時の品質ロール。農家の世話・品種の品質傾向がブーストとして効く。
+  function rollCropQuality(crop,boosted=false){
+    const g=ensureBase();
+    const variety=crop?.varietyId?varietyById(g,crop.varietyId):null;
+    const qualityTrait=!!variety&&Array.isArray(variety.traits)&&variety.traits.includes("quality");
+    let quality=rollProduceQuality(
+      boosted||qualityTrait||crop?.farmerBoost===true
+    );
+    if(qualityTrait){
+      const generation=Math.max(1,Math.trunc(Number(variety.generation)||1));
+      const upgradeChance=.10+.05*(generation-1);
+      if(Math.random()<upgradeChance){
+        quality=quality==="normal"?"silver":quality==="silver"?"gold":"gold";
+      }
+    }
+    return quality;
+  }
+
+  // 交配の親に使える単位（種・品種種子・収穫物）を倉庫から列挙する。
+  function breedingParentUnits(g,cropKey){
+    const definition=CROP[cropKey];
+    const a=A();
+    if(!definition||!a||!Array.isArray(a.save?.stash))return [];
+    const units=[];
+    const push=(type,name,varietyId,wildOrigin)=>{
+      units.push({type,name,varietyId:varietyId||null,wildOrigin:!!wildOrigin});
+    };
+    const plainSeeds=materialCount(definition.seedName);
+    for(let i=0;i<plainSeeds;i++)push("seed",definition.seedName,null,false);
+    for(const variety of Object.values(ensureVarieties(g))){
+      if(variety.cropType!==cropKey)continue;
+      const count=materialCount(varietySeedName(variety));
+      for(let i=0;i<count;i++)push("seed",varietySeedName(variety),variety.id,false);
+    }
+    for(const item of a.save.stash){
+      if(!item||typeof item!=="object")continue;
+      if(item.name!==definition.harvestName)continue;
+      if(item.kind!=="heal"&&item.kind!=="material")continue;
+      const amount=Math.max(1,Math.floor(Number(item.amount)||1));
+      for(let i=0;i<amount;i++){
+        push("produce",definition.harvestName,item.varietyId||null,item.wildOrigin===true);
+      }
+    }
+    // 品種親・原種親を優先して使う（面白い親から消費する）。
+    units.sort((u,v)=>
+      (v.varietyId?1:0)-(u.varietyId?1:0)||
+      (v.wildOrigin?1:0)-(u.wildOrigin?1:0)
+    );
+    return units;
+  }
+
+  function consumeBreedingParents(g,units){
+    const a=A();
+    if(!a||!Array.isArray(a.save?.stash))return false;
+    for(const unit of units){
+      if(unit.type==="seed"){
+        if(!window.EFRBaseCore?.consumeMaterials?.({[unit.name]:1}))return false;
+        continue;
+      }
+      // 収穫物は名前＋品種＋原種フラグが一致するスタックから1つ消費する。
+      const index=a.save.stash.findIndex(item=>
+        item&&typeof item==="object"&&
+        item.name===unit.name&&
+        (item.varietyId||null)===unit.varietyId&&
+        (item.wildOrigin===true)===unit.wildOrigin&&
+        (item.kind==="heal"||item.kind==="material")
+      );
+      if(index<0)return false;
+      const item=a.save.stash[index];
+      const amount=Math.max(1,Math.floor(Number(item.amount)||1));
+      if(amount<=1)a.save.stash.splice(index,1);
+      else item.amount=amount-1;
+    }
+    return true;
+  }
+
+  function startBreeding(cropKey){
+    const a=A();
+    const g=ensureBase();
+    const definition=CROP[String(cropKey||"")];
+    if(!a||!g||!definition)return false;
+    if(!isFarmer()){
+      a.logMessage?.("品種改良は農家だけの仕事だ（現在の職業では交配できない）");
+      return false;
+    }
+    if(g.breeding){
+      a.logMessage?.("温室では交配が進行中だ。終わるまで待とう");
+      return false;
+    }
+    const units=breedingParentUnits(g,String(cropKey));
+    if(units.length<2){
+      a.logMessage?.(definition.label+"の種か収穫物が2つ必要だ（交配の親）");
+      return false;
+    }
+    const parents=units.slice(0,2);
+    const parentVarieties=parents
+      .map(unit=>unit.varietyId?varietyById(g,unit.varietyId):null)
+      .filter(Boolean);
+    const generation=Math.max(0,...parentVarieties.map(v=>Math.trunc(Number(v.generation)||0)))+1;
+    const wildParent=parents.some(unit=>unit.wildOrigin);
+    const traits=[];
+    for(const traitId of VARIETY_TRAIT_IDS){
+      const holders=parentVarieties.filter(v=>Array.isArray(v.traits)&&v.traits.includes(traitId)).length;
+      const chance=holders>=2?1:holders===1?.6:0;
+      if(chance>0&&Math.random()<chance)traits.push(traitId);
+    }
+    // 突然変異: 原種（野生採取物）が親だと起きやすい。
+    const mutationChance=wildParent?.30:.12;
+    if(Math.random()<mutationChance){
+      const missing=VARIETY_TRAIT_IDS.filter(id=>!traits.includes(id));
+      if(missing.length)traits.push(missing[Math.floor(Math.random()*missing.length)]);
+    }
+    let varietyName=definition.label+"改"+generation+"号";
+    const taken=new Set(Object.values(ensureVarieties(g)).map(v=>v.name));
+    if(taken.has(varietyName)){
+      let suffix=1;
+      while(taken.has(varietyName+String.fromCharCode(64+suffix)))suffix++;
+      varietyName=varietyName+String.fromCharCode(64+suffix);
+    }
+    if(!consumeBreedingParents(g,parents)){
+      a.logMessage?.("交配の親を消費できませんでした");
+      return false;
+    }
+    g.breeding={
+      mode:"variety",
+      cropType:String(cropKey),
+      varietyName,
+      generation,
+      traits,
+      wildParent,
+      remainingDays:BREEDING_DAYS,
+      ready:false
+    };
+    a.persist?.();
+    window.EFRHub?.render?.();
+    a.logMessage?.(
+      definition.label+"の交配を始めた（"+BREEDING_DAYS+"日で品種種子になる）"
+    );
+    return true;
+  }
+
+  function startCrossBreeding(crossId){
+    const a=A();
+    const g=ensureBase();
+    const cross=CROSSES.find(entry=>entry.id===String(crossId||""));
+    if(!a||!g||!cross)return false;
+    if(!isFarmer()){
+      a.logMessage?.("品種改良は農家だけの仕事だ（現在の職業では交配できない）");
+      return false;
+    }
+    if(g.breeding){
+      a.logMessage?.("温室では交配が進行中だ。終わるまで待とう");
+      return false;
+    }
+    const unitsA=breedingParentUnits(g,cross.a);
+    const unitsB=breedingParentUnits(g,cross.b);
+    if(!unitsA.length||!unitsB.length){
+      a.logMessage?.(
+        CROP[cross.a].label+"と"+CROP[cross.b].label+"の種か収穫物が1つずつ必要だ"
+      );
+      return false;
+    }
+    if(!consumeBreedingParents(g,[unitsA[0],unitsB[0]])){
+      a.logMessage?.("交配の親を消費できませんでした");
+      return false;
+    }
+    g.breeding={
+      mode:"cross",
+      crossId:cross.id,
+      result:cross.result,
+      remainingDays:CROSS_BREEDING_DAYS,
+      ready:false
+    };
+    a.persist?.();
+    window.EFRHub?.render?.();
+    a.logMessage?.(
+      CROP[cross.a].label+" × "+CROP[cross.b].label+" の交配を始めた（"+
+      CROSS_BREEDING_DAYS+"日で新作物の種になる）"
+    );
+    return true;
+  }
+
+  function advanceBreeding(g){
+    if(!g?.breeding||g.breeding.ready)return;
+    g.breeding.remainingDays=Math.max(
+      0,
+      Math.trunc(Number(g.breeding.remainingDays)||1)-1
+    );
+    if(g.breeding.remainingDays<=0){
+      g.breeding.ready=true;
+      A()?.logMessage?.("温室の交配が完了した。温室で受け取ろう");
+    }
+  }
+
+  function collectBreeding(){
+    const a=A();
+    const g=ensureBase();
+    if(!a||!g||!g.breeding?.ready)return false;
+    const job=g.breeding;
+    if(job.mode==="cross"){
+      const definition=CROP[job.result];
+      if(!definition)return false;
+      if(!window.EFRBaseCore?.addStashItem?.(
+        {name:definition.seedName,kind:"material",amount:2,rarity:1,value:0,slots:1,gridW:1,gridH:1,weight:.1},
+        {allOrNothing:true,silent:true}
+      )){
+        a.logMessage?.("倉庫に空きがないため受け取れません");
+        return false;
+      }
+      delete g.breeding;
+      window.EFRGame?.awardJobActionXP?.("breedComplete");
+      a.persist?.();
+      a.renderInventory?.();
+      window.EFRHub?.render?.();
+      a.logMessage?.("新作物「"+definition.label+"」の種を手に入れた");
+      return true;
+    }
+    const varieties=ensureVarieties(g);
+    let varietyId="var-"+Date.now().toString(36)+"-"+Object.keys(varieties).length;
+    while(varieties[varietyId])varietyId+="-x";
+    const variety={
+      id:varietyId,
+      cropType:job.cropType,
+      name:job.varietyName,
+      generation:Math.max(1,Math.trunc(Number(job.generation)||1)),
+      traits:Array.isArray(job.traits)?[...job.traits]:[]
+    };
+    if(!window.EFRBaseCore?.addStashItem?.(
+      {name:varietySeedName(variety),kind:"material",amount:1,varietyId:variety.id,rarity:2,value:0,slots:1,gridW:1,gridH:1,weight:.1},
+      {allOrNothing:true,silent:true}
+    )){
+      a.logMessage?.("倉庫に空きがないため受け取れません");
+      return false;
+    }
+    varieties[variety.id]=variety;
+    delete g.breeding;
+    window.EFRGame?.awardJobActionXP?.("breedComplete");
+    a.persist?.();
+    a.renderInventory?.();
+    window.EFRHub?.render?.();
+    a.logMessage?.(
+      "品種「"+variety.name+"」の種を手に入れた（特性："+
+      (variety.traits.length
+        ? variety.traits.map(id=>VARIETY_TRAITS[id]?.label||id).join("・")
+        : "なし")+"）"
+    );
+    return true;
   }
 
   function fieldProgress(field,g=ensureBase()){
@@ -853,7 +1198,10 @@
   function farmMachineInputNames(machineType){
     if(machineType==="flour_mill")return ["小麦","トウモロコシ"];
     if(machineType==="seed_maker"||machineType==="preserving_jar"){
-      return Object.values(CROP).map(crop=>crop.harvestName);
+      // 金策作物は保存食にできない（保存名表に無い）ため保存瓶からは除外。
+      return Object.values(CROP)
+        .filter(crop=>machineType==="seed_maker"||!crop.cashCrop)
+        .map(crop=>crop.harvestName);
     }
     return [];
   }
@@ -870,6 +1218,26 @@
 
     selectedFruitTreeId=null;
     selectedFarmMachineId=machine.id;
+    selectedFieldId=null;
+    selectedTreeId=null;
+    selectedFacilityId=null;
+    selectedFacilityKey=null;
+    selectedType=null;
+    selectedGreenhouseId=null;
+    movingFacilityId=null;
+    pendingFacilityRemoveId=null;
+
+    window.EFRHub?.render?.();
+    return true;
+  }
+
+  function selectGreenhouse(x,y){
+    const object=objectAt(x,y);
+    if(!object||object.type!=="greenhouse")return false;
+
+    selectedGreenhouseId=object.id;
+    selectedFruitTreeId=null;
+    selectedFarmMachineId=null;
     selectedFieldId=null;
     selectedTreeId=null;
     selectedFacilityId=null;
@@ -912,8 +1280,23 @@
       ["normal","silver","gold"].includes(inputItem.produceQuality)
         ? inputItem.produceQuality
         : "normal";
+    // 品種は収穫物の varietyId をそのまま機械へ渡す（種製造機が品種を保つ）。
+    const inputVarietyId=
+      typeof inputItem==="object"&&inputItem.varietyId
+        ? String(inputItem.varietyId)
+        : null;
 
-    if(!window.EFRBaseCore?.consumeMaterials?.({[name]:1})){
+    if(inputVarietyId){
+      // 同名でも品種の違うスタックが混ざるため、選んだスタック自体を消費する。
+      const index=a.save.stash.indexOf(inputItem);
+      if(index<0){
+        a.logMessage?.("投入素材の一括消費に失敗しました");
+        return false;
+      }
+      const amount=Math.max(1,Math.floor(Number(inputItem.amount)||1));
+      if(amount<=1)a.save.stash.splice(index,1);
+      else inputItem.amount=amount-1;
+    }else if(!window.EFRBaseCore?.consumeMaterials?.({[name]:1})){
       a.logMessage?.("投入素材の一括消費に失敗しました");
       return false;
     }
@@ -921,6 +1304,7 @@
     machine.processing={
       inputName:name,
       inputQuality,
+      inputVarietyId,
       remainingDays:FARM_MACHINE_DAYS[machine.machineType]||1
     };
     selectedFarmMachineId=machine.id;
@@ -946,6 +1330,25 @@
     if(machine.machineType==="seed_maker"&&crop){
       const roll=Math.random();
       const amount=roll<0.30?1:roll<0.80?2:3;
+      // 品種の収穫物を入れたら品種種子が戻る（品種は種製造機を生き残る）。
+      const g=ensureBase();
+      const variety=process.inputVarietyId&&g
+        ? varietyById(g,process.inputVarietyId)
+        : null;
+      if(variety&&variety.cropType&&CROP[variety.cropType]===crop){
+        return {
+          name:varietySeedName(variety),
+          kind:"material",
+          amount,
+          rarity:2,
+          value:0,
+          slots:1,
+          gridW:1,
+          gridH:1,
+          weight:.1,
+          varietyId:variety.id
+        };
+      }
       return {
         name:crop.seedName,
         kind:"material",
@@ -1128,7 +1531,8 @@
       const harvestBonus=dayStateAt(farmDay).id==="harvest"?1:0;
       crop.growthDays=Math.min(target,growth+1+harvestBonus);
       if(crop.growthDays>=target&&!crop.produceQuality){
-        crop.produceQuality=rollProduceQuality(
+        crop.produceQuality=rollCropQuality(
+          crop,
           crop.appliedFertilizer==="quality"||harvestBonus>0
         );
       }
@@ -1136,6 +1540,7 @@
 
     // Farm machines and fruit trees share the existing agricultural clock.
     advanceFarmMachines(g);
+    advanceBreeding(g);
     advanceFruitTrees(g,farmDay);
 
     // The current day is processed first; the calendar advances afterward.
@@ -1208,8 +1613,16 @@
   }
 
   function seedCrop(name){
-    return Object.entries(CROP)
+    const found=Object.entries(CROP)
       .find(([,definition])=>definition.seedName===String(name||""))||null;
+    if(found)return found;
+    // 品種種子（「<品種名>の種」）は基礎作物の定義へ解決する。
+    const g=ensureBase();
+    const variety=g?varietyBySeedName(g,name):null;
+    if(variety&&CROP[variety.cropType]){
+      return [variety.cropType,CROP[variety.cropType]];
+    }
+    return null;
   }
 
   function selectSeed(name){
@@ -1219,7 +1632,8 @@
       return false;
     }
     const definition=entry[1];
-    if(materialCount(definition.seedName)<1){
+    // 品種種子は基礎種とは別名の素材なので、要求された名前で数える。
+    if(materialCount(String(name||""))<1){
       A()?.logMessage?.("種の所持数がありません");
       return false;
     }
@@ -1237,7 +1651,7 @@
       A()?.logMessage?.(definition.label+"は季節終了までに成熟できないため、今は植えられません");
       return false;
     }
-    selectedSeedName=definition.seedName;
+    selectedSeedName=String(name||"");
     window.EFRHub?.render?.();
     return true;
   }
@@ -1252,7 +1666,7 @@
       object?.type==="field"&&object.id===selectedFieldId
     )||null;
     const greenhouseProtected=isFieldGreenhouseProtected(field,garden);
-    return materialCount(definition.seedName)>=1&&
+    return materialCount(String(name||""))>=1&&
       (greenhouseProtected||definition.seasons.includes(today.season))&&
       (greenhouseProtected||targetGrowthDays(definition)<=plantingWindowDays(definition,today));
   }
@@ -1385,7 +1799,7 @@
       a.logMessage?.("この畑では作物が育っています");
       return false;
     }
-    if(!entry||!canPlantSeed(entry[1].seedName,field)){
+    if(!entry||!canPlantSeed(selectedSeedName,field)){
       a.logMessage?.(
         "種の所持数・栽培季節・季節終了までの日数を確認してください"
       );
@@ -1393,12 +1807,24 @@
     }
 
     const [cropType,definition]=entry;
+    // 金策作物は農家だけが植えられる（収穫物の売買は誰でも可）。
+    if(definition.cashCrop&&!isFarmer()){
+      a.logMessage?.(
+        definition.label+"は金策作物で、植えられるのは農家だけだ"
+      );
+      return false;
+    }
+    const variety=varietyBySeedName(g,selectedSeedName);
     const fertilizerKey=Object.prototype.hasOwnProperty.call(FERTILIZER_TYPES,selectedFertilizerKey)
       ?selectedFertilizerKey
       :"none";
     const fertilizerDefinition=FERTILIZER_TYPES[fertilizerKey];
-    const targetDays=targetGrowthDays(definition,fertilizerKey);
-    const materialCost={[definition.seedName]:1};
+    // 農家の世話で育ちが速く、品種の成長速度特性も重なる。
+    let targetDays=targetGrowthDays(definition,fertilizerKey);
+    targetDays=Math.max(1,Math.round(
+      targetDays*varietySpeedFactor(variety)*(isFarmer()?.85:1)
+    ));
+    const materialCost={[selectedSeedName]:1};
     if(fertilizerDefinition.itemName){
       materialCost[fertilizerDefinition.itemName]=1;
     }
@@ -1416,7 +1842,9 @@
       produceQuality:null,
       wilted:false,
       harvestCount:0,
-      appliedFertilizer:fertilizerKey==="none"?null:fertilizerKey
+      appliedFertilizer:fertilizerKey==="none"?null:fertilizerKey,
+      varietyId:variety?variety.id:null,
+      farmerBoost:isFarmer()
     };
     selectedSeedName=null;
     selectedFertilizerKey="none";
@@ -1457,16 +1885,47 @@
 
     // Quality is generated at maturity, never at each harvest attempt.
     const quality=field.crop.produceQuality||"normal";
+    const variety=field.crop.varietyId?varietyById(g,field.crop.varietyId):null;
+    // 品種の収量特性: 世代3以上でさらに増える。
+    let harvestAmount=1;
+    if(variety&&Array.isArray(variety.traits)&&variety.traits.includes("yield")){
+      harvestAmount+=(Math.trunc(Number(variety.generation)||1))>=3?2:1;
+    }
+    const harvestItem={
+      ...definition.harvestItem,
+      amount:harvestAmount,
+      produceQuality:quality
+    };
+    if(variety){
+      harvestItem.varietyId=variety.id;
+      harvestItem.varietyName=variety.name;
+    }
     if(!window.EFRBaseCore?.addStashItem?.(
-      {
-        ...definition.harvestItem,
-        amount:1,
-        produceQuality:quality
-      },
+      harvestItem,
       {silent:true}
     )){
       a.logMessage?.("倉庫に空きがないため収穫できません。空きを作ってください");
       return false;
+    }
+    window.EFRGame?.awardJobActionXP?.("harvestCrop");
+
+    // 温室保護された畑では、収穫時に種が戻ることがある（基本率3% +
+    // ホイール・鍬・品質の積み上げ。100%以上で確定 + 余りで追加抽選）。
+    // 保護されていない畑では戻らない（種の本命ルートは種製造機）。
+    let seedReturnCount=0;
+    if(definition.seedName&&isFieldGreenhouseProtected(field,g)){
+      const game=window.EFRGame;
+      const chance=game?.computeSeedChance?.({
+        base:game?.SEED_CHANCE?.gardenBase??.03,
+        quality
+      })||0;
+      const rolled=game?.rollSeedCount?.(chance)||0;
+      if(rolled>0&&window.EFRBaseCore?.addStashItem?.({
+        name:definition.seedName,kind:"material",amount:rolled,
+        rarity:1,value:0,slots:1,gridW:1,gridH:1,weight:.1
+      },{silent:true})){
+        seedReturnCount=rolled;
+      }
     }
 
     if(definition.regrowDays>0){
@@ -1490,6 +1949,9 @@
       produceQualityLabel(quality)+"）"+
       (definition.regrowDays>0
         ? "。株は残り、次の収穫まで"+definition.regrowDays+"日です"
+        : "")
+      +(seedReturnCount>0
+        ? "。種も"+seedReturnCount+"つ戻ってきた"
         : "")
     );
     return true;
@@ -2083,6 +2545,8 @@
                     ? "gardenFruitTreeSelect"
                     : object.type==="farmMachine"
                     ? "gardenFarmMachineSelect"
+                    : object.type==="greenhouse"
+                    ? "gardenGreenhouseSelect"
                     : selectedFacilityKey
                     ? "gardenOccupiedBlocked"
                     : "gardenRemove")
@@ -2155,6 +2619,9 @@
     const selectedFieldProgress=selectedField
       ? fieldProgress(selectedField,g)
       : null;
+    const selectedFieldVariety=selectedField?.crop?.varietyId
+      ? varietyById(g,selectedField.crop.varietyId)
+      : null;
     const selectedFieldGreenhouseProtected=isFieldGreenhouseProtected(selectedField,g);
     const selectedTree=g.objects.find(o=>
       o?.type==="tree"&&o.id===selectedTreeId
@@ -2175,6 +2642,26 @@
       : null;
     const selectedFarmMachine=farmMachineById(selectedFarmMachineId,g);
     const selectedFarmMachineDef=selectedFarmMachine?TYPES[selectedFarmMachine.machineType]:null;
+    const selectedGreenhouse=(
+      selectedFieldId===null&&selectedTreeId===null&&
+      selectedFarmMachineId===null&&selectedFacilityId===null&&
+      selectedFacilityKey===null
+    )
+      ? g.objects.find(o=>o?.type==="greenhouse"&&o.id===selectedGreenhouseId)||null
+      : null;
+    const breedingJob=g.breeding||null;
+    const farmerNow=isFarmer();
+    const breedableCrops=Object.entries(CROP)
+      .map(([key,definition])=>({key,definition,units:breedingParentUnits(g,key).length}))
+      .filter(entry=>entry.units>=2);
+    const breedableCrosses=CROSSES
+      .map(cross=>({
+        cross,
+        unitsA:breedingParentUnits(g,cross.a).length,
+        unitsB:breedingParentUnits(g,cross.b).length
+      }))
+      .filter(entry=>entry.unitsA>=1&&entry.unitsB>=1);
+    const varietyList=Object.values(ensureVarieties(g));
     const selectedFarmMachineInputOptions=selectedFarmMachine
       ? farmMachineInputNames(selectedFarmMachine.machineType).map(name=>{
           const count=materialCount(name);
@@ -2208,14 +2695,14 @@
     const treeHarvestFits=!!selectedTree&&!!selectedTreeProgress?.ready&&canStoreTree();
     const selectedSeedDefinition=seedCrop(selectedSeedName)?.[1]||null;
     const selectedSeedCount=selectedSeedDefinition
-      ? materialCount(selectedSeedDefinition.seedName)
+      ? materialCount(String(selectedSeedName||""))
       : 0;
     const selectedSeedLabel=selectedSeedDefinition
-      ? selectedSeedDefinition.label+"の種"
+      ? String(selectedSeedName||"")
       : "未選択";
     const selectedFertilizerDefinition=FERTILIZER_TYPES[selectedFertilizerKey]||FERTILIZER_TYPES.none;
     const selectedFertilizerAvailable=!selectedFertilizerDefinition.itemName||materialCount(selectedFertilizerDefinition.itemName)>0;
-    const selectedSeedCanPlant=!!selectedSeedDefinition&&selectedSeedCount>0&&canPlantSeed(selectedSeedDefinition.seedName)&&selectedFertilizerAvailable;
+    const selectedSeedCanPlant=!!selectedSeedDefinition&&selectedSeedCount>0&&canPlantSeed(selectedSeedName)&&selectedFertilizerAvailable;
     const selectedSeedStatus=selectedSeedDefinition
       ? selectedSeedCount<1
         ? "選択中の種がありません"
@@ -2265,7 +2752,33 @@
         >
           <span>${definition.seedIcon}</span>
           <strong>${escapeHtml(definition.seedName)}</strong>
-          <small>所持 ${count}個・栽培季節 ${definition.seasons.join("・")}${selectedFieldGreenhouseProtected?"・温室保護":!inSeason?"・現在は季節外":!enoughSeasonTime?"・季節内に成熟できません":""}</small>
+          <small>所持 ${count}個・栽培季節 ${definition.seasons.join("・")}${definition.cashCrop?"・金策作物（農家専用）":""}${selectedFieldGreenhouseProtected?"・温室保護":!inSeason?"・現在は季節外":!enoughSeasonTime?"・季節内に成熟できません":""}</small>
+        </button>
+      `;
+    }).join("")+Object.values(ensureVarieties(g)).map(variety=>{
+      const name=varietySeedName(variety);
+      const count=materialCount(name);
+      if(count<1)return "";
+      const definition=CROP[variety.cropType];
+      if(!definition)return "";
+      const active=selectedSeedName===name;
+      const inSeason=definition.seasons.includes(farmCalendar.season);
+      const enoughSeasonTime=targetGrowthDays(definition)<=plantingWindowDays(definition,farmCalendar);
+      const seasonalPlantingAllowed=selectedFieldGreenhouseProtected||(inSeason&&enoughSeasonTime);
+      const traitText=variety.traits.length
+        ? variety.traits.map(id=>VARIETY_TRAITS[id]?.label||id).join("・")
+        : "なし";
+      return `
+        <button
+          type="button"
+          class="gardenSeedOption ${active?"active":""}"
+          data-action="gardenSelectSeed"
+          data-garden-seed="${escapeHtml(name)}"
+          ${!seasonalPlantingAllowed?"disabled":""}
+        >
+          <span>🧬</span>
+          <strong>${escapeHtml(name)}</strong>
+          <small>所持 ${count}個・第${Math.max(1,Math.trunc(Number(variety.generation)||1))}世代・特性：${escapeHtml(traitText)}</small>
         </button>
       `;
     }).join("");
@@ -2406,6 +2919,7 @@
                   畑（${Number(selectedField.x)+1}, ${Number(selectedField.y)+1}） /
                   ${farmCalendar.year}年目・${farmCalendar.season}${farmCalendar.day}日目
                 </p>
+                ${selectedFieldVariety?`<p>品種：<strong>${escapeHtml(selectedFieldVariety.name)}</strong>（第${Math.max(1,Math.trunc(Number(selectedFieldVariety.generation)||1))}世代・特性：${selectedFieldVariety.traits.length?selectedFieldVariety.traits.map(id=>escapeHtml(VARIETY_TRAITS[id]?.label||id)).join("・"):"なし"}）</p>`:""}
                 ${
                   !selectedFieldProgress?.planted
                     ? `
@@ -2470,6 +2984,42 @@
                    <div class="gardenSeedOptions">${selectedFarmMachineInputOptions}</div>
                    <div class="gardenFieldActions"><button type="button" data-action="gardenRemove" data-garden-x="${selectedFarmMachine.x}" data-garden-y="${selectedFarmMachine.y}">設備を撤去</button></div>`
             }
+          </section>
+        ` : ""}
+        ${selectedGreenhouse ? `
+          <section class="hubSection gardenFieldManagement gardenGreenhouseManagement">
+            <h3>温室・品種改良</h3>
+            <p class="gardenFieldStatus">設置位置（${Number(selectedGreenhouse.x)+1}, ${Number(selectedGreenhouse.y)+1}）</p>
+            <p>同種の種か収穫物を2つ交配すると、特性を持つ品種種子が得られます（${BREEDING_DAYS}日）。異種交配では新作物が生まれます（${CROSS_BREEDING_DAYS}日）。野生で採取した原種を親にすると突然変異が起きやすくなります。</p>
+            ${breedingJob
+              ? breedingJob.ready
+                ? `<p>交配が完了しました。</p>
+                   <div class="gardenFieldActions"><button type="button" data-action="gardenBreedCollect">成果を受け取る</button></div>`
+                : `<p>交配中です。残り <strong>${Math.max(0,Number(breedingJob.remainingDays)||0)}日</strong> です。</p>`
+              : !farmerNow
+                ? `<p class="gardenFacilityWarning">品種改良は農家だけの仕事だ（現在の職業では交配できない）。</p>`
+                : `
+                  <strong>同種交配（親×2を消費）</strong>
+                  <div class="gardenSeedOptions">
+                    ${breedableCrops.length?breedableCrops.map(entry=>`
+                      <button type="button" class="gardenSeedOption" data-action="gardenBreedStart" data-crop="${escapeHtml(entry.key)}">
+                        <strong>${escapeHtml(entry.definition.label)}を交配</strong>
+                        <small>親に使える種・収穫物：${entry.units}個</small>
+                      </button>
+                    `).join(""):`<p>親に使える種・収穫物が2つ揃っている作物がありません。</p>`}
+                  </div>
+                  <strong>異種交配（両親×1ずつ消費）</strong>
+                  <div class="gardenSeedOptions">
+                    ${breedableCrosses.length?breedableCrosses.map(entry=>`
+                      <button type="button" class="gardenSeedOption" data-action="gardenCrossBreedStart" data-cross="${escapeHtml(entry.cross.id)}">
+                        <strong>${escapeHtml(CROP[entry.cross.a].label)} × ${escapeHtml(CROP[entry.cross.b].label)} → ${escapeHtml(CROP[entry.cross.result].label)}</strong>
+                        <small>親：${escapeHtml(CROP[entry.cross.a].label)} ${entry.unitsA}個 / ${escapeHtml(CROP[entry.cross.b].label)} ${entry.unitsB}個</small>
+                      </button>
+                    `).join(""):`<p>異種交配の親が揃っていません。</p>`}
+                  </div>
+                `}
+            ${varietyList.length?`<p>登録品種：${varietyList.map(v=>escapeHtml(v.name)+"（第"+Math.max(1,Math.trunc(Number(v.generation)||1))+"世代・特性："+(v.traits.length?v.traits.map(id=>escapeHtml(VARIETY_TRAITS[id]?.label||id)).join("・"):"なし")+"）").join("、")}</p>`:""}
+            <div class="gardenFieldActions"><button type="button" data-action="gardenRemove" data-garden-x="${selectedGreenhouse.x}" data-garden-y="${selectedGreenhouse.y}">温室を撤去</button></div>
           </section>
         ` : ""}
         <section class="hubSection gardenFieldManagement gardenTreeManagement">
@@ -2571,6 +3121,21 @@
     selectFarmMachine,
     startFarmMachine,
     collectFarmMachine,
+    selectGreenhouse,
+    startBreeding,
+    startCrossBreeding,
+    collectBreeding,
+    isFarmer,
+    listVarieties:()=>{
+      const g=ensureBase();
+      return g?Object.values(ensureVarieties(g)):[];
+    },
+    get breedingState(){
+      const g=ensureBase();
+      return g?.breeding||null;
+    },
+    get crosses(){return CROSSES;},
+    get varietyTraits(){return VARIETY_TRAITS;},
     selectSeed,
     selectFertilizer,
     plantSeed,

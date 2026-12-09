@@ -632,6 +632,7 @@ const equipmentCatalog=[
   {name:"金槌",kind:"weapon",damage:33,range:42,cooldown:0.55,knockback:16,weight:2.2,durability:85,maxDurability:85,slots:2},
   {name:"鎌",kind:"weapon",damage:30,range:48,cooldown:0.4,knockback:8,weight:1.5,durability:70,maxDurability:70,slots:2},
   {name:"草刈り鎌",kind:"weapon",damage:36,range:50,cooldown:0.45,knockback:10,weight:1.8,durability:75,maxDurability:75,slots:2},
+  {name:"鍬",kind:"weapon",damage:26,range:52,cooldown:0.5,knockback:12,weight:2,durability:80,maxDurability:80,slots:2},
   {name:"サバイバルナイフ",kind:"weapon",damage:28,range:42,cooldown:0.26,knockback:6,weight:0.8,durability:80,maxDurability:80,slots:1},
   {name:"ボウイナイフ",kind:"weapon",damage:34,range:44,cooldown:0.3,knockback:8,weight:1.1,durability:85,maxDurability:85,slots:1},
   {name:"タントー",kind:"weapon",damage:32,range:42,cooldown:0.27,knockback:6,weight:0.9,durability:85,maxDurability:85,slots:1},
@@ -762,7 +763,7 @@ function catalogItem(name){
 // 職業別レベル（S1）：定数はセーブ読み込み（下の初期化ブロック）より
 // 先に初期化する必要があるため、ここで宣言する。
 const JOB_IDS=[
-  "melee","gunner","rogue","mage","support","alchemist","trainer"
+  "melee","gunner","rogue","mage","support","alchemist","trainer","farmer"
 ];
 const JOB_LEVEL_CAP=30;
 
@@ -1273,6 +1274,9 @@ function captureRaidSnapshot(){
       treesCut:(world.trees||[])
         .filter(tree=>tree.cut)
         .map(tree=>tree.id),
+      wildPlantsGathered:(world.wildPlants||[])
+        .filter(plant=>plant.gathered)
+        .map(plant=>plant.id),
       doorsUnlocked:(world.buildings||[])
         .filter(building=>building.door?.unlocked)
         .map(building=>building.id),
@@ -1332,6 +1336,9 @@ function applyRaidSnapshot(snap){
 
   for(const tree of world.trees||[]){
     tree.cut=(snap.treesCut||[]).includes(tree.id);
+  }
+  for(const plant of world.wildPlants||[]){
+    plant.gathered=(snap.wildPlantsGathered||[]).includes(plant.id);
   }
   for(const building of world.buildings||[]){
     if(building.door&&(snap.doorsUnlocked||[]).includes(building.id)){
@@ -2474,7 +2481,11 @@ const JOB_ACTION_XP={
   useThrowable:{job:"alchemist",xp:2},
   petCapture:{job:"trainer",xp:5},
   petAbility:{job:"trainer",xp:2},
-  extractWithPet:{job:"trainer",xp:3}
+  extractWithPet:{job:"trainer",xp:3},
+  gatherWild:{job:"farmer",xp:3},
+  harvestCrop:{job:"farmer",xp:2},
+  breedComplete:{job:"farmer",xp:8},
+  vineDeploy:{job:"farmer",xp:2}
 };
 
 function awardJobActionXP(key){
@@ -2652,9 +2663,32 @@ const JOB_WHEELS={
     wheelNode("c3_track2",3,"c","a","広域索敵","ペットの索敵範囲 +25%",{petTrackingRangeMultiplier:1.25}),
     wheelNode("c3_endure",3,"c","b","長駆","ペットの最大HP +10",{petMaxHpBonus:10}),
     wheelNode("c_key",4,"c","","群れの長","ペットの索敵範囲 +50%",{petTrackingRangeMultiplier:1.5})
+  ]},
+  farmer:{sectors:{a:"頑健",b:"採取",c:"農園"},nodes:[
+    wheelNode("r1_hp",1,"a","a","体力","最大HP +5",{maxHpBonus:5}),
+    wheelNode("r1_tough",1,"a","b","頑丈","被ダメージ −3%",{damageTakenMultiplier:.97}),
+    wheelNode("r1_spd",1,"b","a","軽い足取り","移動速度 +3%",{speedMultiplier:1.03}),
+    wheelNode("r1_bag",1,"b","b","大袋","バッグ容量 +1",{backpackCapacityBonus:1}),
+    wheelNode("r1_wgt",1,"c","a","丈夫な肩","重量上限 +2",{weightCapacityBonus:2}),
+    wheelNode("r1_mp",1,"c","b","魔力","最大MP +10",{maxMpBonus:10}),
+    wheelNode("a2_hp",2,"a","a","体力強化","最大HP +8",{maxHpBonus:8}),
+    wheelNode("a2_guard",2,"a","b","土に生きる","被ダメージ −5%",{damageTakenMultiplier:.95}),
+    wheelNode("a3_hp",3,"a","a","強健","最大HP +12",{maxHpBonus:12}),
+    wheelNode("a3_guard",3,"a","b","不屈","被ダメージ −7%",{damageTakenMultiplier:.93}),
+    wheelNode("a_key",4,"a","","大地の守り","被ダメージ −8%・最大HP +10",{damageTakenMultiplier:.92,maxHpBonus:10}),
+    wheelNode("b2_gather",2,"b","a","採取の勘","採取・食料素材の追加獲得 +15%・種の入手率 +10%",{gatherBonus:.15,seedChanceBonus:.10}),
+    wheelNode("b2_reveal",2,"b","b","目利き","調査速度 +0.15",{revealSpeedAdd:.15}),
+    wheelNode("b3_gather",3,"b","a","豊作の手","採取・食料素材の追加獲得 +20%・種の入手率 +15%",{gatherBonus:.20,seedChanceBonus:.15}),
+    wheelNode("b3_bag",3,"b","b","特大袋","バッグ容量 +1",{backpackCapacityBonus:1}),
+    wheelNode("b_key",4,"b","","豊穣","採取・食料素材の追加獲得 +25%・調査速度 +0.1・種の入手率 +25%",{gatherBonus:.25,revealSpeedAdd:.1,seedChanceBonus:.25}),
+    wheelNode("c2_melee",2,"c","a","農具捌き","近接ダメージ +6%",{meleeDamageMultiplier:1.06}),
+    wheelNode("c2_range",2,"c","b","間合い","近接射程 +4",{meleeRangeBonus:4}),
+    wheelNode("c3_melee",3,"c","a","熟練の農具","近接ダメージ +8%",{meleeDamageMultiplier:1.08}),
+    wheelNode("c3_heal",3,"c","b","食養生","回復効果 +15%",{healMultiplier:1.15}),
+    wheelNode("c_key",4,"c","","農具の達人","近接ダメージ +10%・近接射程 +4",{meleeDamageMultiplier:1.1,meleeRangeBonus:4})
   ]}
 };
-const WHEEL_ADD_KEYS=["maxHpBonus","maxMpBonus","backpackCapacityBonus","weightCapacityBonus","potionStackBonus","ammoStackBonus","aimConeBonus","zoneDurationAdd","decoyDurationAdd","petMaxHpBonus","defenseUpReductionBonus","meleeRangeBonus","buffDurationAdd","moveBuffDurationAdd","revealSpeedAdd","lockedLootBonus","throwableSaveChance","lockpickChance","weightPenaltyRelief"];
+const WHEEL_ADD_KEYS=["maxHpBonus","maxMpBonus","backpackCapacityBonus","weightCapacityBonus","potionStackBonus","ammoStackBonus","aimConeBonus","zoneDurationAdd","decoyDurationAdd","petMaxHpBonus","defenseUpReductionBonus","meleeRangeBonus","buffDurationAdd","moveBuffDurationAdd","revealSpeedAdd","lockedLootBonus","throwableSaveChance","lockpickChance","weightPenaltyRelief","seedChanceBonus"];
 const WHEEL_MULT_KEYS=["speedMultiplier","meleeDamageMultiplier","firearmDamageMultiplier","damageTakenMultiplier","lowHpDamageTakenMultiplier","dotTakenMultiplier","contaminationMultiplier","detectionGainMultiplier","noiseMultiplier","reloadMultiplier","spreadMultiplier","meleeSpecialCdMultiplier","healMultiplier","spellHealMultiplier","spellPowerMultiplier","mpRegenMultiplier","castTimeMultiplier","behaviorMpMultiplier","burnDamageMultiplier","zoneRadiusMultiplier","petAttackMultiplier","petAttackIntervalMultiplier","petMoveSpeedMultiplier","petTrackingRangeMultiplier","petDamageTakenMultiplier","unseenDamageMultiplier","firearmWeightMultiplier"];
 const WHEEL_FLAG_KEYS=["molotovIgnite","undyingElixir","smokeScreen","meleeChain","detectionFreezeOnSpecial","meteorMastery","supportAura","petReviveOnce","extractPetBonus"];
 function defaultWheelEffects(){
@@ -2832,6 +2866,9 @@ function applyCharacterGrowth(){
   }
 }
 
+// 農具（農家の熟練対象）。誰でも装備できるが、農家だけダメージが伸びる。
+const FARM_TOOL_NAMES=Object.freeze(["鍬","鎌","草刈り鎌","斧"]);
+
 function characterWeaponDamage(weapon){
   let multiplier=1;
   const skills=save.player?.skills||{};
@@ -2850,6 +2887,15 @@ function characterWeaponDamage(weapon){
     multiplier*=bonus.firearmDamageMultiplier||1;
   }else{
     multiplier*=bonus.meleeDamageMultiplier||1;
+  }
+
+  // 農家は農具（鍬・鎌・草刈り鎌・斧）で熟練ボーナスを得る。
+  if(
+    currentJobId()==="farmer"&&
+    weapon?.kind==="weapon"&&
+    FARM_TOOL_NAMES.includes(String(weapon?.name||""))
+  ){
+    multiplier*=1.25;
   }
 
   return weapon.damage*multiplier;
@@ -3492,11 +3538,308 @@ function generateWorld(seedOverride){
     walls,
     buildings,
     trees,
+    wildPlants: generateWildPlants(rng, buildings, trees, RAID_START_POSITION, exit),
     obstacles,
     trenches,
     start:{x:RAID_START_POSITION.x,y:RAID_START_POSITION.y},
     exit:{x:exit.x,y:exit.y,w:exit.w,h:exit.h}
   };
+}
+
+// ===== 野生植物（レイドマップの採取オブジェクト） =====
+// 採取物は拠点の作物データに紐づく（交配の親・種製造機と共通の流れ）。
+// 野生専用の2種は作物表に無く、採取物はその場で組み立てる。採取した
+// 収穫物には wildOrigin（原種）フラグが付き、交配で突然変異率が上がる。
+const WILD_PLANT_SPECIES=[
+  {id:"wildCarrot",name:"野生ニンジン",produceName:"ニンジン",seedName:"ニンジンの種",color:"#e8873a"},
+  {id:"wildStrawberry",name:"野生イチゴ",produceName:"イチゴ",seedName:"イチゴの種",color:"#e34a5e"},
+  {id:"wildGrape",name:"山ブドウ",produceName:"ブドウ",seedName:"ブドウの種",color:"#8a5fb0"},
+  {id:"wildNegi",name:"野生ネギ",produceName:"ネギ",seedName:"ネギの種",color:"#7fae4c"},
+  {id:"wildPumpkin",name:"野生カボチャ",produceName:"カボチャ",seedName:"カボチャの種",color:"#e8a33a"},
+  // 野生専用の季節はここで決める。山菜は春〜初夏に採れるため春・夏、
+  // キノコは秋。作物に紐づく種の季節は作物表（EFRGarden）側が正。
+  {id:"wildGreens",name:"山菜",produceName:"山菜",seedName:null,color:"#4c8a3f",wildOnly:true,seasons:["春","夏"]},
+  {id:"wildMushroom",name:"キノコ",produceName:"キノコ",seedName:null,color:"#c9553e",wildOnly:true,seasons:["秋"]}
+];
+
+// その種が出る季節。野生専用は種定義の seasons、作物に紐づく種は
+// 作物表の seasons を正とする。
+function wildPlantSeasons(species){
+  if(!species)return [];
+  if(Array.isArray(species.seasons))return species.seasons;
+  const crop=Object.values(window.EFRGarden?.cropCatalog||{})
+    .find(entry=>entry.harvestName===species.produceName);
+  return crop?[...crop.seasons]:[];
+}
+
+function wildPlantSpecies(id){
+  return WILD_PLANT_SPECIES.find(species=>species.id===id)||null;
+}
+
+function rollWildPlantQuality(){
+  const roll=Math.random();
+  if(roll<.60)return "normal";
+  if(roll<.88)return "silver";
+  return "gold";
+}
+
+function generateWildPlants(rand,buildings,trees,start,exit){
+  const plants=[];
+  // 探索に出るのは季節の物だけ。拠点カレンダーの現在季節で種を絞る
+  // （季節が取れない・該当種が無い場合は全種にフォールバック）。
+  const season=window.EFRGarden?.calendar?.()?.season||null;
+  const seasonalPool=WILD_PLANT_SPECIES.filter(species=>
+    !season||wildPlantSeasons(species).includes(season)
+  );
+  const pool=seasonalPool.length?seasonalPool:WILD_PLANT_SPECIES;
+  const count=14+Math.floor(rand()*7);
+  let guard=0;
+  while(plants.length<count&&guard++<count*60){
+    const x=70+rand()*(WORLD_W-140);
+    const y=70+rand()*(WORLD_H-140);
+    if(Math.hypot(x-start.x,y-start.y)<110)continue;
+    if(Math.hypot(x-exit.x,y-exit.y)<110)continue;
+    if(buildings.some(b=>
+      x>b.x-26&&x<b.x+b.w+26&&y>b.y-26&&y<b.y+b.h+26
+    ))continue;
+    if(trees.some(t=>Math.hypot(x-t.x,y-t.y)<30))continue;
+    if(plants.some(p=>Math.hypot(x-p.x,y-p.y)<70))continue;
+    const species=pool[
+      Math.floor(rand()*pool.length)
+    ];
+    plants.push({
+      id:"wildplant-"+(plants.length+1),
+      speciesId:species.id,
+      x,
+      y,
+      r:12,
+      quality:rollWildPlantQuality(),
+      gathered:false
+    });
+  }
+  return plants;
+}
+
+function wildPlantProduceItem(species){
+  if(!species)return null;
+  if(species.wildOnly){
+    if(species.id==="wildGreens"){
+      return {name:"山菜",kind:"heal",value:12,foodRestore:18,waterRestore:0,weight:.2,slots:1,gridW:1,gridH:1,farmBaseValue:20};
+    }
+    return {name:"キノコ",kind:"heal",value:10,foodRestore:12,waterRestore:0,weight:.2,slots:1,gridW:1,gridH:1,farmBaseValue:25};
+  }
+  const crop=Object.values(window.EFRGarden?.cropCatalog||{})
+    .find(entry=>entry.harvestName===species.produceName);
+  if(!crop)return null;
+  return {...crop.harvestItem};
+}
+
+// ===== 種の入手率（採取・収穫） =====
+// 基本率は低く、ジョブホイールのスキル（seedChanceBonus）・鍬の格・
+// 株の品質で積み上げる。数値はこの表が正（調整はここだけ触る）。
+// フルビルドの目安: 野生 5% + ホイール 50% + 鍬 30% + 金品質 25% = 110%。
+// 100%以上なら1つ確定し、余りの確率でもう1つ抽選する。
+const SEED_CHANCE=Object.freeze({
+  wildBase:.05,   // 野生植物の採取（鍬を装備している時だけ種が出る）
+  gardenBase:.03, // 温室保護された畑の収穫時の種戻り
+  hoeRarityStep:.05, // 鍬のレアリティ1段ごと（(rarity-1) に掛ける）
+  hoeLevelStep:.01,  // 鍬の武器レベル1ごと
+  qualityBonus:Object.freeze({normal:0,silver:.10,gold:.25})
+});
+
+// 武器スロット（weapon1/weapon2）に装備中の鍬。無ければ null。
+function equippedHoeItem(){
+  const equipment=save?.equipment||{};
+  for(const slot of ["weapon1","weapon2"]){
+    const item=equipment[slot];
+    if(item&&item.kind==="weapon"&&item.name==="鍬")return item;
+  }
+  return null;
+}
+
+function hoeSeedBonus(hoe){
+  if(!hoe)return 0;
+  const rarity=Math.min(
+    WEAPON_RARITY_MAX,
+    Math.max(1,Number(hoe.rarity)||1)
+  );
+  const level=Math.min(
+    WEAPON_LEVEL_MAX,
+    Math.max(1,Number(hoe.weaponLevel)||1)
+  );
+  return (rarity-1)*SEED_CHANCE.hoeRarityStep
+    +level*SEED_CHANCE.hoeLevelStep;
+}
+
+// 種の入手率を積み上げで返す。hoe を省略すると装備中の鍬を自動で見る。
+function computeSeedChance({base=0,quality="normal",hoe}={}){
+  const hoeItem=hoe===undefined?equippedHoeItem():hoe;
+  return Math.max(0,
+    (Number(base)||0)
+    +(Number(jobWheelEffects().seedChanceBonus)||0)
+    +hoeSeedBonus(hoeItem)
+    +(SEED_CHANCE.qualityBonus[quality]||0)
+  );
+}
+
+// 確率を個数に変換する。1.10 なら1つ確定 + 10%でもう1つ。
+function rollSeedCount(chance){
+  const value=Math.max(0,Number(chance)||0);
+  let count=Math.floor(value);
+  if(Math.random()<value-count)count++;
+  return count;
+}
+
+function gatherWildPlant(plant){
+  if(!plant||plant.gathered)return false;
+  const species=wildPlantSpecies(plant.speciesId);
+  if(!species)return false;
+
+  const farmer=currentJobId()==="farmer";
+  const gatherBonus=farmer
+    ? .35+(Number(jobWheelEffects().gatherBonus)||0)
+    : 0;
+  let amount=1;
+  if(Math.random()<.25+gatherBonus)amount++;
+  if(farmer&&Math.random()<.15)amount++;
+
+  const gatheredItems=[];
+  for(let i=0;i<amount;i++){
+    const item=wildPlantProduceItem(species);
+    if(!item)return false;
+    item.produceQuality=plant.quality||"normal";
+    item.wildOrigin=true;
+    gatheredItems.push(item);
+  }
+
+  // 種は鍬を装備している時だけ手に入る（基本率5% + 積み上げ）。
+  const hoe=equippedHoeItem();
+  let seedCount=0;
+  if(species.seedName&&hoe){
+    seedCount=rollSeedCount(computeSeedChance({
+      base:SEED_CHANCE.wildBase,
+      quality:plant.quality||"normal",
+      hoe
+    }));
+  }
+
+  // 入る分だけ持ち帰る（コンテナ回収と同じ作法）。全量を一括で
+  // 入れようとすると、一部だけ入ったのに株が残り、繰り返し採取で
+  // 無限に増やせてしまうため、1個でも入れば採取成立とする。
+  let taken=0;
+  for(const item of gatheredItems){
+    if(!addToBackpack(item))break;
+    taken++;
+  }
+  if(taken<=0){
+    logMessage("バックパックに空きがない");
+    return false;
+  }
+  let seedNote="";
+  let seedsTaken=0;
+  for(let i=0;i<seedCount;i++){
+    const seedItem={
+      name:species.seedName,kind:"material",amount:1,rarity:1,
+      value:0,slots:1,gridW:1,gridH:1,weight:.1
+    };
+    if(!addToBackpack(seedItem))break;
+    seedsTaken++;
+  }
+  if(seedsTaken===1){
+    seedNote="、"+species.seedName+"も見つけた";
+  }else if(seedsTaken>1){
+    seedNote="、"+species.seedName+"×"+seedsTaken+"も見つけた";
+  }
+
+  plant.gathered=true;
+  awardJobActionXP("gatherWild");
+  logMessage(
+    species.name+"を採取した（"+species.produceName+"×"+taken+seedNote+"）"
+  );
+  persist();
+  return true;
+}
+
+// ===== 農家の固有アクション：ツタの茂み =====
+// 足元に急成長するツタを出し、範囲内の敵の移動速度を落とす。
+let vinePatches=[];
+const VINE_PATCH_RADIUS=64;
+const VINE_PATCH_LIFE=6;
+const VINE_COOLDOWN_SECONDS=12;
+const VINE_SLOW_MULTIPLIER=.45;
+
+function farmerVineAvailable(){
+  return currentJobId()==="farmer"&&
+    performance.now()/1000>=(Number(player.vineCdUntil)||0);
+}
+
+function useFarmerVine(){
+  if(!running||!farmerVineAvailable())return false;
+  if(player.casting||player.itemChannel)return false;
+  const now=performance.now()/1000;
+  vinePatches.push({
+    x:player.x+player.facingX*56,
+    y:player.y+player.facingY*56,
+    r:VINE_PATCH_RADIUS,
+    bornAt:now,
+    life:VINE_PATCH_LIFE
+  });
+  player.vineCdUntil=now+VINE_COOLDOWN_SECONDS;
+  awardJobActionXP("vineDeploy");
+  logMessage("ツタの茂みを生やした（敵の足を絡める）");
+  return true;
+}
+
+function vineSlowMultiplierAt(x,y){
+  const now=performance.now()/1000;
+  for(const patch of vinePatches){
+    if(now>patch.bornAt+patch.life)continue;
+    if(Math.hypot(x-patch.x,y-patch.y)<=patch.r+10){
+      return VINE_SLOW_MULTIPLIER;
+    }
+  }
+  return 1;
+}
+
+function drawVinePatch(patch,now){
+  const remain=Math.max(0,1-(now-patch.bornAt)/patch.life);
+  ctx.fillStyle="rgba(38,110,52,"+(.10+.22*remain).toFixed(3)+")";
+  ctx.beginPath();
+  ctx.arc(patch.x,patch.y,patch.r,0,Math.PI*2);
+  ctx.fill();
+  ctx.strokeStyle="rgba(24,80,36,"+(.18+.4*remain).toFixed(3)+")";
+  ctx.lineWidth=2;
+  for(let i=0;i<5;i++){
+    const angle=i*1.256+patch.x*.01;
+    ctx.beginPath();
+    ctx.arc(
+      patch.x+Math.cos(angle)*patch.r*.45,
+      patch.y+Math.sin(angle)*patch.r*.45,
+      patch.r*.32,
+      angle,
+      angle+2.2
+    );
+    ctx.stroke();
+  }
+}
+
+function drawWildPlant(plant){
+  const species=wildPlantSpecies(plant.speciesId);
+  ctx.fillStyle="rgba(46,94,42,.9)";
+  ctx.beginPath();
+  ctx.arc(plant.x,plant.y,11,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle="rgba(74,140,60,.9)";
+  ctx.beginPath();
+  ctx.arc(plant.x-6,plant.y+3,7,0,Math.PI*2);
+  ctx.arc(plant.x+6,plant.y+2,7,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle=species?.color||"#d8d84a";
+  ctx.beginPath();
+  ctx.arc(plant.x,plant.y-3,3.4,0,Math.PI*2);
+  ctx.arc(plant.x-5,plant.y+1,2.6,0,Math.PI*2);
+  ctx.arc(plant.x+5,plant.y,2.6,0,Math.PI*2);
+  ctx.fill();
 }
 
 function applyEFRClassBonuses(){
@@ -5409,6 +5752,11 @@ const INVENTORY_GRID_SPECS=Object.freeze({
   "金槌":[1,3],
   "鎌":[1,3],
   "草刈り鎌":[1,3],
+  "鍬":[1,3],
+  "ラズベリーの種":[1,1],"パプリカの種":[1,1],"マクワウリの種":[1,1],
+  "トリュフの種":[1,1],"サフランの種":[1,1],"バニラの種":[1,1],"高麗人参の種":[1,1],
+  "トリュフ":[1,1],"サフラン":[1,1],"バニラ":[1,1],"高麗人参":[1,1],
+  "ラズベリー":[1,1],"パプリカ":[1,1],"マクワウリ":[2,1],
   "サバイバルナイフ":[1,2],
   "ボウイナイフ":[1,2],
   "タントー":[1,2],
@@ -8740,6 +9088,7 @@ function itemIconKey(item){
     "バール":"crowbar",
     "金槌":"hammer",
     "鎌":"sickle",
+    "鍬":"hoe",
     "草刈り鎌":"sickle",
     "サバイバルナイフ":"knife",
     "ボウイナイフ":"knife",
@@ -9098,6 +9447,7 @@ function itemIconMarkup(item,revealed=true){
     spear:'<path d="M6 26L24 8"/><path d="M24 8l4-4-1 6-3 3z"/><path d="M6 26l-2 2"/>',
     halberd:'<path d="M5 27L23 9"/><path d="M20 4l7 7c-4 1-7 0-9-3z"/><path d="M23 9l4-5"/>',
     sickle:'<path d="M8 26L18 12"/><path d="M14 6c6-3 12 1 13 7-5-3-9-3-13 0z"/>',
+    hoe:'<path d="M10 4v16"/><path d="M10 6h14l-2 5H10z"/><path d="M7 20h6v7H7z"/>',
     shears:'<circle cx="8" cy="24" r="3"/><circle cx="15" cy="27" r="3"/><path d="M10 22L26 6M16 24L27 12"/>',
     crowbar:'<path d="M8 26L20 10a5 5 0 0 1 7-3l-3 4a3 3 0 0 0-4 1L11 27z"/>',
     chainsaw:'<path d="M4 20h14l10-6v6H18l-2 6H8z"/><circle cx="10" cy="23" r="1"/><path d="M20 15l2 2m3-3l1 2"/>',
@@ -11712,13 +12062,29 @@ function containerLootProfileFor(container){
   return CONTAINER_LOOT_PROFILES[container.type]||DEFAULT_LOOT_PROFILE;
 }
 
+// 農家がコンテナから得る収穫物の品質（通常の食料抽選は常に通常品質）。
+function rollFarmerLootQuality(){
+  const roll=Math.random();
+  if(roll<.20)return "gold";
+  if(roll<.55)return "silver";
+  return "normal";
+}
+
 function generateContainerLoot(container){
   if(container.loot)return;
 
   const profile=containerLootProfileFor(container);
   const roll=Math.random();
   const isActualContainer=Array.isArray(container.preloadedLoot);
-  const foodP=isActualContainer?profile.food:0;
+  // 農家：植物・食料系コンテナでは食料カテゴリに当たりやすく、
+  // 収穫物の品質も上がる（素材の2個目率も底上げ）。
+  const isFarmer=currentJobId()==="farmer";
+  const farmerGatherBonus=isFarmer
+    ? Number(jobWheelEffects().gatherBonus)||0
+    : 0;
+  const foodP=isActualContainer
+    ? (isFarmer?Math.min(.9,profile.food*1.6):profile.food)
+    : 0;
   const waterP=isActualContainer?profile.water:0;
   const foodCategoryRoll=isActualContainer&&roll<foodP;
   const waterCategoryRoll=isActualContainer&&roll>=foodP&&roll<foodP+waterP;
@@ -11768,7 +12134,7 @@ function generateContainerLoot(container){
         loot.push({
           name,
           kind:"material",
-          amount:1,
+          amount:isFarmer&&Math.random()<.35?2:1,
           rarity:window.EFRCombat?.materialRarity?.(name)||1,
           value:0,
           slots:1,
@@ -11779,8 +12145,8 @@ function generateContainerLoot(container){
       }else{
         loot.push({
           ...crop.harvestItem,
-          amount:1,
-          produceQuality:"normal"
+          amount:isFarmer&&Math.random()<.30+farmerGatherBonus?2:1,
+          produceQuality:isFarmer?rollFarmerLootQuality():"normal"
         });
       }
     }
@@ -11910,10 +12276,13 @@ function generateContainerLoot(container){
     const materialName=pickWeightedEntry(profile.materialPool,Math.random);
 
     if(materialName){
+      const amount2Chance=isFarmer
+        ? Math.max(profile.materialAmount2,.35)
+        : profile.materialAmount2;
       loot.push({
         name:materialName,
         kind:"material",
-        amount:profile.materialAmount2>0&&Math.random()<profile.materialAmount2?2:1,
+        amount:amount2Chance>0&&Math.random()<amount2Chance?2:1,
         rarity:window.EFRCombat?.materialRarity?.(materialName)||1,
         value:0,
         slots:1
@@ -13336,6 +13705,22 @@ function nearestInteraction(){
     }
   }
 
+  for(const plant of world.wildPlants||[]){
+    if(!plant||plant.gathered)continue;
+    const d=Math.hypot(
+      player.x-plant.x,
+      player.y-plant.y
+    );
+    if(d<38 && d<bestDistance){
+      best={
+        type:"wildPlant",
+        target:plant,
+        distance:d
+      };
+      bestDistance=d;
+    }
+  }
+
   const conditionalExits=
     window.EFRMissions?.getConditionalExits?.()||[];
   for(const point of conditionalExits){
@@ -13409,6 +13794,15 @@ function updateInteraction(){
     }else{
       interactBtn.textContent="合図を上げる";
     }
+  }else if(interactionTarget.type==="wildPlant"){
+    const species=wildPlantSpecies(interactionTarget.target.speciesId);
+    const qualityLabel={gold:"金",silver:"銀",normal:"通常"}[
+      interactionTarget.target.quality||"normal"
+    ]||"通常";
+    // 農家は採取前に品質が見分けられる。
+    interactBtn.textContent=currentJobId()==="farmer"
+      ? "採取（"+(species?.name||"野生植物")+"・品質："+qualityLabel+"）"
+      : "採取（"+(species?.name||"野生植物")+"）";
   }else if(interactionTarget.type==="wildPet"){
     interactBtn.textContent=
       interactionTarget.target.inspected
@@ -13452,6 +13846,12 @@ function interact(){
       const done=
         window.EFRMissions?.interactConditionalExit?.(target.id) === true;
       if(!done) updateInteraction();
+      return;
+    }
+
+    if(interactionTarget.type==="wildPlant"){
+      gatherWildPlant(target);
+      updateInteraction();
       return;
     }
 
@@ -14035,6 +14435,21 @@ let lastSpecialLabel="";
 function refreshMeleeSpecialBtn(){
   const btn=document.getElementById("meleeSpecialBtn");
   if(!btn)return;
+  // 農家の固有アクション（ツタ）も同じボタンを共有する。
+  if(running && !meleeSpecialAvailable() && currentJobId()==="farmer"){
+    btn.classList.remove("hidden");
+    const cd=Math.max(
+      0,
+      Math.ceil((Number(player.vineCdUntil)||0)-performance.now()/1000)
+    );
+    const label=cd>0 ? "ツタ "+cd : "ツタ";
+    if(label!==lastSpecialLabel){
+      btn.textContent=label;
+      lastSpecialLabel=label;
+    }
+    btn.classList.toggle("cooling",cd>0);
+    return;
+  }
   const show=running && meleeSpecialAvailable();
   btn.classList.toggle("hidden",!show);
   if(!show)return;
@@ -14046,6 +14461,16 @@ function refreshMeleeSpecialBtn(){
     lastSpecialLabel=label;
   }
   btn.classList.toggle("cooling",cd>0);
+}
+
+function useClassAction(){
+  if(meleeSpecialAvailable()){
+    useMeleeSpecial();
+    return;
+  }
+  if(currentJobId()==="farmer"){
+    useFarmerVine();
+  }
 }
 
 function finish(success,text){
@@ -14225,6 +14650,20 @@ window.EFRGame={
   meleeSpecialOf,
   meleeFamily,
   meleeSpecialAvailable,
+  farmerVineAvailable,
+  useFarmerVine,
+  vineSlowMultiplierAt,
+  get vinePatches(){return vinePatches},
+  WILD_PLANT_SPECIES,
+  wildPlantSpecies,
+  wildPlantSeasons,
+  gatherWildPlant,
+  SEED_CHANCE,
+  computeSeedChance,
+  rollSeedCount,
+  equippedHoeItem,
+  FARM_TOOL_NAMES,
+  characterWeaponDamage,
   hitStopForDamage,
   hitStopRemaining:()=>hitStopSeconds,
   updateBossCombat:(enemy,dt,d,speed)=>updateBossCombat(enemy,dt,Number(d)||1,Number(speed)||0),
@@ -15589,6 +16028,12 @@ function update(dt){
     ){
       speed*=
         Number(enemy.efrPetDebuffSpeedMultiplier||1);
+    }
+
+    // 農家のツタの茂み：範囲内の敵は足を取られて遅くなる。
+    const vineSlow=vineSlowMultiplierAt(enemy.x,enemy.y);
+    if(vineSlow<1){
+      speed*=vineSlow;
     }
 
     if(Number(enemy.buffTimer||0)>0){
@@ -17790,6 +18235,22 @@ function draw(){
     drawTree(tree);
   }
 
+  // ツタの茂み（農家の固有アクション）と野生植物。
+  const vineNow=performance.now()/1000;
+  vinePatches=vinePatches.filter(
+    patch=>vineNow<=patch.bornAt+patch.life
+  );
+  for(const patch of vinePatches){
+    if(!pointInView(patch.x,patch.y,patch.r))continue;
+    drawVinePatch(patch,vineNow);
+  }
+
+  for(const plant of (world.wildPlants||[])){
+    if(!plant||plant.gathered)continue;
+    if(!pointInView(plant.x,plant.y))continue;
+    drawWildPlant(plant);
+  }
+
   for(const o of (world.obstacles||[])){
     if(!pointInView(o.x,o.y))continue;
     ctx.fillStyle="#5b5f66";
@@ -19479,7 +19940,7 @@ document.getElementById("attackBtn")
 document.getElementById("meleeSpecialBtn")
   ?.addEventListener(
     "click",
-    useMeleeSpecial
+    useClassAction
   );
 
 document.getElementById("attackBtn")
