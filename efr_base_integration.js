@@ -1720,23 +1720,35 @@
       }
       // 倉庫ケース（装着式スタッシュ）は雑貨屋で常時販売。
       // 在庫は日替わり在庫と同じ枠で管理し、上限1まで補充される。
-      // 万能ケースは同ティアの専用ケースより高くする。
+      // 万能ケースは同レベルの専用ケースより高くする。
+      // 購入には所持金のほかに、その日のオファーごとに決まる
+      // 同レベル帯素材のランダム要求が付く（日付＋オファーIDで決定的。
+      // 同じ日には変わらず、日替わりで組み替わる）。
       for(const caseType of Object.keys(CASE_TYPES)){
-        for(let tierIndex=0;tierIndex<CASE_TIERS.length;tierIndex++){
-          const caseItem=makeCaseItem(caseType,tierIndex);
+        for(let level=1;level<=CASE_LEVELS.length;level++){
+          const caseItem=makeCaseItem(caseType,level);
           if(!caseItem)continue;
-          const id="case:"+caseType+":"+tierIndex;
+          const id="case:"+caseType+":"+level;
           if(!(id in state.rotationStock))state.rotationStock[id]=1;
+          const spec=CASE_LEVELS[level-1];
+          const materialCost=caseOfferMaterialCost(id,level,today);
           products.push({
             id,
             name:caseItem.name,
             category:"倉庫ケース",
             item:caseItem,
             price:caseType==="universal"
-              ? Math.floor(CASE_TIERS[tierIndex].price*1.5)
-              : CASE_TIERS[tierIndex].price,
+              ? Math.floor(spec.price*1.5)
+              : spec.price,
             store:"雑貨屋",
-            stock:state.rotationStock[id]
+            stock:state.rotationStock[id],
+            materialCost,
+            materialHave:Object.fromEntries(
+              Object.keys(materialCost).map(name=>[name,materialCount(name)])
+            ),
+            materialShortage:Object.entries(materialCost)
+              .filter(([name,count])=>materialCount(name)<count)
+              .map(([name,count])=>({name,need:count,have:materialCount(name)}))
           });
         }
       }
@@ -1801,14 +1813,48 @@
     }
 
     if(!Array.isArray(save.stash))save.stash=[];
+    // ケース購入には素材要求も伴う。素材の消費と商品の格納は
+    // 同じ候補リスト上で行い、どちらか欠ければ何も消費しない。
+    const materialCost=
+      product.materialCost&&typeof product.materialCost==="object"&&
+      !Array.isArray(product.materialCost)
+        ? product.materialCost
+        : null;
+    let planBase=save.stash;
+    if(materialCost&&Object.keys(materialCost).length){
+      const candidate=normalizeStashItems(save.stash);
+      if(!canPayFromStash(candidate,materialCost)){
+        const missing=Object.entries(materialCost)
+          .filter(([name,count])=>materialCount(name)<Number(count||0))
+          .map(([name,count])=>
+            name+"×"+count+"（所持"+materialCount(name)+"）"
+          );
+        log("素材が不足しているため購入できません："+missing.join("、"));
+        return {success:false,reason:"materials",missing};
+      }
+      let consumed=true;
+      for(const [name,count] of Object.entries(materialCost)){
+        if(!consumeMaterialFromList(candidate,name,Number(count||0))){
+          consumed=false;
+          break;
+        }
+      }
+      if(!consumed){
+        log("素材の消費に失敗したため購入できません。所持金は消費していません");
+        return {success:false,reason:"materials"};
+      }
+      planBase=candidate;
+    }
     const plan=planStashAdditions(
-      save.stash,
+      planBase,
       [product.item],
       storageCapacity()
     );
     if(!plan.acceptedIndices.includes(0)){
       window.EFRGrid?.flash?.();
-      log("倉庫に空きがないため購入できません。所持金は消費していません");
+      log(materialCost
+        ? "倉庫に空きがないため購入できません。所持金・素材は消費していません"
+        : "倉庫に空きがないため購入できません。所持金は消費していません");
       return {success:false,reason:"stash"};
     }
 
@@ -2901,8 +2947,9 @@
     return true;
   }
 
-  // ケースの種別とティア。専用ケースはティア内で全て同サイズ・同形、
-  // 万能ケースだけ制限なしの代償に小さい（2026-12-09決定）。
+  // ケースの種別とレベル。レベルはアイテムのレア度に揃えた Lv.1〜5。
+  // 専用ケースはレベル内で全て同サイズ・同形、万能ケースだけ
+  // 制限なしの代償に小さい（2026-12-09決定。旧ティア制から移行）。
   const CASE_TYPES=Object.freeze({
     weapon:Object.freeze({
       name:"武器ケース",
@@ -2922,18 +2969,23 @@
     })
   });
 
-  const CASE_TIERS=Object.freeze([
-    Object.freeze({name:"初級",cells:36,cols:6,universalCells:24,universalCols:6,price:800}),
-    Object.freeze({name:"中級",cells:54,cols:9,universalCells:36,universalCols:6,price:2000}),
-    Object.freeze({name:"上級",cells:72,cols:9,universalCells:48,universalCols:6,price:4500}),
-    Object.freeze({name:"超級",cells:90,cols:10,universalCells:60,universalCols:6,price:9000})
+  const CASE_LEVELS=Object.freeze([
+    Object.freeze({level:1,cells:36,cols:6,universalCells:24,universalCols:6,price:800}),
+    Object.freeze({level:2,cells:48,cols:8,universalCells:32,universalCols:8,price:1400}),
+    Object.freeze({level:3,cells:60,cols:10,universalCells:40,universalCols:8,price:2000}),
+    Object.freeze({level:4,cells:72,cols:9,universalCells:48,universalCols:8,price:4500}),
+    Object.freeze({level:5,cells:90,cols:10,universalCells:60,universalCols:10,price:9000})
   ]);
 
-  function caseTierOf(item){
-    const tier=Math.floor(Number(item?.tier));
-    return Number.isInteger(tier)&&tier>=0&&tier<CASE_TIERS.length
-      ? tier
-      : 0;
+  // 旧ティア（0:初級/1:中級/2:上級/3:超級）→新レベル。
+  // サイズが縮む移行にはしない（中級54→Lv.3の60、等）。
+  const CASE_TIER_TO_LEVEL=Object.freeze({0:1,1:3,2:4,3:5});
+
+  function caseLevelOf(item){
+    const level=Math.floor(Number(item?.level));
+    return Number.isInteger(level)&&level>=1&&level<=CASE_LEVELS.length
+      ? level
+      : 1;
   }
 
   function isCaseItem(item){
@@ -2945,30 +2997,138 @@
   }
 
   function caseSpec(item){
-    const tier=CASE_TIERS[caseTierOf(item)];
-    if(!tier)return null;
-    if(item?.caseType==="universal"){
-      return {cells:tier.universalCells,cols:tier.universalCols};
-    }
-    return {cells:tier.cells,cols:tier.cols};
+    const spec=CASE_LEVELS[caseLevelOf(item)-1];
+    if(!spec)return null;
+    const base=item?.caseType==="universal"
+      ? {cells:spec.universalCells,cols:spec.universalCols}
+      : {cells:spec.cells,cols:spec.cols};
+    // 実効容量は現在の中身の使用量を下回らない（移行時の安全弁）。
+    const used=window.EFRGrid?.used?.(
+      Array.isArray(item?.items)?item.items:[]
+    )||0;
+    return {cells:Math.max(base.cells,used),cols:base.cols};
   }
 
-  function makeCaseItem(caseType,tierIndex){
+  function makeCaseItem(caseType,level){
     const type=CASE_TYPES[String(caseType||"")];
-    const tier=CASE_TIERS[Number(tierIndex)];
-    if(!type||!tier)return null;
+    const spec=CASE_LEVELS[Math.floor(Number(level))-1];
+    if(!type||!spec)return null;
     return {
-      name:type.name+"（"+tier.name+"）",
+      name:type.name+" Lv."+spec.level,
       kind:"storageCase",
       caseType:String(caseType),
-      tier:Number(tierIndex),
+      level:spec.level,
       slots:4,
       gridW:2,
       gridH:2,
       weight:3,
-      value:Math.floor(tier.price*(caseType==="universal"?1.5:1)*0.5),
+      value:Math.floor(spec.price*(caseType==="universal"?1.5:1)*0.5),
       items:[]
     };
+  }
+
+  // 旧ティア制セーブの移行：所持ケース（基本倉庫・装着枠・持込と、
+  // バッグ等の入れ物の中にあるもの）の tier を level へ読み替え、
+  // 表示名と売却基礎値も新レベルへ揃える。中身には触らない。
+  function migrateCaseLevels(){
+    const a=G();
+    if(!a?.save)return false;
+    const w=warehouseState();
+    if(!w)return false;
+    if(Number(w.caseLevelVersion||1)>=2)return false;
+    const remap=(item)=>{
+      if(!isCaseItem(item))return;
+      if(Number.isInteger(item.level))return;
+      const oldTier=Math.floor(Number(item.tier));
+      item.level=CASE_TIER_TO_LEVEL[oldTier]??1;
+      delete item.tier;
+      const fresh=makeCaseItem(item.caseType,item.level);
+      if(fresh){
+        item.name=fresh.name;
+        item.value=fresh.value;
+      }
+    };
+    const visit=(list)=>{
+      for(const item of Array.isArray(list)?list:[]){
+        remap(item);
+        if(Array.isArray(item?.items))visit(item.items);
+      }
+    };
+    visit(a.save.stash);
+    visit(w.cases);
+    visit(a.player?.loot);
+    w.caseLevelVersion=2;
+    a.persist?.();
+    return true;
+  }
+
+  // ---- ケース購入の素材要求 ----
+  // 要求素材はケースのレベルと同じレア度の素材プールから選ぶ。
+  // プールの土台はゲーム既存の素材グレード（materialRarities）と
+  // ルート素材プール（materialLootPool）で、調味料・食材クラスは
+  // ケースの対価にそぐわないため除く。抽選は日付（shopToday）と
+  // オファーIDから決定的に決まり、同じ日には何度開いても変わらず、
+  // 日替わり（在庫リセット）で組み替わる。
+  const CASE_COST_EXCLUDED=Object.freeze(new Set([
+    "だし素材","キノコ","卵","牛乳","砂糖","油","胡椒","調味塩","酵母",
+    "山菜","海藻","木の実",
+    "みりん","料理酒","醤油","味噌","香辛料","酢","チーズ","マヨネーズ",
+    "魚","貝","スモモ","ココナッツ","ショウガ","干し椎茸"
+  ]));
+
+  // カタログが読めない場合の保険（全て実在素材）。
+  const CASE_COST_FALLBACK=Object.freeze({
+    1:Object.freeze(["鉄くず","木材","布","ボルト","ネジ","ガラス","プラスチック","ケーブル"]),
+    2:Object.freeze(["金属板","歯車","電子部品","接着剤","革","銅板"]),
+    3:Object.freeze(["高品質金属","金属部品","鋼材","火薬","絶縁配線"]),
+    4:Object.freeze(["加工金属","精密機械部品","チタン合金材","工具鋼","駆動ユニット"]),
+    5:Object.freeze(["強化素材","回路基板","光学ユニット","演算ユニット"])
+  });
+
+  // レベルごとの1素材あたり要求数のレンジ（高レベルほど重い）。
+  const CASE_COST_QTY=Object.freeze({
+    1:Object.freeze([2,3]),
+    2:Object.freeze([2,4]),
+    3:Object.freeze([3,5]),
+    4:Object.freeze([3,6]),
+    5:Object.freeze([4,8])
+  });
+
+  function caseMaterialPool(level){
+    const x=X();
+    let pool=[];
+    if(
+      x&&
+      typeof x.catalog?.materialLootPool==="function"&&
+      typeof x.materialRarity==="function"
+    ){
+      pool=x.catalog.materialLootPool().filter(name=>
+        !CASE_COST_EXCLUDED.has(name)&&
+        x.materialRarity(name)===level
+      );
+    }
+    if(pool.length<2)pool=[...(CASE_COST_FALLBACK[level]||[])];
+    return [...new Set(pool)].sort();
+  }
+
+  function caseOfferMaterialCost(productId,level,today){
+    const pool=caseMaterialPool(level);
+    if(!pool.length)return {};
+    const distinct=Math.min(
+      pool.length,
+      2+shopHash(String(productId)+":mats:"+today)%3
+    );
+    const used=new Set();
+    const cost={};
+    const [qMin,qMax]=CASE_COST_QTY[level]||[2,3];
+    for(let k=0;k<distinct;k++){
+      let index=shopHash(String(productId)+":mat:"+today+":"+k)%pool.length;
+      while(used.has(index))index=(index+1)%pool.length;
+      used.add(index);
+      cost[pool[index]]=
+        qMin+shopHash(String(productId)+":qty:"+today+":"+k)%(qMax-qMin+1);
+    }
+    return cost;
   }
 
   // ケースへ入れられる品かどうか。ケース自体はどのケースにも
@@ -4179,10 +4339,15 @@
     warehouseUpgradeCost,
     upgradeWarehouse,
     caseTypes:CASE_TYPES,
-    caseTiers:CASE_TIERS,
+    caseLevels:CASE_LEVELS,
+    caseTiers:CASE_LEVELS,
+    caseLevelOf,
     isCaseItem,
     caseSpec,
     makeCaseItem,
+    migrateCaseLevels,
+    caseMaterialPool,
+    caseOfferMaterialCost,
     caseAccepts,
     equippedCase,
     equipCase,
@@ -4211,6 +4376,7 @@
     window.EFRBaseFacilities=FACILITIES;
     const x=X();
     migrateLegacyStashMaterials();
+    migrateCaseLevels();
     ensureResearch();
     x.craft=craft;
     x.research=research;

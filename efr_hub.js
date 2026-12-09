@@ -5688,6 +5688,19 @@
                       : 1;
                     const enoughMoney=money>=Number(product.price||0);
                     const canStore=!product.placeholder&&Boolean(window.EFRBaseCore?.canAddStashItems?.([item]));
+                    const materialEntries=product.materialCost&&typeof product.materialCost==="object"
+                      ? Object.entries(product.materialCost)
+                      : [];
+                    const materialsOk=materialEntries.every(
+                      ([name,count])=>materialCount(name)>=Number(count||0)
+                    );
+                    const materialLine=materialEntries.length
+                      ? `<small>必要素材：${materialEntries.map(([name,count])=>{
+                          const owned=materialCount(name);
+                          const lack=owned<Number(count||0);
+                          return `${esc(name)} ×${count}（所持${owned}）${lack?" 不足":""}`;
+                        }).join("、")}</small>`
+                      : "";
                     const stockLine=product.placeholder
                       ? `<small>入荷まで あと${Number(product.restockIn||0)}日</small>`
                       : product.stock===null||product.stock===undefined
@@ -5697,15 +5710,16 @@
                       ? "入荷待ち"
                       : product.stock===0
                         ? "在庫切れ"
-                        : canStore?(enoughMoney?"購入":"所持金不足"):"倉庫満杯";
+                        : canStore?(enoughMoney?(materialsOk?"購入":"素材不足"):"所持金不足"):"倉庫満杯";
                     return `
                       <div class="hubRecipe">
                         ${item?window.EFRItemIcons?.markup?.(item,true)||"":""}
                         <strong>${esc(product.name)}</strong>
                         <small>${esc(purchaseCategory(product))}${amount>1?" / ×"+amount:""}</small>
                         ${product.placeholder?"":`<small>購入価格：${Number(product.price||0)}</small>`}
+                        ${materialLine}
                         ${stockLine}
-                        <button type="button" data-action="purchaseShopProduct" data-product-id="${esc(product.id)}" ${!product.placeholder&&product.stock!==0&&enoughMoney&&canStore?"":"disabled"}>${buttonLabel}</button>
+                        <button type="button" data-action="purchaseShopProduct" data-product-id="${esc(product.id)}" ${!product.placeholder&&product.stock!==0&&enoughMoney&&canStore&&materialsOk?"":"disabled"}>${buttonLabel}</button>
                       </div>
                     `;
                   }).join("")
