@@ -2572,14 +2572,14 @@ const JOB_WHEELS={
     wheelNode("r1_ammo",1,"c","a","弾帯","弾薬スタック上限 +10",{ammoStackBonus:10}),
     wheelNode("r1_wgt",1,"c","b","丈夫な肩","重量上限 +2",{weightCapacityBonus:2}),
     wheelNode("a2_reload",2,"a","a","速射の型","リロード時間 −10%",{reloadMultiplier:0.9}),
-    wheelNode("a2_power",2,"a","b","銃器の心得","銃器ダメージ +7%",{firearmDamageMultiplier:1.07}),
+    wheelNode("a2_power",2,"a","b","銃器の心得","銃器ダメージ +8%",{firearmDamageMultiplier:1.08}),
     wheelNode("a3_haste",3,"a","a","高速リロード","リロード時間 −12%",{reloadMultiplier:0.88}),
-    wheelNode("a3_aim",3,"a","b","精密射撃","照準アシスト範囲拡大",{aimConeBonus:0.03}),
-    wheelNode("a_key",4,"a","","フルオートの心得","照準アシスト拡大＋拡散 −15%",{aimConeBonus:0.04,spreadMultiplier:0.85}),
+    wheelNode("a3_aim",3,"a","b","精密射撃","照準アシスト範囲拡大＋銃器ダメージ +6%",{aimConeBonus:0.03,firearmDamageMultiplier:1.06}),
+    wheelNode("a_key",4,"a","","フルオートの心得","照準アシスト拡大＋拡散 −15%＋銃器ダメージ +5%。同じ敵に命中させるたびダメージ上昇（+3%、最大+30%）",{aimConeBonus:0.04,spreadMultiplier:0.85,firearmDamageMultiplier:1.05,focusFire:true}),
     wheelNode("b2_armor",2,"b","a","装甲運用","被ダメージ −6%",{damageTakenMultiplier:0.94}),
     wheelNode("b2_hp",2,"b","b","体力強化","最大HP +10",{maxHpBonus:10}),
     wheelNode("b3_plate",3,"b","a","重装甲運用","被ダメージ −8%",{damageTakenMultiplier:0.92}),
-    wheelNode("b3_ammo2",3,"b","b","弾薬管理","弾薬スタック上限 +15",{ammoStackBonus:15}),
+    wheelNode("b3_ammo2",3,"b","b","弾薬管理","弾薬スタック上限 +25",{ammoStackBonus:25}),
     wheelNode("b_key",4,"b","","弾薬帯","重量上限 +4＋銃器の重さ −20%",{weightCapacityBonus:4,firearmWeightMultiplier:0.8}),
     wheelNode("c2_carry",2,"c","a","携行術","バッグ容量 +1",{backpackCapacityBonus:1}),
     wheelNode("c2_quiet2",2,"c","b","足音管理","検知の溜まり −8%",{detectionGainMultiplier:0.92}),
@@ -2598,7 +2598,7 @@ const JOB_WHEELS={
     wheelNode("a2_blade",2,"a","b","暗器","近接ダメージ +6%",{meleeDamageMultiplier:1.06}),
     wheelNode("a3_vital",3,"a","a","急所の達人","未検知の敵へのダメージ +12%",{unseenDamageMultiplier:1.12}),
     wheelNode("a3_swift",3,"a","b","影走り","移動速度 +4%",{speedMultiplier:1.04}),
-    wheelNode("a_key",4,"a","","影討ち","未検知の敵への初撃ダメージ ×1.5",{unseenDamageMultiplier:1.5}),
+    wheelNode("a_key",4,"a","","影討ち","未検知の敵へのダメージ ×1.5",{unseenDamageMultiplier:1.5}),
     wheelNode("b2_evade",2,"b","a","回避","被ダメージ −6%",{damageTakenMultiplier:0.94}),
     wheelNode("b2_shadow",2,"b","b","影歩き","検知の溜まり −10%",{detectionGainMultiplier:0.9}),
     wheelNode("b3_vanish",3,"b","a","隠形","検知の溜まり −12%",{detectionGainMultiplier:0.88}),
@@ -2625,12 +2625,12 @@ const JOB_WHEELS={
     wheelNode("b2_mp",2,"b","a","魔力の器","最大MP +15",{maxMpBonus:15}),
     wheelNode("b2_regen",2,"b","b","魔力の流れ","MP自然回復 +50%",{mpRegenMultiplier:1.5}),
     wheelNode("b3_mp2",3,"b","a","大魔力","最大MP +20",{maxMpBonus:20}),
-    wheelNode("b3_flow",3,"b","b","魔力循環の型","MP自然回復 +50%",{mpRegenMultiplier:1.5}),
-    wheelNode("b_key",4,"b","","魔力循環","MP自然回復 +50%",{mpRegenMultiplier:1.5}),
+    wheelNode("b3_flow",3,"b","b","魔力還流","MP自然回復 +50%",{mpRegenMultiplier:1.5}),
+    wheelNode("b_key",4,"b","","魔力循環","MPが少ないほど自然回復が加速する（残りMPゼロで最大3倍）",{mpRegenMissingScaling:true}),
     wheelNode("c2_parts",2,"c","a","構成の工夫","行動パーツのMP −15%",{behaviorMpMultiplier:0.85}),
     wheelNode("c2_cast2",2,"c","b","詠唱補助","詠唱時間 −5%",{castTimeMultiplier:0.95}),
     wheelNode("c3_parts2",3,"c","a","行動の最適化","行動パーツのMP −15%",{behaviorMpMultiplier:0.85}),
-    wheelNode("c3_mp3",3,"c","b","魔力節約","最大MP +15",{maxMpBonus:15}),
+    wheelNode("c3_mp3",3,"c","b","魔力の備蓄","最大MP +15",{maxMpBonus:15}),
     wheelNode("c_key",4,"c","","二重構成","行動パーツのMP −30%",{behaviorMpMultiplier:0.7})
   ]},
   support:{sectors:{a:"援護",b:"治療",c:"鼓舞"},nodes:[
@@ -2699,23 +2699,23 @@ const JOB_WHEELS={
     wheelNode("c2_track",2,"c","a","追跡の目","ペットの索敵範囲 +20%",{petTrackingRangeMultiplier:1.2}),
     wheelNode("c2_swift",2,"c","b","ペットの脚","ペットの移動速度 +6%",{petMoveSpeedMultiplier:1.06}),
     wheelNode("c3_track2",3,"c","a","広域索敵","ペットの索敵範囲 +25%",{petTrackingRangeMultiplier:1.25}),
-    wheelNode("c3_endure",3,"c","b","長駆","ペットの最大HP +10",{petMaxHpBonus:10}),
+    wheelNode("c3_endure",3,"c","b","長駆","ペットの最大HP +10・移動速度 +4%",{petMaxHpBonus:10,petMoveSpeedMultiplier:1.04}),
     wheelNode("c_key",4,"c","","群れの長","ペットの索敵範囲 +50%",{petTrackingRangeMultiplier:1.5})
   ]},
   farmer:{sectors:{a:"頑健",b:"採取",c:"農園"},nodes:[
     wheelNode("r1_hp",1,"a","a","体力","最大HP +5",{maxHpBonus:5}),
-    wheelNode("r1_tough",1,"a","b","頑丈","被ダメージ −3%",{damageTakenMultiplier:.97}),
+    wheelNode("r1_tough",1,"a","b","頑丈","被ダメージ −2%",{damageTakenMultiplier:.98}),
     wheelNode("r1_spd",1,"b","a","軽い足取り","移動速度 +3%",{speedMultiplier:1.03}),
     wheelNode("r1_bag",1,"b","b","大袋","バッグ容量 +1",{backpackCapacityBonus:1}),
     wheelNode("r1_wgt",1,"c","a","丈夫な肩","重量上限 +2",{weightCapacityBonus:2}),
     wheelNode("r1_mp",1,"c","b","魔力","最大MP +10",{maxMpBonus:10}),
     wheelNode("a2_hp",2,"a","a","体力強化","最大HP +8",{maxHpBonus:8}),
-    wheelNode("a2_guard",2,"a","b","土に生きる","被ダメージ −5%",{damageTakenMultiplier:.95}),
-    wheelNode("a3_hp",3,"a","a","強健","最大HP +12",{maxHpBonus:12}),
-    wheelNode("a3_guard",3,"a","b","不屈","被ダメージ −7%",{damageTakenMultiplier:.93}),
-    wheelNode("a_key",4,"a","","大地の守り","被ダメージ −8%・最大HP +10",{damageTakenMultiplier:.92,maxHpBonus:10}),
+    wheelNode("a2_guard",2,"a","b","土に生きる","被ダメージ −4%",{damageTakenMultiplier:.96}),
+    wheelNode("a3_hp",3,"a","a","強健","最大HP +8",{maxHpBonus:8}),
+    wheelNode("a3_guard",3,"a","b","不屈","被ダメージ −5%",{damageTakenMultiplier:.95}),
+    wheelNode("a_key",4,"a","","大地の守り","被ダメージ −4%・最大HP +10",{damageTakenMultiplier:.96,maxHpBonus:10}),
     wheelNode("b2_gather",2,"b","a","採取の勘","採取・食料素材の追加獲得 +15%・種の入手率 +10%",{gatherBonus:.15,seedChanceBonus:.10}),
-    wheelNode("b2_reveal",2,"b","b","目利き","調査速度 +0.15",{revealSpeedAdd:.15}),
+    wheelNode("b2_reveal",2,"b","b","目利き","調査速度 +0.3",{revealSpeedAdd:.3}),
     wheelNode("b3_gather",3,"b","a","豊作の手","採取・食料素材の追加獲得 +20%・種の入手率 +15%",{gatherBonus:.20,seedChanceBonus:.15}),
     wheelNode("b3_bag",3,"b","b","特大袋","バッグ容量 +1",{backpackCapacityBonus:1}),
     wheelNode("b_key",4,"b","","豊穣","採取・食料素材の追加獲得 +25%・調査速度 +0.1・種の入手率 +25%",{gatherBonus:.25,revealSpeedAdd:.1,seedChanceBonus:.25}),
@@ -3067,7 +3067,7 @@ for(const classId of Object.keys(JOB_WHEELS)){
 }
 const WHEEL_ADD_KEYS=["maxHpBonus","maxMpBonus","backpackCapacityBonus","weightCapacityBonus","potionStackBonus","ammoStackBonus","aimConeBonus","zoneDurationAdd","decoyDurationAdd","petMaxHpBonus","defenseUpReductionBonus","meleeRangeBonus","buffDurationAdd","moveBuffDurationAdd","revealSpeedAdd","lockedLootBonus","throwableSaveChance","lockpickChance","weightPenaltyRelief","seedChanceBonus","gatherBonus"];
 const WHEEL_MULT_KEYS=["speedMultiplier","meleeDamageMultiplier","firearmDamageMultiplier","damageTakenMultiplier","lowHpDamageTakenMultiplier","dotTakenMultiplier","contaminationMultiplier","detectionGainMultiplier","noiseMultiplier","reloadMultiplier","spreadMultiplier","meleeSpecialCdMultiplier","healMultiplier","spellHealMultiplier","spellPowerMultiplier","mpRegenMultiplier","castTimeMultiplier","behaviorMpMultiplier","burnDamageMultiplier","zoneRadiusMultiplier","petAttackMultiplier","petAttackIntervalMultiplier","petMoveSpeedMultiplier","petTrackingRangeMultiplier","petDamageTakenMultiplier","unseenDamageMultiplier","firearmWeightMultiplier","craftCostMultiplier","ammoCraftCostMultiplier","craftBatchMultiplier","ammoBatchMultiplier","throwableDamageMultiplier","spellMpCostMultiplier"];
-const WHEEL_FLAG_KEYS=["molotovIgnite","undyingElixir","smokeScreen","meleeChain","detectionFreezeOnSpecial","meteorMastery","supportAura","petReviveOnce","extractPetBonus"];
+const WHEEL_FLAG_KEYS=["molotovIgnite","undyingElixir","smokeScreen","meleeChain","detectionFreezeOnSpecial","meteorMastery","supportAura","petReviveOnce","extractPetBonus","mpRegenMissingScaling","focusFire"];
 function defaultWheelEffects(){
   const fx={};
   for(const k of WHEEL_ADD_KEYS)fx[k]=0;

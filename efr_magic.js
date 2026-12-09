@@ -2508,7 +2508,14 @@ function clearProjectiles(){
     const p=g.player;
     if(!p||typeof p.mp!=="number"||typeof p.maxMP!=="number")return false;
     if(p.mp>=p.maxMP)return false;
-    mageRegenSeconds+=(g.jobWheelEffects?.()?.mpRegenMultiplier||1)*(window.EFREquipmentOptions?.statBonuses?.().mpRegenMult ?? 1);
+    const wheelFx=g.jobWheelEffects?.();
+    let regenRate=(wheelFx?.mpRegenMultiplier||1)*(window.EFREquipmentOptions?.statBonuses?.().mpRegenMult ?? 1);
+    // 魔力循環（魔術師キーストーン）: 残りMPが少ないほど自然回復が加速（最大3倍）
+    if(wheelFx?.mpRegenMissingScaling){
+      const missingRatio=1-Math.min(1,Math.max(0,p.mp/Math.max(1,p.maxMP)));
+      regenRate*=1+missingRatio*2;
+    }
+    mageRegenSeconds+=regenRate;
     if(mageRegenSeconds<3)return false;
     mageRegenSeconds=0;
     p.mp=Math.min(p.maxMP,p.mp+1);

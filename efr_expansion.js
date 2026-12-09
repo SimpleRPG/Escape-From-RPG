@@ -1374,6 +1374,9 @@
       1,
       Math.floor(Number(w.pellets)||1)
     );
+    // 集中射撃（銃士キーストーン）用: 1回の引き金を1つの射撃IDで束ねる
+    C.shotSeq=(Number(C.shotSeq)||0)+1;
+    const shotId=C.shotSeq;
     const pelletDamage=Math.max(
       1,
       Math.round(fullDamage/pelletCount)
@@ -1405,6 +1408,7 @@
           (1-falloff.floor)*(optMods?.falloffBoost || 0)
         ),
         ammoLevel:shotAmmoLevel,
+        shotId,
         owner:"player",
         radius:isBow?2.2:1.5,
         isBow,
@@ -2017,6 +2021,19 @@
 
             // Keep the established stealth rule: a successful hit breaks concealment.
             if((a.player?.petStealthTimer||0)>0)a.player.petStealthTimer=0;
+            // 集中射撃（銃士キーストーン）: 同じ敵に命中させるたび
+            // ダメージ +3%（最大+30%）。スタックは敵ごとに保持し、
+            // 1射撃（ショットガンの全ペレット）で1つだけ増える。
+            let focusMult=1;
+            if(a.jobWheelEffects?.()?.focusFire){
+              const stacks=Math.min(10,Number(target.focusStacks)||0);
+              focusMult=1+stacks*.03;
+              const sid=projectile.shotId!==undefined?projectile.shotId:projectile;
+              if(target.focusShotId!==sid){
+                target.focusShotId=sid;
+                target.focusStacks=stacks+1;
+              }
+            }
             const rangedDamage=
               projectile.damage*falloffMultiplier(projectile);
             const outgoingDamage=(window.EFRMagic?.modifyOutgoingDamage?.(
@@ -2024,7 +2041,7 @@
               a.player
             ) ?? rangedDamage)*((!target.alerted && (Number(target.detection)||0)<1)
               ? (a.jobWheelEffects?.()?.unseenDamageMultiplier||1)
-              : 1);
+              : 1)*focusMult;
             // 装備オプション: 状況補正とクリティカル
             const optDamage=
               window.EFREquipmentOptions?.modifyOutgoingHit?.(
