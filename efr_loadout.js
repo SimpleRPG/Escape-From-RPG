@@ -103,6 +103,7 @@
     if(typeof x==="string") return null;
     if(x.kind==="pet") return "pet";
     if(x.kind==="weapon" || x.kind==="firearm" || x.magicStaff) return "weapon";
+    if(x.kind==="throwable") return "weapon";
     if(x.kind==="armor") return x.slotType || "chest";
     if(x.kind==="backpack") return "backpack";
     return null;

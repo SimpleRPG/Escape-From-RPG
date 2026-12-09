@@ -4408,6 +4408,10 @@ function equipmentSlotForItem(item){
     return "weapon";
   }
 
+  // 投擲物も武器枠（weapon1/weapon2）に装備する。アクティブ枠に
+  // 入っている間、攻撃アクションが「投げる」になる（attack 参照）。
+  if(item.kind==="throwable")return "weapon";
+
   if(item.kind==="armor")return item.slotType || "chest";
   if(item.kind==="backpack")return "backpack";
 
@@ -7353,15 +7357,21 @@ function inventoryItemName(item){
   return name;
 }
 
+// 節約の達人（錬金術師）: 投擲物は確率で消費しない。
+// バッグからの使用と武器枠からの投擲で同じ判定を使う。
+function throwableSavedByWheel(item){
+  if(item?.kind!=="throwable")return false;
+  if(Math.random()<(jobWheelEffects().throwableSaveChance||0)){
+    logMessage(item.name+"を節約した");
+    return true;
+  }
+  return false;
+}
+
 function removeInventoryItem(index){
   if(index<0 || index>=player.loot.length)return null;
   const item=player.loot[index];
-  // 節約の達人（錬金術師）: 投擲物は確率で消費しない
-  if(
-    item?.kind==="throwable" &&
-    Math.random()<(jobWheelEffects().throwableSaveChance||0)
-  ){
-    logMessage(item.name+"を節約した");
+  if(throwableSavedByWheel(item)){
     return null;
   }
   return player.loot.splice(index,1)[0];
@@ -7423,7 +7433,12 @@ function playerInSmoke(){
   );
 }
 
-function useThrowableItem(index,item){
+/* 投擲物の効果適用だけを行う（消費は呼び出し側）。
+ * バッグからの使用（useInventoryItem）と、武器枠に装備した
+ * 投擲物を攻撃で投げる経路（throwEquippedThrowable）で共用し、
+ * 効果の規則はここに一本化する。 */
+function applyThrowableEffect(item){
+  if(!item || item.kind!=="throwable")return false;
   if(item.effect==="explosion"){
     const dist=135;
     const x=Math.max(30,Math.min(WORLD_W-30,player.x+(player.facingX||1)*dist));
@@ -7434,9 +7449,6 @@ function useThrowableItem(index,item){
       damage:Math.max(1,Number(item.damage)||90),
       at:performance.now()+600
     });
-    removeInventoryItem(index);
-    persist();
-    renderInventory();
     logMessage(item.name+"を投げた");
     return true;
   }
@@ -7457,9 +7469,6 @@ function useThrowableItem(index,item){
         enemy.burnSource="weak";
       }
     }
-    removeInventoryItem(index);
-    persist();
-    renderInventory();
     logMessage(item.name+"を投げた。地面が燃え上がった");
     return true;
   }
@@ -7467,9 +7476,6 @@ function useThrowableItem(index,item){
     const p=throwLandingPoint();
     const wheelFx=jobWheelEffects();
     activePoisonZones.push({x:p.x,y:p.y,r:Math.round(55*wheelFx.zoneRadiusMultiplier),until:performance.now()+5000+wheelFx.zoneDurationAdd,nextTick:0});
-    removeInventoryItem(index);
-    persist();
-    renderInventory();
     logMessage(item.name+"を投げた。毒の霧が広がった");
     return true;
   }
@@ -7489,18 +7495,12 @@ function useThrowableItem(index,item){
     if(jobWheelEffects().smokeScreen){
       activeSmokes.push({x:p.x,y:p.y,r:120,until:performance.now()+5000});
     }
-    removeInventoryItem(index);
-    persist();
-    renderInventory();
     logMessage(item.name+"を投げた"+(blinded?("。"+blinded+"体の目を眩ませた"):""));
     return true;
   }
   if(item.effect==="decoy"){
     const p=throwLandingPoint();
     activeDecoys.push({x:p.x,y:p.y,until:performance.now()+4000+(jobWheelEffects().decoyDurationAdd||0),nextPulse:0});
-    removeInventoryItem(index);
-    persist();
-    renderInventory();
     logMessage(item.name+"を投げた。音が鳴り始めた");
     return true;
   }
@@ -7509,13 +7509,40 @@ function useThrowableItem(index,item){
       x:player.x,y:player.y,r:88,
       until:performance.now()+10000
     });
-    removeInventoryItem(index);
-    persist();
-    renderInventory();
     logMessage(item.name+"を使った。煙で姿が隠れた");
     return true;
   }
   return false;
+}
+
+function useThrowableItem(index,item){
+  if(!applyThrowableEffect(item))return false;
+  removeInventoryItem(index);
+  persist();
+  renderInventory();
+  return true;
+}
+
+/* 武器枠に装備中の投擲物を1個投げる（攻撃アクションから呼ばれる）。
+ * 効果は applyThrowableEffect をそのまま使い、消費は装備枠の
+ * スタックから行う。節約の達人の判定もバッグ経路と同じ。
+ * スタックが尽きたら枠は空になる。 */
+function throwEquippedThrowable(){
+  const slotKey="weapon"+activeWeaponSlot;
+  const item=save.equipment?.[slotKey];
+  if(!item || item.kind!=="throwable")return false;
+  if(!applyThrowableEffect(item))return false;
+  if(!throwableSavedByWheel(item)){
+    const amount=Math.max(1,Math.floor(Number(item.amount)||1));
+    if(amount>1){
+      item.amount=amount-1;
+    }else{
+      save.equipment[slotKey]=null;
+    }
+  }
+  persist();
+  renderInventory();
+  return true;
 }
 
 function updateThrowables(){
@@ -7816,7 +7843,11 @@ function useLanternItem(index,item){
  * 使用の実処理は useInventoryItem に一本化し、効果は複製しない。
  * 登録はセーブに残る（save.quickUseSlots）。 */
 function isQuickUsableItem(item){
-  return !!item && (item.kind==="heal" || item.kind==="mpRestore");
+  return !!item && (
+    item.kind==="heal" ||
+    item.kind==="mpRestore" ||
+    item.kind==="throwable"
+  );
 }
 
 function quickUseSlotDef(index){
@@ -13935,6 +13966,15 @@ function attack(){
     return;
   }
 
+  // アクティブ武器枠の投擲物：攻撃がそのまま「投げる」になる。
+  // タッチの攻撃ボタンもパッドのR2も attack() に合流するため、
+  // ここに分岐を置けば両経路で同じ規則になる。
+  if(weapon.kind==="throwable"){
+    attackTimer=weapon.cooldown || .35;
+    if(throwEquippedThrowable())awardJobActionXP("useThrowable");
+    return;
+  }
+
   attackTimer=weapon.cooldown || .35;
   attackFlash=.14;
   startMeleeSwing(weapon);
@@ -14463,6 +14503,23 @@ function refreshMeleeSpecialBtn(){
   btn.classList.toggle("cooling",cd>0);
 }
 
+let lastAttackBtnLabel="";
+function refreshAttackBtnLabel(){
+  const btn=document.getElementById("attackBtn");
+  if(!btn)return;
+  // アクティブ武器枠が投擲物の間、攻撃ボタンは「投げる」と出す。
+  // リロードボタンは銃器のときだけ出る既存条件で隠れたまま。
+  const label=
+    running &&
+    save.equipment?.["weapon"+activeWeaponSlot]?.kind==="throwable"
+      ? "投げる"
+      : "攻撃";
+  if(label!==lastAttackBtnLabel){
+    btn.textContent=label;
+    lastAttackBtnLabel=label;
+  }
+}
+
 function useClassAction(){
   if(meleeSpecialAvailable()){
     useMeleeSpecial();
@@ -14654,6 +14711,12 @@ window.EFRGame={
   useFarmerVine,
   vineSlowMultiplierAt,
   get vinePatches(){return vinePatches},
+  get activeFireZones(){return activeFireZones},
+  get activePoisonZones(){return activePoisonZones},
+  throwEquippedThrowable,
+  registerQuickUseSlot,
+  useQuickUseSlot,
+  quickUseSlotDef,
   WILD_PLANT_SPECIES,
   wildPlantSpecies,
   wildPlantSeasons,
@@ -16216,6 +16279,7 @@ function update(dt){
   }
   processMeleeCombo(dt);
   refreshMeleeSpecialBtn();
+  refreshAttackBtnLabel();
 
   attackTimer=Math.max(
     0,
