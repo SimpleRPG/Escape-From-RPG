@@ -2674,19 +2674,39 @@
     return EXTRA_RECIPES.find(entry=>entry?.id===key||entry?.name===key)||null;
   }
 
+  function recipeOutputKind(recipe){
+    try{return recipe?.make?.()?.kind||"";}catch{return "";}
+  }
+
+  /* スキルホイールの経済キー: クラフトコスト倍率（弾薬は専用倍率も重ねる）。
+     1未満のときは素材ごとに max(1, round(個数×倍率)) で可視化する。 */
+  function applyWheelCraftCost(recipe,cost){
+    const fx=G()?.jobWheelEffects?.();
+    if(!fx||!cost||typeof cost!=="object")return cost;
+    let mult=Number(fx.craftCostMultiplier)||1;
+    if(recipeOutputKind(recipe)==="ammo")mult*=Number(fx.ammoCraftCostMultiplier)||1;
+    if(mult===1)return cost;
+    const out={};
+    for(const [name,count] of Object.entries(cost)){
+      const c=Number(count)||0;
+      out[name]=c>0?Math.max(1,Math.round(c*mult)):c;
+    }
+    return out;
+  }
+
   function craftRecipeCost(recipe){
     if(Array.isArray(recipe))return recipe[1]||{};
     const alternatives=Array.isArray(recipe?.costAlternatives)
       ?recipe.costAlternatives.filter(cost=>cost&&typeof cost==="object")
       :[];
-    if(!alternatives.length)return recipe?.cost||{};
+    if(!alternatives.length)return applyWheelCraftCost(recipe,recipe?.cost||{});
     const stash=normalizeStashItems(G()?.save?.stash||[]);
-    return clone(
+    return applyWheelCraftCost(recipe,clone(
       alternatives.find(cost=>canPayFromStash(stash,cost))||
       alternatives[0]||
       recipe?.cost||
       {}
-    );
+    ));
   }
 
   function queuedCraftUnits(queue=craftingQueueState()){
@@ -4157,6 +4177,23 @@
     }
 
     const result=Array.isArray(recipe)?recipe[2]():recipe.make();
+    /* スキルホイールの経済キー: バッチ倍率（生産数の増加。弾薬は専用倍率も重ねる） */
+    if(result&&typeof result.amount==="number"&&result.amount>0&&!Array.isArray(recipe)){
+      const fx=G()?.jobWheelEffects?.();
+      if(fx){
+        let batch=Number(fx.craftBatchMultiplier)||1;
+        if(result.kind==="ammo")batch*=Number(fx.ammoBatchMultiplier)||1;
+        if(batch!==1){
+          const before=result.amount;
+          result.amount=Math.max(1,Math.round(before*batch));
+          if(Number(result.ammoUnitWeight)>0){
+            result.weight=Math.round(result.ammoUnitWeight*result.amount*1000)/1000;
+          }else if(typeof result.weight==="number"&&before>1){
+            result.weight=Math.round(result.weight*(result.amount/before)*1000)/1000;
+          }
+        }
+      }
+    }
     if(isWeapon(result)){
       G()?.ensureWeaponProgression?.(result);
       result.weaponLevel=1;

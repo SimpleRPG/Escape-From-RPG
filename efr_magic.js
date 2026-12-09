@@ -1495,7 +1495,8 @@ function clearProjectiles(){
     const cost=Math.max(
       1,
       Math.round(
-        constructionCost(nodes)*(optMods?.mpCostMult ?? 1)
+        constructionCost(nodes)*(optMods?.mpCostMult ?? 1)*
+          (g.jobWheelEffects?.()?.spellMpCostMultiplier ?? 1)
       )
     );
     let cast=constructionCastTime(nodes)*

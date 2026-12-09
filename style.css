@@ -2464,19 +2464,14 @@ button:disabled{
   cursor:grab;
 }
 
-.efrWheelWedge{
-  fill:transparent;
-  cursor:pointer;
-}
-
 .efrWheelLine{
   stroke:rgba(255,255,255,.28);
-  stroke-width:2;
+  stroke-width:4;
 }
 
 .efrWheelLine.owned{
   stroke:var(--efr-gold);
-  stroke-width:2.5;
+  stroke-width:5;
 }
 
 .efrWheelLine.open{
@@ -2485,17 +2480,35 @@ button:disabled{
 
 .efrWheelLine.broken{
   stroke:rgba(255,255,255,.14);
-  stroke-dasharray:3 5;
+  stroke-dasharray:8 12;
 }
 
 .efrWheelNode{
   cursor:pointer;
 }
 
+.efrWheelNodeHit{
+  fill:#fff;
+  opacity:0;
+  stroke:none;
+}
+
 .efrWheelNodeShape{
   fill:#23262e;
   stroke:rgba(255,255,255,.35);
-  stroke-width:1.5;
+  stroke-width:3;
+}
+
+.efrWheelNode.sec-a .efrWheelNodeShape{
+  stroke:rgba(255,130,110,.55);
+}
+
+.efrWheelNode.sec-b .efrWheelNodeShape{
+  stroke:rgba(130,220,150,.55);
+}
+
+.efrWheelNode.sec-c .efrWheelNodeShape{
+  stroke:rgba(120,170,255,.55);
 }
 
 .efrWheelNode.owned .efrWheelNodeShape{
@@ -2503,10 +2516,19 @@ button:disabled{
   stroke:#ffe1a0;
 }
 
+.efrWheelNode.partial .efrWheelNodeShape{
+  fill:#57481c;
+  stroke:var(--efr-gold);
+}
+
 .efrWheelNode.available .efrWheelNodeShape{
   fill:#2b2f38;
   stroke:var(--efr-gold);
-  stroke-width:2.5;
+  stroke-width:5;
+}
+
+.efrWheelNode.partial.available .efrWheelNodeShape{
+  fill:#57481c;
 }
 
 .efrWheelNode.nopoints{
@@ -2520,12 +2542,12 @@ button:disabled{
 
 .efrWheelNode.selected .efrWheelNodeShape{
   stroke:#fff;
-  stroke-width:3;
+  stroke-width:6;
 }
 
 .efrWheelNodeGlyph{
   fill:#cfd4dc;
-  font-size:9px;
+  font-size:17px;
   text-anchor:middle;
   pointer-events:none;
 }
@@ -2535,26 +2557,41 @@ button:disabled{
   font-weight:700;
 }
 
+.efrWheelRankGlyph{
+  fill:var(--efr-muted);
+  font-size:14px;
+  text-anchor:middle;
+  pointer-events:none;
+}
+
 .efrWheelCore{
   fill:var(--efr-bg-3);
   stroke:var(--efr-line);
+  stroke-width:3;
 }
 
 .efrWheelCoreName{
   fill:#fff;
-  font-size:13px;
+  font-size:44px;
   font-weight:700;
   text-anchor:middle;
 }
 
 .efrWheelCoreLv{
   fill:var(--efr-muted);
-  font-size:11px;
+  font-size:34px;
   text-anchor:middle;
+}
+
+.efrWheelZoomCtl{
+  display:inline-flex;
+  gap:6px;
+  margin-left:auto;
 }
 
 .efrWheelSectors{
   display:flex;
+  flex-wrap:wrap;
   gap:6px;
   margin-top:6px;
 }

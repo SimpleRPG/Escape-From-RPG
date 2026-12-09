@@ -2214,16 +2214,14 @@
       if(wheelPointers.size===2){
         const pts=[...wheelPointers.values()];
         const rect=svg.getBoundingClientRect();
-        const unit=rect.width>0?360/rect.width:1;
-        const midX=((pts[0].x+pts[1].x)/2-rect.left)*unit;
-        const midY=((pts[0].y+pts[1].y)/2-rect.top)*unit;
-        const k=wheelFocusK()*wheelZoom;
-        const {tx,ty}=wheelFocusTranslate(k);
+        const unit=rect.width>0?2600/rect.width:1;
+        const midX=((pts[0].x+pts[1].x)/2-rect.left)*unit-1300;
+        const midY=((pts[0].y+pts[1].y)/2-rect.top)*unit-1300;
         wheelPinch={
           startDist:Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)),
           startZoom:wheelZoom,
-          anchorX:(midX-tx-wheelPanX)/k,
-          anchorY:(midY-ty-wheelPanY)/k,
+          anchorX:(midX-wheelPanX)/wheelZoom,
+          anchorY:(midY-wheelPanY)/wheelZoom,
           svg
         };
         if(wheelDrag)wheelDrag.moved=true;
@@ -2250,28 +2248,26 @@
         const pts=[...wheelPointers.values()];
         if(pts.length<2)return;
         const rect=wheelPinch.svg.getBoundingClientRect();
-        const unit=rect.width>0?360/rect.width:1;
+        const unit=rect.width>0?2600/rect.width:1;
         const dist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
         wheelZoom=Math.max(
           WHEEL_ZOOM_MIN,
           Math.min(WHEEL_ZOOM_MAX,wheelPinch.startZoom*dist/wheelPinch.startDist)
         );
-        const k=wheelFocusK()*wheelZoom;
-        const {tx,ty}=wheelFocusTranslate(k);
-        const midX=((pts[0].x+pts[1].x)/2-rect.left)*unit;
-        const midY=((pts[0].y+pts[1].y)/2-rect.top)*unit;
+        const midX=((pts[0].x+pts[1].x)/2-rect.left)*unit-1300;
+        const midY=((pts[0].y+pts[1].y)/2-rect.top)*unit-1300;
         const lim=wheelPanLimit();
-        wheelPanX=Math.max(-lim,Math.min(lim,midX-k*wheelPinch.anchorX-tx));
-        wheelPanY=Math.max(-lim,Math.min(lim,midY-k*wheelPinch.anchorY-ty));
+        wheelPanX=Math.max(-lim,Math.min(lim,midX-wheelZoom*wheelPinch.anchorX));
+        wheelPanY=Math.max(-lim,Math.min(lim,midY-wheelZoom*wheelPinch.anchorY));
         applyWheelTransform(wheelPinch.svg);
         return;
       }
       if(!wheelDrag||e.pointerId!==wheelDrag.pointerId)return;
       const rect=wheelDrag.svg.getBoundingClientRect();
-      const unit=rect.width>0?360/rect.width:1;
+      const unit=rect.width>0?2600/rect.width:1;
       const dx=(e.clientX-wheelDrag.startX)*unit;
       const dy=(e.clientY-wheelDrag.startY)*unit;
-      if(!wheelDrag.moved&&Math.hypot(dx,dy)<6)return;
+      if(!wheelDrag.moved&&Math.hypot(dx,dy)<40)return;
       wheelDrag.moved=true;
       const lim=wheelPanLimit();
       wheelPanX=Math.max(-lim,Math.min(lim,wheelDrag.baseX+dx));
@@ -2966,7 +2962,40 @@
 
       if(type==="wheelSector"){
         const s=action.dataset.sector||null;
-        wheelFocusSector=wheelFocusSector===s?null:s;
+        if(wheelFocusSector===s){
+          wheelFocusSector=null;
+          wheelPanX=0;
+          wheelPanY=0;
+          wheelZoom=1;
+        }else{
+          wheelFocusSector=s;
+          const def=A()?.JOB_WHEELS?.[wheelJobId];
+          const ns=(def?.nodes||[]).filter(n=>n.sector===s);
+          if(ns.length){
+            const cx=ns.reduce((sum,n)=>sum+(Number(n.x)||0),0)/ns.length;
+            const cy=ns.reduce((sum,n)=>sum+(Number(n.y)||0),0)/ns.length;
+            wheelZoom=2.6;
+            wheelPanX=-wheelZoom*cx;
+            wheelPanY=-wheelZoom*cy;
+          }
+        }
+        render();
+        return;
+      }
+
+      if(type==="wheelZoomIn"||type==="wheelZoomOut"){
+        const ratio=type==="wheelZoomIn"?1.4:1/1.4;
+        const next=Math.max(WHEEL_ZOOM_MIN,Math.min(WHEEL_ZOOM_MAX,wheelZoom*ratio));
+        const applied=next/wheelZoom;
+        wheelZoom=next;
+        wheelPanX*=applied;
+        wheelPanY*=applied;
+        render();
+        return;
+      }
+
+      if(type==="wheelZoomReset"){
+        wheelFocusSector=null;
         wheelPanX=0;
         wheelPanY=0;
         wheelZoom=1;
@@ -3785,68 +3814,42 @@
     trainer:"調教師",
     farmer:"農家"
   };
-  const WHEEL_SECTOR_CENTERS={a:-90,b:30,c:150};
-
+  /* グラフツリー: ノードは game.js 側で座標 (x,y) を持つ（中心 0,0、
+     半径 約1250 の仮想座標）。viewBox は -1300 -1300 2600 2600。 */
   function wheelNodePos(node){
-    const center=WHEEL_SECTOR_CENTERS[node.sector||"a"] ?? -90;
-    const angleDeg=node.ring===4
-      ? center
-      : center+(node.col==="b"?30:-30);
-    const radius=node.ring===1?68:node.ring===2?104:138;
-    const rad=angleDeg*Math.PI/180;
-    return {
-      x:180+radius*Math.cos(rad),
-      y:180+radius*Math.sin(rad)
-    };
+    return {x:Number(node?.x)||0,y:Number(node?.y)||0};
   }
 
-  // ピンチズームの倍率範囲（ユーザーが付けられる倍率分）。
-  // 総倍率はフォーカス倍率（1.65）× wheelZoom になる。下限0.5は
-  // フォーカス中でも総倍率0.825まで引いて全体を眺められる値、
-  // 上限2.5は未フォーカスでもノードを十分大きく見られる値。
-  const WHEEL_ZOOM_MIN=0.5;
-  const WHEEL_ZOOM_MAX=2.5;
+  // ズーム倍率範囲。1 で全体表示、上限9は深部クラスタを
+  // タップ可能な大きさまで寄れる値。
+  const WHEEL_ZOOM_MIN=0.35;
+  const WHEEL_ZOOM_MAX=9;
 
-  // セクターフォーカス自体の倍率（フォーカスなしは1）。
-  function wheelFocusK(){
-    return wheelFocusSector&&WHEEL_SECTOR_CENTERS[wheelFocusSector]!==undefined
-      ? 1.65
-      : 1;
-  }
-
-  // 総倍率 k のとき、フォーカス対象を中心へ寄せる平行移動量。
-  // フォーカスなしは {0,0}。
-  function wheelFocusTranslate(k){
-    if(!(wheelFocusSector&&WHEEL_SECTOR_CENTERS[wheelFocusSector]!==undefined)){
-      return {tx:0,ty:0};
-    }
-    const c=WHEEL_SECTOR_CENTERS[wheelFocusSector]*Math.PI/180;
-    const px=180+104*Math.cos(c), py=180+104*Math.sin(c);
-    return {tx:180-k*px, ty:180-k*py};
-  }
-
-  // パンのクランプ量。ズームで拡大した分だけ見渡す範囲が要るため、
-  // 倍率に応じて広げる（倍率1では従来どおり±170）。
+  // パンのクランプ量。ズームで拡大した分だけ見渡す範囲が要る。
   function wheelPanLimit(){
-    return 170*Math.max(1,wheelZoom);
+    return 1400*wheelZoom+150;
   }
 
-  // ホイール全体の表示変換。セクターフォーカスの拡大移動に、
-  // ピンチズーム（wheelZoom）とドラッグパン（wheelPanX/Y）を合成する。
-  // 変換なし（総倍率1＆パンなし）のときは空文字。
+  // 表示変換は translate(パン) scale(ズーム) のみ。
+  // 変換なし（倍率1＆パンなし）のときは空文字。
   function wheelViewTransform(){
-    const k=wheelFocusK()*wheelZoom;
-    const {tx,ty}=wheelFocusTranslate(k);
-    if(k===1&&wheelPanX===0&&wheelPanY===0)return "";
-    return `translate(${(tx+wheelPanX).toFixed(1)} ${(ty+wheelPanY).toFixed(1)}) scale(${k.toFixed(3)})`;
+    if(wheelZoom===1&&wheelPanX===0&&wheelPanY===0)return "";
+    return `translate(${wheelPanX.toFixed(1)} ${wheelPanY.toFixed(1)}) scale(${wheelZoom.toFixed(3)})`;
+  }
+
+  function wheelNodeRank(a,job,node){
+    if(a?.wheelRankOf)return a.wheelRankOf(job,node.id);
+    const v=job?.wheel?.[node.id];
+    return v===true?1:Math.max(0,Math.floor(Number(v)||0));
   }
 
   function wheelNodeState(a,job,node){
-    if(job?.wheel?.[node.id])return "owned";
-    const pres=a?.jobNodePrereqs?.(wheelJobId,node)||[];
-    const preMet=pres.every(p=>job?.wheel?.[p]);
-    if(!preMet)return "locked";
-    return (Number(job?.points)||0)>=node.cost?"available":"nopoints";
+    const rank=wheelNodeRank(a,job,node);
+    const maxRank=node.maxRank||1;
+    if(rank>=maxRank)return "owned";
+    const res=a?.canTakeJobNode?.(wheelJobId,node.id);
+    if(res)return res.ok?"available":res.reason==="points"?"nopoints":"locked";
+    return (Number(job?.points)||0)>=1?"available":"nopoints";
   }
 
   function renderSkill(){
@@ -3871,26 +3874,20 @@
 
     const posOf=new Map(def.nodes.map(n=>[n.id,wheelNodePos(n)]));
     const stateOf=new Map(def.nodes.map(n=>[n.id,wheelNodeState(a,job,n)]));
+    const rankOf=new Map(def.nodes.map(n=>[n.id,wheelNodeRank(a,job,n)]));
 
-    const wedge=sector=>{
-      const c=WHEEL_SECTOR_CENTERS[sector];
-      const a1=(c-60)*Math.PI/180;
-      const a2=(c+60)*Math.PI/180;
-      const R=166;
-      const x1=180+R*Math.cos(a1), y1=180+R*Math.sin(a1);
-      const x2=180+R*Math.cos(a2), y2=180+R*Math.sin(a2);
-      return `<path class="efrWheelWedge" data-action="wheelSector" data-sector="${sector}" d="M180 180 L${x1.toFixed(1)} ${y1.toFixed(1)} A${R} ${R} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z"/>`;
-    };
-
+    const seenPairs=new Set();
     const lines=def.nodes.map(node=>{
-      const pres=a?.jobNodePrereqs?.(jobId,node)||[];
       const to=posOf.get(node.id);
-      return pres.map(pre=>{
-        const from=posOf.get(pre);
+      return (node.links||[]).map(other=>{
+        const pairKey=[node.id,other].sort().join("|");
+        if(seenPairs.has(pairKey))return "";
+        seenPairs.add(pairKey);
+        const from=posOf.get(other);
         if(!from||!to)return "";
-        const bothOwned=job.wheel?.[pre]&&job.wheel?.[node.id];
-        const preOwned=!!job.wheel?.[pre];
-        const cls=bothOwned?"owned":preOwned?"open":"broken";
+        const r1=rankOf.get(node.id)||0;
+        const r2=rankOf.get(other)||0;
+        const cls=r1>0&&r2>0?"owned":(r1>0||r2>0)?"open":"broken";
         return `<line class="efrWheelLine ${cls}" x1="${from.x.toFixed(1)}" y1="${from.y.toFixed(1)}" x2="${to.x.toFixed(1)}" y2="${to.y.toFixed(1)}"/>`;
       }).join("");
     }).join("");
@@ -3898,31 +3895,37 @@
     const nodeMarkup=node=>{
       const pos=posOf.get(node.id);
       const state=stateOf.get(node.id);
+      const rank=rankOf.get(node.id)||0;
+      const maxRank=node.maxRank||1;
       const selected=wheelNodeId===node.id;
+      const partial=rank>0&&rank<maxRank;
       let shape="";
-      if(node.ring===4){
+      if(node.tier==="keystone"){
         const pts=[];
         for(let i=0;i<6;i++){
-          // 正六角形は60°（π/3）刻み。π/6だと右半分だけに点が集まり、
-          // 閉じると扇形（くさび形）に潰れる。
           const ang=Math.PI/3*i-Math.PI/2;
-          pts.push(`${(pos.x+17*Math.cos(ang)).toFixed(1)},${(pos.y+17*Math.sin(ang)).toFixed(1)}`);
+          pts.push(`${(pos.x+24*Math.cos(ang)).toFixed(1)},${(pos.y+24*Math.sin(ang)).toFixed(1)}`);
         }
         shape=`<polygon class="efrWheelNodeShape" points="${pts.join(" ")}"/>`;
       }else{
-        const r=node.ring===1?11:node.ring===2?13:14;
+        const r=node.tier==="notable"?17:12;
         shape=`<circle class="efrWheelNodeShape" cx="${pos.x.toFixed(1)}" cy="${pos.y.toFixed(1)}" r="${r}"/>`;
       }
       const glyph=state==="owned"
-        ? "✓"
-        : String(node.cost);
-      return `<g class="efrWheelNode ${state}${selected?" selected":""}" data-action="wheelNode" data-node="${esc(node.id)}" role="button" aria-label="${esc(node.name)}">${shape}<text class="efrWheelNodeGlyph" x="${pos.x.toFixed(1)}" y="${(pos.y+3).toFixed(1)}">${glyph}</text></g>`;
+        ? (maxRank>1?String(rank):"✓")
+        : rank>0?String(rank):"1";
+      const rankLabel=maxRank>1
+        ? `<text class="efrWheelRankGlyph" x="${pos.x.toFixed(1)}" y="${(pos.y+32).toFixed(1)}">${rank}/${maxRank}</text>`
+        : "";
+      return `<g class="efrWheelNode ${state}${partial?" partial":""}${node.sector?" sec-"+node.sector:""}${selected?" selected":""}" data-action="wheelNode" data-node="${esc(node.id)}" role="button" aria-label="${esc(node.name)}"><circle class="efrWheelNodeHit" cx="${pos.x.toFixed(1)}" cy="${pos.y.toFixed(1)}" r="30"/>${shape}<text class="efrWheelNodeGlyph" x="${pos.x.toFixed(1)}" y="${(pos.y+6).toFixed(1)}">${glyph}</text>${rankLabel}</g>`;
     };
 
     const transformValue=wheelViewTransform();
     const transform=transformValue?` transform="${transformValue}"`:"";
 
-    const ownedCount=def.nodes.filter(n=>job.wheel?.[n.id]).length;
+    const ownedCount=def.nodes.filter(n=>(rankOf.get(n.id)||0)>0).length;
+    const spentPoints=def.nodes.reduce((s,n)=>s+(rankOf.get(n.id)||0),0);
+    const totalCost=def.nodes.reduce((s,n)=>s+(n.maxRank||1),0);
     const respecCost=a?.respecCostForJob?.(jobId)||0;
     const currency=Number(a?.save?.currency)||0;
 
@@ -3930,23 +3933,22 @@
     let detail="";
     if(selNode){
       const state=wheelNodeState(a,job,selNode);
+      const selRank=wheelNodeRank(a,job,selNode);
+      const selMax=selNode.maxRank||1;
       let actionHtml="";
       if(state==="owned"){
-        actionHtml=`<span class="efrWheelState">取得済み</span>`;
+        actionHtml=`<span class="efrWheelState">${selMax>1?"最大ランク":"取得済み"}</span>`;
       }else if(state==="available"){
-        actionHtml=`<button type="button" class="hubPrimary" data-action="wheelTake" data-node="${esc(selNode.id)}">取得（${selNode.cost}pt）</button>`;
+        actionHtml=`<button type="button" class="hubPrimary" data-action="wheelTake" data-node="${esc(selNode.id)}">${selRank>0?"ランクアップ":"取得"}（1pt）</button>`;
       }else if(state==="nopoints"){
-        actionHtml=`<span class="efrWheelState">ポイント不足（${selNode.cost}pt）</span>`;
+        actionHtml=`<span class="efrWheelState">ポイント不足（1pt）</span>`;
       }else{
-        const missing=(a?.jobNodePrereqs?.(jobId,selNode)||[])
-          .filter(p=>!job.wheel?.[p])
-          .map(p=>a?.jobNodeById?.(jobId,p)?.name||p);
-        actionHtml=`<span class="efrWheelState">前提不足：${esc(missing.join("・"))}</span>`;
+        actionHtml=`<span class="efrWheelState">未接続：開始点か取得済みノードとつながっていません</span>`;
       }
       detail=`
       <div class="efrWheelDetail">
         <div class="efrWheelDetailMain">
-          <strong>${esc(selNode.name)}</strong>
+          <strong>${esc(selNode.name)}</strong>${selMax>1?` <small>ランク ${selRank}/${selMax}</small>`:""}
           <small>${esc(selNode.desc||"")}</small>
         </div>
         <div class="efrWheelDetailSide">${actionHtml}</div>
@@ -3970,25 +3972,29 @@
           <span>ポイント <b>${points}</b></span>
         </div>
 
-        <svg class="efrWheelSvg" viewBox="0 0 360 360" role="group" aria-label="${esc(WHEEL_JOB_NAMES[jobId]||jobId)}のスキルホイール">
+        <svg class="efrWheelSvg" viewBox="-1300 -1300 2600 2600" role="group" aria-label="${esc(WHEEL_JOB_NAMES[jobId]||jobId)}のスキルツリー">
           <g class="efrWheelPanGroup"${transform}>
-            ${["a","b","c"].map(wedge).join("")}
             ${lines}
             ${def.nodes.map(nodeMarkup).join("")}
-            <circle class="efrWheelCore" cx="180" cy="180" r="38"/>
-            <text class="efrWheelCoreName" x="180" y="177">${esc(WHEEL_JOB_NAMES[jobId]||jobId)}</text>
-            <text class="efrWheelCoreLv" x="180" y="194">Lv.${level}</text>
+            <circle class="efrWheelCore" cx="0" cy="0" r="64"/>
+            <text class="efrWheelCoreName" x="0" y="-6">${esc(WHEEL_JOB_NAMES[jobId]||jobId)}</text>
+            <text class="efrWheelCoreLv" x="0" y="34">Lv.${level}</text>
           </g>
         </svg>
 
         <div class="efrWheelSectors">
           ${["a","b","c"].map(s=>`<button type="button" data-action="wheelSector" data-sector="${s}" class="${wheelFocusSector===s?"active":""}" aria-pressed="${wheelFocusSector===s}">${esc(def.sectors?.[s]||s)}</button>`).join("")}
+          <span class="efrWheelZoomCtl">
+            <button type="button" data-action="wheelZoomOut" aria-label="縮小">−</button>
+            <button type="button" data-action="wheelZoomReset">全体</button>
+            <button type="button" data-action="wheelZoomIn" aria-label="拡大">＋</button>
+          </span>
         </div>
 
         ${detail}
 
         <div class="efrWheelRespec">
-          <span>取得済み <b>${ownedCount}</b> / 21</span>
+          <span>取得済み <b>${ownedCount}</b> ノード（${spentPoints}pt分）/ 全${def.nodes.length}ノード（総${totalCost}pt）</span>
           <button type="button" data-action="wheelRespec" ${ownedCount===0||currency<respecCost?"disabled":""}>振り直し（${respecCost}G）</button>
         </div>
       </div>

@@ -856,6 +856,7 @@ try{
   // 現在職業が旧レベル・旧XP・未使用スキルポイントを継承し、
   // 旧スキル割当（player.skills）は凍結したまま存続する。
   ensureJobs(save.player);
+  migrateWheelGraphV1(save.player,isFreshSave);
   syncJobMirror();
 
   save.base=Object.assign({},defaultSave.base,raw.base || {});
@@ -1600,6 +1601,7 @@ function resetSaveData(){
   });
 
   Object.assign(save,fresh);
+  if(save.player)save.player.wheelGraphVersion=1;
 
   running=false;
   lastTime=0;
@@ -2387,6 +2389,49 @@ function currentJob(){
   return p.jobs[currentJobId()];
 }
 
+/* ===== S3c: ホイールグラフ移行（1回だけ） =====
+   グラフ化＋全1pt化＋ランク制への構造変更に伴い、旧形式の割り当ては
+   初回ロードで全額返金して更地に戻す。旧価格はノードIDのパターン
+   （r1_=1 / [abc]2_=2 / [abc]3_=3 / _key=4）から復元する。
+   ロードブロック（ファイル前半）から呼ばれるため JOB_WHEELS は
+   参照せず、バージョン番号も関数内リテラルにする。 */
+function oldWheelNodeCostById(id){
+  if(/^r1_/.test(id))return 1;
+  if(/_key$/.test(id))return 4;
+  if(/^[abc]2_/.test(id))return 2;
+  if(/^[abc]3_/.test(id))return 3;
+  return 1;
+}
+function migrateWheelGraphV1(p,isFreshSave){
+  const VERSION=1;
+  if(!p)return;
+  if(isFreshSave){
+    p.wheelGraphVersion=VERSION;
+    return;
+  }
+  if((Number(p.wheelGraphVersion)||0)>=VERSION)return;
+  p.wheelGraphVersion=VERSION;
+  const jobs=p.jobs;
+  if(!jobs)return;
+  let refunded=0;
+  for(const id of JOB_IDS){
+    const job=jobs[id];
+    if(!job||!job.wheel||typeof job.wheel!=="object")continue;
+    let refund=0;
+    for(const [nodeId,v] of Object.entries(job.wheel)){
+      if(v)refund+=oldWheelNodeCostById(nodeId);
+    }
+    if(refund>0){
+      job.points=(Number(job.points)||0)+refund;
+      refunded+=refund;
+    }
+    job.wheel={};
+  }
+  if(refunded>0){
+    logMessage("スキルホイールが新形式（グラフツリー）になりました。割り当てをリセットし、"+refunded+"ptを返還しました");
+  }
+}
+
 function syncJobMirror(){
   const p=save?.player;
   if(!p)return;
@@ -2484,12 +2529,15 @@ function awardJobActionXP(key){
 }
 
 /* ===== S3: 職業スキルホイール（設計書 §4） =====
-   各職業: 内周6(コスト1) + 中周6(コスト2) + 外周6(コスト3) + キーストーン3(コスト4)
-   = 総コスト48。レベル上限は撤廃済みで、Lv49到達で全振り分の48ptが揃う
-   （Lv30以降は1レベル1,500XP固定。以降もポイントは増え続ける）。
-   前提条件: 同じセクター・同じ列で1つ内側のノード。キーストーンは同セクター外周2つ。 */
+   PoE2式グラフツリー：ノードは座標と接続エッジを持ち、取得条件は
+   「開始点に隣接する」か「取得済みノードと接続している」こと。
+   旧21ノード（内周〜キーストーン）が開始領域で、その外側に生成クラスタ
+   （セクター方向のチェーン／塊・汎用・経済・橋）が広がる（最長経路は
+   開始点から約25ノード）。コストは全ノード1pt。反復可能なステータス系
+   ノードはランク制（maxRank>1、1ランク=1pt、効果はランク倍）。
+   セーブ上の wheel は {ノードID: ランク} 形式。 */
 function wheelNode(id,ring,sector,col,name,desc,effects){
-  return {id,ring,sector:sector||"",col:col||"",name,desc,effects:effects||{},cost:ring===1?1:ring===2?2:ring===3?3:4};
+  return {id,ring,sector:sector||"",col:col||"",name,desc,effects:effects||{},cost:1,maxRank:1,tier:ring===4?"keystone":ring===3?"notable":"travel",x:0,y:0,links:[],start:false};
 }
 const JOB_WHEELS={
   melee:{sectors:{a:"連撃",b:"鉄壁",c:"疾走"},nodes:[
@@ -2677,8 +2725,347 @@ const JOB_WHEELS={
     wheelNode("c_key",4,"c","","農具の達人","近接ダメージ +10%・近接射程 +4",{meleeDamageMultiplier:1.1,meleeRangeBonus:4})
   ]}
 };
-const WHEEL_ADD_KEYS=["maxHpBonus","maxMpBonus","backpackCapacityBonus","weightCapacityBonus","potionStackBonus","ammoStackBonus","aimConeBonus","zoneDurationAdd","decoyDurationAdd","petMaxHpBonus","defenseUpReductionBonus","meleeRangeBonus","buffDurationAdd","moveBuffDurationAdd","revealSpeedAdd","lockedLootBonus","throwableSaveChance","lockpickChance","weightPenaltyRelief","seedChanceBonus"];
-const WHEEL_MULT_KEYS=["speedMultiplier","meleeDamageMultiplier","firearmDamageMultiplier","damageTakenMultiplier","lowHpDamageTakenMultiplier","dotTakenMultiplier","contaminationMultiplier","detectionGainMultiplier","noiseMultiplier","reloadMultiplier","spreadMultiplier","meleeSpecialCdMultiplier","healMultiplier","spellHealMultiplier","spellPowerMultiplier","mpRegenMultiplier","castTimeMultiplier","behaviorMpMultiplier","burnDamageMultiplier","zoneRadiusMultiplier","petAttackMultiplier","petAttackIntervalMultiplier","petMoveSpeedMultiplier","petTrackingRangeMultiplier","petDamageTakenMultiplier","unseenDamageMultiplier","firearmWeightMultiplier"];
+/* ===== S3b: ホイールグラフ生成 =====
+   旧21ノードに座標・接続・ランクを割り当て、その外側へ生成クラスタを
+   決定的（シード固定）に展開する。生成はロード毎に同じ結果になるため、
+   セーブには {ノードID: ランク} だけを保存すればよい。 */
+const WHEEL_SECTOR_ANGLES={a:-90,b:30,c:150};
+const WHEEL_KEY_LABEL={maxHpBonus:"最大HP",maxMpBonus:"最大MP",backpackCapacityBonus:"バッグ容量",weightCapacityBonus:"重量上限",potionStackBonus:"薬スタック上限",ammoStackBonus:"弾薬スタック上限",aimConeBonus:"照準アシスト範囲",zoneDurationAdd:"ゾーン持続",decoyDurationAdd:"デコイ持続",petMaxHpBonus:"ペット最大HP",defenseUpReductionBonus:"防御バフ軽減",meleeRangeBonus:"近接リーチ",buffDurationAdd:"バフ持続",moveBuffDurationAdd:"移動バフ持続",revealSpeedAdd:"調査速度",lockedLootBonus:"追加戦利品率",throwableSaveChance:"投擲の節約",lockpickChance:"鍵の節約",weightPenaltyRelief:"重量ペナルティ軽減",seedChanceBonus:"種の入手率",gatherBonus:"採取ボーナス",speedMultiplier:"移動速度",meleeDamageMultiplier:"近接ダメージ",firearmDamageMultiplier:"銃器ダメージ",damageTakenMultiplier:"被ダメージ",lowHpDamageTakenMultiplier:"瀕死時の被ダメージ",dotTakenMultiplier:"毒・燃焼被ダメージ",contaminationMultiplier:"汚染ダメージ",detectionGainMultiplier:"検知の溜まり",noiseMultiplier:"発砲音",reloadMultiplier:"リロード時間",spreadMultiplier:"拡散",meleeSpecialCdMultiplier:"必殺技クールダウン",healMultiplier:"回復量",spellHealMultiplier:"回復魔法の回復量",spellPowerMultiplier:"魔法威力",mpRegenMultiplier:"MP自然回復",castTimeMultiplier:"詠唱時間",behaviorMpMultiplier:"行動パーツMP",burnDamageMultiplier:"燃焼ダメージ",zoneRadiusMultiplier:"ゾーン半径",petAttackMultiplier:"ペットの攻撃力",petAttackIntervalMultiplier:"ペットの攻撃間隔",petMoveSpeedMultiplier:"ペットの移動速度",petTrackingRangeMultiplier:"ペットの索敵範囲",petDamageTakenMultiplier:"ペットの被ダメージ",unseenDamageMultiplier:"未検知ダメージ",firearmWeightMultiplier:"銃器の重さ",craftCostMultiplier:"クラフトコスト",ammoCraftCostMultiplier:"弾薬クラフトコスト",craftBatchMultiplier:"クラフト生産数",ammoBatchMultiplier:"弾薬生産数",throwableDamageMultiplier:"投擲ダメージ",spellMpCostMultiplier:"呪文MPコスト"};
+const WHEEL_TRAVEL_ADD={maxHpBonus:2,maxMpBonus:4,backpackCapacityBonus:1,weightCapacityBonus:1,petMaxHpBonus:4,meleeRangeBonus:1,revealSpeedAdd:.05,lockedLootBonus:.02,seedChanceBonus:.03,gatherBonus:.03,defenseUpReductionBonus:1,buffDurationAdd:.05,moveBuffDurationAdd:.05,aimConeBonus:.005,zoneDurationAdd:200,decoyDurationAdd:400,ammoStackBonus:5,weightPenaltyRelief:.05,throwableSaveChance:.05,lockpickChance:.05};
+const WHEEL_TRAVEL_MULT={speedMultiplier:1.01,damageTakenMultiplier:.99,detectionGainMultiplier:.99,healMultiplier:1.02,spellHealMultiplier:1.02,meleeDamageMultiplier:1.02,firearmDamageMultiplier:1.02,spellPowerMultiplier:1.02,petAttackMultiplier:1.02,petMoveSpeedMultiplier:1.01,petTrackingRangeMultiplier:1.03,unseenDamageMultiplier:1.02,reloadMultiplier:.99,castTimeMultiplier:.99,behaviorMpMultiplier:.99,meleeSpecialCdMultiplier:.99,petAttackIntervalMultiplier:.99,petDamageTakenMultiplier:.99,dotTakenMultiplier:.99,contaminationMultiplier:.99,noiseMultiplier:.98,burnDamageMultiplier:1.03,zoneRadiusMultiplier:1.02,mpRegenMultiplier:1.08,lowHpDamageTakenMultiplier:.99,spreadMultiplier:.99,firearmWeightMultiplier:.99,craftCostMultiplier:.99,ammoCraftCostMultiplier:.99,spellMpCostMultiplier:.99,craftBatchMultiplier:1.02,ammoBatchMultiplier:1.02,throwableDamageMultiplier:1.02};
+const WHEEL_GENERIC_KEYS=["maxHpBonus","maxMpBonus","backpackCapacityBonus","weightCapacityBonus","speedMultiplier","damageTakenMultiplier","healMultiplier"];
+function wheelTravelValue(key){
+  if(WHEEL_TRAVEL_ADD[key]!==undefined)return WHEEL_TRAVEL_ADD[key];
+  if(WHEEL_TRAVEL_MULT[key]!==undefined)return WHEEL_TRAVEL_MULT[key];
+  return undefined;
+}
+function wheelIsMultKey(key){
+  return WHEEL_TRAVEL_MULT[key]!==undefined;
+}
+function wheelFmtValue(v){
+  return String(Math.round(v*100)/100);
+}
+function wheelEffectDesc(effects,maxRank){
+  const parts=[];
+  for(const [k,v] of Object.entries(effects||{})){
+    const label=WHEEL_KEY_LABEL[k]||k;
+    if(typeof v==="boolean"){parts.push(label);continue;}
+    if(wheelIsMultKey(k)){
+      const pct=Math.round(Math.abs(v-1)*1000)/10;
+      parts.push(label+" "+(v>1?"+":"−")+pct+"%");
+    }else{
+      parts.push(label+" +"+wheelFmtValue(v)+((k==="zoneDurationAdd"||k==="decoyDurationAdd")?"ms":""));
+    }
+  }
+  return parts.join("・")+((maxRank||1)>1?"（1ランク毎）":"");
+}
+function wheelHashSeed(text){
+  let h=2166136261;
+  for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619);}
+  return h>>>0;
+}
+function wheelRng(seed){
+  let a=seed>>>0;
+  return function(){
+    a=(a+0x6D2B79F5)>>>0;
+    let t=a;
+    t=Math.imul(t^(t>>>15),t|1);
+    t^=t+Math.imul(t^(t>>>7),t|61);
+    return ((t^(t>>>14))>>>0)/4294967296;
+  };
+}
+function wheelPolar(angleDeg,radius){
+  const rad=angleDeg*Math.PI/180;
+  return {x:Math.round(radius*Math.cos(rad)),y:Math.round(radius*Math.sin(rad))};
+}
+/* ランク化の対象外（上限・確率・時間など、線形に積むと壊れるADDキー） */
+const WHEEL_RANK_EXCLUDED_ADD=new Set(["potionStackBonus","ammoStackBonus","aimConeBonus","zoneDurationAdd","decoyDurationAdd","throwableSaveChance","lockpickChance","weightPenaltyRelief"]);
+function wheelInnerRankable(node){
+  if(!node||node.ring===4)return false;
+  const entries=Object.entries(node.effects||{});
+  if(!entries.length)return false;
+  for(const [k,v] of entries){
+    if(typeof v==="boolean")return false;
+    if(WHEEL_RANK_EXCLUDED_ADD.has(k))return false;
+  }
+  return true;
+}
+function buildJobWheelGraph(classId,def){
+  const rand=wheelRng(wheelHashSeed("efr-wheel:"+classId));
+  const nodes=def.nodes;
+  const byId=new Map(nodes.map(n=>[n.id,n]));
+  const link=(a,b)=>{
+    const na=byId.get(a),nb=byId.get(b);
+    if(!na||!nb||a===b)return;
+    if(!na.links.includes(b))na.links.push(b);
+    if(!nb.links.includes(a))nb.links.push(a);
+  };
+  /* --- 開始領域（旧21ノード）: 座標・接続・ランク --- */
+  const innerAt=(ring,sector,col)=>nodes.find(n=>n.ring===ring&&n.sector===sector&&n.col===col);
+  const keystoneOf=sector=>nodes.find(n=>n.ring===4&&n.sector===sector);
+  const angleOf=n=>{
+    const c=WHEEL_SECTOR_ANGLES[n.sector||"a"];
+    return n.ring===4?c:c+(n.col==="b"?16:-16);
+  };
+  for(const n of nodes){
+    const radius=n.ring===1?110:n.ring===2?185:n.ring===3?260:305;
+    const p=wheelPolar(angleOf(n),radius);
+    n.x=p.x;n.y=p.y;
+    n.maxRank=wheelInnerRankable(n)?5:1;
+  }
+  const ring1Sorted=[...nodes.filter(n=>n.ring===1)].sort((a,b)=>angleOf(a)-angleOf(b));
+  ring1Sorted.forEach((n,i)=>{
+    n.start=true;
+    const next=ring1Sorted[(i+1)%ring1Sorted.length];
+    link(n.id,next.id);
+    const up=innerAt(2,n.sector,n.col);
+    if(up)link(n.id,up.id);
+  });
+  for(const sector of ["a","b","c"]){
+    for(const col of ["a","b"]){
+      const other=col==="a"?"b":"a";
+      const n2=innerAt(2,sector,col),n3=innerAt(3,sector,col);
+      const n2o=innerAt(2,sector,other),n3o=innerAt(3,sector,other);
+      const key=keystoneOf(sector);
+      if(n2&&n3)link(n2.id,n3.id);
+      if(n2&&n2o)link(n2.id,n2o.id);
+      if(n3&&n3o)link(n3.id,n3o.id);
+      if(n3&&key)link(n3.id,key.id);
+    }
+  }
+  /* --- テーマプール（方向の色） --- */
+  const themeKeys=sector=>{
+    const set=new Set();
+    for(const n of nodes){
+      if(n.sector!==sector||n.ring<2)continue;
+      for(const [k,v] of Object.entries(n.effects||{})){
+        if(typeof v==="number"&&wheelTravelValue(k)!==undefined)set.add(k);
+      }
+    }
+    return [...set];
+  };
+  const strongValue=key=>{
+    let best=undefined;
+    for(const n of def.nodes){
+      const v=n.effects?.[key];
+      if(typeof v!=="number")continue;
+      if(best===undefined){best=v;continue;}
+      if(wheelIsMultKey(key)){
+        if(Math.abs(Math.log(v))>Math.abs(Math.log(best)))best=v;
+      }else if(v>best)best=v;
+    }
+    return best;
+  };
+  const themes={a:themeKeys("a"),b:themeKeys("b"),c:themeKeys("c")};
+  const allThemeKeys=[...new Set([...themes.a,...themes.b,...themes.c])];
+  /* ブリード（他方向・汎用・経済の混入）は、その方向自身のテーマキー
+     を含まないプールから引く。テーマと重なる汎用キーを混ぜると
+     純度が水増しされるため、ここで必ず除外する。 */
+  const bleedPoolFor=sector=>[
+    ...WHEEL_GENERIC_KEYS.filter(k=>!themes[sector].includes(k)),
+    ...allThemeKeys.filter(k=>!themes[sector].includes(k)),
+    "craftCostMultiplier","craftBatchMultiplier"
+  ];
+  const addGenNode=(id,sector,x,y,tier,effects,maxRank,name)=>{
+    const node={id,ring:0,sector:sector||"",col:"",name:name||(WHEEL_KEY_LABEL[Object.keys(effects)[0]]||id),desc:wheelEffectDesc(effects,maxRank),effects,cost:1,maxRank:maxRank||1,tier:tier||"travel",x,y,links:[],start:false};
+    nodes.push(node);
+    byId.set(id,node);
+    return node;
+  };
+  const radiusAtDepth=d=>300+(d-4)*40;
+  /* --- セクター方向チェーン（深度5〜25）＋塊クラスタ --- */
+  const chainId={};
+  const NOTABLE_DEPTHS=new Set([8,13,18,23]);
+  const travelRankFor=d=>d<=12?5:d<=19?8:10;
+  for(const sector of ["a","b","c"]){
+    const center=WHEEL_SECTOR_ANGLES[sector];
+    const theme=themes[sector].length?themes[sector]:WHEEL_GENERIC_KEYS;
+    const bleed=bleedPoolFor(sector);
+    const keystone=keystoneOf(sector);
+    /* まず座標だけ決め、効果は後で割り当てる。ブリード（他方向・
+       汎用・経済の混入）は確率抽選だと重み付きブレが大きく純度が
+       安定しないため、方向ごとにポイント量のクォータで配分する
+       （浅い側に寄せ、奥ほどテーマ色が濃くなる）。 */
+    const descs=[];
+    [-13,13].forEach((offset,ci)=>{
+      for(let d=5;d<=25;d++){
+        const angle=center+offset+(rand()*5-2.5);
+        const p=wheelPolar(angle,radiusAtDepth(d));
+        const id=sector+"c"+ci+"_"+d;
+        chainId[sector+":"+ci+":"+d]=id;
+        descs.push({id,x:p.x,y:p.y,d,ci,
+          tier:d===25?"keystone":NOTABLE_DEPTHS.has(d)?"notable":"travel",
+          rank:d===25?1:NOTABLE_DEPTHS.has(d)?5:travelRankFor(d),
+          bleed:false});
+      }
+    });
+    [-24,24].forEach((offset,mi)=>{
+      for(let d=13;d<=18;d++){
+        const angle=center+offset+(rand()*4-2);
+        const p=wheelPolar(angle,radiusAtDepth(d));
+        descs.push({id:sector+"blob"+mi+"_"+d,x:p.x,y:p.y,d,mi,tier:"travel",rank:10,bleed:false,blob:true});
+      }
+    });
+    const assignBleed=(group,share)=>{
+      const total=group.reduce((s,n)=>s+n.rank,0);
+      const quota=Math.round(total*share);
+      const scored=group.map(n=>({n,score:rand()+n.d*.02})).sort((a,b)=>a.score-b.score);
+      let acc=0;
+      for(const {n} of scored){
+        if(acc>=quota)break;
+        n.bleed=true;
+        acc+=n.rank;
+      }
+    };
+    assignBleed(descs.filter(n=>n.tier==="travel"&&!n.blob),.30);
+    assignBleed(descs.filter(n=>n.tier==="travel"&&n.blob),.30);
+    assignBleed(descs.filter(n=>n.tier==="notable"),.25);
+    const keyFor=n=>{
+      const pool=n.bleed?bleed:theme;
+      return pool[Math.floor(rand()*pool.length)];
+    };
+    for(const n of descs){
+      if(n.tier==="keystone"){
+        const prominence=k=>{
+          const v=strongValue(k);
+          if(v===undefined)return 0;
+          return wheelIsMultKey(k)?Math.abs(Math.log(v))*50:v;
+        };
+        const sorted=[...theme].sort((x,y)=>prominence(y)-prominence(x));
+        const pk=sorted[0]||theme[0];
+        const sk=sorted.find(k=>k!==pk);
+        const effects={};
+        const pv=strongValue(pk);
+        if(pv!==undefined)effects[pk]=wheelIsMultKey(pk)?Math.round(Math.pow(pv,1.5)*1000)/1000:Math.round(pv*1.5*100)/100;
+        if(sk){
+          const sv=strongValue(sk);
+          if(sv!==undefined)effects[sk]=sv;
+        }
+        addGenNode(n.id,sector,n.x,n.y,"keystone",effects,1,(def.sectors?.[sector]||sector)+"の極致");
+      }else if(n.tier==="notable"){
+        const k=keyFor(n);
+        const sv=strongValue(k);
+        const effects={};
+        effects[k]=sv!==undefined?sv:wheelTravelValue(k);
+        addGenNode(n.id,sector,n.x,n.y,"notable",effects,5,"大いなる"+(WHEEL_KEY_LABEL[k]||k));
+      }else{
+        const k=keyFor(n);
+        const effects={};
+        effects[k]=wheelTravelValue(k);
+        addGenNode(n.id,sector,n.x,n.y,"travel",effects,n.rank);
+      }
+    }
+    [-13,13].forEach((offset,ci)=>{
+      const colLetter=ci===0?"a":"b";
+      const head=innerAt(3,sector,colLetter);
+      let prevId=head?head.id:null;
+      for(let d=5;d<=25;d++){
+        const id=sector+"c"+ci+"_"+d;
+        if(prevId)link(prevId,id);
+        if(d===5&&keystone)link(keystone.id,id);
+        prevId=id;
+      }
+    });
+    for(const d of [8,12,16,20,24]){
+      link(chainId[sector+":0:"+d],chainId[sector+":1:"+d]);
+    }
+    /* 塊クラスタの接続 */
+    [-24,24].forEach((offset,mi)=>{
+      let prevId=null;
+      for(let d=13;d<=18;d++){
+        const id=sector+"blob"+mi+"_"+d;
+        if(prevId)link(prevId,id);
+        const chainNode=chainId[sector+":"+(mi===0?0:1)+":"+d];
+        if(chainNode)link(chainNode,id);
+        prevId=id;
+      }
+    });
+    link(sector+"blob0_15",sector+"blob1_15");
+  }
+  /* --- 汎用ウェッジ（方向に属さない自由枠） --- */
+  const ring1ByAngle=ring1Sorted.map(n=>({id:n.id,angle:((angleOf(n)%360)+360)%360}));
+  const nearestRing1=(angleDeg,count)=>{
+    const a=((angleDeg%360)+360)%360;
+    return [...ring1ByAngle].sort((x,y)=>{
+      const dx=Math.min(Math.abs(x.angle-a),360-Math.abs(x.angle-a));
+      const dy=Math.min(Math.abs(y.angle-a),360-Math.abs(y.angle-a));
+      return dx-dy;
+    }).slice(0,count).map(e=>e.id);
+  };
+  [-30,210].forEach((wedge,wi)=>{
+    let prevId=null;
+    for(let i=0;i<10;i++){
+      const angle=wedge+(rand()*6-3);
+      const p=wheelPolar(angle,200+i*40);
+      const k=WHEEL_GENERIC_KEYS[Math.floor(rand()*WHEEL_GENERIC_KEYS.length)];
+      const effects={};
+      effects[k]=wheelTravelValue(k);
+      const id="gen"+wi+"_"+i;
+      addGenNode(id,"",p.x,p.y,"travel",effects,5);
+      if(prevId)link(prevId,id);
+      prevId=id;
+    }
+    for(const rid of nearestRing1(wedge,2))link(rid,"gen"+wi+"_0");
+  });
+  /* --- 経済クラスタ（90°方向のチェーン） --- */
+  const ecoSpecs=(()=>{
+    const C={effects:{craftCostMultiplier:.97},maxRank:5};
+    const B={effects:{craftBatchMultiplier:1.06},maxRank:5};
+    const C2={effects:{craftCostMultiplier:.96},maxRank:5};
+    const B2={effects:{craftBatchMultiplier:1.08},maxRank:5};
+    let mid,note;
+    if(classId==="gunner"){
+      mid=[{effects:{ammoCraftCostMultiplier:.96},maxRank:5},{effects:{ammoBatchMultiplier:1.08},maxRank:5}];
+      note={effects:{ammoBatchMultiplier:1.25,ammoCraftCostMultiplier:.9},maxRank:1};
+    }else if(classId==="alchemist"){
+      mid=[{effects:{throwableDamageMultiplier:1.05},maxRank:5},{effects:{throwableDamageMultiplier:1.05},maxRank:5}];
+      note={effects:{craftCostMultiplier:.92,throwableDamageMultiplier:1.15},maxRank:1};
+    }else if(classId==="mage"){
+      mid=[{effects:{spellMpCostMultiplier:.97},maxRank:5},{effects:{spellMpCostMultiplier:.96},maxRank:5}];
+      note={effects:{spellMpCostMultiplier:.9},maxRank:1};
+    }else{
+      mid=[C2,B2];
+      note={effects:{craftCostMultiplier:.92,craftBatchMultiplier:1.2},maxRank:1};
+    }
+    return [C,B,mid[0],C,B2,mid[1],C,B,note,C2,B,C,B2,mid[0],C];
+  })();
+  {
+    let prevId=null;
+    ecoSpecs.forEach((spec,i)=>{
+      const d=6+i;
+      const angle=90+(rand()*6-3);
+      const p=wheelPolar(angle,radiusAtDepth(d));
+      const id="eco_"+i;
+      addGenNode(id,"",p.x,p.y,spec.maxRank===1?"notable":"travel",spec.effects,spec.maxRank);
+      if(prevId)link(prevId,id);
+      prevId=id;
+    });
+    const bIn=innerAt(2,"b","b"),cIn=innerAt(2,"c","a");
+    if(bIn)link(bIn.id,"eco_0");
+    if(cIn)link(cIn.id,"eco_0");
+  }
+  /* --- 橋ノード（方向の境界で隣方向とつながる） --- */
+  [[-30,"a","b"],[90,"b","c"],[210,"c","a"]].forEach(([bisector,s1,s2],bi)=>{
+    for(const d of [11,19]){
+      const p=wheelPolar(bisector+(rand()*4-2),radiusAtDepth(d));
+      const pool=rand()<.5?themes[s1]:themes[s2];
+      const k=(pool&&pool.length?pool:WHEEL_GENERIC_KEYS)[Math.floor(rand()*(pool&&pool.length?pool.length:WHEEL_GENERIC_KEYS.length))];
+      const effects={};
+      effects[k]=wheelTravelValue(k);
+      const id="br"+bi+"_"+d;
+      addGenNode(id,"",p.x,p.y,"travel",effects,5);
+      const near1=chainId[s1+":1:"+d];
+      const near2=chainId[s2+":0:"+d];
+      if(near1)link(near1,id);
+      if(near2)link(near2,id);
+    }
+  });
+}
+for(const classId of Object.keys(JOB_WHEELS)){
+  buildJobWheelGraph(classId,JOB_WHEELS[classId]);
+}
+const WHEEL_ADD_KEYS=["maxHpBonus","maxMpBonus","backpackCapacityBonus","weightCapacityBonus","potionStackBonus","ammoStackBonus","aimConeBonus","zoneDurationAdd","decoyDurationAdd","petMaxHpBonus","defenseUpReductionBonus","meleeRangeBonus","buffDurationAdd","moveBuffDurationAdd","revealSpeedAdd","lockedLootBonus","throwableSaveChance","lockpickChance","weightPenaltyRelief","seedChanceBonus","gatherBonus"];
+const WHEEL_MULT_KEYS=["speedMultiplier","meleeDamageMultiplier","firearmDamageMultiplier","damageTakenMultiplier","lowHpDamageTakenMultiplier","dotTakenMultiplier","contaminationMultiplier","detectionGainMultiplier","noiseMultiplier","reloadMultiplier","spreadMultiplier","meleeSpecialCdMultiplier","healMultiplier","spellHealMultiplier","spellPowerMultiplier","mpRegenMultiplier","castTimeMultiplier","behaviorMpMultiplier","burnDamageMultiplier","zoneRadiusMultiplier","petAttackMultiplier","petAttackIntervalMultiplier","petMoveSpeedMultiplier","petTrackingRangeMultiplier","petDamageTakenMultiplier","unseenDamageMultiplier","firearmWeightMultiplier","craftCostMultiplier","ammoCraftCostMultiplier","craftBatchMultiplier","ammoBatchMultiplier","throwableDamageMultiplier","spellMpCostMultiplier"];
 const WHEEL_FLAG_KEYS=["molotovIgnite","undyingElixir","smokeScreen","meleeChain","detectionFreezeOnSpecial","meteorMastery","supportAura","petReviveOnce","extractPetBonus"];
 function defaultWheelEffects(){
   const fx={};
@@ -2688,56 +3075,96 @@ function defaultWheelEffects(){
   return fx;
 }
 let wheelFxCache={key:"",fx:null};
+function wheelRankOf(job,nodeId){
+  const v=job?.wheel?.[nodeId];
+  if(v===true)return 1;
+  const n=Math.floor(Number(v)||0);
+  return n>0?n:0;
+}
 function jobWheelEffects(classId){
   const id=JOB_IDS.includes(classId)?classId:(save?.player?.classId||"melee");
   const wheel=save?.player?.jobs?.[id]?.wheel||{};
-  const cacheKey=id+"|"+Object.keys(wheel).filter(k=>wheel[k]).sort().join(",");
+  const cacheKey=id+"|"+Object.entries(wheel).filter(([,v])=>v).map(([k,v])=>k+":"+wheelRankOf({wheel},k)).sort().join(",");
   if(wheelFxCache.key===cacheKey&&wheelFxCache.fx)return wheelFxCache.fx;
   const fx=defaultWheelEffects();
   const def=JOB_WHEELS[id];
   if(def){
     for(const node of def.nodes){
-      if(!wheel[node.id]||!node.effects)continue;
+      const rank=wheelRankOf({wheel},node.id);
+      if(!rank||!node.effects)continue;
+      const r=Math.min(rank,node.maxRank||1);
       for(const [k,v] of Object.entries(node.effects)){
         if(typeof v==="boolean"){if(v)fx[k]=true;}
-        else if(WHEEL_MULT_KEYS.includes(k))fx[k]=(fx[k]??1)*v;
-        else fx[k]=(fx[k]??0)+v;
+        else if(WHEEL_MULT_KEYS.includes(k))fx[k]=(fx[k]??1)*Math.pow(v,r);
+        else fx[k]=(fx[k]??0)+v*r;
       }
     }
   }
+  /* 乗算スタッキングの安全弁（監査F所見：拡大前に上限／下限を入れる） */
   fx.throwableSaveChance=Math.min(0.6,fx.throwableSaveChance);
   fx.lockpickChance=Math.min(0.6,fx.lockpickChance);
   fx.weightPenaltyRelief=Math.min(0.85,fx.weightPenaltyRelief);
+  fx.damageTakenMultiplier=Math.max(0.6,fx.damageTakenMultiplier);
+  fx.lowHpDamageTakenMultiplier=Math.max(0.5,fx.lowHpDamageTakenMultiplier);
+  fx.petDamageTakenMultiplier=Math.max(0.5,fx.petDamageTakenMultiplier);
+  fx.dotTakenMultiplier=Math.max(0.4,fx.dotTakenMultiplier);
+  fx.contaminationMultiplier=Math.max(0.4,fx.contaminationMultiplier);
+  fx.detectionGainMultiplier=Math.max(0.35,fx.detectionGainMultiplier);
+  fx.noiseMultiplier=Math.max(0.3,fx.noiseMultiplier);
+  fx.castTimeMultiplier=Math.max(0.4,fx.castTimeMultiplier);
+  fx.reloadMultiplier=Math.max(0.4,fx.reloadMultiplier);
+  fx.behaviorMpMultiplier=Math.max(0.4,fx.behaviorMpMultiplier);
+  fx.meleeSpecialCdMultiplier=Math.max(0.4,fx.meleeSpecialCdMultiplier);
+  fx.petAttackIntervalMultiplier=Math.max(0.4,fx.petAttackIntervalMultiplier);
+  fx.spreadMultiplier=Math.max(0.4,fx.spreadMultiplier);
+  fx.firearmWeightMultiplier=Math.max(0.4,fx.firearmWeightMultiplier);
+  fx.mpRegenMultiplier=Math.min(4,fx.mpRegenMultiplier);
+  fx.speedMultiplier=Math.min(1.3,fx.speedMultiplier);
+  fx.healMultiplier=Math.min(2.5,fx.healMultiplier);
+  fx.spellHealMultiplier=Math.min(2.5,fx.spellHealMultiplier);
+  fx.meleeDamageMultiplier=Math.min(3,fx.meleeDamageMultiplier);
+  fx.firearmDamageMultiplier=Math.min(3,fx.firearmDamageMultiplier);
+  fx.spellPowerMultiplier=Math.min(3,fx.spellPowerMultiplier);
+  fx.petAttackMultiplier=Math.min(3,fx.petAttackMultiplier);
+  fx.unseenDamageMultiplier=Math.min(3,fx.unseenDamageMultiplier);
+  fx.burnDamageMultiplier=Math.min(2.5,fx.burnDamageMultiplier);
+  fx.zoneRadiusMultiplier=Math.min(2.5,fx.zoneRadiusMultiplier);
+  fx.craftCostMultiplier=Math.max(0.5,fx.craftCostMultiplier);
+  fx.ammoCraftCostMultiplier=Math.max(0.5,fx.ammoCraftCostMultiplier);
+  fx.spellMpCostMultiplier=Math.max(0.5,fx.spellMpCostMultiplier);
+  fx.craftBatchMultiplier=Math.min(3,fx.craftBatchMultiplier);
+  fx.ammoBatchMultiplier=Math.min(3,fx.ammoBatchMultiplier);
+  fx.throwableDamageMultiplier=Math.min(3,fx.throwableDamageMultiplier);
   wheelFxCache={key:cacheKey,fx};
   return fx;
 }
 function jobNodeById(classId,nodeId){
   return JOB_WHEELS[classId]?.nodes.find(n=>n.id===nodeId)||null;
 }
+/* グラフの隣接リスト（ハブのエッジ描画用に prereqs 名で互換を保つ） */
 function jobNodePrereqs(classId,node){
-  if(!node||node.ring<=1)return [];
-  const def=JOB_WHEELS[classId];
-  if(!def)return [];
-  if(node.ring===4)return def.nodes.filter(n=>n.ring===3&&n.sector===node.sector).map(n=>n.id);
-  const prev=def.nodes.find(n=>n.ring===node.ring-1&&n.sector===node.sector&&n.col===node.col);
-  return prev?[prev.id]:[];
+  if(!node)return [];
+  return Array.isArray(node.links)?[...node.links]:[];
 }
 function canTakeJobNode(classId,nodeId){
   const job=save?.player?.jobs?.[classId];
   const node=jobNodeById(classId,nodeId);
   if(!job||!node)return {ok:false,reason:"invalid"};
-  if(job.wheel?.[nodeId])return {ok:false,reason:"owned"};
-  for(const pre of jobNodePrereqs(classId,node))if(!job.wheel?.[pre])return {ok:false,reason:"prereq"};
-  if((Number(job.points)||0)<node.cost)return {ok:false,reason:"points"};
+  const rank=wheelRankOf(job,nodeId);
+  if(rank>=(node.maxRank||1))return {ok:false,reason:"maxrank"};
+  if(rank===0){
+    const connected=node.start||(node.links||[]).some(id=>wheelRankOf(job,id)>0);
+    if(!connected)return {ok:false,reason:"prereq"};
+  }
+  if((Number(job.points)||0)<1)return {ok:false,reason:"points"};
   return {ok:true};
 }
 function takeJobNode(classId,nodeId){
   if(!canTakeJobNode(classId,nodeId).ok)return false;
   const job=save.player.jobs[classId];
-  const node=jobNodeById(classId,nodeId);
   if(!job.wheel||typeof job.wheel!=="object")job.wheel={};
-  job.wheel[nodeId]=true;
-  job.points=Math.max(0,(Number(job.points)||0)-node.cost);
+  job.wheel[nodeId]=wheelRankOf(job,nodeId)+1;
+  job.points=Math.max(0,(Number(job.points)||0)-1);
   syncJobMirror();
   persist();
   return true;
@@ -2756,12 +3183,12 @@ function respecJobWheel(classId){
   if(!job||!job.wheel)return false;
   const def=JOB_WHEELS[classId];
   if(!def)return false;
-  const owned=def.nodes.filter(n=>job.wheel[n.id]);
+  const owned=def.nodes.filter(n=>wheelRankOf(job,n.id)>0);
   if(!owned.length)return false;
   const cost=respecCostForJob(classId);
   if((Number(save.currency)||0)<cost)return false;
   let refund=0;
-  for(const n of owned)refund+=n.cost;
+  for(const n of owned)refund+=wheelRankOf(job,n.id);
   save.currency=(Number(save.currency)||0)-cost;
   job.points=(Number(job.points)||0)+refund;
   job.wheel={};
@@ -7435,7 +7862,7 @@ function applyThrowableEffect(item){
     pendingExplosions.push({
       x,y,
       r:80,
-      damage:Math.max(1,Number(item.damage)||90),
+      damage:Math.max(1,Math.round((Number(item.damage)||90)*(jobWheelEffects().throwableDamageMultiplier||1))),
       at:performance.now()+600
     });
     logMessage(item.name+"を投げた");
@@ -7451,7 +7878,7 @@ function applyThrowableEffect(item){
       for(const enemy of enemies){
         if(!enemy||enemy.dead)continue;
         if(Math.hypot(enemy.x-p.x,enemy.y-p.y)>zoneR)continue;
-        resolveEnemyDamage(enemy,20);
+        resolveEnemyDamage(enemy,Math.max(1,Math.round(20*(wheelFx.throwableDamageMultiplier||1))));
         enemy.burnTimer=Math.max(Number(enemy.burnTimer||0),2);
         enemy.burnDamage=Math.round(6*wheelFx.burnDamageMultiplier);
         enemy.burnTick=.5;
@@ -7566,7 +7993,7 @@ function updateThrowables(){
         if(!enemy||enemy.dead)continue;
         if(Math.hypot(enemy.x-zone.x,enemy.y-zone.y)>zone.r)continue;
         enemy.poisonTimer=Math.max(Number(enemy.poisonTimer||0),2.2);
-        enemy.poisonDamage=5;
+        enemy.poisonDamage=Math.max(1,Math.round(5*(jobWheelEffects().throwableDamageMultiplier||1)));
       }
     }
   }
@@ -14735,6 +15162,8 @@ window.EFRGame={
   JOB_WHEELS,
   jobWheelEffects,
   jobNodeById,
+  wheelRankOf,
+  migrateWheelGraphV1,
   jobNodePrereqs,
   canTakeJobNode,
   takeJobNode,
