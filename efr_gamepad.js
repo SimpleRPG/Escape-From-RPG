@@ -998,7 +998,7 @@
         kind: "list",
         elements: () => [
           ...document.querySelectorAll(
-            "#lootContents .lootItem.efrLootTappable"
+            "#lootContents .efrSlotItem.efrLootTappable"
           )
         ],
         keyOf: el => el.dataset.lootIndex

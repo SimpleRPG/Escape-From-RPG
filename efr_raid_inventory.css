@@ -1070,11 +1070,13 @@ button:active{
 /* ドラッグ対象タイルはスクロールと競合させない */
 #inventoryPanel .efrSlotItem,
 #inventoryPanel .equipmentSlot,
-#lootContents .lootItem{
+#lootContents .lootItem,
+#lootContents .efrSlotItem{
   touch-action:none;
 }
 
-#lootContents .lootItem.efrSelected{
+#lootContents .lootItem.efrSelected,
+#lootContents .efrSlotItem.efrSelected{
   outline:2px solid rgba(216,162,58,.82);
   outline-offset:-2px;
   box-shadow:0 0 0 1px rgba(216,162,58,.20) inset;
@@ -2627,4 +2629,21 @@ button:active{
 .raidInspectBag .raidInspectSectionHead{
   flex-wrap:wrap;
   row-gap:2px;
+}
+
+/* 分割スクロール（2026-12-10、きりあ確定）:
+   両面のある画面ではタブで片側を隠さず、上＝相手（装備＋中身）、
+   下＝自分のバッグを同時に見せながら移動できるようにする。
+   ルート側のグリッド／装備帯は領域内で独立にスクロールする
+   （ルートグリッドの overflow:hidden を auto に上書き）。
+   自分のバッグ側はアスペクト比で全マスが常時見える設計の
+   ため、潰れる上限は付けない。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidContainerGridArea.efrLootGrid{
+  overflow-y:auto;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidLootGearGridArea{
+  max-height:20vh;
+  max-height:20dvh;
 }

@@ -6329,6 +6329,8 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 /* ルートのタップ回収（2026-11-17） */
 .lootItem.efrLootTappable{cursor:pointer}
 .lootItem.efrLootTappable:active{filter:brightness(1.25)}
+.efrSlotItem.efrLootTappable{cursor:pointer}
+.efrSlotItem.efrLootTappable:active{filter:brightness(1.25)}
 
 /* 自動回収の設定（2026-11-17） */
 .lootAutoCollectEditor{padding:8px;background:#141a21;border:1px solid #333d49;border-radius:10px;margin-bottom:8px}
@@ -6659,6 +6661,50 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
   font-size:12px;
 }
 
+/* 詳細バー（段4）: 選択中アイテムの情報と操作をパネル下端に
+ * 集約する。グリッドがスクロールしても操作ゾーンが親指の
+ * 届く位置に残るよう sticky で下端へ張り付ける。 */
+.loadoutDetailBar{
+  position:sticky;
+  bottom:0;
+  z-index:5;
+  margin-top:8px;
+  background:var(--efr-bg-2);
+  border:1px solid var(--efr-panel);
+  border-radius:10px;
+  padding:8px 10px;
+}
+
+.loadoutDetailBar[hidden]{
+  display:none;
+}
+
+.loadoutDetailHead{
+  display:flex;
+  gap:8px;
+  align-items:baseline;
+  flex-wrap:wrap;
+  font-size:12px;
+  color:var(--efr-muted);
+}
+
+.loadoutDetailHead strong{
+  color:#fff;
+  font-size:13px;
+}
+
+.loadoutDetailActions{
+  display:flex;
+  gap:6px;
+  flex-wrap:wrap;
+  margin-top:6px;
+}
+
+.loadoutDetailActions button{
+  padding:6px 10px;
+  font-size:12px;
+}
+
 .loadoutDiffGood{color:#7ddba3}
 .loadoutDiffBad{color:#e88}
 .loadoutDiffSame{color:var(--efr-muted)}
@@ -6919,6 +6965,7 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 .loadoutWarehousePets{border-top-color:var(--efr-ui-line)}
 .loadoutInventoryKeys{border-top-color:var(--efr-ui-line)}
 .loadoutCompare{background:var(--efr-ui-surface-soft);border-color:var(--efr-ui-line)}
+.loadoutDetailBar{background:var(--efr-ui-surface-soft);border-color:var(--efr-ui-line)}
 .loadoutTotals span,
 .efrStatusTotals span{background:var(--efr-ui-surface-soft);border-color:var(--efr-ui-line);color:var(--efr-ui-muted)}
 .loadoutTotals b,
@@ -7328,4 +7375,20 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
   font-size:9px;
   line-height:1.6;
   white-space:nowrap;
+}
+
+/* 分割スクロール（2026-12-10、きりあ確定）:
+   出撃準備も上＝装備ゾーン、下＝グリッドの上下分割とし、
+   グリッド領域だけが独立にスクロールする（詳細バーは下端に
+   留まる）。拠点内インライン表示は従来どおりページ全体で
+   スクロールする（.efrLoadoutInline 側の上書きが優先）。 */
+.loadoutWindow{
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+.loadoutGrid{
+  flex:1 1 auto;
+  min-height:0;
+  overflow-y:auto;
 }

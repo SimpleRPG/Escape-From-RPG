@@ -604,8 +604,6 @@ let containers = [];
 let openContainer = null;
 let openLoot = [];
 let lootRevealTimer = null;
-let inventoryGridSelection=null;
-let inventoryEquipSelection=null;
 let lootRevealLastTickAt = 0;
 let lootRevealPaused = false;
 let interactionTarget = null;
@@ -7936,8 +7934,18 @@ function storeInventoryKey(index){
     return false;
   }
 
+  // 保管の核（エントリ追加）は EFRItemOps.storeKeyCore（段7）。
+  if(
+    !window.EFRItemOps?.storeKeyCore?.(
+      save,
+      item.keyType,
+      keyUsesLeftOf(item)
+    )
+  ){
+    return false;
+  }
+
   player.loot.splice(index,1);
-  save.keys.push({keyType:item.keyType,usesLeft:keyUsesLeftOf(item)});
   persist();
   renderInventory();
   window.EFRLoadout?.render?.();
@@ -10243,6 +10251,12 @@ function renderInventory(){
     ["backpack","鞄",eq.backpack]
   ];
 
+  const stripSelection=itemStripSelectionGet();
+  const selectedEquipSlot=
+    stripSelection?.surface==="equip"
+      ? stripSelection.slot
+      : null;
+
   equipmentSlotsEl.innerHTML=slots.map(([key,label,item])=>{
     const active=
       key==="weapon"+activeWeaponSlot
@@ -10250,7 +10264,7 @@ function renderInventory(){
         : "";
 
     const selected=
-      inventoryEquipSelection===key
+      selectedEquipSlot===key
         ? " efrSelected"
         : "";
 
@@ -10400,19 +10414,24 @@ function renderInventory(){
     }
   }
 
-  if(
-    inventoryGridSelection!==null &&
-    !player.loot[inventoryGridSelection]
-  ){
-    inventoryGridSelection=null;
-  }
+  // バッグのハイライトは「移動の武装中」の選択だけに追随する
+  // （移動が成功すると武装は降り、バーだけが残る従来挙動）。
+  const bagSelection=itemStripSelectionGet();
 
-  if(inventoryGridSelection!==null){
-    inventoryContentsEl
-      .querySelector(
-        `.efrSlotItem[data-grid-item-index="${inventoryGridSelection}"]`
-      )
-      ?.classList.add("efrSelected");
+  if(
+    bagSelection?.surface==="bag" &&
+    bagSelection.moveArmed
+  ){
+    const selectedIndex=
+      player.loot.indexOf(bagSelection.item);
+
+    if(selectedIndex>=0){
+      inventoryContentsEl
+        .querySelector(
+          `.efrSlotItem[data-grid-item-index="${selectedIndex}"]`
+        )
+        ?.classList.add("efrSelected");
+    }
   }
 
   refreshItemStripValidity();
@@ -10461,23 +10480,22 @@ function unequipEquipmentToBag(slot,cell){
   candidate.gridX=undefined;
   candidate.gridY=undefined;
 
-  player.loot.push(candidate);
-
-  const index=player.loot.length-1;
-
   let moved;
 
   if(cell){
-    moved=!!window.EFRGrid?.move?.(
+    // 配置の核（push→検証移動→失敗時 pop）は EFRItemOps（段6）。
+    moved=!!window.EFRItemOps?.placeIntoGrid?.(
       player.loot,
       player.backpackCapacity,
-      index,
+      candidate,
       Number(cell.x),
       Number(cell.y),
       carryGridColumns(),
       carryGridShape()
     );
   }else{
+    player.loot.push(candidate);
+
     try{
       const fallbackShape=carryGridShape();
       inventoryGridLayout(
@@ -10490,10 +10508,13 @@ function unequipEquipmentToBag(slot,cell){
     }catch(error){
       moved=false;
     }
+
+    if(!moved){
+      player.loot.pop();
+    }
   }
 
   if(!moved){
-    player.loot.pop();
     inventoryGridFlash();
     return false;
   }
@@ -10507,11 +10528,15 @@ function unequipEquipmentToBag(slot,cell){
 }
 
 function moveSelectedEquipmentToCell(cell){
-  const slot=inventoryEquipSelection;
-  const item=save.equipment?.[slot];
+  const selection=itemStripSelectionGet();
+  const slot=
+    selection?.surface==="equip"
+      ? selection.slot
+      : null;
+  const item=slot ? save.equipment?.[slot] : null;
 
   if(!item){
-    inventoryEquipSelection=null;
+    // 選択は renderInventory 側の妥当性掃除で落とされる。
     renderInventory();
     return;
   }
@@ -10525,7 +10550,6 @@ function moveSelectedEquipmentToCell(cell){
   );
 
   if(moved){
-    inventoryEquipSelection=null;
     renderInventory();
   }
 }
@@ -10569,8 +10593,55 @@ function tryEquipSelectedToSlot(item,slot){
  * 長押し＝詳細モーダル（efr_raid_inventory.js の従来動作）。
  * タイル側は表示専用に寄せ、アクションはバーへ集約する。
  * バーのボタンは既存の移動関数をそのまま呼ぶ（規則は複製しない）。
+ *
+ * 選択の実体は共通層の選択ストア（段4: EFRItemUI.selection）に
+ * 置き、ここはレイド側の読み書き口だけを持つ。選択は
+ * { surface:"loot"|"bag"|"equip", item, slot?, moveArmed? }。
+ * moveArmed は「次のマスタップで移動する」武装状態で、タップ
+ * 選択時に立ち、移動の成功で降りる（バー自体は開いたまま）。
+ * 旧 inventoryGridSelection / inventoryEquipSelection の役割は
+ * この moveArmed 付き選択へ寄せた。
  */
-let itemStripSelection=null;
+function itemStripSelectionGet(){
+  return window.EFRItemUI?.selection?.get?.() || null;
+}
+
+function itemStripSelectionSet(selection){
+  const store=window.EFRItemUI?.selection;
+
+  if(!store){
+    return;
+  }
+
+  if(selection){
+    store.set(selection);
+  }else{
+    store.clear();
+  }
+}
+
+// 面アダプタ登録（段7）: レイド側の3面を共通層へ宣言する。
+if(window.EFRItemUI?.registerSurface){
+  window.EFRItemUI.registerSurface({
+    id:"loot",
+    kind:"grid",
+    items:()=>openLoot
+  });
+  window.EFRItemUI.registerSurface({
+    id:"bag",
+    kind:"grid",
+    items:()=>player.loot,
+    capacity:()=>player.backpackCapacity,
+    columns:()=>carryGridColumns(),
+    shape:()=>carryGridShape()
+  });
+  window.EFRItemUI.registerSurface({
+    id:"equip",
+    kind:"list",
+    items:()=>
+      Object.values(save.equipment || {}).filter(Boolean)
+  });
+}
 
 function itemStripStatParts(item){
   const parts=[];
@@ -10667,29 +10738,32 @@ function itemStripSelectionValid(selection){
 }
 
 function setItemStripSelection(selection){
-  itemStripSelection=
+  itemStripSelectionSet(
     selection && itemStripSelectionValid(selection)
       ? selection
-      : null;
+      : null
+  );
 
   renderItemStrip();
 }
 
 function clearItemStripSelection(){
-  if(!itemStripSelection){
+  if(!itemStripSelectionGet()){
     return;
   }
 
-  itemStripSelection=null;
+  itemStripSelectionSet(null);
   renderItemStrip();
 }
 
 function refreshItemStripValidity(){
+  const selection=itemStripSelectionGet();
+
   if(
-    itemStripSelection &&
-    !itemStripSelectionValid(itemStripSelection)
+    selection &&
+    !itemStripSelectionValid(selection)
   ){
-    itemStripSelection=null;
+    itemStripSelectionSet(null);
   }
 
   renderItemStrip();
@@ -10770,10 +10844,10 @@ function renderItemStrip(){
     return;
   }
 
-  const selection=itemStripSelection;
+  const selection=itemStripSelectionGet();
 
   if(!itemStripSelectionValid(selection)){
-    itemStripSelection=null;
+    itemStripSelectionSet(null);
     strip.classList.add("hidden");
     strip.innerHTML="";
     return;
@@ -10950,7 +11024,7 @@ if(itemStripEl){
       return;
     }
 
-    const selection=itemStripSelection;
+    const selection=itemStripSelectionGet();
 
     if(!itemStripSelectionValid(selection)){
       return;
@@ -11072,8 +11146,6 @@ if(itemStripEl){
  * 委譲し、失敗時はゴーストが消えるだけ（スナップバック）で、
  * 理由は各移動関数がログに出す。
  */
-let itemDragState=null;
-let itemDragSuppressClickUntil=0;
 const ITEM_DRAG_THRESHOLD_PX=10;
 
 function itemDragSourceAt(target){
@@ -11088,7 +11160,7 @@ function itemDragSourceAt(target){
 
   const lootRow=
     target.closest(
-      "#lootContents .lootItem, #lootGearContents .lootItem"
+      "#lootContents .efrSlotItem, #lootGearContents .lootItem"
     );
 
   if(
@@ -11315,7 +11387,7 @@ function performItemDrop(source,target){
       return false;
     }
 
-    const moved=!!window.EFRGrid?.move?.(
+    const moved=!!window.EFRItemOps?.moveWithinGrid?.(
       player.loot,
       player.backpackCapacity,
       index,
@@ -11446,263 +11518,49 @@ function autoScrollDragArea(state,event){
   }
 }
 
-function beginItemDrag(state,event){
-  state.dragging=true;
-
-  setItemStripDragging(true);
-
-  // 長押し詳細（efr_raid_inventory.js）のタイマを止める。
-  // 自前の pointercancel ハンドラと区別するため印を付ける。
-  const cancelEvent=
-    new Event("pointercancel",{bubbles:true});
-
-  cancelEvent.efrSynthetic=true;
-  inventoryPanel.dispatchEvent(cancelEvent);
-
-  const rect=
-    state.source.element.getBoundingClientRect();
-  const ghost=
-    state.source.element.cloneNode(true);
-
-  ghost.classList.add("efrDragGhost");
-  ghost.style.width=rect.width+"px";
-  ghost.style.height=rect.height+"px";
-  ghost.style.left=rect.left+"px";
-  ghost.style.top=rect.top+"px";
-
-  document.body.appendChild(ghost);
-
-  state.ghost=ghost;
-  state.offsetX=event.clientX-rect.left;
-  state.offsetY=event.clientY-rect.top;
-
-  try{
-    state.source.element.setPointerCapture?.(
-      event.pointerId
-    );
-  }catch(error){
-    // 捕捉できなくてもドラッグ自体は継続する。
-  }
-
-  state.source.element.classList.add(
-    "efrDragging"
-  );
-}
-
-function moveItemDrag(state,event){
-  if(state.ghost){
-    state.ghost.style.left=
-      (event.clientX-state.offsetX)+"px";
-    state.ghost.style.top=
-      (event.clientY-state.offsetY)+"px";
-  }
-
-  const target=itemDragTargetAt(
-    event.clientX,
-    event.clientY,
-    state.source
-  );
-
-  if(
-    state.highlightEl &&
-    state.highlightEl!==target?.element
-  ){
-    state.highlightEl.classList.remove(
-      "efrDropHighlight"
-    );
-    state.highlightEl=null;
-  }
-
-  if(target && state.highlightEl!==target.element){
-    target.element.classList.add(
-      "efrDropHighlight"
-    );
-    state.highlightEl=target.element;
-  }
-
-  state.currentTarget=target;
-
-  autoScrollDragArea(state,event);
-  updateDragCellHighlights(state,event);
-}
-
-function endItemDrag(state,commit){
-  // 落下処理（再描画を伴う）より先に通常表示へ戻す。終了経路は
-  // 確定・外側リリース・キャンセルの全てがここを通るため、
-  // どの終わり方でもバーの状態は現在の選択に対する通常表示になる。
-  setItemStripDragging(false);
-  clearDragCellHighlights(state);
-
-  if(state.highlightEl){
-    state.highlightEl.classList.remove(
-      "efrDropHighlight"
-    );
-    state.highlightEl=null;
-  }
-
-  if(state.ghost){
-    state.ghost.remove();
-    state.ghost=null;
-  }
-
-  state.source.element.classList.remove(
-    "efrDragging"
-  );
-
-  if(commit && state.dragging){
-    performItemDrop(
-      state.source,
-      state.currentTarget
-    );
-
-    itemDragSuppressClickUntil=
-      Date.now()+350;
-  }
-}
-
+/*
+ * ドラッグの駆動は共通エンジン（段5: EFRItemUI.createDragEngine）。
+ * ここはレイド面のアダプタ（source/target の解決と面固有の
+ * 付帯処理）だけを持つ。落下の実処理は performItemDrop のまま。
+ * 終了時は落下処理（再描画を伴う）より先に通常表示へ戻す
+ * （onPreDrop）。終了経路は確定・外側リリース・キャンセルの
+ * 全てがエンジンを通るため、どの終わり方でもバーの状態は
+ * 現在の選択に対する通常表示になる。
+ */
 if(inventoryPanel){
-  inventoryPanel.addEventListener(
-    "pointerdown",
-    event=>{
-      if(
-        event.button!==undefined &&
-        event.button>0
-      ){
-        return;
+  const raidDragEngine=
+    window.EFRItemUI.createDragEngine({
+      root:inventoryPanel,
+      capturePointer:true,
+      threshold:ITEM_DRAG_THRESHOLD_PX,
+      suppressOn:"commit",
+      // 長押し詳細（efr_raid_inventory.js）のタイマを止めるため、
+      // 開始時に合成 pointercancel をパネルへ送る（エンジン側）。
+      cancelLongPressOn:inventoryPanel,
+      sourceAt:target=>itemDragSourceAt(target),
+      targetAt:(x,y,source)=>itemDragTargetAt(x,y,source),
+      onBegin:state=>{
+        state.hlGrid=null;
+        setItemStripDragging(true);
+      },
+      onMove:(state,event)=>{
+        autoScrollDragArea(state,event);
+        updateDragCellHighlights(state,event);
+      },
+      onPreDrop:state=>{
+        setItemStripDragging(false);
+        clearDragCellHighlights(state);
+      },
+      drop:(source,target)=>{
+        performItemDrop(source,target);
       }
-
-      const source=itemDragSourceAt(event.target);
-
-      if(!source){
-        return;
-      }
-
-      itemDragState={
-        source,
-        pointerId:event.pointerId,
-        startX:event.clientX,
-        startY:event.clientY,
-        dragging:false,
-        ghost:null,
-        highlightEl:null,
-        hlGrid:null,
-        currentTarget:null,
-        offsetX:0,
-        offsetY:0
-      };
-    }
-  );
-
-  window.addEventListener(
-    "pointermove",
-    event=>{
-      const state=itemDragState;
-
-      if(
-        !state ||
-        event.pointerId!==state.pointerId
-      ){
-        return;
-      }
-
-      if(!state.dragging){
-        const dist=Math.hypot(
-          event.clientX-state.startX,
-          event.clientY-state.startY
-        );
-
-        if(dist<ITEM_DRAG_THRESHOLD_PX){
-          return;
-        }
-
-        beginItemDrag(state,event);
-      }
-
-      event.preventDefault();
-      moveItemDrag(state,event);
-    },
-    {passive:false}
-  );
-
-  // バッグ側の pointerup 選択処理より先に落下を処理する。
-  inventoryPanel.addEventListener(
-    "pointerup",
-    event=>{
-      const state=itemDragState;
-
-      if(
-        !state ||
-        event.pointerId!==state.pointerId
-      ){
-        return;
-      }
-
-      itemDragState=null;
-
-      if(state.dragging){
-        event.preventDefault();
-        event.stopPropagation();
-        endItemDrag(state,true);
-      }
-    },
-    {capture:true}
-  );
-
-  // パネルの外で離した場合は落下させずに片付ける。
-  window.addEventListener(
-    "pointerup",
-    event=>{
-      const state=itemDragState;
-
-      if(
-        !state ||
-        event.pointerId!==state.pointerId
-      ){
-        return;
-      }
-
-      itemDragState=null;
-
-      if(state.dragging){
-        endItemDrag(state,false);
-      }
-    }
-  );
-
-  window.addEventListener(
-    "pointercancel",
-    event=>{
-      if(event.efrSynthetic){
-        return;
-      }
-
-      const state=itemDragState;
-
-      if(!state){
-        return;
-      }
-
-      if(
-        event.pointerId!==undefined &&
-        state.pointerId!==undefined &&
-        event.pointerId!==state.pointerId
-      ){
-        return;
-      }
-
-      itemDragState=null;
-
-      if(state.dragging){
-        endItemDrag(state,false);
-      }
-    }
-  );
+    });
 
   // ドラッグ直後の click（選択・装備ボタンの誤発）を抑える。
   inventoryPanel.addEventListener(
     "click",
     event=>{
-      if(Date.now()<itemDragSuppressClickUntil){
+      if(raidDragEngine.suppressActive()){
         event.preventDefault();
         event.stopImmediatePropagation();
       }
@@ -11753,12 +11611,10 @@ function bindInventoryGridEvents(){
         Number.isInteger(index) &&
         player.loot[index]
       ){
-        inventoryGridSelection=index;
-        inventoryEquipSelection=null;
-
         setItemStripSelection({
           surface:"bag",
-          item:player.loot[index]
+          item:player.loot[index],
+          moveArmed:true
         });
 
         inventoryContentsEl
@@ -11792,12 +11648,10 @@ function bindInventoryGridEvents(){
         Number.isInteger(index) &&
         player.loot[index]
       ){
-        inventoryGridSelection=index;
-        inventoryEquipSelection=null;
-
         setItemStripSelection({
           surface:"bag",
-          item:player.loot[index]
+          item:player.loot[index],
+          moveArmed:true
         });
 
         inventoryContentsEl
@@ -11824,20 +11678,35 @@ function bindInventoryGridEvents(){
       return;
     }
 
-    if(inventoryEquipSelection!==null){
+    const tapSelection=itemStripSelectionGet();
+
+    if(
+      tapSelection?.surface==="equip" &&
+      tapSelection.moveArmed
+    ){
       moveSelectedEquipmentToCell(cell);
       return;
     }
 
-    if(inventoryGridSelection===null){
+    if(
+      tapSelection?.surface!=="bag" ||
+      !tapSelection.moveArmed
+    ){
+      return;
+    }
+
+    const selectedIndex=
+      player.loot.indexOf(tapSelection.item);
+
+    if(selectedIndex<0){
       return;
     }
 
     const moved=
-      window.EFRGrid?.move?.(
+      window.EFRItemOps?.moveWithinGrid?.(
         player.loot,
         player.backpackCapacity,
-        inventoryGridSelection,
+        selectedIndex,
         Number(cell.dataset.gridCellX),
         Number(cell.dataset.gridCellY),
         carryGridColumns(),
@@ -11846,7 +11715,12 @@ function bindInventoryGridEvents(){
 
     if(moved){
       persist();
-      inventoryGridSelection=null;
+      // 移動の武装だけを降ろす（バーは開いたまま残す）。
+      itemStripSelectionSet({
+        surface:"bag",
+        item:tapSelection.item,
+        moveArmed:false
+      });
       renderInventory();
     }
   };
@@ -11969,38 +11843,59 @@ if(equipmentSlotsEl){
 
       if(!slot)return;
 
-      if(inventoryGridSelection!==null){
-        const item=
-          player.loot[inventoryGridSelection];
+      const slotSelection=itemStripSelectionGet();
+
+      if(
+        slotSelection?.surface==="bag" &&
+        slotSelection.moveArmed
+      ){
+        const item=slotSelection.item;
 
         if(
           item &&
+          player.loot.includes(item) &&
           tryEquipSelectedToSlot(item,slot)
         ){
-          inventoryGridSelection=null;
+          // 装備できた時点で品はバッグを離れるため、選択は
+          // 次の描画の妥当性掃除で落ちる。武装だけ先に降ろす。
+          itemStripSelectionSet({
+            surface:"bag",
+            item,
+            moveArmed:false
+          });
           return;
         }
       }
 
       const equipped=save.equipment?.[slot];
 
-      inventoryEquipSelection=
-        equipped && inventoryEquipSelection!==slot
+      const nextEquipSlot=
+        equipped &&
+        !(
+          slotSelection?.surface==="equip" &&
+          slotSelection.slot===slot
+        )
           ? slot
           : null;
 
-      if(equipped){
-        inventoryGridSelection=null;
+      if(equipped && slotSelection?.surface==="bag"){
+        // 装備枠のタップでバッグ移動の武装は降りる（従来作法）。
+        itemStripSelectionSet({
+          surface:"bag",
+          item:slotSelection.item,
+          moveArmed:false
+        });
       }
 
-      if(inventoryEquipSelection){
+      if(nextEquipSlot){
         setItemStripSelection({
           surface:"equip",
           slot,
-          item:equipped
+          item:equipped,
+          moveArmed:true
         });
       }else if(
-        itemStripSelection?.surface==="equip"
+        itemStripSelectionGet()?.surface==="equip"
       ){
         clearItemStripSelection();
       }
@@ -13718,26 +13613,44 @@ function renderLootPanel(){
   openLoot.forEach((item,index)=>{
     const row=document.createElement("div");
 
-    row.className=progressiveSource
-      ? "lootItem efrLootCell"
-      : "lootItem";
+    const revealed=
+      !progressiveSource ||
+      index<revealedCount;
 
-    if(grouped && groupKeys[index]==="gear"){
-      row.classList.add("efrGearSlotRow");
+    const gearRow=
+      grouped && groupKeys[index]==="gear";
+
+    // 段8: コンテナ／バッグの中身／所持品のタイルは共有タイル
+    // 部品（.efrSlotItem＋cellCore）へ寄せる。死体の装備だけは
+    // 上段のドール側スロット列（.efrGearSlotRow）の見せ方を
+    // 保つ（装備はグリッドに一緒くたにしない）。
+    // 未判明タイルは cellCore の revealed:false で正体を隠す。
+    if(gearRow){
+      row.className=progressiveSource
+        ? "lootItem efrLootCell efrGearSlotRow"
+        : "lootItem efrGearSlotRow";
+    }else{
+      row.className=progressiveSource
+        ? "efrSlotItem efrLootCell"
+        : "efrSlotItem";
+      row.dataset.surface="loot";
+      row.dataset.gridItemIndex=String(index);
     }
 
     row.dataset.lootIndex=String(index);
 
     const info=document.createElement("div");
 
-    const revealed=
-      !progressiveSource ||
-      index<revealedCount;
-
-    info.insertAdjacentHTML(
-      "afterbegin",
-      itemIconMarkup(item,revealed)
-    );
+    if(gearRow){
+      info.insertAdjacentHTML(
+        "afterbegin",
+        itemIconMarkup(item,revealed)
+      );
+    }else{
+      info.className="efrSlotItemBody";
+      info.innerHTML=
+        window.EFRItemUI.cellCore(item,{revealed});
+    }
 
     const lootSize=
       window.EFRGrid?.size?.(item) ||
@@ -13795,9 +13708,11 @@ function renderLootPanel(){
     if(revealed){
       row.classList.add("efrLootTappable");
 
+      const stripSel=itemStripSelectionGet();
+
       if(
-        itemStripSelection?.surface==="loot" &&
-        itemStripSelection.item===item
+        stripSel?.surface==="loot" &&
+        stripSel.item===item
       ){
         row.classList.add("efrSelected");
       }
@@ -13812,7 +13727,9 @@ function renderLootPanel(){
 
         [lootContents,lootGearContents].forEach(area=>{
           area
-            .querySelectorAll(".lootItem.efrSelected")
+            .querySelectorAll(
+              ".lootItem.efrSelected, .efrSlotItem.efrSelected"
+            )
             .forEach(el=>{
               el.classList.remove("efrSelected");
             });
@@ -15237,7 +15154,7 @@ window.EFRGame={
     bagSwap:swapBagWithLootSource
   },
   setItemStripSelection,
-  get itemStripSelection(){return itemStripSelection},
+  get itemStripSelection(){return itemStripSelectionGet()},
   itemStripSelectionValid,
   itemStripStatParts,
   itemStripNaturalSlot,

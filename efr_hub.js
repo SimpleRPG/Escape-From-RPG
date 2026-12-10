@@ -20,9 +20,40 @@
   let shopStore="雑貨屋";
   let craftQuery="";
   let craftOnlyCraftable=false;
-  let storageGridSelection=null;
   let storageSellMode=false;
-  let storageSellSelection=new Set();
+  // 売却の複数選択は共通層の共有 Set（段4の multi モード）。
+  let storageSellSelection=
+    window.EFRItemUI?.sellSelection || new Set();
+
+  // 倉庫グリッドの単一選択は共通層の選択ストア（段4）へ寄せる。
+  // 面は出撃準備と同じ "stash"（同じ倉庫グリッドのため）。
+  function storageGridSelGet(){
+    const sel=window.EFRItemUI?.selection?.get?.();
+    return sel?.surface==="stash" ? sel : null;
+  }
+
+  function storageGridSelSet(item){
+    const store=window.EFRItemUI?.selection;
+
+    if(!store)return;
+
+    if(item){
+      store.set({surface:"stash",item});
+    }else if(storageGridSelGet()){
+      store.clear();
+    }
+  }
+
+  function storageGridSelIndex(){
+    const sel=storageGridSelGet();
+
+    if(!sel)return null;
+
+    const index=
+      (A()?.save?.stash||[]).indexOf(sel.item);
+
+    return index>=0 ? index : null;
+  }
     let weaponDetailSource=null;
   let weaponDetailPartIndex=null;
   let weaponDetailTimer=null;
@@ -435,7 +466,7 @@
   function endStorageSellMode(){
     storageSellMode=false;
     storageSellSelection.clear();
-    storageGridSelection=null;
+    storageGridSelSet(null);
   }
 
   async function confirmStorageSell(){
@@ -2419,7 +2450,7 @@
             Number.isInteger(index) &&
             stash[index]
           ){
-            storageGridSelection=index;
+            storageGridSelSet(stash[index]);
 
             panel
               .querySelectorAll(".efrSlotItem")
@@ -2436,25 +2467,27 @@
 
         const cell=e.target.closest(".efrSlotCell");
 
+        const gridSelIndex=storageGridSelIndex();
+
         if(
           cell &&
           !cell.closest("[data-case-slot]") &&
-          storageGridSelection!==null
+          gridSelIndex!==null
         ){
           const a=A();
 
           const moved=
-            window.EFRGrid?.move?.(
+            window.EFRItemOps?.moveWithinGrid?.(
               a.save.stash||[],
               storageCapacity(),
-              storageGridSelection,
+              gridSelIndex,
               Number(cell.dataset.gridCellX),
               Number(cell.dataset.gridCellY)
             );
 
           if(moved){
             a.persist?.();
-            storageGridSelection=null;
+            storageGridSelSet(null);
             render();
             a.renderInventory?.();
           }
@@ -2760,7 +2793,7 @@
       if(type==="toggleStorageSellMode"){
         storageSellMode=true;
         storageSellSelection.clear();
-        storageGridSelection=null;
+        storageGridSelSet(null);
         render();
         return;
       }
@@ -6428,7 +6461,8 @@
       );
 
       if(inlineMounted){
-        storageGridSelection=null;
+        // inline 時は選択の実体は出撃準備側（共有ストア）と
+        // 売却選択が持ち、ここでは売却ハイライトだけを重ねる。
         content.querySelectorAll("#loadoutStash .efrSlotItem").forEach(element=>{
           const index=Number(element.dataset.gridItemIndex);
           const selected=storageSellMode &&
@@ -6436,11 +6470,12 @@
           element.classList.toggle("efrSelected",Boolean(selected));
         });
       }else{
+        const gridSelIndex=storageGridSelIndex();
         content.querySelectorAll(".efrSlotItem").forEach(element=>{
           const index=Number(element.dataset.gridItemIndex);
           const selected=storageSellMode
             ? storageSellSelection.has("stash:"+index)
-            : storageGridSelection===index;
+            : gridSelIndex===index;
           element.classList.toggle("efrSelected",Boolean(selected));
         });
       }
