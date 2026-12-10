@@ -13769,10 +13769,19 @@ function renderLootPanel(){
     }
   }
 
-  // 敵の装備行は、プレイヤーの装備列と同じスロット並び
-  // （頭・胴・脚・武器・バッグ）で出すため、行の生成時は
+  // 敵の装備カードは、プレイヤーの装備列と同じスロット並び
+  // （頭・胴・脚・武器・バッグ）で出すため、カードの生成時は
   // スロットごとに保持だけして、後で順番に組み立てる。
   const gearRowBySlot={};
+
+  // 敵の装備スロットのラベル（プレイヤー側の装備列と同じ文言）。
+  const gearSlotLabels={
+    head:"頭",
+    chest:"胴",
+    legs:"脚",
+    weapon:"主",
+    backpack:"鞄"
+  };
 
   openLoot.forEach((item,index)=>{
     // バッグの中身はバッグ自身のグリッド側で描画済み。
@@ -13791,13 +13800,14 @@ function renderLootPanel(){
 
     // 段8: コンテナ／バッグの中身／所持品のタイルは共有タイル
     // 部品（.efrSlotItem＋cellCore）へ寄せる。死体の装備だけは
-    // 上段のドール側スロット列（.efrGearSlotRow）の見せ方を
-    // 保つ（装備はグリッドに一緒くたにしない）。
+    // スロット列の見せ方を保つ（装備はグリッドに一緒くたに
+    // しない）。装備カードの構造・寸法はプレイヤーの装備列
+    // （.equipmentSlot）と同じにする。
     // 未判明タイルは cellCore の revealed:false で正体を隠す。
     if(gearRow){
       row.className=progressiveSource
-        ? "lootItem efrLootCell efrGearSlotRow"
-        : "lootItem efrGearSlotRow";
+        ? "lootItem efrLootCell efrGearSlotRow equipmentSlot"
+        : "lootItem efrGearSlotRow equipmentSlot";
     }else{
       row.className=progressiveSource
         ? "efrSlotItem efrLootCell"
@@ -13811,8 +13821,23 @@ function renderLootPanel(){
     const info=document.createElement("div");
 
     if(gearRow){
+      // プレイヤーの装備スロットと同じ構造（ラベル＋アイコン、
+      // アイコンが上・ラベルが下）で組み立てる。スロット判定が
+      // 崩れた装備行はラベル無し（アイコンのみ）で出す。
+      const gearSlot=enemyGearSlotFor(openContainer,item);
+
+      info.className="equipmentSlotLabel";
+
+      if(gearSlot && gearSlotLabels[gearSlot]){
+        const nameEl=document.createElement("span");
+
+        nameEl.className="equipmentSlotName";
+        nameEl.textContent=gearSlotLabels[gearSlot];
+        info.appendChild(nameEl);
+      }
+
       info.insertAdjacentHTML(
-        "afterbegin",
+        "beforeend",
         itemIconMarkup(item,revealed)
       );
     }else{
@@ -13951,19 +13976,20 @@ function renderLootPanel(){
   });
 
   // 敵の装備列をスロット順（頭・胴・脚・武器・バッグ）に
-  // 組み立てる。品のあるスロットは従来の行（未判明なら未判明の
-  // 行のまま＝有無を漏らさない）、本当に空のスロットだけ
-  // プレイヤー側と同じ空きカードを置く。
+  // 組み立てる。品のあるスロットはそのカード（未判明なら
+  // 未判明のまま＝有無を漏らさない）、本当に空のスロットは
+  // プレイヤー側と同じ空きカード（.equipmentSlot の空き表現：
+  // シルエット＋ラベル＋破線枠）を置く。
   if(grouped && groupGrids.gear){
     const gearSlotOrder=[
-      ["head","頭"],
-      ["chest","胴"],
-      ["legs","脚"],
-      ["weapon","主"],
-      ["backpack","鞄"]
+      "head",
+      "chest",
+      "legs",
+      "weapon",
+      "backpack"
     ];
 
-    for(const [slot,label] of gearSlotOrder){
+    for(const slot of gearSlotOrder){
       const row=gearRowBySlot[slot];
 
       if(row){
@@ -13973,14 +13999,12 @@ function renderLootPanel(){
 
       const empty=document.createElement("div");
 
-      empty.className="efrGearSlotRow efrGearSlotEmpty";
+      empty.className="efrGearSlotRow efrGearSlotEmpty equipmentSlot";
       empty.dataset.gearSlot=slot;
       empty.innerHTML=`
-        <div>
-          <span class="equipmentSlotLabel">
-            <span class="equipmentSlotName">${label}</span>
-          </span>
-        </div>
+        <span class="equipmentSlotLabel">
+          <span class="equipmentSlotName">${gearSlotLabels[slot]}</span>
+        </span>
       `;
 
       groupGrids.gear.appendChild(empty);
