@@ -9493,6 +9493,7 @@ function itemIconKey(item){
     "狩猟弓":"bow",
     "コンポジットボウ":"compoundBow",
     "クロスボウ":"crossbow",
+    "ヘビークロスボウ":"crossbow",
     "破片手榴弾":"grenade",
     "煙幕弾":"smokeGrenade",
     "火炎瓶":"molotov",
