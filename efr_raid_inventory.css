@@ -1695,6 +1695,53 @@ button:active{
   width:auto;
   height:auto;
 }
+/* Enemy gear empty slots: mirror the player's empty equipment
+   cards (dashed frame + faint per-slot silhouette + label). */
+#inventoryPanel.efrRaidInventoryModal .efrGearSlotRow.efrGearSlotEmpty{
+  border-style:dashed;
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrGearSlotEmpty .equipmentSlotLabel{
+  display:flex;
+  align-items:center;
+  gap:4px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrGearSlotEmpty .equipmentSlotLabel::before{
+  content:"";
+  display:block;
+  width:24px;
+  height:24px;
+  background-repeat:no-repeat;
+  background-position:center;
+  background-size:24px 24px;
+  opacity:.45;
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrGearSlotEmpty .equipmentSlotName{
+  font-size:10px;
+  color:#9aa7b4;
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrGearSlotEmpty[data-gear-slot="head"] .equipmentSlotLabel::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b96a3' d='M12 3a8 8 0 0 1 8 8v2H4v-2a8 8 0 0 1 8-8zM3 15h18v3H3z'/%3E%3C/svg%3E");
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrGearSlotEmpty[data-gear-slot="chest"] .equipmentSlotLabel::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b96a3' d='M7 3l5 2 5-2 3 5v13H4V8z'/%3E%3C/svg%3E");
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrGearSlotEmpty[data-gear-slot="legs"] .equipmentSlotLabel::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b96a3' d='M6 3h12l1 18h-6l-1-10-1 10H5z'/%3E%3C/svg%3E");
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrGearSlotEmpty[data-gear-slot="weapon"] .equipmentSlotLabel::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b96a3' d='M17 2h5v5L11 18H7v-4zM6 15l3 3-2 3-3-3z'/%3E%3C/svg%3E");
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrGearSlotEmpty[data-gear-slot="backpack"] .equipmentSlotLabel::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b96a3' d='M10 2h4v3h-4zM8 6a4 4 0 0 1 8 0v13a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2z'/%3E%3C/svg%3E");
+}
 
 /* INSPECT IMPROVEMENTS (2-5) + STRIP FIXES 2026-12-07:
    2) Rarity frame colors on every inspect surface (same palette

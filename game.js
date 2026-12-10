@@ -13063,8 +13063,11 @@ function showLootPanel(title){
   clearLootRevealTimer();
   lootRevealPaused=false;
 
+  // ルート先は死体でもコンテナでも「調査する対象」ではなく
+  // 戦利品として出す（きりあの指定）。タイトルは一律「戦利品」
+  // で、名前は中身の見出し側（renderLootPanel）に出す。
   if(raidInspectTitle){
-    raidInspectTitle.textContent=title+"を調査";
+    raidInspectTitle.textContent="戦利品";
   }
 
   openRaidInspectModal();
@@ -13766,6 +13769,11 @@ function renderLootPanel(){
     }
   }
 
+  // 敵の装備行は、プレイヤーの装備列と同じスロット並び
+  // （頭・胴・脚・武器・バッグ）で出すため、行の生成時は
+  // スロットごとに保持だけして、後で順番に組み立てる。
+  const gearRowBySlot={};
+
   openLoot.forEach((item,index)=>{
     // バッグの中身はバッグ自身のグリッド側で描画済み。
     if(grouped && groupKeys[index]==="bag" && bagGridOk){
@@ -13922,13 +13930,62 @@ function renderLootPanel(){
       }
     }
 
-    const targetGrid=
-      grouped
-        ? groupGrids[groupKeys[index]]
-        : null;
+    if(grouped && groupKeys[index]==="gear"){
+      // 装備行はスロット順に並べ直すため、ここでは保持だけする
+      // （スロット判定が崩れた行は従来どおりその場で出す）。
+      const slot=enemyGearSlotFor(openContainer,item);
 
-    (targetGrid||lootContents).appendChild(row);
+      if(slot && !gearRowBySlot[slot]){
+        gearRowBySlot[slot]=row;
+      }else if(groupGrids.gear){
+        groupGrids.gear.appendChild(row);
+      }
+    }else{
+      const targetGrid=
+        grouped
+          ? groupGrids[groupKeys[index]]
+          : null;
+
+      (targetGrid||lootContents).appendChild(row);
+    }
   });
+
+  // 敵の装備列をスロット順（頭・胴・脚・武器・バッグ）に
+  // 組み立てる。品のあるスロットは従来の行（未判明なら未判明の
+  // 行のまま＝有無を漏らさない）、本当に空のスロットだけ
+  // プレイヤー側と同じ空きカードを置く。
+  if(grouped && groupGrids.gear){
+    const gearSlotOrder=[
+      ["head","頭"],
+      ["chest","胴"],
+      ["legs","脚"],
+      ["weapon","主"],
+      ["backpack","鞄"]
+    ];
+
+    for(const [slot,label] of gearSlotOrder){
+      const row=gearRowBySlot[slot];
+
+      if(row){
+        groupGrids.gear.appendChild(row);
+        continue;
+      }
+
+      const empty=document.createElement("div");
+
+      empty.className="efrGearSlotRow efrGearSlotEmpty";
+      empty.dataset.gearSlot=slot;
+      empty.innerHTML=`
+        <div>
+          <span class="equipmentSlotLabel">
+            <span class="equipmentSlotName">${label}</span>
+          </span>
+        </div>
+      `;
+
+      groupGrids.gear.appendChild(empty);
+    }
+  }
 
   window.EFRPet?.mountPetIcons?.(lootPanel);
 
