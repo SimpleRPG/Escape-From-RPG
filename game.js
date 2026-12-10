@@ -15270,17 +15270,17 @@ function finish(success,text){
   if(success){
     const creditNotes=[];
     if(raidCreditSettlement.spent>0){
-      creditNotes.push(`脱出費用として仮クレジット${raidCreditSettlement.spent}を消費しました。`);
+      creditNotes.push(`脱出費用としてクレジット${raidCreditSettlement.spent}を消費しました。`);
     }
     if(raidCreditSettlement.banked>0){
       creditNotes.push(`${raidCreditSettlement.banked}クレジットを拠点の所持金へ加算しました。`);
     }
     if(raidCreditSettlement.failedToBank){
-      creditNotes.push("仮クレジットを拠点通貨へ確定できませんでした。");
+      creditNotes.push("クレジットを拠点通貨へ確定できませんでした。");
     }
     if(creditNotes.length) text += "\n" + creditNotes.join("\n");
   }else if(raidCreditSettlement.forfeited>0){
-    text += `\n未確定の仮クレジット${raidCreditSettlement.forfeited}は探索失敗により失われました。`;
+    text += `\n未確定のクレジット${raidCreditSettlement.forfeited}は探索失敗により失われました。`;
   }
 
   // Completed raids and failures both advance farm growth once.

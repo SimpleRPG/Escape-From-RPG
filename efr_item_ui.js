@@ -88,7 +88,9 @@
    * セルの中核描画（段2）。
    *
    * 全グリッド面で共通の「アイコン全面＋個数バッジ＋使用回数
-   * バッジ」を返す。ラッパ要素（.efrSlotItemBody）と面固有の
+   * バッジ」を返す。バッジは右下隅の小さい数字のみ（「×」「残」
+   * の字や箱は付けない。きりあ確定 2026-12-10）。ラッパ要素
+   * （.efrSlotItemBody）と面固有の
    * 追加要素（売却表示・ボタン・data属性）は呼び出し側が付け、
    * ここは中核だけを担う。.efrSlotAmount は position:absolute
    * のため、バッジ間の空白差は描画に影響しない。
@@ -113,16 +115,18 @@
 
     const amountBadge=
       item?.amount
-        ? `<b class="efrSlotAmount">×${item.amount}</b>`
+        ? `<b class="efrSlotAmount efrSlotNum">${item.amount}</b>`
         : "";
 
     let chargesBadge="";
     if(options.charges!==false){
       const label=
         window.EFRGame?.itemChargesLabel?.(item) || "";
+      // タイル上は数字だけ（「残」は詳細バーの表記に残す）。
+      const num=label.replace(/^[^0-9]+/,"");
       chargesBadge=
         label
-          ? `<b class="efrSlotAmount">${label}</b>`
+          ? `<b class="efrSlotAmount efrSlotNum">${num||label}</b>`
           : "";
     }
 

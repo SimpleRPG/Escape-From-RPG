@@ -2865,6 +2865,19 @@ button:disabled{
   font-size:10px;
 }
 
+/* 個数・残量バッジは隅の小さい数字のみ（箱・枠なし。
+   タルコフ/デルタフォース式。きりあ確定 2026-12-10）。 */
+.efrSlotAmount.efrSlotNum{
+  padding:0;
+  background:transparent;
+  border:none;
+  border-radius:0;
+  color:#f2f5f8;
+  font-size:10px;
+  line-height:1;
+  text-shadow:0 0 3px rgba(0,0,0,.95),0 1px 2px rgba(0,0,0,.95);
+}
+
 .efrStorageHeader{
   display:flex;
   align-items:center;
@@ -7460,6 +7473,13 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
   font-size:9px;
   line-height:1.6;
   white-space:nowrap;
+}
+
+/* グリッド内でも数字バッジは箱なし・行高1で隅に置く。 */
+.efrSlotGrid .efrSlotAmount.efrSlotNum{
+  padding:0;
+  font-size:10px;
+  line-height:1;
 }
 
 /* 分割スクロール（2026-12-10、きりあ確定）:

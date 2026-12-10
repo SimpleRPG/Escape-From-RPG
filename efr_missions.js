@@ -408,7 +408,7 @@
         banked = pending;
       } else {
         failedToBank = true;
-        game?.logMessage?.("仮クレジットを拠点通貨へ確定できませんでした。");
+        game?.logMessage?.("クレジットを拠点通貨へ確定できませんでした。");
       }
     } else if (!success) {
       forfeited = pending;
@@ -437,7 +437,7 @@
 
     if (current < fee) {
       game.logMessage?.(
-        `仮クレジットが不足しています（必要 ${fee}、現在 ${current}）。任務を達成すると獲得できます。`
+        `クレジットが不足しています（必要 ${fee}、現在 ${current}）。任務を達成すると獲得できます。`
       );
       return false;
     }
@@ -446,7 +446,7 @@
     state.extractionSpent = fee;
     game.finish?.(
       true,
-      `有料脱出地点から脱出しました。脱出費用として仮クレジット${fee}を消費しました。`
+      `有料脱出地点から脱出しました。脱出費用としてクレジット${fee}を消費しました。`
     );
     return true;
   }
@@ -483,7 +483,7 @@
     );
     setText(
       "efrMissionNote",
-      "報酬は達成ごとに仮クレジットへ加算されます。脱出成功時に残額が拠点通貨へ加算され、探索失敗では失われます。"
+      "報酬は達成ごとにクレジットへ加算されます。脱出成功時に残額が拠点通貨へ加算され、探索失敗では失われます。"
     );
 
     modal.classList.remove("hidden");
@@ -816,7 +816,7 @@
       ) + Math.max(0, Math.floor(Number(mission.reward) || 0));
 
       game.logMessage?.(
-        `任務達成：${missionTitle(mission)}（+${mission.reward.toLocaleString("ja-JP")} 仮クレジット／脱出時に確定）`
+        `任務達成：${missionTitle(mission)}（+${mission.reward.toLocaleString("ja-JP")} クレジット／脱出時に確定）`
       );
     } else {
       game.logMessage?.(

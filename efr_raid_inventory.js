@@ -410,9 +410,8 @@
         </div>
 
         <div class="raidStatusChip raidStatusChipCredits">
-          <span>仮クレジット</span>
+          <span>クレジット</span>
           <strong>${creditsValue}</strong>
-          <small>有料脱出で使用</small>
         </div>
       </div>
     `;

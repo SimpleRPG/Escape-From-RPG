@@ -680,7 +680,7 @@
     if (!entry || entry.sold) return;
     const credits = window.EFRMissions?.getRaidCredits?.() ?? 0;
     if (credits < entry.price) {
-      game.logMessage?.("仮クレジットが不足しています");
+      game.logMessage?.("クレジットが不足しています");
       return;
     }
     const item = JSON.parse(JSON.stringify(entry.item));
@@ -722,8 +722,8 @@
           <button class="efrMissionButton" type="button" data-event-action="buy" data-index="${index}" ${entry.sold || credits < entry.price ? "disabled" : ""}>買う ${entry.price}</button>
         </div>`).join("");
       body.innerHTML = `
-        <p class="efrMissionDescription">戦利品を拠点より高く買い取る（売却レート45%）。取引は仮クレジットで行い、脱出時に確定する。</p>
-        <div class="efrMissionReward"><span>仮クレジット</span><strong>${credits}</strong></div>
+        <p class="efrMissionDescription">戦利品を拠点より高く買い取る（売却レート45%）。取引はクレジットで行い、脱出時に確定する。</p>
+        <div class="efrMissionReward"><span>クレジット</span><strong>${credits}</strong></div>
         <h3 class="efrEventShopHead">売る（バッグの中身）</h3>
         ${sellRows || "<p class=\"efrMissionNote\">売れる物がありません。</p>"}
         <h3 class="efrEventShopHead">買う（行商人の品）</h3>
