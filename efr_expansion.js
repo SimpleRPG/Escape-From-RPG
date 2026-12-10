@@ -266,6 +266,13 @@
       "ショウガ":2,
       "ココナッツ":2,
       "魚":2,
+      "コイ":1,
+      "フナ":1,
+      "アユ":2,
+      "ブラックバス":2,
+      "ヤマメ":3,
+      "ウナギ":3,
+      "ナマズ":3,
       "ニジマス":3,
       "黄金魚":5,
       "ミミズ":1,
@@ -2494,31 +2501,38 @@
     else loot.splice(loot.indexOf(item),1);
     return true;
   }
-  function addRaidFish(name){
+  function addRaidFish(name,count){
+    const n=Math.max(1,Math.floor(Number(count)||1));
     const loot=A()?.player?.loot||[];
     const item=loot.find(entry=>entry?.name===name);
-    if(item)item.amount=Math.max(1,Number(item.amount)||1)+1;
-    else loot.push({name,kind:"material",amount:1,rarity:window.EFRCombat?.materialRarity?.(name)||1,value:0,slots:1,gridW:1,gridH:1});
+    if(item)item.amount=Math.max(1,Number(item.amount)||1)+n;
+    else loot.push({name,kind:"material",amount:n,rarity:window.EFRCombat?.materialRarity?.(name)||1,value:0,slots:1,gridW:1,gridH:1});
   }
   function startRaidFishing(){
     const a=A();
     if(C.fishing)return;
     if(!hasFishingRod()){a?.logMessage?.("釣り竿を持っていません");return;}
     const p=a?.player;
-    if(!p||!nearFishingWater(p.x,p.y)){a?.logMessage?.("ここでは釣りができない");return;}
+    const waterKind=p?fishingWaterKind(p.x,p.y):null;
+    if(!p||!waterKind){a?.logMessage?.("ここでは釣りができない");return;}
     const bait=bestRaidBait();
     if(bait)consumeRaidBait(bait);
-    C.fishing={phase:"waiting",bait:bait||"",biteAt:Date.now()+fishingWaitMs(bait),biteUntil:0};
-    a?.logMessage?.("糸を垂らした。アタリを待とう…");
+    C.fishing={phase:"waiting",bait:bait||"",waterKind,biteAt:Date.now()+fishingWaitMs(bait),biteUntil:0,caught:null,big:false};
+    a?.logMessage?.((waterKind==="river"?"川で":"池で")+"糸を垂らした。アタリを待とう…");
   }
   function raidFishAction(){
     const a=A();
     if(!C.fishing){startRaidFishing();return;}
     if(C.fishing.phase==="bite"){
-      const caught=rollFishingCatch(C.fishing.bait);
+      const caught=C.fishing.caught||rollFishingCatchDetailed(C.fishing.bait,C.fishing.waterKind);
+      const count=fishingCatchCount(caught);
       C.fishing=null;
-      addRaidFish(caught);
-      a?.logMessage?.(caught+"を釣り上げた！");
+      addRaidFish(caught.name,count);
+      const rareMark=caught.rarity>=4?"✨ ":"";
+      const rareNote=caught.rarity>=4?"　レアな魚だ！":"";
+      a?.logMessage?.(rareMark+caught.name+"を釣り上げた！"+rareNote+(count>1?"（×"+count+"）":""));
+      a?.awardJobActionXP?.("fishCatch");
+      if(caught.rarity>=3)a?.awardJobActionXP?.("fishRareCatch");
     }else{
       C.fishing=null;
       a?.logMessage?.("釣りをやめた");
@@ -2533,7 +2547,10 @@
     if(C.fishing.phase==="waiting"&&now>=C.fishing.biteAt){
       C.fishing.phase="bite";
       C.fishing.biteUntil=now+fishingBiteWindowMs(C.fishing.bait);
-      a?.logMessage?.("！ アタリが来た！");
+      // 大物かどうかをアタリの時点で決めておく。レアならひと目で分かる。
+      C.fishing.caught=rollFishingCatchDetailed(C.fishing.bait,C.fishing.waterKind);
+      C.fishing.big=!!C.fishing.caught.big;
+      a?.logMessage?.(C.fishing.big?"！！ 大物のアタリだ！":"！ アタリが来た！");
     }else if(C.fishing.phase==="bite"&&now>C.fishing.biteUntil){
       C.fishing=null;
       a?.logMessage?.("逃げられた…");
@@ -2571,7 +2588,7 @@
       const show=!!C.fishing||(hasFishingRod()&&nearWater);
       fishBtn.hidden=!show;
       fishBtn.disabled=!show;
-      fishBtn.textContent=!C.fishing?"🎣 釣りをする":C.fishing.phase==="bite"?"❗ 今だ！":"待ってる…";
+      fishBtn.textContent=!C.fishing?"🎣 釣りをする":C.fishing.phase==="bite"?(C.fishing.big?"❗❗ 大物！":"❗ 今だ！"):"待ってる…";
       fishBtn.classList.toggle("fishingBite",!!C.fishing&&C.fishing.phase==="bite");
     }
 

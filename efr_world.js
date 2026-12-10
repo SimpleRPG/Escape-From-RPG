@@ -850,16 +850,20 @@ function findEnemyNavigationPath(grid,startX,startY,targetX,targetY){
 }
 
 // 釣りができる水辺（川・池）の近くかどうか。水辺から40px以内で釣り可。
-function nearFishingWater(x,y){
+/* 釣りができる水場の種類：川か池か。釣れる魚の表を切り替えるのに使う。 */
+function fishingWaterKind(x,y){
   const w=world;
-  if(!w)return false;
+  if(!w)return null;
   const d=40;
   for(const r of (w.rivers||[])){
-    if(x>=r.x-d&&x<=r.x+r.w+d&&y>=r.y-d&&y<=r.y+r.h+d)return true;
+    if(x>=r.x-d&&x<=r.x+r.w+d&&y>=r.y-d&&y<=r.y+r.h+d)return "river";
   }
   for(const p of (w.ponds||[])){
     const pr=(Number(p.r)||30)+d;
-    if((x-p.x)*(x-p.x)+(y-p.y)*(y-p.y)<=pr*pr)return true;
+    if((x-p.x)*(x-p.x)+(y-p.y)*(y-p.y)<=pr*pr)return "pond";
   }
-  return false;
+  return null;
+}
+function nearFishingWater(x,y){
+  return fishingWaterKind(x,y)!==null;
 }

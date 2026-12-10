@@ -844,7 +844,7 @@ function catalogItem(name){
 // 職業別レベル（S1）：定数はセーブ読み込み（下の初期化ブロック）より
 // 先に初期化する必要があるため、ここで宣言する。
 const JOB_IDS=[
-  "melee","gunner","rogue","mage","support","alchemist","trainer","farmer"
+  "melee","gunner","rogue","mage","support","alchemist","trainer","farmer","fisher","cook"
 ];
 const defaultSave = {
   stash:[],
@@ -2629,7 +2629,10 @@ const JOB_ACTION_XP={
   gatherWild:{job:"farmer",xp:3},
   harvestCrop:{job:"farmer",xp:2},
   breedComplete:{job:"farmer",xp:8},
-  vineDeploy:{job:"farmer",xp:2}
+  vineDeploy:{job:"farmer",xp:2},
+  fishCatch:{job:"fisher",xp:3},
+  fishRareCatch:{job:"fisher",xp:5},
+  cookDish:{job:"cook",xp:3}
 };
 
 function awardJobActionXP(key){
@@ -2834,6 +2837,52 @@ const JOB_WHEELS={
     wheelNode("c3_melee",3,"c","a","熟練の農具","近接ダメージ +8%",{meleeDamageMultiplier:1.08}),
     wheelNode("c3_heal",3,"c","b","食養生","回復効果 +15%",{healMultiplier:1.15}),
     wheelNode("c_key",4,"c","","農具の達人","近接ダメージ +10%・近接射程 +4",{meleeDamageMultiplier:1.1,meleeRangeBonus:4})
+  ]},
+  fisher:{sectors:{a:"早いアタリ",b:"大物狙い",c:"釣り場の勘"},nodes:[
+    wheelNode("r1_hp",1,"a","a","体力","最大HP +5",{maxHpBonus:5}),
+    wheelNode("r1_mp",1,"a","b","魔力","最大MP +10",{maxMpBonus:10}),
+    wheelNode("r1_spd",1,"b","a","軽い足取り","移動速度 +3%",{speedMultiplier:1.03}),
+    wheelNode("r1_bag",1,"b","b","大袋","バッグ容量 +1",{backpackCapacityBonus:1}),
+    wheelNode("r1_wait",1,"c","a","早い仕掛け","アタリまでの待ち時間 −5%",{fishingWaitMultiplier:0.95}),
+    wheelNode("r1_wgt",1,"c","b","丈夫な肩","重量上限 +2",{weightCapacityBonus:2}),
+    wheelNode("a2_wait",2,"a","a","早いアタリ","アタリまでの待ち時間 −10%",{fishingWaitMultiplier:0.9}),
+    wheelNode("a2_patience",2,"a","b","辛抱強い待ち","アタリの猶予 +10%",{fishingBiteWindowMultiplier:1.1}),
+    wheelNode("a3_wait2",3,"a","a","さらに早い仕掛け","アタリまでの待ち時間 −10%",{fishingWaitMultiplier:0.9}),
+    wheelNode("a3_window",3,"a","b","長い猶予","アタリの猶予 +15%",{fishingBiteWindowMultiplier:1.15}),
+    wheelNode("a_key",4,"a","","大物釣り","レアな魚（★3以上）を釣ったとき、もう1匹同じ魚が釣れる",{fishingRareDouble:true}),
+    wheelNode("b2_sense",2,"b","a","大物の気配","アタリの猶予 +10%",{fishingBiteWindowMultiplier:1.1}),
+    wheelNode("b2_luck",2,"b","b","釣り運","釣り上げ時、10%の確率でもう1匹釣れる",{fishingDoubleChance:0.1}),
+    wheelNode("b3_aim",3,"b","a","大物狙い","釣り上げ時、15%の確率でもう1匹釣れる",{fishingDoubleChance:0.15}),
+    wheelNode("b3_window2",3,"b","b","大物の読み","アタリの猶予 +15%",{fishingBiteWindowMultiplier:1.15}),
+    wheelNode("b_key",4,"b","","釣り名人の勘","アタリまでの待ち時間 −30%",{fishingWaitMultiplier:0.7}),
+    wheelNode("c2_walk",2,"c","a","釣り場歩き","移動速度 +3%",{speedMultiplier:1.03}),
+    wheelNode("c2_hp2",2,"c","b","釣り人の体力","最大HP +10",{maxHpBonus:10}),
+    wheelNode("c3_luck2",3,"c","a","豊漁の予感","釣り上げ時、15%の確率でもう1匹釣れる",{fishingDoubleChance:0.15}),
+    wheelNode("c3_wait3",3,"c","b","手早い仕掛け","アタリまでの待ち時間 −10%",{fishingWaitMultiplier:0.9}),
+    wheelNode("c_key",4,"c","","豊漁","釣り上げ時、25%の確率でもう1匹釣れる",{fishingDoubleChance:0.25})
+  ]},
+  cook:{sectors:{a:"味付け",b:"手際",c:"食養生"},nodes:[
+    wheelNode("r1_hp",1,"a","a","体力","最大HP +5",{maxHpBonus:5}),
+    wheelNode("r1_mp",1,"a","b","魔力","最大MP +10",{maxMpBonus:10}),
+    wheelNode("r1_spd",1,"b","a","軽い足取り","移動速度 +3%",{speedMultiplier:1.03}),
+    wheelNode("r1_bag",1,"b","b","大袋","バッグ容量 +1",{backpackCapacityBonus:1}),
+    wheelNode("r1_taste",1,"c","a","味見","料理の回復量 +5%",{healMultiplier:1.05}),
+    wheelNode("r1_wgt",1,"c","b","丈夫な肩","重量上限 +2",{weightCapacityBonus:2}),
+    wheelNode("a2_taste",2,"a","a","濃い味付け","料理の回復量 +10%",{healMultiplier:1.1}),
+    wheelNode("a2_cost",2,"a","b","手際よく","クラフトコスト −5%",{craftCostMultiplier:0.95}),
+    wheelNode("a3_taste2",3,"a","a","極上の味","料理の回復量 +15%",{healMultiplier:1.15}),
+    wheelNode("a3_cost2",3,"a","b","節約の手際","クラフトコスト −10%",{craftCostMultiplier:0.9}),
+    wheelNode("a_key",4,"a","","名料理人","料理の回復量 +20%・クラフトコスト −10%",{healMultiplier:1.2,craftCostMultiplier:0.9}),
+    wheelNode("b2_batch",2,"b","a","手早い仕込み","クラフト生産数 +10%",{craftBatchMultiplier:1.1}),
+    wheelNode("b2_buff",2,"b","b","保存の知恵","バフ持続 +25%",{buffDurationAdd:0.25}),
+    wheelNode("b3_batch2",3,"b","a","大量調理","クラフト生産数 +15%",{craftBatchMultiplier:1.15}),
+    wheelNode("b3_cost3",3,"b","b","無駄なく","クラフトコスト −10%",{craftCostMultiplier:0.9}),
+    wheelNode("b_key",4,"b","","宴の腕前","料理の回復量 +20%・バフ持続 +50%",{healMultiplier:1.2,buffDurationAdd:0.5}),
+    wheelNode("c2_care",2,"c","a","食養生","回復効果 +10%",{healMultiplier:1.1}),
+    wheelNode("c2_guard",2,"c","b","胃袋の強さ","被ダメージ −3%",{damageTakenMultiplier:0.97}),
+    wheelNode("c3_care2",3,"c","a","体に優しい味","料理の回復量 +15%",{healMultiplier:1.15}),
+    wheelNode("c3_hp",3,"c","b","栄養満点","最大HP +10",{maxHpBonus:10}),
+    wheelNode("c_key",4,"c","","滋養強壮","料理の回復量 +20%・最大HP +10",{healMultiplier:1.2,maxHpBonus:10})
   ]}
 };
 /* ===== S3b: ホイールグラフ生成 =====
@@ -2841,9 +2890,9 @@ const JOB_WHEELS={
    決定的（シード固定）に展開する。生成はロード毎に同じ結果になるため、
    セーブには {ノードID: ランク} だけを保存すればよい。 */
 const WHEEL_SECTOR_ANGLES={a:-90,b:30,c:150};
-const WHEEL_KEY_LABEL={maxHpBonus:"最大HP",maxMpBonus:"最大MP",backpackCapacityBonus:"バッグ容量",weightCapacityBonus:"重量上限",potionStackBonus:"薬スタック上限",ammoStackBonus:"弾薬スタック上限",aimConeBonus:"照準アシスト範囲",zoneDurationAdd:"ゾーン持続",decoyDurationAdd:"デコイ持続",petMaxHpBonus:"ペット最大HP",defenseUpReductionBonus:"防御バフ軽減",meleeRangeBonus:"近接リーチ",buffDurationAdd:"バフ持続",moveBuffDurationAdd:"移動バフ持続",revealSpeedAdd:"調査速度",lockedLootBonus:"追加戦利品率",throwableSaveChance:"投擲の節約",lockpickChance:"鍵の節約",weightPenaltyRelief:"重量ペナルティ軽減",seedChanceBonus:"種の入手率",gatherBonus:"採取ボーナス",speedMultiplier:"移動速度",meleeDamageMultiplier:"近接ダメージ",firearmDamageMultiplier:"銃器ダメージ",damageTakenMultiplier:"被ダメージ",lowHpDamageTakenMultiplier:"瀕死時の被ダメージ",dotTakenMultiplier:"毒・燃焼被ダメージ",contaminationMultiplier:"汚染ダメージ",detectionGainMultiplier:"検知の溜まり",noiseMultiplier:"発砲音",reloadMultiplier:"リロード時間",spreadMultiplier:"拡散",meleeSpecialCdMultiplier:"必殺技クールダウン",healMultiplier:"回復量",spellHealMultiplier:"回復魔法の回復量",spellPowerMultiplier:"魔法威力",mpRegenMultiplier:"MP自然回復",castTimeMultiplier:"詠唱時間",behaviorMpMultiplier:"行動パーツMP",burnDamageMultiplier:"燃焼ダメージ",zoneRadiusMultiplier:"ゾーン半径",petAttackMultiplier:"ペットの攻撃力",petAttackIntervalMultiplier:"ペットの攻撃間隔",petMoveSpeedMultiplier:"ペットの移動速度",petTrackingRangeMultiplier:"ペットの索敵範囲",petDamageTakenMultiplier:"ペットの被ダメージ",unseenDamageMultiplier:"未検知ダメージ",firearmWeightMultiplier:"銃器の重さ",craftCostMultiplier:"クラフトコスト",ammoCraftCostMultiplier:"弾薬クラフトコスト",craftBatchMultiplier:"クラフト生産数",ammoBatchMultiplier:"弾薬生産数",throwableDamageMultiplier:"投擲ダメージ",spellMpCostMultiplier:"呪文MPコスト"};
-const WHEEL_TRAVEL_ADD={maxHpBonus:2,maxMpBonus:4,backpackCapacityBonus:1,weightCapacityBonus:1,petMaxHpBonus:4,meleeRangeBonus:1,revealSpeedAdd:.05,lockedLootBonus:.02,seedChanceBonus:.03,gatherBonus:.03,defenseUpReductionBonus:1,buffDurationAdd:.05,moveBuffDurationAdd:.05,aimConeBonus:.005,zoneDurationAdd:200,decoyDurationAdd:400,ammoStackBonus:5,weightPenaltyRelief:.05,throwableSaveChance:.05,lockpickChance:.05};
-const WHEEL_TRAVEL_MULT={speedMultiplier:1.01,damageTakenMultiplier:.99,detectionGainMultiplier:.99,healMultiplier:1.02,spellHealMultiplier:1.02,meleeDamageMultiplier:1.02,firearmDamageMultiplier:1.02,spellPowerMultiplier:1.02,petAttackMultiplier:1.02,petMoveSpeedMultiplier:1.01,petTrackingRangeMultiplier:1.03,unseenDamageMultiplier:1.02,reloadMultiplier:.99,castTimeMultiplier:.99,behaviorMpMultiplier:.99,meleeSpecialCdMultiplier:.99,petAttackIntervalMultiplier:.99,petDamageTakenMultiplier:.99,dotTakenMultiplier:.99,contaminationMultiplier:.99,noiseMultiplier:.98,burnDamageMultiplier:1.03,zoneRadiusMultiplier:1.02,mpRegenMultiplier:1.08,lowHpDamageTakenMultiplier:.99,spreadMultiplier:.99,firearmWeightMultiplier:.99,craftCostMultiplier:.99,ammoCraftCostMultiplier:.99,spellMpCostMultiplier:.99,craftBatchMultiplier:1.02,ammoBatchMultiplier:1.02,throwableDamageMultiplier:1.02};
+const WHEEL_KEY_LABEL={maxHpBonus:"最大HP",maxMpBonus:"最大MP",backpackCapacityBonus:"バッグ容量",weightCapacityBonus:"重量上限",potionStackBonus:"薬スタック上限",ammoStackBonus:"弾薬スタック上限",aimConeBonus:"照準アシスト範囲",zoneDurationAdd:"ゾーン持続",decoyDurationAdd:"デコイ持続",petMaxHpBonus:"ペット最大HP",defenseUpReductionBonus:"防御バフ軽減",meleeRangeBonus:"近接リーチ",buffDurationAdd:"バフ持続",moveBuffDurationAdd:"移動バフ持続",revealSpeedAdd:"調査速度",lockedLootBonus:"追加戦利品率",throwableSaveChance:"投擲の節約",lockpickChance:"鍵の節約",weightPenaltyRelief:"重量ペナルティ軽減",seedChanceBonus:"種の入手率",gatherBonus:"採取ボーナス",speedMultiplier:"移動速度",meleeDamageMultiplier:"近接ダメージ",firearmDamageMultiplier:"銃器ダメージ",damageTakenMultiplier:"被ダメージ",lowHpDamageTakenMultiplier:"瀕死時の被ダメージ",dotTakenMultiplier:"毒・燃焼被ダメージ",contaminationMultiplier:"汚染ダメージ",detectionGainMultiplier:"検知の溜まり",noiseMultiplier:"発砲音",reloadMultiplier:"リロード時間",spreadMultiplier:"拡散",meleeSpecialCdMultiplier:"必殺技クールダウン",healMultiplier:"回復量",spellHealMultiplier:"回復魔法の回復量",spellPowerMultiplier:"魔法威力",mpRegenMultiplier:"MP自然回復",castTimeMultiplier:"詠唱時間",behaviorMpMultiplier:"行動パーツMP",burnDamageMultiplier:"燃焼ダメージ",zoneRadiusMultiplier:"ゾーン半径",petAttackMultiplier:"ペットの攻撃力",petAttackIntervalMultiplier:"ペットの攻撃間隔",petMoveSpeedMultiplier:"ペットの移動速度",petTrackingRangeMultiplier:"ペットの索敵範囲",petDamageTakenMultiplier:"ペットの被ダメージ",unseenDamageMultiplier:"未検知ダメージ",firearmWeightMultiplier:"銃器の重さ",craftCostMultiplier:"クラフトコスト",ammoCraftCostMultiplier:"弾薬クラフトコスト",craftBatchMultiplier:"クラフト生産数",ammoBatchMultiplier:"弾薬生産数",throwableDamageMultiplier:"投擲ダメージ",spellMpCostMultiplier:"呪文MPコスト",fishingWaitMultiplier:"アタリまでの待ち時間",fishingBiteWindowMultiplier:"アタリの猶予",fishingDoubleChance:"もう1匹釣れる確率"};
+const WHEEL_TRAVEL_ADD={maxHpBonus:2,maxMpBonus:4,backpackCapacityBonus:1,weightCapacityBonus:1,petMaxHpBonus:4,meleeRangeBonus:1,revealSpeedAdd:.05,lockedLootBonus:.02,seedChanceBonus:.03,gatherBonus:.03,defenseUpReductionBonus:1,buffDurationAdd:.05,moveBuffDurationAdd:.05,aimConeBonus:.005,zoneDurationAdd:200,decoyDurationAdd:400,ammoStackBonus:5,weightPenaltyRelief:.05,throwableSaveChance:.05,lockpickChance:.05,fishingDoubleChance:.03};
+const WHEEL_TRAVEL_MULT={speedMultiplier:1.01,damageTakenMultiplier:.99,detectionGainMultiplier:.99,healMultiplier:1.02,spellHealMultiplier:1.02,meleeDamageMultiplier:1.02,firearmDamageMultiplier:1.02,spellPowerMultiplier:1.02,petAttackMultiplier:1.02,petMoveSpeedMultiplier:1.01,petTrackingRangeMultiplier:1.03,unseenDamageMultiplier:1.02,reloadMultiplier:.99,castTimeMultiplier:.99,behaviorMpMultiplier:.99,meleeSpecialCdMultiplier:.99,petAttackIntervalMultiplier:.99,petDamageTakenMultiplier:.99,dotTakenMultiplier:.99,contaminationMultiplier:.99,noiseMultiplier:.98,burnDamageMultiplier:1.03,zoneRadiusMultiplier:1.02,mpRegenMultiplier:1.08,lowHpDamageTakenMultiplier:.99,spreadMultiplier:.99,firearmWeightMultiplier:.99,craftCostMultiplier:.99,ammoCraftCostMultiplier:.99,spellMpCostMultiplier:.99,craftBatchMultiplier:1.02,ammoBatchMultiplier:1.02,throwableDamageMultiplier:1.02,fishingWaitMultiplier:.99,fishingBiteWindowMultiplier:1.02};
 const WHEEL_GENERIC_KEYS=["maxHpBonus","maxMpBonus","backpackCapacityBonus","weightCapacityBonus","speedMultiplier","damageTakenMultiplier","healMultiplier"];
 function wheelTravelValue(key){
   if(WHEEL_TRAVEL_ADD[key]!==undefined)return WHEEL_TRAVEL_ADD[key];
@@ -2890,7 +2939,7 @@ function wheelPolar(angleDeg,radius){
   return {x:Math.round(radius*Math.cos(rad)),y:Math.round(radius*Math.sin(rad))};
 }
 /* ランク化の対象外（上限・確率・時間など、線形に積むと壊れるADDキー） */
-const WHEEL_RANK_EXCLUDED_ADD=new Set(["potionStackBonus","ammoStackBonus","aimConeBonus","zoneDurationAdd","decoyDurationAdd","throwableSaveChance","lockpickChance","weightPenaltyRelief"]);
+const WHEEL_RANK_EXCLUDED_ADD=new Set(["potionStackBonus","ammoStackBonus","aimConeBonus","zoneDurationAdd","decoyDurationAdd","throwableSaveChance","lockpickChance","weightPenaltyRelief","fishingDoubleChance"]);
 function wheelInnerRankable(node){
   if(!node||node.ring===4)return false;
   const entries=Object.entries(node.effects||{});
@@ -3175,9 +3224,9 @@ function buildJobWheelGraph(classId,def){
 for(const classId of Object.keys(JOB_WHEELS)){
   buildJobWheelGraph(classId,JOB_WHEELS[classId]);
 }
-const WHEEL_ADD_KEYS=["maxHpBonus","maxMpBonus","backpackCapacityBonus","weightCapacityBonus","potionStackBonus","ammoStackBonus","aimConeBonus","zoneDurationAdd","decoyDurationAdd","petMaxHpBonus","defenseUpReductionBonus","meleeRangeBonus","buffDurationAdd","moveBuffDurationAdd","revealSpeedAdd","lockedLootBonus","throwableSaveChance","lockpickChance","weightPenaltyRelief","seedChanceBonus","gatherBonus"];
-const WHEEL_MULT_KEYS=["speedMultiplier","meleeDamageMultiplier","firearmDamageMultiplier","damageTakenMultiplier","lowHpDamageTakenMultiplier","dotTakenMultiplier","contaminationMultiplier","detectionGainMultiplier","noiseMultiplier","reloadMultiplier","spreadMultiplier","meleeSpecialCdMultiplier","healMultiplier","spellHealMultiplier","spellPowerMultiplier","mpRegenMultiplier","castTimeMultiplier","behaviorMpMultiplier","burnDamageMultiplier","zoneRadiusMultiplier","petAttackMultiplier","petAttackIntervalMultiplier","petMoveSpeedMultiplier","petTrackingRangeMultiplier","petDamageTakenMultiplier","unseenDamageMultiplier","firearmWeightMultiplier","craftCostMultiplier","ammoCraftCostMultiplier","craftBatchMultiplier","ammoBatchMultiplier","throwableDamageMultiplier","spellMpCostMultiplier"];
-const WHEEL_FLAG_KEYS=["molotovIgnite","undyingElixir","smokeScreen","meleeChain","detectionFreezeOnSpecial","meteorMastery","supportAura","petReviveOnce","extractPetBonus","mpRegenMissingScaling","focusFire","dualWieldTwoHanded"];
+const WHEEL_ADD_KEYS=["maxHpBonus","maxMpBonus","backpackCapacityBonus","weightCapacityBonus","potionStackBonus","ammoStackBonus","aimConeBonus","zoneDurationAdd","decoyDurationAdd","petMaxHpBonus","defenseUpReductionBonus","meleeRangeBonus","buffDurationAdd","moveBuffDurationAdd","revealSpeedAdd","lockedLootBonus","throwableSaveChance","lockpickChance","weightPenaltyRelief","seedChanceBonus","gatherBonus","fishingDoubleChance"];
+const WHEEL_MULT_KEYS=["speedMultiplier","meleeDamageMultiplier","firearmDamageMultiplier","damageTakenMultiplier","lowHpDamageTakenMultiplier","dotTakenMultiplier","contaminationMultiplier","detectionGainMultiplier","noiseMultiplier","reloadMultiplier","spreadMultiplier","meleeSpecialCdMultiplier","healMultiplier","spellHealMultiplier","spellPowerMultiplier","mpRegenMultiplier","castTimeMultiplier","behaviorMpMultiplier","burnDamageMultiplier","zoneRadiusMultiplier","petAttackMultiplier","petAttackIntervalMultiplier","petMoveSpeedMultiplier","petTrackingRangeMultiplier","petDamageTakenMultiplier","unseenDamageMultiplier","firearmWeightMultiplier","craftCostMultiplier","ammoCraftCostMultiplier","craftBatchMultiplier","ammoBatchMultiplier","throwableDamageMultiplier","spellMpCostMultiplier","fishingWaitMultiplier","fishingBiteWindowMultiplier"];
+const WHEEL_FLAG_KEYS=["molotovIgnite","undyingElixir","smokeScreen","meleeChain","detectionFreezeOnSpecial","meteorMastery","supportAura","petReviveOnce","extractPetBonus","mpRegenMissingScaling","focusFire","dualWieldTwoHanded","fishingRareDouble"];
 function defaultWheelEffects(){
   const fx={};
   for(const k of WHEEL_ADD_KEYS)fx[k]=0;
@@ -3246,6 +3295,9 @@ function jobWheelEffects(classId){
   fx.craftBatchMultiplier=Math.min(3,fx.craftBatchMultiplier);
   fx.ammoBatchMultiplier=Math.min(3,fx.ammoBatchMultiplier);
   fx.throwableDamageMultiplier=Math.min(3,fx.throwableDamageMultiplier);
+  fx.fishingWaitMultiplier=Math.max(0.4,fx.fishingWaitMultiplier);
+  fx.fishingBiteWindowMultiplier=Math.min(2.5,fx.fishingBiteWindowMultiplier);
+  fx.fishingDoubleChance=Math.min(0.6,fx.fishingDoubleChance);
   wheelFxCache={key:cacheKey,fx};
   return fx;
 }
@@ -9560,18 +9612,22 @@ function itemIconKey(item){
     "コルト・パイソン":"pistol",
     "CZ 75":"pistol",
     "Glock 18":"pistol",
+    "FNX-45":"pistol",
     "MAC-10":"smg",
     "トンプソン":"smg",
     "UMP45":"smg",
     "MP5SD":"smg",
     "MP5":"smg",
     "ベクター":"smg",
+    "KRISS Vector.45":"smg",
     "モスバーグ 500":"shotgun",
     "M870":"shotgun",
     "Saiga-12":"shotgun",
     "AA-12":"shotgun",
     "ベネリ M4":"shotgun",
     "SPAS-12":"shotgun",
+    "ベネリ M3 スラッグ":"shotgun",
+    "M870 バックショット":"shotgun",
     "AKS-74U":"rifle",
     "AK-47":"rifle",
     "SCAR-H":"rifle",
@@ -9579,6 +9635,7 @@ function itemIconKey(item){
     "AS Val":"rifle",
     "M16":"rifle",
     "M4A1":"rifle",
+    "AR-10":"rifle",
     "SR-25":"marksman",
     "M14":"marksman",
     "Mk 14 EBR":"marksman",
@@ -9594,6 +9651,7 @@ function itemIconKey(item){
     "Kar98k":"bolt",
     "モシン・ナガン":"bolt",
     "M40":"bolt",
+    "レミントン700":"bolt",
     "作業用ヘルメット":"helmetLight",
     "防塵マスク":"gasMask",
     "登山ヘルメット":"helmetLight",
@@ -9786,10 +9844,26 @@ function itemIconMarkup(item,revealed=true){
     bootsLight:'<path d="M9 5h9v12l8 4v6H5v-6l4-3z"/>',
     boots:'<path d="M8 4h10v14l9 4v6H4v-6l4-4z"/><path d="M18 18h-7"/>',
     bootsTactical:'<path d="M7 3h11v15l10 4v6H3v-6l4-4z"/><path d="M18 8h6m-6 5h5"/>',
+    pantsLight:'<path d="M7 4h18v5l-1 15h-6l-2-10-2 10H9L7 9z"/><path d="M7 8h18M8 25h5M18 25h5"/>',
+    pants:'<path d="M7 4h18v5l-1 15h-6l-2-10-2 10H9L7 9z"/><path d="M7 8h18M8 12h4M20 12h4"/>',
+    kneepads:'<path d="M7 4h18v5l-1 15h-6l-2-10-2 10H9L7 9z"/><path d="M9 15h4v5H9zM19 15h4v5h-4z"/>',
+    leggingsLight:'<path d="M8 4h16v5l-1 15h-5l-2-10-2 10h-5L8 9z"/><path d="M10 15h3v5h-3zM19 15h3v5h-3z"/>',
+    leggings:'<path d="M8 4h16v5l-1 15h-5l-2-10-2 10h-5L8 9z"/><path d="M8 10h16M8 16h16"/>',
+    leggingsHeavy:'<path d="M8 4h16v5l-1 15h-5l-2-10-2 10h-5L8 9z"/><path d="M8 10h16M8 16h16"/><circle cx="10" cy="13" r="1"/><circle cx="22" cy="13" r="1"/>',
 
     packSmall:'<path d="M10 7a6 6 0 0 1 12 0v3h3v17H7V10h3z"/><path d="M10 15h12"/>',
     pack:'<path d="M9 6a7 7 0 0 1 14 0v3h4v18H5V9h4z"/><path d="M9 15h14m-7-8v20"/>',
     packLarge:'<path d="M8 5a8 8 0 0 1 16 0v4h5v19H3V9h5z"/><path d="M8 14h16m-8-9v23"/>',
+    pack_tactical:'<path d="M9 6a7 7 0 0 1 14 0v3h4v18H5V9h4z"/><path d="M9 12h14M9 16h14M9 20h14"/>',
+    pack_leather:'<path d="M9 6a7 7 0 0 1 14 0v3h4v18H5V9h4z"/><path d="M9 12h14M14 12h4v4h-4z"/>',
+    pack_scout:'<path d="M9 6a7 7 0 0 1 14 0v3h4v18H5V9h4z"/><path d="M8 4h16v3H8zM16 8v19"/>',
+    pack_boston:'<path d="M4 12h24v10H4z"/><path d="M12 12V8h8v4M4 17h24"/>',
+    pack_canvas:'<path d="M9 6a7 7 0 0 1 14 0v3h4v18H5V9h4z"/><path d="M9 11h14v5H9zM16 8v19"/>',
+    pack_medical:'<path d="M9 6a7 7 0 0 1 14 0v3h4v18H5V9h4z"/><path d="M13 12h6M16 9v6"/>',
+    pack_hiking:'<path d="M9 6a7 7 0 0 1 14 0v3h4v18H5V9h4z"/><path d="M5 15h3v6H5zM24 15h3v6h-3z"/>',
+    pack_work:'<path d="M9 6a7 7 0 0 1 14 0v3h4v18H5V9h4z"/><path d="M9 18h14M14 12h4v4h-4z"/>',
+    pack_patrol:'<path d="M9 6a7 7 0 0 1 14 0v3h4v18H5V9h4z"/><path d="M9 15h14M14 15h4v4h-4z"/>',
+    pack_dry:'<path d="M9 6a7 7 0 0 1 14 0v3h4v18H5V9h4z"/><path d="M9 6h14M9 9h14"/>',
 
     bandage:'<path d="M8 8h16v16H8z"/><path d="M12 16h8M16 12v8M8 12l-4 4 4 4m16-8l4 4-4 4"/>',
     medkit:'<rect x="5" y="9" width="22" height="17" rx="3"/><path d="M12 9V6h8v3m-10 8h12m-6-6v12"/>',

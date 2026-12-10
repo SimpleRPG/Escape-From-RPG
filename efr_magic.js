@@ -11,7 +11,9 @@
     support:{name:"支援",desc:"回復・支援に特化"},
     alchemist:{name:"錬金術師",desc:"ポーションの使用に特化"},
     trainer:{name:"調教師",desc:"ペットとの連携に特化"},
-    farmer:{name:"農家",desc:"農具・採取・栽培に特化"}
+    farmer:{name:"農家",desc:"農具・採取・栽培に特化"},
+    fisher:{name:"漁師",desc:"釣りに特化"},
+    cook:{name:"料理人",desc:"料理に特化"}
   };
 
   const SPELLS=[
@@ -2221,7 +2223,9 @@ function clearProjectiles(){
     support:{kind:"staff",spellId:"heal"},
     alchemist:{kind:"recipe",name:"火炎瓶"},
     trainer:{kind:"none"},
-    farmer:{kind:"items",names:["鍬","斧"]}
+    farmer:{kind:"items",names:["鍬","斧"]},
+    fisher:{kind:"recipe",name:"釣り竿"},
+    cook:{kind:"recipe",name:"包丁"}
   });
 
   function createClassStarter(classId){
@@ -2409,8 +2413,17 @@ function clearProjectiles(){
     const freeSlots=["weapon1","weapon2"].filter(
       slot=>!g.save.equipment[slot]
     );
-    const equippedItems=items.slice(0,freeSlots.length);
-    const overflowItems=items.slice(freeSlots.length);
+    // 武器・投擲物だけを武器枠に装備する。釣り竿のような道具は
+    // 武器枠に入れると攻撃できなくなるため、倉庫へ回す。
+    const isEquippable=entry=>
+      G().isWeaponItem?.(entry)||entry?.kind==="throwable";
+    const equippableItems=items.filter(isEquippable);
+    const stashItems=[
+      ...items.filter(entry=>!isEquippable(entry)),
+      ...equippableItems.slice(freeSlots.length)
+    ];
+    const equippedItems=equippableItems.slice(0,freeSlots.length);
+    const overflowItems=stashItems;
     const starterAmmoFits=Boolean(
       starterAmmo&&g.backpackCanFit?.(starterAmmo)
     );
@@ -2618,7 +2631,7 @@ function clearProjectiles(){
       cp.innerHTML=
         '<div class="efrClassWindow">'+
         '<h2>クラス選択</h2>'+
-        '<p>8クラスから選択できます。</p>'+
+        '<p>10クラスから選択できます。</p>'+
         '<div id="efrClassGrid" class="efrClassGrid"></div>'+
         '<button id="efrClassClose">閉じる</button>'+
         '</div>';
@@ -2723,7 +2736,9 @@ function clearProjectiles(){
       support:{speedMultiplier:1,maxMPBonus:0,backpackCapacityBonus:0,meleeDamageMultiplier:1,firearmDamageMultiplier:1},
       alchemist:{speedMultiplier:1,maxMPBonus:0,backpackCapacityBonus:0,meleeDamageMultiplier:1,firearmDamageMultiplier:1},
       trainer:{speedMultiplier:.95,maxMPBonus:0,backpackCapacityBonus:0,meleeDamageMultiplier:.92,firearmDamageMultiplier:.92},
-      farmer:{speedMultiplier:1,maxMPBonus:0,backpackCapacityBonus:0,meleeDamageMultiplier:1,firearmDamageMultiplier:.95}
+      farmer:{speedMultiplier:1,maxMPBonus:0,backpackCapacityBonus:0,meleeDamageMultiplier:1,firearmDamageMultiplier:.95},
+      fisher:{speedMultiplier:1,maxMPBonus:0,backpackCapacityBonus:0,meleeDamageMultiplier:1,firearmDamageMultiplier:1},
+      cook:{speedMultiplier:1,maxMPBonus:0,backpackCapacityBonus:1,meleeDamageMultiplier:1,firearmDamageMultiplier:1}
     };
 
     player.classBonus=bonuses[id] || bonuses.melee;
@@ -2773,7 +2788,9 @@ function clearProjectiles(){
     support:"初期装備：ヒールの杖",
     alchemist:"初期装備：火炎瓶",
     trainer:"ペットと一緒に出撃できる",
-    farmer:"初期装備：鍬・斧"
+    farmer:"初期装備：鍬・斧",
+    fisher:"初期装備：釣り竿",
+    cook:"初期装備：包丁"
   });
 
   // 初回モーダルは「まだ見ていないか」だけで判定する。
@@ -2818,8 +2835,6 @@ function clearProjectiles(){
           探索に出て、アイテムを持ち帰るゲームです。<br>
           死ぬと、持ち込んだ物は全部ロストします（鍵専用インベントリの中身だけは残ります）。<br>
           持ち帰った素材で拠点を育て、装備や杖を整えて、また出撃します。<br>
-          1日は「出撃を終える」と進みます。畑やお店は日にちで変わります。<br>
-          杖は魔法パーツを組み合わせて作ります。並べる順番で効果が変わります。
         </p>
         <h3>クラスを選ぶ</h3>
         <p class="efrIntroNote">クラスは後から変更できます。初期装備はクラスごとに1回だけもらえます。</p>

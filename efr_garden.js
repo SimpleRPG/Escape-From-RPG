@@ -1638,11 +1638,12 @@
     A()?.persist?.();
     return true;
   }
-  function addBaseFish(name){
+  function addBaseFish(name,count){
+    const n=Math.max(1,Math.floor(Number(count)||1));
     const stash=baseStashItems();
     const item=stash.find(entry=>entry?.name===name);
-    if(item)item.amount=Math.max(1,Number(item.amount)||1)+1;
-    else stash.push({name,kind:"material",amount:1,rarity:window.EFRCombat?.materialRarity?.(name)||1,value:0,slots:1,gridW:1,gridH:1});
+    if(item)item.amount=Math.max(1,Number(item.amount)||1)+n;
+    else stash.push({name,kind:"material",amount:n,rarity:window.EFRCombat?.materialRarity?.(name)||1,value:0,slots:1,gridW:1,gridH:1});
     A()?.persist?.();
   }
   function startBaseFishing(){
@@ -1651,11 +1652,15 @@
     if(!hasBaseFishingRod()){a?.logMessage?.("釣り竿を持っていません");return;}
     const bait=bestBaseBait();
     if(bait)consumeBaseBait(bait);
-    baseFishing={phase:"waiting",bait:bait||"",timer:null};
-    a?.logMessage?.("糸を垂らした。アタリを待とう…");
+    baseFishing={phase:"waiting",bait:bait||"",waterKind:"pond",timer:null,caught:null,big:false};
+    a?.logMessage?.("池で糸を垂らした。アタリを待とう…");
     baseFishing.timer=setTimeout(()=>{
       if(!baseFishing||baseFishing.phase!=="waiting")return;
       baseFishing.phase="bite";
+      // 大物かどうかをアタリの時点で決めておく。レアならひと目で分かる。
+      baseFishing.caught=rollFishingCatchDetailed(baseFishing.bait,baseFishing.waterKind);
+      baseFishing.big=!!baseFishing.caught.big;
+      a?.logMessage?.(baseFishing.big?"！！ 大物のアタリだ！":"！ アタリが来た！");
       baseFishing.timer=setTimeout(()=>{
         if(!baseFishing)return;
         baseFishing=null;
@@ -1671,10 +1676,15 @@
     if(!baseFishing){startBaseFishing();return;}
     if(baseFishing.phase==="bite"){
       clearTimeout(baseFishing.timer);
-      const caught=rollFishingCatch(baseFishing.bait);
+      const caught=baseFishing.caught||rollFishingCatchDetailed(baseFishing.bait,baseFishing.waterKind);
+      const count=fishingCatchCount(caught);
       baseFishing=null;
-      addBaseFish(caught);
-      a?.logMessage?.(caught+"を釣り上げた！");
+      addBaseFish(caught.name,count);
+      const rareMark=caught.rarity>=4?"✨ ":"";
+      const rareNote=caught.rarity>=4?"　レアな魚だ！":"";
+      a?.logMessage?.(rareMark+caught.name+"を釣り上げた！"+rareNote+(count>1?"（×"+count+"）":""));
+      a?.awardJobActionXP?.("fishCatch");
+      if(caught.rarity>=3)a?.awardJobActionXP?.("fishRareCatch");
     }else{
       clearTimeout(baseFishing.timer);
       baseFishing=null;

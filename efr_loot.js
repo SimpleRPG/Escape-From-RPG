@@ -1003,26 +1003,76 @@ const FISHING_BAIT_STATS=Object.freeze({
   "練り餌":{minWait:2500,maxWait:5000,biteWindow:1200},
   "ミミズ":{minWait:2000,maxWait:4000,biteWindow:1500}
 });
+/* 釣れる魚：水場（川・池）×餌の表。ニジマスは川だけ、黄金魚はどこでもごくまれに。
+   川の魚：コイ（コモン）・アユ（アンコモン）・ヤマメ／ウナギ（レア）。
+   池の魚：フナ（コモン）・ブラックバス（アンコモン）・ナマズ（レア）。 */
 const FISHING_CATCH_TABLE=Object.freeze({
-  "":[["魚",1]],
-  "練り餌":[["魚",.80],["ニジマス",.18],["黄金魚",.02]],
-  "ミミズ":[["魚",.65],["ニジマス",.30],["黄金魚",.05]]
+  river:{
+    "":[["魚",.70],["コイ",.30]],
+    "練り餌":[["魚",.55],["コイ",.20],["アユ",.15],["ニジマス",.08],["黄金魚",.02]],
+    "ミミズ":[["魚",.35],["コイ",.20],["アユ",.15],["ヤマメ",.12],["ウナギ",.08],["ニジマス",.08],["黄金魚",.02]]
+  },
+  pond:{
+    "":[["魚",.75],["フナ",.25]],
+    "練り餌":[["魚",.60],["フナ",.20],["ブラックバス",.15],["ナマズ",.04],["黄金魚",.01]],
+    "ミミズ":[["魚",.45],["フナ",.20],["ブラックバス",.20],["ナマズ",.10],["黄金魚",.05]]
+  }
 });
+/* 漁師の職業補正とホイール効果をまとめて読む。
+   漁師：待ち時間×0.7・猶予×1.5、素の魚なら1回だけ振り直す。
+   ホイール：待ち時間倍率・猶予倍率・もう1匹確率・レア追加1匹。 */
+function fishingClassMods(){
+  const save=window.EFRGame?.save;
+  const classId=save?.player?.classId||"";
+  const fx=window.EFRGame?.jobWheelEffects?.()||{};
+  const fisher=classId==="fisher";
+  return {
+    waitMultiplier:(fisher?0.7:1)*(Number(fx.fishingWaitMultiplier)||1),
+    biteWindowMultiplier:(fisher?1.5:1)*(Number(fx.fishingBiteWindowMultiplier)||1),
+    rerollCommon:fisher,
+    doubleChance:Math.max(0,Math.min(0.6,Number(fx.fishingDoubleChance)||0)),
+    rareDouble:!!fx.fishingRareDouble
+  };
+}
 function fishingWaitMs(baitName){
   const s=FISHING_BAIT_STATS[baitName||""]||FISHING_BAIT_STATS[""];
-  return s.minWait+Math.random()*(s.maxWait-s.minWait);
+  return (s.minWait+Math.random()*(s.maxWait-s.minWait))*fishingClassMods().waitMultiplier;
 }
 function fishingBiteWindowMs(baitName){
   const s=FISHING_BAIT_STATS[baitName||""]||FISHING_BAIT_STATS[""];
-  return s.biteWindow;
+  return s.biteWindow*fishingClassMods().biteWindowMultiplier;
 }
-function rollFishingCatch(baitName){
-  const table=FISHING_CATCH_TABLE[baitName||""]||FISHING_CATCH_TABLE[""];
-  const roll=Math.random();
-  let acc=0;
-  for(const [name,chance] of table){
-    acc+=chance;
-    if(roll<acc)return name;
-  }
-  return table[table.length-1][0];
+function fishingCatchTableFor(baitName,waterKind){
+  const byWater=FISHING_CATCH_TABLE[waterKind]||FISHING_CATCH_TABLE.pond;
+  return byWater[baitName||""]||byWater[""];
+}
+function rollFishingCatch(baitName,waterKind){
+  return rollFishingCatchDetailed(baitName,waterKind).name;
+}
+/* 釣果の詳細：名前・レア度・大物かどうか。アタリ時に先に振っておき、
+   大物なら「！！ 大物のアタリだ！」と分かるようにする。 */
+function rollFishingCatchDetailed(baitName,waterKind){
+  const table=fishingCatchTableFor(baitName,waterKind);
+  const rollOnce=()=>{
+    const roll=Math.random();
+    let acc=0;
+    for(const [name,chance] of table){
+      acc+=chance;
+      if(roll<acc)return name;
+    }
+    return table[table.length-1][0];
+  };
+  let name=rollOnce();
+  // 漁師：素の魚なら1回だけ振り直す（レアが出やすくなる）。
+  if(name==="魚"&&fishingClassMods().rerollCommon)name=rollOnce();
+  const rarity=Number(window.EFRCombat?.materialRarity?.(name)||1);
+  return {name,rarity,big:rarity>=3};
+}
+/* 釣り上げ数：ホイールの「もう1匹」確率と、レア魚の追加1匹（大物釣り）。 */
+function fishingCatchCount(caught){
+  const mods=fishingClassMods();
+  let count=1;
+  if(mods.doubleChance>0&&Math.random()<mods.doubleChance)count++;
+  if(caught&&mods.rareDouble&&Number(caught.rarity||0)>=3)count++;
+  return count;
 }

@@ -320,6 +320,13 @@
     {name:"刺し身",facility:"kitchen",level:2,researchable:false,cost:{"魚":1},make:()=>({"name":"刺し身","kind":"heal","value":11,"foodRestore":15,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
     {name:"ニジマスの塩焼き",facility:"kitchen",level:3,researchable:false,cost:{"ニジマス":2},make:()=>({"name":"ニジマスの塩焼き","kind":"heal","value":18,"foodRestore":25,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
     {name:"黄金魚の刺し身",facility:"kitchen",level:4,researchable:false,cost:{"黄金魚":1},make:()=>({"name":"黄金魚の刺し身","kind":"heal","value":40,"foodRestore":30,"weight":0.5,"slots":1,"gridW":1,"gridH":1})},
+    {name:"コイの塩焼き",facility:"kitchen",level:2,researchable:false,cost:{"コイ":2},make:()=>({"name":"コイの塩焼き","kind":"heal","value":14,"foodRestore":20,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
+    {name:"アユの塩焼き",facility:"kitchen",level:3,researchable:false,cost:{"アユ":2},make:()=>({"name":"アユの塩焼き","kind":"heal","value":17,"foodRestore":23,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
+    {name:"フナの唐揚げ",facility:"kitchen",level:2,researchable:false,cost:{"フナ":2},make:()=>({"name":"フナの唐揚げ","kind":"heal","value":13,"foodRestore":18,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
+    {name:"ブラックバスのムニエル",facility:"kitchen",level:3,researchable:false,cost:{"ブラックバス":1,"小麦粉":1},make:()=>({"name":"ブラックバスのムニエル","kind":"heal","value":18,"foodRestore":25,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
+    {name:"ヤマメの刺し身",facility:"kitchen",level:3,researchable:false,cost:{"ヤマメ":1},make:()=>({"name":"ヤマメの刺し身","kind":"heal","value":20,"foodRestore":25,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
+    {name:"ウナギの蒲焼き",facility:"kitchen",level:4,researchable:false,cost:{"ウナギ":1,"醤油":1},make:()=>({"name":"ウナギの蒲焼き","kind":"heal","value":28,"foodRestore":35,"weight":0.5,"slots":1,"gridW":1,"gridH":1,"foodBuff":{"name":"ウナギの蒲焼き","duration":420,"damageMultiplier":1.05}})},
+    {name:"ナマズのフライ",facility:"kitchen",level:3,researchable:false,cost:{"ナマズ":1,"小麦粉":1,"油":1},make:()=>({"name":"ナマズのフライ","kind":"heal","value":22,"foodRestore":28,"weight":0.5,"slots":1,"gridW":1,"gridH":1})},
     {name:"巻きずし",facility:"kitchen",level:4,researchable:false,cost:{"魚":1,"海藻":1,"玄米":1},make:()=>({"name":"巻きずし","kind":"heal","value":15,"foodRestore":20,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
     {name:"トルティーヤ",facility:"kitchen",level:1,researchable:false,cost:{"トウモロコシ":1},make:()=>({"name":"トルティーヤ","kind":"heal","value":7,"foodRestore":10,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
     {name:"レッドサラダ",facility:"kitchen",level:5,researchable:false,cost:{"赤キャベツ":1,"ラディッシュ":1},make:()=>({"name":"レッドサラダ","kind":"heal","value":36,"foodRestore":58,"weight":0.7,"slots":1,"gridW":1,"gridH":1})},
@@ -2889,6 +2896,8 @@
     if(!fx||!cost||typeof cost!=="object")return cost;
     let mult=Number(fx.craftCostMultiplier)||1;
     if(recipeOutputKind(recipe)==="ammo")mult*=Number(fx.ammoCraftCostMultiplier)||1;
+    // 料理人：調理台のレシピは素材コスト −10%（ホイール倍率と重ねる）。
+    if(recipe?.facility==="kitchen"&&G()?.save?.player?.classId==="cook")mult*=0.9;
     if(mult===1)return cost;
     const out={};
     for(const [name,count] of Object.entries(cost)){
@@ -4398,6 +4407,14 @@
         }
       }
     }
+    /* 料理人：調理台で作った料理は回復量・満腹回復 +15%、バフ持続 +20%。 */
+    if(!Array.isArray(recipe)&&recipe?.facility==="kitchen"&&G()?.save?.player?.classId==="cook"&&result){
+      if(typeof result.value==="number")result.value=Math.round(result.value*1.15);
+      if(typeof result.foodRestore==="number")result.foodRestore=Math.round(result.foodRestore*1.15);
+      if(typeof result.waterRestore==="number")result.waterRestore=Math.round(result.waterRestore*1.15);
+      if(result.foodBuff&&typeof result.foodBuff.duration==="number")result.foodBuff.duration=Math.round(result.foodBuff.duration*1.2);
+      if(result.drinkBuff&&typeof result.drinkBuff.duration==="number")result.drinkBuff.duration=Math.round(result.drinkBuff.duration*1.2);
+    }
     if(isWeapon(result)){
       G()?.ensureWeaponProgression?.(result);
       result.weaponLevel=1;
@@ -4431,6 +4448,7 @@
     window.EFRLoadout?.render?.();
     log(recipeDisplayName(recipe)+"をクラフトしました");
     if(facility==="alchemy")a.awardJobActionXP?.("alchemyCraft");
+    if(facility==="kitchen")a.awardJobActionXP?.("cookDish");
     window.EFRCommissions?.noteAction?.("craft",1);
     return true;
   }
