@@ -939,6 +939,7 @@ try{
   // 旧スキル割当（player.skills）は凍結したまま存続する。
   ensureJobs(save.player);
   migrateWheelGraphV1(save.player,isFreshSave);
+  migrateWheelGraphV2(save.player,isFreshSave);
   syncJobMirror();
 
   save.base=Object.assign({},defaultSave.base,raw.base || {});
@@ -1687,7 +1688,7 @@ function resetSaveData(){
   });
 
   Object.assign(save,fresh);
-  if(save.player)save.player.wheelGraphVersion=1;
+  if(save.player)save.player.wheelGraphVersion=2;
 
   running=false;
   lastTime=0;
@@ -2543,6 +2544,78 @@ function migrateWheelGraphV1(p,isFreshSave){
   }
 }
 
+/* 新上限をノードIDだけから求める（V2移行はロードブロックから呼ばれ、
+   JOB_WHEELS 生成より前なのでグラフを参照できない）。
+   開始領域：r1・リング2は1、リング3は notable として5（ただし
+   線形に積めない効果のものは1）、キーストーンは1。
+   生成：チェーンの notable（深度8・13・18・23）は5、それ以外は1。
+   旧「塊クラスタ」（[abc]blob*）は廃止され、存在しない扱い。 */
+const WHEEL_V2_RANK1_RING3=new Set(["a3_aim","b3_ammo2","a3_save","c3_decoy","b3_aim","c3_luck2"]);
+function wheelV2MaxRankById(id){
+  if(/^r1_/.test(id))return 1;
+  if(/^[abc]2_/.test(id))return 1;
+  if(/^[abc]3_/.test(id))return WHEEL_V2_RANK1_RING3.has(id)?1:5;
+  if(/_key$/.test(id))return 1;
+  const chain=/^[abc]c\d+_(\d+)$/.exec(id);
+  if(chain){
+    const d=Number(chain[1]);
+    if(d===25)return 1;
+    if(d===8||d===13||d===18||d===23)return 5;
+    return 1;
+  }
+  if(/^[abc]rg\d+_\d+$/.test(id))return 1;
+  if(/^gen\d+_\d+$/.test(id))return 1;
+  if(/^eco_\d+$/.test(id))return 1;
+  if(/^br\d+_\d+$/.test(id))return 1;
+  return 0; // 存在しなくなったノード（旧塊クラスタ等）
+}
+
+/* ホイール移行V2（ランク削減・ノード増量）:
+   V1のグラフ（1職224ノード・ほぼ全ノードがランク制）から、
+   travel基本ランク1・notableのみランク5・チェーン12本・横木追加の
+   新グラフ（1職約917ノード・総コスト約1517pt）へ。
+   取りすぎたランク分を返金し、存在しなくなったノードは全額返金して
+   除去する。残る取り分は維持する。1回だけ走る。 */
+function migrateWheelGraphV2(p,isFreshSave){
+  const VERSION=2;
+  if(!p)return;
+  if(isFreshSave){
+    p.wheelGraphVersion=VERSION;
+    return;
+  }
+  if((Number(p.wheelGraphVersion)||0)>=VERSION)return;
+  p.wheelGraphVersion=VERSION;
+  const jobs=p.jobs;
+  if(!jobs)return;
+  let refunded=0;
+  for(const id of JOB_IDS){
+    const job=jobs[id];
+    if(!job||!job.wheel||typeof job.wheel!=="object")continue;
+    let refund=0;
+    for(const [nodeId,v] of Object.entries(job.wheel)){
+      const rank=Math.floor(Number(v)||0);
+      if(!rank)continue;
+      const cap=wheelV2MaxRankById(nodeId);
+      if(cap===0){
+        refund+=rank;
+        delete job.wheel[nodeId];
+        continue;
+      }
+      if(rank>cap){
+        refund+=rank-cap;
+        job.wheel[nodeId]=cap;
+      }
+    }
+    if(refund>0){
+      job.points=(Number(job.points)||0)+refund;
+      refunded+=refund;
+    }
+  }
+  if(refunded>0){
+    logMessage("スキルホイールが変わりました（繰り返しを減らし、ノードを増量）。取りすぎ分の"+refunded+"ptを返還しました");
+  }
+}
+
 function syncJobMirror(){
   const p=save?.player;
   if(!p)return;
@@ -2646,9 +2719,11 @@ function awardJobActionXP(key){
    PoE2式グラフツリー：ノードは座標と接続エッジを持ち、取得条件は
    「開始点に隣接する」か「取得済みノードと接続している」こと。
    旧21ノード（内周〜キーストーン）が開始領域で、その外側に生成クラスタ
-   （セクター方向のチェーン／塊・汎用・経済・橋）が広がる（最長経路は
-   開始点から約25ノード）。コストは全ノード1pt。反復可能なステータス系
-   ノードはランク制（maxRank>1、1ランク=1pt、効果はランク倍）。
+   （セクター方向のチェーン／横木・汎用・経済・橋）が広がる（最長経路は
+   開始点から約24ノード）。コストは全ノード1pt。
+   ランク制は notable（目立つノード）にだけ残し（ランク5）、travel
+   ノードは基本ランク1。1ランク=1pt、効果はランク倍。1職あたり
+   約916ノード・総コスト約1516pt（V2：繰り返しを減らし数を増やした）。
    セーブ上の wheel は {ノードID: ランク} 形式。 */
 function wheelNode(id,ring,sector,col,name,desc,effects){
   return {id,ring,sector:sector||"",col:col||"",name,desc,effects:effects||{},cost:1,maxRank:1,tier:ring===4?"keystone":ring===3?"notable":"travel",x:0,y:0,links:[],start:false};
@@ -2971,7 +3046,9 @@ function buildJobWheelGraph(classId,def){
     const radius=n.ring===1?110:n.ring===2?185:n.ring===3?260:305;
     const p=wheelPolar(angleOf(n),radius);
     n.x=p.x;n.y=p.y;
-    n.maxRank=wheelInnerRankable(n)?5:1;
+    /* ランクを残すのは notable（リング3）のみ。travel（リング1・2）と
+       キーストーンはランク1。notable も線形に積むと壊れる効果は1。 */
+    n.maxRank=n.ring===3?(wheelInnerRankable(n)?5:1):1;
   }
   const ring1Sorted=[...nodes.filter(n=>n.ring===1)].sort((a,b)=>angleOf(a)-angleOf(b));
   ring1Sorted.forEach((n,i)=>{
@@ -3024,7 +3101,7 @@ function buildJobWheelGraph(classId,def){
   const bleedPoolFor=sector=>[
     ...WHEEL_GENERIC_KEYS.filter(k=>!themes[sector].includes(k)),
     ...allThemeKeys.filter(k=>!themes[sector].includes(k)),
-    "craftCostMultiplier","craftBatchMultiplier"
+    ...["craftCostMultiplier","craftBatchMultiplier"].filter(k=>!themes[sector].includes(k))
   ];
   const addGenNode=(id,sector,x,y,tier,effects,maxRank,name)=>{
     const node={id,ring:0,sector:sector||"",col:"",name:name||(WHEEL_KEY_LABEL[Object.keys(effects)[0]]||id),desc:wheelEffectDesc(effects,maxRank),effects,cost:1,maxRank:maxRank||1,tier:tier||"travel",x,y,links:[],start:false};
@@ -3033,39 +3110,47 @@ function buildJobWheelGraph(classId,def){
     return node;
   };
   const radiusAtDepth=d=>300+(d-4)*40;
-  /* --- セクター方向チェーン（深度5〜25）＋塊クラスタ --- */
+  /* --- セクター方向チェーン（深度5〜25）＋横木（ラング） --- */
   const chainId={};
+  const chainPos={};
   const NOTABLE_DEPTHS=new Set([8,13,18,23]);
-  const travelRankFor=d=>d<=12?5:d<=19?8:10;
+  /* チェーンは方向あたり12本。旧2本（±13°）を先頭に置くことで、
+     既存ノードのID・座標・効果の抽選順を保つ。 */
+  const CHAIN_OFFSETS=[-13,13,-45,-35,-25,-15,-5,5,15,25,35,45];
+  const RUNG_DEPTHS=[10,16,22];
   for(const sector of ["a","b","c"]){
     const center=WHEEL_SECTOR_ANGLES[sector];
     const theme=themes[sector].length?themes[sector]:WHEEL_GENERIC_KEYS;
     const bleed=bleedPoolFor(sector);
-    const keystone=keystoneOf(sector);
     /* まず座標だけ決め、効果は後で割り当てる。ブリード（他方向・
        汎用・経済の混入）は確率抽選だと重み付きブレが大きく純度が
        安定しないため、方向ごとにポイント量のクォータで配分する
        （浅い側に寄せ、奥ほどテーマ色が濃くなる）。 */
     const descs=[];
-    [-13,13].forEach((offset,ci)=>{
+    CHAIN_OFFSETS.forEach((offset,ci)=>{
       for(let d=5;d<=25;d++){
         const angle=center+offset+(rand()*5-2.5);
         const p=wheelPolar(angle,radiusAtDepth(d));
         const id=sector+"c"+ci+"_"+d;
         chainId[sector+":"+ci+":"+d]=id;
+        chainPos[id]={x:p.x,y:p.y};
         descs.push({id,x:p.x,y:p.y,d,ci,
           tier:d===25?"keystone":NOTABLE_DEPTHS.has(d)?"notable":"travel",
-          rank:d===25?1:NOTABLE_DEPTHS.has(d)?5:travelRankFor(d),
+          rank:d===25?1:NOTABLE_DEPTHS.has(d)?5:1,
           bleed:false});
       }
     });
-    [-24,24].forEach((offset,mi)=>{
-      for(let d=13;d<=18;d++){
-        const angle=center+offset+(rand()*4-2);
-        const p=wheelPolar(angle,radiusAtDepth(d));
-        descs.push({id:sector+"blob"+mi+"_"+d,x:p.x,y:p.y,d,mi,tier:"travel",rank:10,bleed:false,blob:true});
+    /* 横木：隣り合うチェーンの同じ深さを結ぶ1ランクノード。
+       座標は両端の中点（抽選なし）で、旧「塊クラスタ」の置き換え。
+       ブリードのクォータでは塊（blob）扱い。 */
+    for(let gap=0;gap<CHAIN_OFFSETS.length-1;gap++){
+      for(const d of RUNG_DEPTHS){
+        const a=chainPos[chainId[sector+":"+gap+":"+d]];
+        const b=chainPos[chainId[sector+":"+(gap+1)+":"+d]];
+        if(!a||!b)continue;
+        descs.push({id:sector+"rg"+gap+"_"+d,x:Math.round((a.x+b.x)/2),y:Math.round((a.y+b.y)/2),d,gap,tier:"travel",rank:1,bleed:false,blob:true});
       }
-    });
+    }
     const assignBleed=(group,share)=>{
       const total=group.reduce((s,n)=>s+n.rank,0);
       const quota=Math.round(total*share);
@@ -3115,32 +3200,31 @@ function buildJobWheelGraph(classId,def){
         addGenNode(n.id,sector,n.x,n.y,"travel",effects,n.rank);
       }
     }
-    [-13,13].forEach((offset,ci)=>{
-      const colLetter=ci===0?"a":"b";
-      const head=innerAt(3,sector,colLetter);
+    CHAIN_OFFSETS.forEach((offset,ci)=>{
+      /* チェーン頭は最も近いリング3ノードへ。キーストーンへの直結は
+         やめる（キーストーンはリング3経由でつながっている）。 */
+      const head=innerAt(3,sector,offset<0?"a":"b");
       let prevId=head?head.id:null;
       for(let d=5;d<=25;d++){
         const id=sector+"c"+ci+"_"+d;
         if(prevId)link(prevId,id);
-        if(d===5&&keystone)link(keystone.id,id);
         prevId=id;
       }
     });
-    for(const d of [8,12,16,20,24]){
-      link(chainId[sector+":0:"+d],chainId[sector+":1:"+d]);
+    /* 隣り合うチェーン同士をはしご状に結ぶ */
+    for(let ci=0;ci<CHAIN_OFFSETS.length-1;ci++){
+      for(const d of [8,12,16,20,24]){
+        link(chainId[sector+":"+ci+":"+d],chainId[sector+":"+(ci+1)+":"+d]);
+      }
     }
-    /* 塊クラスタの接続 */
-    [-24,24].forEach((offset,mi)=>{
-      let prevId=null;
-      for(let d=13;d<=18;d++){
-        const id=sector+"blob"+mi+"_"+d;
-        if(prevId)link(prevId,id);
-        const chainNode=chainId[sector+":"+(mi===0?0:1)+":"+d];
-        if(chainNode)link(chainNode,id);
-        prevId=id;
+    /* 横木の接続：両端のチェーンノードへ */
+    for(let gap=0;gap<CHAIN_OFFSETS.length-1;gap++){
+      for(const d of RUNG_DEPTHS){
+        const id=sector+"rg"+gap+"_"+d;
+        link(chainId[sector+":"+gap+":"+d],id);
+        link(chainId[sector+":"+(gap+1)+":"+d],id);
       }
-    });
-    link(sector+"blob0_15",sector+"blob1_15");
+    }
   }
   /* --- 汎用ウェッジ（方向に属さない自由枠） --- */
   const ring1ByAngle=ring1Sorted.map(n=>({id:n.id,angle:((angleOf(n)%360)+360)%360}));
@@ -3161,7 +3245,7 @@ function buildJobWheelGraph(classId,def){
       const effects={};
       effects[k]=wheelTravelValue(k);
       const id="gen"+wi+"_"+i;
-      addGenNode(id,"",p.x,p.y,"travel",effects,5);
+      addGenNode(id,"",p.x,p.y,"travel",effects,1);
       if(prevId)link(prevId,id);
       prevId=id;
     }
@@ -3169,23 +3253,23 @@ function buildJobWheelGraph(classId,def){
   });
   /* --- 経済クラスタ（90°方向のチェーン） --- */
   const ecoSpecs=(()=>{
-    const C={effects:{craftCostMultiplier:.97},maxRank:5};
-    const B={effects:{craftBatchMultiplier:1.06},maxRank:5};
-    const C2={effects:{craftCostMultiplier:.96},maxRank:5};
-    const B2={effects:{craftBatchMultiplier:1.08},maxRank:5};
+    const C={effects:{craftCostMultiplier:.97},maxRank:1,tier:"travel"};
+    const B={effects:{craftBatchMultiplier:1.06},maxRank:1,tier:"travel"};
+    const C2={effects:{craftCostMultiplier:.96},maxRank:1,tier:"travel"};
+    const B2={effects:{craftBatchMultiplier:1.08},maxRank:1,tier:"travel"};
     let mid,note;
     if(classId==="gunner"){
-      mid=[{effects:{ammoCraftCostMultiplier:.96},maxRank:5},{effects:{ammoBatchMultiplier:1.08},maxRank:5}];
-      note={effects:{ammoBatchMultiplier:1.25,ammoCraftCostMultiplier:.9},maxRank:1};
+      mid=[{effects:{ammoCraftCostMultiplier:.96},maxRank:1,tier:"travel"},{effects:{ammoBatchMultiplier:1.08},maxRank:1,tier:"travel"}];
+      note={effects:{ammoBatchMultiplier:1.25,ammoCraftCostMultiplier:.9},maxRank:1,tier:"notable"};
     }else if(classId==="alchemist"){
-      mid=[{effects:{throwableDamageMultiplier:1.05},maxRank:5},{effects:{throwableDamageMultiplier:1.05},maxRank:5}];
-      note={effects:{craftCostMultiplier:.92,throwableDamageMultiplier:1.15},maxRank:1};
+      mid=[{effects:{throwableDamageMultiplier:1.05},maxRank:1,tier:"travel"},{effects:{throwableDamageMultiplier:1.05},maxRank:1,tier:"travel"}];
+      note={effects:{craftCostMultiplier:.92,throwableDamageMultiplier:1.15},maxRank:1,tier:"notable"};
     }else if(classId==="mage"){
-      mid=[{effects:{spellMpCostMultiplier:.97},maxRank:5},{effects:{spellMpCostMultiplier:.96},maxRank:5}];
-      note={effects:{spellMpCostMultiplier:.9},maxRank:1};
+      mid=[{effects:{spellMpCostMultiplier:.97},maxRank:1,tier:"travel"},{effects:{spellMpCostMultiplier:.96},maxRank:1,tier:"travel"}];
+      note={effects:{spellMpCostMultiplier:.9},maxRank:1,tier:"notable"};
     }else{
       mid=[C2,B2];
-      note={effects:{craftCostMultiplier:.92,craftBatchMultiplier:1.2},maxRank:1};
+      note={effects:{craftCostMultiplier:.92,craftBatchMultiplier:1.2},maxRank:1,tier:"notable"};
     }
     return [C,B,mid[0],C,B2,mid[1],C,B,note,C2,B,C,B2,mid[0],C];
   })();
@@ -3196,7 +3280,7 @@ function buildJobWheelGraph(classId,def){
       const angle=90+(rand()*6-3);
       const p=wheelPolar(angle,radiusAtDepth(d));
       const id="eco_"+i;
-      addGenNode(id,"",p.x,p.y,spec.maxRank===1?"notable":"travel",spec.effects,spec.maxRank);
+      addGenNode(id,"",p.x,p.y,spec.tier||"travel",spec.effects,spec.maxRank);
       if(prevId)link(prevId,id);
       prevId=id;
     });
@@ -3213,8 +3297,9 @@ function buildJobWheelGraph(classId,def){
       const effects={};
       effects[k]=wheelTravelValue(k);
       const id="br"+bi+"_"+d;
-      addGenNode(id,"",p.x,p.y,"travel",effects,5);
-      const near1=chainId[s1+":1:"+d];
+      addGenNode(id,"",p.x,p.y,"travel",effects,1);
+      /* 橋は境界に最も近いチェーン同士をつなぐ（s1の最外周とs2の最内周）。 */
+      const near1=chainId[s1+":"+(CHAIN_OFFSETS.length-1)+":"+d];
       const near2=chainId[s2+":0:"+d];
       if(near1)link(near1,id);
       if(near2)link(near2,id);
@@ -14490,6 +14575,7 @@ window.EFRGame={
   jobNodeById,
   wheelRankOf,
   migrateWheelGraphV1,
+  migrateWheelGraphV2,
   jobNodePrereqs,
   canTakeJobNode,
   takeJobNode,
