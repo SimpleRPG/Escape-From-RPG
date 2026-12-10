@@ -941,6 +941,7 @@ try{
   migrateWheelGraphV1(save.player,isFreshSave);
   migrateWheelGraphV2(save.player,isFreshSave);
   migrateWheelGraphV3(save.player,isFreshSave);
+  migrateWheelGraphV4(save.player,isFreshSave);
   syncJobMirror();
 
   save.base=Object.assign({},defaultSave.base,raw.base || {});
@@ -1689,7 +1690,7 @@ function resetSaveData(){
   });
 
   Object.assign(save,fresh);
-  if(save.player)save.player.wheelGraphVersion=3;
+  if(save.player)save.player.wheelGraphVersion=4;
 
   running=false;
   lastTime=0;
@@ -2684,6 +2685,63 @@ function migrateWheelGraphV3(p,isFreshSave){
   }
 }
 
+/* V4の新上限をノードIDだけから求める（V3の上限に存在判定を重ねる）。
+   新ツリー：travel（t）・極致（x）は1、notable（T）は5。
+   V3のチェーン（[abc]c*）・横木（[abc]rg*）は廃止され存在しない扱い。
+   開始領域・楔・経済・橋はV3と同じ。 */
+function wheelV4MaxRankById(id){
+  if(/^[abc][tTx]\d+_\d+$/.test(id))return id[1]==="T"?5:1;
+  if(/^[abc]c\d+_\d+$/.test(id))return 0;
+  if(/^[abc]rg\d+_\d+$/.test(id))return 0;
+  return wheelV3MaxRankById(id);
+}
+
+/* ホイール移行V4（枝分かれ木への作り直し）:
+   V3のグラフ（1職173ノード・方向あたり平行チェーン基本1本・多くて3本）
+   から、1ノードから外へ1〜3本の枝が伸びる枝分かれ木の新グラフ
+   （1職875ノード・総コスト約1,515〜1,523pt）へ。
+   消えたチェーン・横木に振った分は全額返金して除去し、残るノードの
+   取りすぎ分は上限に切り詰める。残る取り分は維持する。1回だけ走る。 */
+function migrateWheelGraphV4(p,isFreshSave){
+  const VERSION=4;
+  if(!p)return;
+  if(isFreshSave){
+    p.wheelGraphVersion=VERSION;
+    return;
+  }
+  if((Number(p.wheelGraphVersion)||0)>=VERSION)return;
+  p.wheelGraphVersion=VERSION;
+  const jobs=p.jobs;
+  if(!jobs)return;
+  let refunded=0;
+  for(const id of JOB_IDS){
+    const job=jobs[id];
+    if(!job||!job.wheel||typeof job.wheel!=="object")continue;
+    let refund=0;
+    for(const [nodeId,v] of Object.entries(job.wheel)){
+      const rank=Math.floor(Number(v)||0);
+      if(!rank)continue;
+      const cap=wheelV4MaxRankById(nodeId);
+      if(cap===0){
+        refund+=rank;
+        delete job.wheel[nodeId];
+        continue;
+      }
+      if(rank>cap){
+        refund+=rank-cap;
+        job.wheel[nodeId]=cap;
+      }
+    }
+    if(refund>0){
+      job.points=(Number(job.points)||0)+refund;
+      refunded+=refund;
+    }
+  }
+  if(refunded>0){
+    logMessage("スキルホイールが変わりました（枝分かれ木に作り直し）。なくなったノードと取りすぎ分の"+refunded+"ptを返還しました");
+  }
+}
+
 function syncJobMirror(){
   const p=save?.player;
   if(!p)return;
@@ -2787,11 +2845,12 @@ function awardJobActionXP(key){
    PoE2式グラフツリー：ノードは座標と接続エッジを持ち、取得条件は
    「開始点に隣接する」か「取得済みノードと接続している」こと。
    旧21ノード（内周〜キーストーン）が開始領域で、その外側に生成クラスタ
-   （セクター方向のチェーン／横木・汎用・経済・橋）が広がる（最長経路は
+   （セクター方向の枝分かれ木／汎用・経済・橋）が広がる（最長経路は
    開始点から約24ノード）。コストは全ノード1pt。
    ランク制は notable（目立つノード）にだけ残し（ランク5）、travel
    ノードは基本ランク1。1ランク=1pt、効果はランク倍。1職あたり
-   約173ノード・総コスト約277pt（V3：チェーンを基本1本・多くて3本に絞った）。
+   約875ノード・総コスト約1,520pt（V4：平行チェーンをやめ、1ノード
+   から外へ1〜3本の枝が伸びる枝分かれ木に作り直した）。
    セーブ上の wheel は {ノードID: ランク} 形式。 */
 function wheelNode(id,ring,sector,col,name,desc,effects){
   return {id,ring,sector:sector||"",col:col||"",name,desc,effects:effects||{},cost:1,maxRank:1,tier:ring===4?"keystone":ring===3?"notable":"travel",x:0,y:0,links:[],start:false};
@@ -3178,63 +3237,136 @@ function buildJobWheelGraph(classId,def){
     return node;
   };
   const radiusAtDepth=d=>300+(d-4)*40;
-  /* --- セクター方向チェーン（深度5〜25）＋横木（ラング） --- */
-  const chainId={};
-  const chainPos={};
-  const NOTABLE_DEPTHS=new Set([8,13,18,23]);
-  /* チェーンは方向あたり基本1本、多くて3本（V3）。
-     a方向（職の中心テーマ）が3本（±13°＋中央0°）、b・c方向は中央1本。
-     aの先頭2本はV2と同じ±13°で、座標・抽選順を保つ。
-     1本の方向では横木（隣り合うチェーン間のラング）は生まれない。 */
-  const CHAIN_OFFSETS_BY_SECTOR={a:[-13,13,0],b:[0],c:[0]};
-  const RUNG_DEPTHS=[10,16,22];
+  /* --- セクター方向の枝分かれ木（V4） ---
+     平行チェーンをやめ、1個のノードから外側へ伸びる枝の数で考える。
+     開始領域のリング3ノードを根として、各ノードが基本1本・多くて
+     3本の子を外側へ伸ばす。枝分かれは決定的な抽選で決め、外側の
+     リングほどノードが増える（外周が増えてく形）。深度は21段
+     （旧チェーンの深度5〜25に相当）。レベル4・9・14・19は
+     notable（ランク5）、レベル21はそのセクターの「〜の極致」
+     （キーストーン級・ランク1）。横の繋がりは、同じレベルの
+     隣り合うノード同士をたまに直接結ぶ（系統的なはしごではなく、
+     時々の橋渡し）。横木（ラング）はノードとしては廃止し、この
+     横の繋がりに置き換える。 */
+  const TREE_LEVELS=21;
+  const NOTABLE_LEVELS=new Set([4,9,14,19]);
+  /* レベルごとのノード数（方向あたりの固定スケジュール）。外側の
+     リングほど多くなるよう滑らかに増やす。方向あたり合計271ノード
+     （3方向で813。開始領域21＋楔20＋経済15＋橋6と合わせて1職
+     875ノード）。職ごとに同じ数になる。抽選が決めるのは「どの親が
+     2〜3本の子を持つか」と角度だけ（親ごとの抽選だけだと、初期の
+     当たり外れが複利で効いて職ごとに数百ノードもばらつくため）。 */
+  const TREE_LEVEL_COUNTS=[2,3,3,3,4,5,5,6,7,8,9,11,12,14,16,19,21,25,28,33,37];
+  const LATERAL_LINK_CHANCE=0.08;
+  const LATERAL_MAX_GAP_DEG=15;
+  const radiusAtLevel=lv=>300+lv*40;
+  const normAngle=a=>((a%360)+360)%360;
+  const angDiff=(a,b)=>{const d=Math.abs(normAngle(a)-normAngle(b));return Math.min(d,360-d);};
+  const reflectIntoSector=(angle,center)=>{
+    const span=58;
+    let rel=((angle-center+540)%360)-180;
+    if(rel>span)rel=2*span-rel;
+    else if(rel<-span)rel=-2*span-rel;
+    return center+rel;
+  };
+  const treeDescs={a:[],b:[],c:[]};
+  const treeByLevel=[];
+  for(let lv=0;lv<=TREE_LEVELS;lv++)treeByLevel.push([]);
+  const usedTreeXY=new Set();
+  const placeTreeXY=(angle,radius)=>{
+    let a=angle;
+    for(let tries=0;tries<12;tries++){
+      const p=wheelPolar(a,radius);
+      const key=p.x+","+p.y;
+      if(!usedTreeXY.has(key)){usedTreeXY.add(key);return p;}
+      a+=3;
+    }
+    const p=wheelPolar(a,radius);
+    usedTreeXY.add(p.x+","+p.y);
+    return p;
+  };
+  const treeSeq={};
+  const nearestTreeNode=(sector,level,angleDeg)=>{
+    let best=null,bestD=Infinity;
+    for(const n of treeDescs[sector]){
+      if(n.level!==level)continue;
+      const d=angDiff(n.angle,angleDeg);
+      if(d<bestD){bestD=d;best=n;}
+    }
+    return best;
+  };
   for(const sector of ["a","b","c"]){
-    const CHAIN_OFFSETS=CHAIN_OFFSETS_BY_SECTOR[sector];
     const center=WHEEL_SECTOR_ANGLES[sector];
+    let frontier=[];
+    for(const col of ["a","b"]){
+      const root=innerAt(3,sector,col);
+      if(root)frontier.push({id:root.id,angle:angleOf(root)});
+    }
+    for(let lv=1;lv<=TREE_LEVELS;lv++){
+      const target=TREE_LEVEL_COUNTS[lv-1];
+      const parents=[...frontier];
+      /* 親をシャッフルし、余り分の子を先頭から割り当てる。 */
+      const order=parents.map((p,i)=>i);
+      for(let i=order.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));const t=order[i];order[i]=order[j];order[j]=t;}
+      const extra=target-parents.length;
+      /* 3本の子を持つ親は、余りが2以上あるレベルのうち約4割で1人だけ。
+         残りの余りは2本の子を持つ親に割り当てる。 */
+      const three=(extra>=2&&rand()<0.4)?1:0;
+      const two=Math.max(0,extra-three*2);
+      const kidsByParent=new Map(parents.map(p=>[p.id,1]));
+      for(let k=0;k<three;k++)kidsByParent.set(parents[order[k]].id,3);
+      for(let k=0;k<two;k++)kidsByParent.set(parents[order[three+k]].id,2);
+      const next=[];
+      for(const parent of parents){
+        const kids=kidsByParent.get(parent.id)||1;
+        /* 子の角度の広がり：扇形がセクターの端まで届くよう、2本は
+           ±12°、3本は±16°に広げる（狭いままだと隣の方向との隙間が
+           空きすぎて境界をまたぐ繋がりが生まれない）。さらに中心から
+           離れている枝ほど外側へ流れるドリフトを足し、扇形が端まで
+           届くようにする。 */
+        const spread=kids===1?0:kids===2?12:16;
+        const lean=(parent.angle-center)/58;
+        const drift=lean*5;
+        for(let k=0;k<kids;k++){
+          const off=kids===1?0:(k-(kids-1)/2)*spread;
+          const angle=reflectIntoSector(parent.angle+off+drift+(rand()*8-4),center);
+          const p=placeTreeXY(angle,radiusAtLevel(lv));
+          const isTip=lv===TREE_LEVELS;
+          const isNotable=NOTABLE_LEVELS.has(lv);
+          const prefix=isTip?"x":isNotable?"T":"t";
+          const seqKey=sector+prefix+lv;
+          const seq=treeSeq[seqKey]=(treeSeq[seqKey]||0)+1;
+          const id=sector+prefix+lv+"_"+(seq-1);
+          const desc={id,sector,level:lv,angle,x:p.x,y:p.y,parentId:parent.id,
+            tier:isTip?"keystone":isNotable?"notable":"travel",
+            rank:isTip?1:isNotable?5:1,bleed:false};
+          treeDescs[sector].push(desc);
+          treeByLevel[lv].push(desc);
+          next.push({id,angle});
+        }
+      }
+      frontier=next;
+      if(!frontier.length)break;
+    }
+  }
+  /* 効果の割り当て（V3と同じ考え方：ブリードはポイント量のクォータで
+     配分し、浅い側に寄せる。奥ほどテーマ色が濃くなる）。 */
+  const assignBleed=(group,share)=>{
+    const total=group.reduce((s,n)=>s+n.rank,0);
+    const quota=Math.round(total*share);
+    const scored=group.map(n=>({n,score:rand()+n.level*.02})).sort((a,b)=>a.score-b.score);
+    let acc=0;
+    for(const {n} of scored){
+      if(acc>=quota)break;
+      n.bleed=true;
+      acc+=n.rank;
+    }
+  };
+  for(const sector of ["a","b","c"]){
     const theme=themes[sector].length?themes[sector]:WHEEL_GENERIC_KEYS;
     const bleed=bleedPoolFor(sector);
-    /* まず座標だけ決め、効果は後で割り当てる。ブリード（他方向・
-       汎用・経済の混入）は確率抽選だと重み付きブレが大きく純度が
-       安定しないため、方向ごとにポイント量のクォータで配分する
-       （浅い側に寄せ、奥ほどテーマ色が濃くなる）。 */
-    const descs=[];
-    CHAIN_OFFSETS.forEach((offset,ci)=>{
-      for(let d=5;d<=25;d++){
-        const angle=center+offset+(rand()*5-2.5);
-        const p=wheelPolar(angle,radiusAtDepth(d));
-        const id=sector+"c"+ci+"_"+d;
-        chainId[sector+":"+ci+":"+d]=id;
-        chainPos[id]={x:p.x,y:p.y};
-        descs.push({id,x:p.x,y:p.y,d,ci,
-          tier:d===25?"keystone":NOTABLE_DEPTHS.has(d)?"notable":"travel",
-          rank:d===25?1:NOTABLE_DEPTHS.has(d)?5:1,
-          bleed:false});
-      }
-    });
-    /* 横木：隣り合うチェーンの同じ深さを結ぶ1ランクノード。
-       座標は両端の中点（抽選なし）で、旧「塊クラスタ」の置き換え。
-       ブリードのクォータでは塊（blob）扱い。 */
-    for(let gap=0;gap<CHAIN_OFFSETS.length-1;gap++){
-      for(const d of RUNG_DEPTHS){
-        const a=chainPos[chainId[sector+":"+gap+":"+d]];
-        const b=chainPos[chainId[sector+":"+(gap+1)+":"+d]];
-        if(!a||!b)continue;
-        descs.push({id:sector+"rg"+gap+"_"+d,x:Math.round((a.x+b.x)/2),y:Math.round((a.y+b.y)/2),d,gap,tier:"travel",rank:1,bleed:false,blob:true});
-      }
-    }
-    const assignBleed=(group,share)=>{
-      const total=group.reduce((s,n)=>s+n.rank,0);
-      const quota=Math.round(total*share);
-      const scored=group.map(n=>({n,score:rand()+n.d*.02})).sort((a,b)=>a.score-b.score);
-      let acc=0;
-      for(const {n} of scored){
-        if(acc>=quota)break;
-        n.bleed=true;
-        acc+=n.rank;
-      }
-    };
-    assignBleed(descs.filter(n=>n.tier==="travel"&&!n.blob),.30);
-    assignBleed(descs.filter(n=>n.tier==="travel"&&n.blob),.30);
+    const descs=treeDescs[sector];
+    assignBleed(descs.filter(n=>n.tier==="travel"),.30);
     assignBleed(descs.filter(n=>n.tier==="notable"),.25);
     const keyFor=n=>{
       const pool=n.bleed?bleed:theme;
@@ -3271,30 +3403,30 @@ function buildJobWheelGraph(classId,def){
         addGenNode(n.id,sector,n.x,n.y,"travel",effects,n.rank);
       }
     }
-    CHAIN_OFFSETS.forEach((offset,ci)=>{
-      /* チェーン頭は最も近いリング3ノードへ。キーストーンへの直結は
-         やめる（キーストーンはリング3経由でつながっている）。 */
-      const head=innerAt(3,sector,offset<0?"a":"b");
-      let prevId=head?head.id:null;
-      for(let d=5;d<=25;d++){
-        const id=sector+"c"+ci+"_"+d;
-        if(prevId)link(prevId,id);
-        prevId=id;
-      }
-    });
-    /* 隣り合うチェーン同士をはしご状に結ぶ */
-    for(let ci=0;ci<CHAIN_OFFSETS.length-1;ci++){
-      for(const d of [8,12,16,20,24]){
-        link(chainId[sector+":"+ci+":"+d],chainId[sector+":"+(ci+1)+":"+d]);
-      }
+    for(const n of descs)link(n.parentId,n.id);
+  }
+  /* 横の繋がり：同じレベルの隣り合うノード同士をたまに直接結ぶ。
+     角度でソートして隣同士だけを見る（セクターの境界をまたぐ隣同士も
+     含む）。角度が離れすぎている組は結ばない。 */
+  for(let lv=1;lv<=TREE_LEVELS;lv++){
+    const levelNodes=[...treeByLevel[lv]].sort((a,b)=>normAngle(a.angle)-normAngle(b.angle));
+    for(let i=0;i<levelNodes.length;i++){
+      const a=levelNodes[i];
+      const b=levelNodes[(i+1)%levelNodes.length];
+      if(a===b)continue;
+      if(angDiff(a.angle,b.angle)>LATERAL_MAX_GAP_DEG)continue;
+      if(rand()<LATERAL_LINK_CHANCE)link(a.id,b.id);
     }
-    /* 横木の接続：両端のチェーンノードへ */
-    for(let gap=0;gap<CHAIN_OFFSETS.length-1;gap++){
-      for(const d of RUNG_DEPTHS){
-        const id=sector+"rg"+gap+"_"+d;
-        link(chainId[sector+":"+gap+":"+d],id);
-        link(chainId[sector+":"+(gap+1)+":"+d],id);
-      }
+  }
+  /* 方向の境界をまたぐ横の繋がり：各境界・各レベルで、境界に最も
+     近い両側のツリーノード同士をたまに結ぶ（隣の方角への橋渡し）。 */
+  for(const [bisector,s1,s2] of [[-30,"a","b"],[90,"b","c"],[210,"c","a"]]){
+    for(let lv=1;lv<=TREE_LEVELS;lv++){
+      const n1=nearestTreeNode(s1,lv,bisector);
+      const n2=nearestTreeNode(s2,lv,bisector);
+      if(!n1||!n2)continue;
+      if(angDiff(n1.angle,n2.angle)>25)continue;
+      if(rand()<0.3)link(n1.id,n2.id);
     }
   }
   /* --- 汎用ウェッジ（方向に属さない自由枠） --- */
@@ -3361,19 +3493,20 @@ function buildJobWheelGraph(classId,def){
   }
   /* --- 橋ノード（方向の境界で隣方向とつながる） --- */
   [[-30,"a","b"],[90,"b","c"],[210,"c","a"]].forEach(([bisector,s1,s2],bi)=>{
-    for(const d of [11,19]){
-      const p=wheelPolar(bisector+(rand()*4-2),radiusAtDepth(d));
+    for(const lv of [7,15]){
+      const d=lv+4; /* 旧深度11・19。IDはV3と同じ br{bi}_{d} を保つ */
+      const p=wheelPolar(bisector+(rand()*4-2),radiusAtLevel(lv));
       const pool=rand()<.5?themes[s1]:themes[s2];
       const k=(pool&&pool.length?pool:WHEEL_GENERIC_KEYS)[Math.floor(rand()*(pool&&pool.length?pool.length:WHEEL_GENERIC_KEYS.length))];
       const effects={};
       effects[k]=wheelTravelValue(k);
       const id="br"+bi+"_"+d;
       addGenNode(id,"",p.x,p.y,"travel",effects,1);
-      /* 橋は境界に最も近いチェーン同士をつなぐ（s1の最外周とs2の最内周）。 */
-      const near1=chainId[s1+":"+(CHAIN_OFFSETS_BY_SECTOR[s1].length-1)+":"+d];
-      const near2=chainId[s2+":0:"+d];
-      if(near1)link(near1,id);
-      if(near2)link(near2,id);
+      /* 橋は境界に最も近い両側のツリーノードへつなぐ。 */
+      const near1=nearestTreeNode(s1,lv,bisector);
+      const near2=nearestTreeNode(s2,lv,bisector);
+      if(near1)link(near1.id,id);
+      if(near2)link(near2.id,id);
     }
   });
 }
@@ -14648,6 +14781,7 @@ window.EFRGame={
   migrateWheelGraphV1,
   migrateWheelGraphV2,
   migrateWheelGraphV3,
+  migrateWheelGraphV4,
   jobNodePrereqs,
   canTakeJobNode,
   takeJobNode,
