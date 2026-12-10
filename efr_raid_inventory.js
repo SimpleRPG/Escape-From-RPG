@@ -538,7 +538,6 @@
 
     if(!valid){
       host.innerHTML=`
-        <div class="raidDetailKicker">アイテム詳細</div>
         <p class="raidDetailEmptyText">アイテムを選択すると、ここに詳細を表示します</p>
       `;
       return;
@@ -614,7 +613,6 @@
     }
 
     host.innerHTML=`
-      <div class="raidDetailKicker">アイテム詳細</div>
       <div class="raidDetailMain">
         ${icon}
         <strong class="raidDetailName">${name}${amount}</strong>

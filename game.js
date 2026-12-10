@@ -34,10 +34,6 @@ const lootContents = document.getElementById("lootContents");
 const lootGearPanel = document.getElementById("lootGearPanel");
 const lootGearContents = document.getElementById("lootGearContents");
 const lootGearCount = document.getElementById("lootGearCount");
-const inspectDivider = document.getElementById("inspectDivider");
-const inspectDividerName = document.getElementById("inspectDividerName");
-const inspectDividerFill = document.getElementById("inspectDividerFill");
-const inspectDividerText = document.getElementById("inspectDividerText");
 const lootPauseBtn = document.getElementById("lootPauseBtn");
 const lootCollectAllBtn = document.getElementById("lootCollectAllBtn");
 const lootAutoCollectBtn = document.getElementById("lootAutoCollectBtn");
@@ -12413,12 +12409,12 @@ function isEnemyGearKindItem(item){
     item.magicStaff===true;
 }
 
-// バッグの中身: コンテナ抽選（createPackBonusLootItem と同じ一時
-// オブジェクト経由）で候補を引き、バッグ自身の容量・列数で実際に
-// 詰められる物だけを残す。バッグの中にバッグは入れない。
-function generateEnemyBagContents(bag){
-  const contents=[];
-  if(!bag)return contents;
+/* 敵の装備バッグ単体のグリッド形状（中身の生成・追加・表示の
+ * 正本）。中身はバッグ単体の形状（★1マスク）で詰める。マスク
+ * 未登録のバッグは従来の長方形で代替する。容量は形状のマス数
+ * そのもの（バッグの実グリッド容量）。 */
+function enemyBagGridShape(bag){
+  if(!bag)return null;
 
   ensureBackpackProgression(bag);
 
@@ -12426,13 +12422,83 @@ function generateEnemyBagContents(bag){
     0,
     Number(bag.baseCapacity ?? bag.capacity)||0
   );
-  if(capacity<=0)return contents;
+  if(capacity<=0)return null;
 
-  // 中身はバッグ単体の形状（★1マスク）で詰める。マスク未登録の
-  // バッグは従来の長方形で代替する。
-  const bagShape=
-    backpackMaskShape(bag,1)||
+  return backpackMaskShape(bag,1)||
     rectGridShape(Math.max(1,Number(bag.gridCols)||3),capacity);
+}
+
+/* 候補を contents へ、形状に詰められる時だけ追加する（敵バッグ・
+ * ポケット共通の詰め込み規則）。バッグの中にバッグは入れない。 */
+function tryPlaceIntoGridList(contents,candidate,shape){
+  if(!candidate||typeof candidate!=="object")return false;
+  if(candidate.kind==="backpack")return false;
+
+  const trial=[...contents,candidate];
+  if(inventoryGridUsed(trial)>shape.count)return false;
+  if(!inventoryGridPack(trial,shape.count,shape.cols,shape))return false;
+
+  contents.push(candidate);
+  return true;
+}
+
+/* 品々を渡された順のまま敵の装備バッグへ詰める。入った品だけを
+ * 返す（入り切らない品は呼び出し側で「生成しない」扱いにする）。 */
+function placeItemsIntoEnemyBag(bag,items){
+  const placed=[];
+  if(!bag||!Array.isArray(items))return placed;
+  if(!Array.isArray(bag.contents))bag.contents=[];
+
+  const shape=enemyBagGridShape(bag);
+  if(!shape)return placed;
+
+  for(const candidate of items){
+    if(tryPlaceIntoGridList(bag.contents,candidate,shape)){
+      placed.push(candidate);
+    }
+  }
+
+  return placed;
+}
+
+/* バッグを持たない敵のポケット: プレイヤーのバッグなし携行と
+ * 同じ 3 列 × 9 マス。持ち物は抽選順に詰め、入らない分は
+ * 生成しない。 */
+const CORPSE_POCKET_CELLS=9;
+
+function packCorpsePocketItems(items){
+  const shape=rectGridShape(
+    EFR_POCKET_GRID_COLUMNS,
+    CORPSE_POCKET_CELLS
+  );
+  const placed=[];
+
+  for(const candidate of Array.isArray(items)?items:[]){
+    tryPlaceIntoGridList(placed,candidate,shape);
+  }
+
+  return placed;
+}
+
+// バッグの中身: まず死体自身の抽選で出た持ち物（seedItems）を
+// 抽選順のまま詰め、残りをコンテナ抽選（createPackBonusLootItem
+// と同じ一時オブジェクト経由）の詰め増しで容量の 40〜75% まで
+// 埋める。バッグ自身の容量・列数で実際に詰められる物だけを
+// 残す。バッグの中にバッグは入れない。
+function generateEnemyBagContents(bag,seedItems){
+  const contents=[];
+  if(!bag)return contents;
+
+  const bagShape=enemyBagGridShape(bag);
+  if(!bagShape)return contents;
+
+  const capacity=bagShape.count;
+
+  if(Array.isArray(seedItems)){
+    for(const candidate of seedItems){
+      tryPlaceIntoGridList(contents,candidate,bagShape);
+    }
+  }
 
   const targetCells=Math.max(
     1,
@@ -12449,14 +12515,7 @@ function generateEnemyBagContents(bag){
     if(!Array.isArray(temp.loot))continue;
 
     for(const candidate of temp.loot){
-      if(!candidate||typeof candidate!=="object")continue;
-      if(candidate.kind==="backpack")continue;
-
-      const trial=[...contents,candidate];
-      if(inventoryGridUsed(trial)>capacity)continue;
-      if(!inventoryGridPack(trial,bagShape.count,bagShape.cols,bagShape))continue;
-
-      contents.push(candidate);
+      if(!tryPlaceIntoGridList(contents,candidate,bagShape))continue;
       if(inventoryGridUsed(contents)>=targetCells)break;
     }
   }
@@ -12465,7 +12524,8 @@ function generateEnemyBagContents(bag){
 }
 
 // 死体に出す装備一式（戦闘で使っていた物そのもの）＋バッグの中身。
-function enemyGearLootItems(enemy){
+// seedItems（死体自身の抽選で出た持ち物）はバッグの中へ詰める。
+function enemyGearLootItems(enemy,seedItems){
   const gear=enemy?.gear;
   if(!gear)return [];
 
@@ -12490,7 +12550,11 @@ function enemyGearLootItems(enemy){
     // 展開して表示され、個別の回収・装備も従来どおりできる。
     if(!Array.isArray(gear.backpack.contents)){
       gear.backpack.contents=
-        generateEnemyBagContents(gear.backpack);
+        generateEnemyBagContents(gear.backpack,seedItems);
+    }else if(Array.isArray(seedItems)&&seedItems.length){
+      // 中身が既にある場合は、入る分だけ持ち物を追加する
+      // （通常の生成経路では到達しない防御的な分岐）。
+      placeItemsIntoEnemyBag(gear.backpack,seedItems);
     }
     // 敵が装備していたバッグ本体の印。レイドスナップショットの
     // 復元では gear.backpack との参照同一性が崩れる（経路ごとに
@@ -12783,16 +12847,23 @@ function generateContainerLoot(container){
   // マップ生成時に既存のワールド報酬が割り当てられている場合も、
   // 通常コンテナ報酬と同じUI・回収経路で扱う。
   // 敵の死体: ランダム抽選の装備品は出さず、実際に装備していた物を
-  // そのまま出す（素材・貴重品・回復などの「ポケットの中身」は従来
-  // どおり死体プロファイルの抽選が残る）。
+  // そのまま出す。素材・貴重品・回復などの持ち物は、装備バッグの
+  // 中へ抽選順に詰める（入り切らない分は生成しない＝死体の外に
+  // 持ち物は出ない）。バッグを持たない敵の持ち物はポケット分
+  // （3列×9マス）だけが残る。
   if(
     (container.dead===true||container.corpse===true) &&
     container.gear
   ){
+    const belongings=
+      loot.filter(item=>!isEnemyGearKindItem(item));
+
     container.loot=[
       ...preloaded,
-      ...enemyGearLootItems(container),
-      ...loot.filter(item=>!isEnemyGearKindItem(item))
+      ...enemyGearLootItems(container,belongings),
+      ...(container.gear.backpack
+        ? []
+        : packCorpsePocketItems(belongings))
     ];
     return;
   }
@@ -12969,10 +13040,6 @@ function syncInspectLayoutClasses(){
 
   grid.classList.toggle("efrLootOpen",lootOpen);
   grid.classList.toggle("efrGearOpen",gearOpen);
-
-  if(inspectDivider){
-    inspectDivider.classList.toggle("hidden",!lootOpen);
-  }
 }
 
 function showInventoryPanel(){
@@ -13392,56 +13459,11 @@ function renderLootPanel(){
         : "";
   }
 
-  // 上下の境目の細い1行: 相手の名前＋容量バー。
-  // 死体は着用バッグの使用セル数／容量、コンテナ等は品数だけ出す。
-  if(inspectDivider){
-    const oppName=
-      (openContainer && openContainer.name) ||
-      (lootTitle
-        ? lootTitle.textContent.replace(/の中身$/,"")
-        : "");
-
-    if(inspectDividerName){
-      inspectDividerName.textContent=oppName;
-    }
-
-    let capText="";
-    let fillRatio=null;
-
-    if(grouped && wornBag){
-      const cap=Math.max(
-        1,
-        Number(backpackCapacityForItem(wornBag))||1
-      );
-
-      let used=0;
-
-      openLoot.forEach((item,index)=>{
-        if(groupKeys[index]==="bag"){
-          const size=window.EFRGrid?.size?.(item)||[1,1];
-
-          used+=(Number(size[0])||1)*(Number(size[1])||1);
-        }
-      });
-
-      fillRatio=Math.min(1,used/cap);
-      capText=`バッグ ${used}/${cap}`;
-    }else if(openLoot.length){
-      capText=`${openLoot.length}品`;
-    }
-
-    if(inspectDividerText){
-      inspectDividerText.textContent=capText;
-    }
-
-    if(inspectDividerFill){
-      inspectDividerFill.style.width=
-        fillRatio===null
-          ? "0%"
-          : Math.round(fillRatio*100)+"%";
-      inspectDividerFill.parentElement.style.visibility=
-        fillRatio===null ? "hidden" : "visible";
-    }
+  // 相手の名前は中身の見出しへ寄せる（境目バーは廃止）。
+  // 名前を持つルート先（死体・命名コンテナ）は「○○の中身」、
+  // 無い場合は showLootPanel が入れた種別名の見出しのまま。
+  if(lootTitle && openContainer && openContainer.name){
+    lootTitle.textContent=String(openContainer.name)+"の中身";
   }
 
   syncInspectLayoutClasses();
@@ -13548,15 +13570,40 @@ function renderLootPanel(){
     return;
   }
 
+  // ルートタイルの選択バインド（通常タイルとバッググリッド内の
+  // タイルで共用）。
+  const bindLootTileSelection=(el,item)=>{
+    el.addEventListener("click",()=>{
+      setItemStripSelection({
+        surface:"loot",
+        item
+      });
+
+      [lootContents,lootGearContents].forEach(area=>{
+        area
+          .querySelectorAll(
+            ".lootItem.efrSelected, .efrSlotItem.efrSelected"
+          )
+          .forEach(other=>{
+            other.classList.remove("efrSelected");
+          });
+      });
+
+      el.classList.add("efrSelected");
+    });
+  };
+
   // グループ表示の時は、行の受け皿（見出し＋グリッド）を先に用意
   // する。行そのものの作りは一括表示と完全に同じ。
+  // 見出しは名前だけに絞る（バッグの中身はバッグ名、所持品は
+  // その語だけ。形で意味が通る説明字幕は付けない）。
   const groupGrids={};
 
   if(grouped){
     const groupDefs=[
-      ["gear","装備","敵の武器・防具・バッグ"],
-      ["bag","バッグの中身",wornBag ? String(wornBag.name||"") : ""],
-      ["other","所持品","ポケットの品"]
+      ["gear","",""],
+      ["bag",wornBag ? String(wornBag.name||"") : "",""],
+      ["other","所持品",""]
     ];
 
     for(const [key,label,sub] of groupDefs){
@@ -13595,11 +13642,16 @@ function renderLootPanel(){
 
       const grid=document.createElement("div");
 
-      grid.className="efrLootGroupGrid efrLootGrid";
+      // バッグの中身は汎用のフローグリッドではなく、そのバッグ
+      // 自身のグリッドで描く（下の bagGridOk の描画で中身を入れる）。
+      grid.className=
+        key==="bag"
+          ? "efrLootGroupGrid efrLootBagGridHost"
+          : "efrLootGroupGrid efrLootGrid";
 
       if(key==="gear"){
-        // 装備グループは区画側の見出し（敵の装備＋品数）が
-        // ラベルを担うため、グループ見出しは付けない。
+        // 装備グループは区画側（スロット列＋品数）で読めるため、
+        // グループ見出しは付けない。
         // A案: 装備はグリッドでなく縦帯のスロット列で出す。
         grid.className="efrGearSlotList";
         group.appendChild(grid);
@@ -13614,7 +13666,112 @@ function renderLootPanel(){
     }
   }
 
+  // バッグの中身は、そのバッグ自身のグリッド（形状・容量）で描く
+  // （プレイヤーのバッグと同じ EFRGrid.render）。タイルの素性
+  // （data-loot-index 等）と選択・判明マスクは描画後に付け直し、
+  // 他のルートタイルと揃える。失敗時は従来のフロー表示へ倒す。
+  let bagGridOk=false;
+
+  if(grouped && wornBag && groupGrids.bag){
+    const bagEntries=[];
+
+    openLoot.forEach((item,index)=>{
+      if(groupKeys[index]==="bag"){
+        bagEntries.push({item,index});
+      }
+    });
+
+    const bagShape=enemyBagGridShape(wornBag);
+
+    if(bagEntries.length && bagShape && window.EFRGrid){
+      try{
+        const rendered=window.EFRGrid.render(
+          bagEntries.map(entry=>entry.item),
+          bagShape.count,
+          (item,i)=>{
+            const openIndex=bagEntries[i].index;
+            const itemRevealed=
+              !progressiveSource || openIndex<revealedCount;
+
+            return `
+              <div class="efrSlotItemBody">
+                ${window.EFRItemUI.cellCore(item,{revealed:itemRevealed})}
+              </div>
+            `;
+          },
+          {
+            shape:bagShape,
+            indexMap:bagEntries.map(entry=>entry.index)
+          }
+        );
+
+        groupGrids.bag.innerHTML=rendered.html;
+        bagGridOk=true;
+
+        groupGrids.bag
+          .querySelectorAll(".efrSlotItem")
+          .forEach(article=>{
+            const openIndex=Number(article.dataset.gridItemIndex);
+            const entry=bagEntries.find(
+              candidate=>candidate.index===openIndex
+            );
+
+            if(!entry)return;
+
+            const itemRevealed=
+              !progressiveSource || openIndex<revealedCount;
+
+            article.dataset.lootIndex=String(openIndex);
+            article.dataset.surface="loot";
+            article.classList.add("efrLootCell");
+
+            if(!itemRevealed)return;
+
+            article.classList.add(
+              "efrLootIdentified",
+              "efrLootTappable"
+            );
+
+            const rarity=Number(entry.item?.rarity);
+
+            if(
+              Number.isFinite(rarity) &&
+              rarity>=1 &&
+              rarity<=5
+            ){
+              const normalizedRarity=Math.round(rarity);
+
+              article.classList.add(
+                "efrLootRarity"+normalizedRarity
+              );
+              article.dataset.lootRarity=
+                String(normalizedRarity);
+            }
+
+            const stripSel=itemStripSelectionGet();
+
+            if(
+              stripSel?.surface==="loot" &&
+              stripSel.item===entry.item
+            ){
+              article.classList.add("efrSelected");
+            }
+
+            bindLootTileSelection(article,entry.item);
+          });
+      }catch(_){
+        groupGrids.bag.innerHTML="";
+        bagGridOk=false;
+      }
+    }
+  }
+
   openLoot.forEach((item,index)=>{
+    // バッグの中身はバッグ自身のグリッド側で描画済み。
+    if(grouped && groupKeys[index]==="bag" && bagGridOk){
+      return;
+    }
+
     const row=document.createElement("div");
 
     const revealed=
@@ -13723,24 +13880,7 @@ function renderLootPanel(){
 
       // タイルは表示専用。タップ＝選択して情報バーを出し、
       // アクション（回収・装備）は情報バー側に集約する。
-      row.addEventListener("click",()=>{
-        setItemStripSelection({
-          surface:"loot",
-          item
-        });
-
-        [lootContents,lootGearContents].forEach(area=>{
-          area
-            .querySelectorAll(
-              ".lootItem.efrSelected, .efrSlotItem.efrSelected"
-            )
-            .forEach(el=>{
-              el.classList.remove("efrSelected");
-            });
-        });
-
-        row.classList.add("efrSelected");
-      });
+      bindLootTileSelection(row,item);
     }
 
     if(revealed && openContainer){
@@ -13754,8 +13894,8 @@ function renderLootPanel(){
         badge.textContent="中身"+item.contents.length;
         info.appendChild(badge);
       }else if(!grouped && findBagOwner(openContainer,item)){
-        // グループ表示では「バッグの中身」の見出しが同じ役をする
-        // ため、バッジは付けない。
+        // グループ表示ではバッグ名の見出しが同じ役をするため、
+        // バッジは付けない。
         row.classList.add("efrLootInBag");
 
         const badge=document.createElement("b");
@@ -13919,6 +14059,46 @@ function collectFloorItem(item){
   }
 }
 
+/*
+ * 死体への追加ドロップ（夜光石・強個体のレア素材など）の置き場。
+ * 装備のある死体では持ち物の規則に従う: 装備バッグの中へ入れ、
+ * バッグの無い死体はポケット分まで。どちらにも入らなければ
+ * 生成しない。装備の無い死体（ボス・変異体など）は従来どおり
+ * 死体の直下に置く。置けたら true を返す。
+ */
+function addCorpseCarriedItem(corpse,item){
+  if(!corpse||!item||!Array.isArray(corpse.loot))return false;
+
+  if(!corpse.gear){
+    corpse.loot.push(item);
+    return true;
+  }
+
+  const wornBag=corpse.loot.find(
+    entry=>isEnemyWornBag(corpse,entry)
+  )||null;
+
+  if(wornBag){
+    return placeItemsIntoEnemyBag(wornBag,[item]).length>0;
+  }
+
+  const looseBelongings=corpse.loot.filter(
+    entry=>!enemyGearSlotFor(corpse,entry)
+  );
+  const shape=rectGridShape(
+    EFR_POCKET_GRID_COLUMNS,
+    CORPSE_POCKET_CELLS
+  );
+  const trial=[...looseBelongings,item];
+
+  if(!inventoryGridPack(trial,shape.count,shape.cols,shape)){
+    return false;
+  }
+
+  corpse.loot.push(item);
+  return true;
+}
+
 function collectCorpse(corpse){
   if(!Array.isArray(corpse.loot)){
     generateContainerLoot(corpse);
@@ -13934,7 +14114,7 @@ function collectCorpse(corpse){
   ){
     corpse.efrNightBonusGranted=true;
     if(Math.random()<.25){
-      corpse.loot.push({
+      addCorpseCarriedItem(corpse,{
         name:"夜光石",
         kind:"material",
         amount:1,
@@ -13970,7 +14150,7 @@ function collectCorpse(corpse){
         const name=candidates[
           Math.floor(Math.random()*candidates.length)
         ];
-        corpse.loot.push({
+        addCorpseCarriedItem(corpse,{
           name,
           kind:"material",
           amount:1,
@@ -14007,7 +14187,7 @@ function collectCorpse(corpse){
     const pushFrom=list=>{
       if(!list.length)return;
       const name=list[Math.floor(Math.random()*list.length)];
-      corpse.loot.push({
+      addCorpseCarriedItem(corpse,{
         name,
         kind:"material",
         amount:1,

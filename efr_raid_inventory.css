@@ -1500,7 +1500,7 @@ button:active{
 .raidContainerGridArea.efrLootGrouped{
   display:flex;
   flex-direction:column;
-  gap:8px;
+  gap:5px;
   align-items:stretch;
 }
 
@@ -1508,7 +1508,7 @@ button:active{
 .efrLootGroup{
   display:flex;
   flex-direction:column;
-  gap:3px;
+  gap:2px;
 }
 
 #inventoryPanel.efrRaidInventoryModal
@@ -1569,6 +1569,17 @@ button:active{
   border-radius:6px;
 }
 
+/* バッグの中身はバッグ自身のグリッド（.efrSlotGrid）で描く。
+   受け皿側は素通しにし、グリッド自身の枠・地に任せる。 */
+#inventoryPanel.efrRaidInventoryModal
+.efrLootBagGridHost{
+  min-height:var(--raid-loot-cell-size);
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrLootBagGridHost .efrSlotItem{
+  cursor:pointer;
+}
+
 /* INSPECT LAYOUT A (ROW SPLIT) 2026-12-07 (Kiria decision):
    Top half = player, bottom half = enemy (for containers the
    bottom half is the contents at full width). In each half the
@@ -1576,8 +1587,9 @@ button:active{
    vertically in humanoid order: head, chest, legs, weapons,
    backpack) and the RIGHT is the bag, kept wide (bag capacities
    grew in the same update, so width goes to the bag).
-   A thin divider row with the opponent name + capacity bar
-   sits between the halves (.raidInspectDivider).
+   (2026-12-10: the thin divider row between the halves was
+   removed on Kiria's call — the opponent name moved into the
+   contents heading, the capacity bar was dropped.)
    Cell size stays the unified --efr-cell-size (shrunk globally
    to 26/32/36px on the same day); no per-screen override. */
 #inventoryPanel.efrRaidInventoryModal .raidInspectGrid{
@@ -1585,7 +1597,7 @@ button:active{
   grid-template-rows:minmax(0,1fr);
 }
 #inventoryPanel.efrRaidInventoryModal .raidInspectGrid.efrLootOpen{
-  grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr) minmax(0,1fr);
 }
 #inventoryPanel.efrRaidInventoryModal .raidInspectEquipment{
   grid-column:1;
@@ -1598,51 +1610,17 @@ button:active{
   grid-column:2;
   grid-row:1;
 }
-#inventoryPanel.efrRaidInventoryModal .raidInspectDivider{
-  grid-column:1 / -1;
-  grid-row:2;
-  display:flex;
-  align-items:center;
-  gap:8px;
-  min-height:22px;
-  padding:2px 8px;
-  background:#1a212b;
-  border:1px solid #39424f;
-  border-radius:8px;
-  font-size:11px;
-  color:#dbe2ea;
-}
-#inventoryPanel.efrRaidInventoryModal .raidInspectDivider strong{
-  flex:0 1 auto;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-}
-#inventoryPanel.efrRaidInventoryModal .raidInspectDividerBar{
-  flex:1 1 auto;
-  height:6px;
-  background:#0d1116;
-  border-radius:3px;
-  overflow:hidden;
-}
-#inventoryPanel.efrRaidInventoryModal .raidInspectDividerBar i{
-  display:block;
-  height:100%;
-  width:0%;
-  background:#6aa9e9;
-}
-#inventoryPanel.efrRaidInventoryModal .raidInspectDivider span{
-  flex:0 0 auto;
-  color:#9fb0c1;
-  font-size:10px;
-}
+/* 敵装備の区画は中身の高さに寄せる（下段いっぱいに伸ばして
+   空の広がりを作らない）。あふれる分は区画内スクロール。 */
 #inventoryPanel.efrRaidInventoryModal .raidInspectLootGear{
   grid-column:1;
-  grid-row:3;
+  grid-row:2;
+  align-self:start;
+  max-height:100%;
 }
 #inventoryPanel.efrRaidInventoryModal .raidInspectContainer{
   grid-column:2;
-  grid-row:3;
+  grid-row:2;
   max-height:none;
 }
 #inventoryPanel.efrRaidInventoryModal
@@ -1730,8 +1708,7 @@ button:active{
 #inventoryPanel.efrRaidInventoryModal
 .raidInspectEquipment .raidEquipHint,
 #inventoryPanel.efrRaidInventoryModal
-.raidInspectEquipment .raidInspectSummaryNote,
-#inventoryPanel.efrRaidInventoryModal #lootGearSub{
+.raidInspectEquipment .raidInspectSummaryNote{
   display:none;
 }
 #inventoryPanel.efrRaidInventoryModal .raidInventoryStatus{
@@ -1862,8 +1839,7 @@ button:active{
    sections' own display:flex rule (1,2,0), so hidden sections
    kept rendering (e.g. the gear strip under a container's
    full-width loot panel). Re-assert it at section scope. */
-#inventoryPanel.efrRaidInventoryModal .raidInspectSection.hidden,
-#inventoryPanel.efrRaidInventoryModal .raidInspectDivider.hidden{
+#inventoryPanel.efrRaidInventoryModal .raidInspectSection.hidden{
   display:none;
 }
 /* Loot cells in the modal: the shared .efrLootGrid rule gives
@@ -2013,11 +1989,6 @@ button:active{
 .raidWishlistPanel>summary{
   min-height:32px;
   padding:4px 10px;
-}
-#inventoryPanel.efrRaidInventoryModal
-.raidInspectDivider{
-  min-height:20px;
-  padding:1px 8px;
 }
 
 /* PIXEL TEXTURE + MOCK HEADINGS + STATUS CELLS 2026-12-07 (v3, Kiria):
@@ -2233,35 +2204,6 @@ button:active{
   border-radius:2px;
   background:#1d242e;
 }
-/* 境目バー: フラット＋区切りバー */
-#inventoryPanel.efrRaidInventoryModal
-.raidInspectDivider{
-  min-height:20px;
-  padding:1px 7px;
-  background:#171e28;
-  border:1px solid #333d49;
-  border-radius:2px;
-}
-#inventoryPanel.efrRaidInventoryModal
-.raidInspectDividerBar{
-  height:5px;
-  border-radius:0;
-  background:
-    repeating-linear-gradient(
-      90deg,
-      transparent 0 5px,
-      rgba(5,7,10,.6) 5px 6px),
-    #242c35;
-}
-#inventoryPanel.efrRaidInventoryModal
-.raidInspectDividerBar i{
-  background:
-    repeating-linear-gradient(
-      90deg,
-      transparent 0 5px,
-      rgba(5,7,10,.6) 5px 6px),
-    #6aa9e9;
-}
 /* グリッド領域と敵装備の行もフラットに */
 #inventoryPanel.efrRaidInventoryModal
 .lootContents{
@@ -2351,13 +2293,13 @@ button:active{
   flex:none;
   max-height:none;
   overflow:visible;
-  padding:4px;
+  padding:3px;
 }
 #inventoryPanel.efrRaidInventoryModal
 .raidStatusChips{
   display:flex;
   gap:4px;
-  margin-bottom:4px;
+  margin-bottom:3px;
 }
 #inventoryPanel.efrRaidInventoryModal
 .raidStatusChip{
@@ -2398,10 +2340,12 @@ button:active{
 .raidStatusChipCredits strong{
   color:#e8d28b;
 }
+/* セルは内容数に合わせて均等に広がる（4列固定だと重量だけが
+   2行目に落ちて半分空の行になっていた）。 */
 #inventoryPanel.efrRaidInventoryModal
 .raidStatusCells{
   display:grid;
-  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-columns:repeat(auto-fit,minmax(58px,1fr));
   gap:4px;
 }
 #inventoryPanel.efrRaidInventoryModal
