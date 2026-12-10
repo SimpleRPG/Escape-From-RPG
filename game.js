@@ -940,6 +940,7 @@ try{
   ensureJobs(save.player);
   migrateWheelGraphV1(save.player,isFreshSave);
   migrateWheelGraphV2(save.player,isFreshSave);
+  migrateWheelGraphV3(save.player,isFreshSave);
   syncJobMirror();
 
   save.base=Object.assign({},defaultSave.base,raw.base || {});
@@ -1688,7 +1689,7 @@ function resetSaveData(){
   });
 
   Object.assign(save,fresh);
-  if(save.player)save.player.wheelGraphVersion=2;
+  if(save.player)save.player.wheelGraphVersion=3;
 
   running=false;
   lastTime=0;
@@ -2616,6 +2617,73 @@ function migrateWheelGraphV2(p,isFreshSave){
   }
 }
 
+/* V3の新上限をノードIDだけから求める（V2の上限に存在判定を重ねる）。
+   チェーン：a方向は ci 0〜2（±13°＋中央0°）、b・c方向は ci 0（中央）
+   だけが残る。横木：a方向の gap 0〜1・深度10/16/22 だけが残る。
+   それ以外（消えたチェーン・横木）は 0＝存在しない扱い。 */
+function wheelV3MaxRankById(id){
+  const chain=/^([abc])c(\d+)_(\d+)$/.exec(id);
+  if(chain){
+    const sector=chain[1], ci=Number(chain[2]);
+    if(sector==="a"){ if(ci>2)return 0; }
+    else if(ci>0)return 0;
+    return wheelV2MaxRankById(id);
+  }
+  const rung=/^([abc])rg(\d+)_(\d+)$/.exec(id);
+  if(rung){
+    const sector=rung[1], gap=Number(rung[2]), d=Number(rung[3]);
+    if(sector!=="a"||gap>1||(d!==10&&d!==16&&d!==22))return 0;
+    return 1;
+  }
+  return wheelV2MaxRankById(id);
+}
+
+/* ホイール移行V3（チェーン絞り込み）:
+   V2のグラフ（1職917ノード・方向あたりチェーン12本）から、
+   方向あたり基本1本・多くて3本の新グラフ（1職173ノード・
+   総コスト約269〜277pt）へ。消えたチェーン・横木に振った分は
+   全額返金して除去し、残るノードの取りすぎ分は上限に切り詰める。
+   残る取り分は維持する。1回だけ走る。 */
+function migrateWheelGraphV3(p,isFreshSave){
+  const VERSION=3;
+  if(!p)return;
+  if(isFreshSave){
+    p.wheelGraphVersion=VERSION;
+    return;
+  }
+  if((Number(p.wheelGraphVersion)||0)>=VERSION)return;
+  p.wheelGraphVersion=VERSION;
+  const jobs=p.jobs;
+  if(!jobs)return;
+  let refunded=0;
+  for(const id of JOB_IDS){
+    const job=jobs[id];
+    if(!job||!job.wheel||typeof job.wheel!=="object")continue;
+    let refund=0;
+    for(const [nodeId,v] of Object.entries(job.wheel)){
+      const rank=Math.floor(Number(v)||0);
+      if(!rank)continue;
+      const cap=wheelV3MaxRankById(nodeId);
+      if(cap===0){
+        refund+=rank;
+        delete job.wheel[nodeId];
+        continue;
+      }
+      if(rank>cap){
+        refund+=rank-cap;
+        job.wheel[nodeId]=cap;
+      }
+    }
+    if(refund>0){
+      job.points=(Number(job.points)||0)+refund;
+      refunded+=refund;
+    }
+  }
+  if(refunded>0){
+    logMessage("スキルホイールが変わりました（チェーンを絞りました）。なくなったノードと取りすぎ分の"+refunded+"ptを返還しました");
+  }
+}
+
 function syncJobMirror(){
   const p=save?.player;
   if(!p)return;
@@ -2723,7 +2791,7 @@ function awardJobActionXP(key){
    開始点から約24ノード）。コストは全ノード1pt。
    ランク制は notable（目立つノード）にだけ残し（ランク5）、travel
    ノードは基本ランク1。1ランク=1pt、効果はランク倍。1職あたり
-   約916ノード・総コスト約1516pt（V2：繰り返しを減らし数を増やした）。
+   約173ノード・総コスト約277pt（V3：チェーンを基本1本・多くて3本に絞った）。
    セーブ上の wheel は {ノードID: ランク} 形式。 */
 function wheelNode(id,ring,sector,col,name,desc,effects){
   return {id,ring,sector:sector||"",col:col||"",name,desc,effects:effects||{},cost:1,maxRank:1,tier:ring===4?"keystone":ring===3?"notable":"travel",x:0,y:0,links:[],start:false};
@@ -3114,11 +3182,14 @@ function buildJobWheelGraph(classId,def){
   const chainId={};
   const chainPos={};
   const NOTABLE_DEPTHS=new Set([8,13,18,23]);
-  /* チェーンは方向あたり12本。旧2本（±13°）を先頭に置くことで、
-     既存ノードのID・座標・効果の抽選順を保つ。 */
-  const CHAIN_OFFSETS=[-13,13,-45,-35,-25,-15,-5,5,15,25,35,45];
+  /* チェーンは方向あたり基本1本、多くて3本（V3）。
+     a方向（職の中心テーマ）が3本（±13°＋中央0°）、b・c方向は中央1本。
+     aの先頭2本はV2と同じ±13°で、座標・抽選順を保つ。
+     1本の方向では横木（隣り合うチェーン間のラング）は生まれない。 */
+  const CHAIN_OFFSETS_BY_SECTOR={a:[-13,13,0],b:[0],c:[0]};
   const RUNG_DEPTHS=[10,16,22];
   for(const sector of ["a","b","c"]){
+    const CHAIN_OFFSETS=CHAIN_OFFSETS_BY_SECTOR[sector];
     const center=WHEEL_SECTOR_ANGLES[sector];
     const theme=themes[sector].length?themes[sector]:WHEEL_GENERIC_KEYS;
     const bleed=bleedPoolFor(sector);
@@ -3299,7 +3370,7 @@ function buildJobWheelGraph(classId,def){
       const id="br"+bi+"_"+d;
       addGenNode(id,"",p.x,p.y,"travel",effects,1);
       /* 橋は境界に最も近いチェーン同士をつなぐ（s1の最外周とs2の最内周）。 */
-      const near1=chainId[s1+":"+(CHAIN_OFFSETS.length-1)+":"+d];
+      const near1=chainId[s1+":"+(CHAIN_OFFSETS_BY_SECTOR[s1].length-1)+":"+d];
       const near2=chainId[s2+":0:"+d];
       if(near1)link(near1,id);
       if(near2)link(near2,id);
@@ -14576,6 +14647,7 @@ window.EFRGame={
   wheelRankOf,
   migrateWheelGraphV1,
   migrateWheelGraphV2,
+  migrateWheelGraphV3,
   jobNodePrereqs,
   canTakeJobNode,
   takeJobNode,
