@@ -3366,8 +3366,8 @@ function buildJobWheelGraph(classId,def){
     const theme=themes[sector].length?themes[sector]:WHEEL_GENERIC_KEYS;
     const bleed=bleedPoolFor(sector);
     const descs=treeDescs[sector];
-    assignBleed(descs.filter(n=>n.tier==="travel"),.30);
-    assignBleed(descs.filter(n=>n.tier==="notable"),.25);
+    assignBleed(descs.filter(n=>n.tier==="travel"),.35);
+    assignBleed(descs.filter(n=>n.tier==="notable"),.30);
     const keyFor=n=>{
       const pool=n.bleed?bleed:theme;
       return pool[Math.floor(rand()*pool.length)];
