@@ -6606,6 +6606,91 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
   color:#e88;
 }
 
+.loadoutPresetBox{
+  margin-top:10px;
+}
+
+.loadoutPresets{
+  display:grid;
+  gap:6px;
+}
+
+.loadoutPresetRow{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+  padding:6px 8px;
+  background:#181c21;
+  border:1px solid var(--efr-panel);
+  border-radius:8px;
+}
+
+.loadoutPresetName{
+  font-size:13px;
+  font-weight:600;
+}
+
+.loadoutPresetEmpty .loadoutPresetName{
+  color:var(--efr-muted);
+  font-weight:400;
+}
+
+.loadoutPresetSummary{
+  flex:1 1 140px;
+  min-width:0;
+  font-size:11px;
+  color:var(--efr-muted);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.loadoutPresetButtons{
+  display:flex;
+  gap:5px;
+  margin-left:auto;
+}
+
+.loadoutPresetButtons button{
+  padding:4px 9px;
+  font-size:12px;
+  touch-action:manipulation;
+}
+
+.loadoutPresetNameInput{
+  flex:1 1 160px;
+  min-width:0;
+  padding:5px 7px;
+  font-size:13px;
+}
+
+.loadoutPresetResult{
+  margin-top:8px;
+  padding:7px 9px;
+  background:var(--efr-bg-2);
+  border:1px solid var(--efr-panel);
+  border-radius:8px;
+  font-size:12px;
+}
+
+.loadoutPresetResult[hidden]{
+  display:none;
+}
+
+.loadoutPresetResultTitle{
+  font-weight:600;
+  margin-bottom:3px;
+}
+
+.loadoutPresetResultLine.presetResult-substitute{
+  color:#fc6;
+}
+
+.loadoutPresetResultLine.presetResult-missing{
+  color:#e88;
+}
+
 .loadoutCompare{
   margin-top:8px;
   background:var(--efr-bg-2);

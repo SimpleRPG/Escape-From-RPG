@@ -820,6 +820,12 @@
 
         </div>
 
+        <section class="loadoutBox loadoutPresetBox">
+          <h3>装備プリセット</h3>
+          <div id="loadoutPresets" class="loadoutPresets"></div>
+          <div id="loadoutPresetResult" class="loadoutPresetResult" hidden></div>
+        </section>
+
         <div id="loadoutCompare" class="loadoutCompare" hidden></div>
 
         <div id="loadoutDetailBar" class="loadoutDetailBar" hidden></div>
@@ -851,6 +857,52 @@
         window.EFRBaseCore?.detachCase?.(Number(button.dataset.slot));
       }
       render();
+    });
+
+    // 装備プリセットの操作（適用／保存／名前／削除）。
+    // 実処理は IIFE 側の preset 関数群が担い、ここは振り分けだけ。
+    panel.addEventListener("click",async event=>{
+      const button=event.target.closest("[data-preset-action]");
+      if(!button)return;
+      const index=Number(button.dataset.presetIndex);
+      const action=button.dataset.presetAction;
+      if(!Number.isInteger(index)||index<0||index>=PRESET_MAX)return;
+
+      if(action==="apply"){
+        applyPreset(index);
+      }else if(action==="save"){
+        const existing=presetsState()[index];
+        if(existing){
+          const ok=await window.EFRConfirm?.(
+            "プリセットを上書きしますか？",
+            "「"+existing.name+"」を現在の装備で上書きします。",
+            "上書き"
+          );
+          if(!ok)return;
+        }
+        savePreset(index);
+      }else if(action==="rename"){
+        presetRenamingIndex=index;
+        lastPresetResult=null;
+        renderPresets();
+        panel.querySelector(".loadoutPresetNameInput")?.focus();
+      }else if(action==="renameCommit"){
+        const input=panel.querySelector(".loadoutPresetNameInput");
+        renamePreset(index,input?.value||"");
+      }else if(action==="renameCancel"){
+        presetRenamingIndex=-1;
+        renderPresets();
+      }else if(action==="delete"){
+        const existing=presetsState()[index];
+        if(!existing)return;
+        const ok=await window.EFRConfirm?.(
+          "プリセットを削除しますか？",
+          "「"+existing.name+"」を削除します。",
+          "削除"
+        );
+        if(!ok)return;
+        deletePreset(index);
+      }
     });
 
     tap(
@@ -2985,6 +3037,513 @@
     return true;
   }
 
+  /*
+   * 装備プリセット（出撃準備）。
+   *
+   * 現在の装備一式（武器1・武器2・頭・胴・脚・バッグ）を最大5件
+   * まで名前つきで保存し、1タップで再装備する。各スロットには
+   * 「個体の同一性」と「型の署名」を記録する:
+   *   - 個体: アイテムへ iid（インスタンスID）を刻み、適用時は
+   *     まず iid 一致の実物を倉庫・持込・ケースから探す。iid が
+   *     失われている場合に備え、主要フィールドの署名（sig）の
+   *     一致も「その個体」とみなす。
+   *   - 型: 名前＋種別。個体が見つからない場合は同名・同種の
+   *     中から IP 最大のものを代替として選び、結果に必ず明示
+   *     する（黙って別物を装備することはしない）。代替の同点
+   *     決着は 耐久の大きい順 → 置き場所（倉庫→持込→ケース）
+   *     → 配列の早い順。
+   * ペット（武器枠の参照）は petId が同一性になる。
+   * クイック使用枠の登録はプリセットの対象外（装備のみ）。
+   *
+   * 適用は手動装備と同じ equipSelectedItemToSlot /
+   * equipCagePetToSlot を選択経由で駆動するため、スロット
+   * 適合・バッグ入替・ケース制限などの規則は既存のものが
+   * そのまま効く。適用順はバッグを最後にする（バッグ入替で
+   * 持込の中身が倉庫へ溢れるため、他スロットを確定させてから
+   * バッグを入れ替える方が中身の行き先が安定する）。
+   */
+  const PRESET_MAX=5;
+  const PRESET_SLOTS=[
+    "weapon1","weapon2","head","chest","legs","backpack"
+  ];
+  const PRESET_APPLY_ORDER=[
+    "weapon1","weapon2","head","chest","legs","backpack"
+  ];
+  const PRESET_SLOT_LABEL={
+    weapon1:"武器1",
+    weapon2:"武器2",
+    head:"頭",
+    chest:"胴",
+    legs:"脚",
+    backpack:"バッグ"
+  };
+
+  let presetIidCounter=0;
+  let presetRenamingIndex=-1;
+  let lastPresetResult=null;
+
+  function presetEsc(text){
+    return String(text ?? "")
+      .replace(/&/g,"&amp;")
+      .replace(/</g,"&lt;")
+      .replace(/>/g,"&gt;")
+      .replace(/"/g,"&quot;");
+  }
+
+  function newPresetIid(){
+    presetIidCounter+=1;
+    return "i"+
+      Date.now().toString(36)+
+      presetIidCounter.toString(36)+
+      Math.floor(Math.random()*46656).toString(36);
+  }
+
+  // 個体の署名: iid を失った実物でも「同じ個体」と判定できる
+  // よう、見た目と性能を決める主要フィールドを固定順で並べる。
+  // グリッド座標（gridX/gridY 等）は配置で変わるため含めない。
+  function presetItemSignature(item){
+    if(!item||typeof item!=="object")return "";
+    const listSig=(list,map)=>
+      (Array.isArray(list)?list:[]).map(map).join(",");
+    return JSON.stringify({
+      n:String(item.name||""),
+      k:String(item.kind||""),
+      st:String(item.slotType||""),
+      r:Number(item.rarity||1),
+      lv:Number(item.weaponLevel||item.armorLevel||item.level||0),
+      d:Number(item.durability||0),
+      md:Number(item.maxDurability||0),
+      dmg:Number(item.damage||0),
+      red:Number(item.reduction||0),
+      cap:Number(item.capacity||item.baseCapacity||0),
+      ms:item.magicStaff?1:0,
+      o:listSig(item.options,o=>
+        typeof o==="string"?o:String(o?.id||o?.type||o?.name||"")
+      ),
+      m:listSig(item.mods,m=>
+        String(m?.id||"")+":"+String(m?.rarity??"")
+      ),
+      sp:listSig(item.spells,s=>
+        typeof s==="string"?s:String(s?.id||s?.name||"")
+      )
+    });
+  }
+
+  // 装備中アイテム → プリセットの記録。iid はここで刻む
+  // （装備オブジェクト自体に残るため、セーブ・複製を跨いでも
+  // 同一個体を追える）。
+  function presetRecordOf(item){
+    if(!item||typeof item!=="object")return null;
+    if(item.kind==="pet"&&item.petId){
+      return {
+        petId:String(item.petId),
+        name:name(item),
+        kind:"pet"
+      };
+    }
+    if(!item.iid){
+      item.iid=newPresetIid();
+    }
+    return {
+      iid:String(item.iid),
+      name:name(item),
+      kind:kind(item),
+      sig:presetItemSignature(item)
+    };
+  }
+
+  function presetRecordMatches(record,item){
+    if(!record||!item||typeof item!=="object")return false;
+    if(record.kind==="pet"){
+      return item.kind==="pet"&&
+        String(item.petId||"")===String(record.petId||"");
+    }
+    if(
+      record.iid&&item.iid&&
+      String(item.iid)===String(record.iid)
+    ){
+      return true;
+    }
+    if(
+      record.sig&&
+      presetItemSignature(item)===record.sig
+    ){
+      return true;
+    }
+    return false;
+  }
+
+  function presetSanitizeEntry(raw){
+    if(!raw||typeof raw!=="object")return null;
+    const slots={};
+    for(const key of PRESET_SLOTS){
+      const rec=raw.slots?.[key];
+      slots[key]=
+        rec&&typeof rec==="object"&&(rec.name||rec.petId)
+          ? {
+              iid:rec.iid?String(rec.iid):null,
+              petId:rec.petId?String(rec.petId):null,
+              name:String(rec.name||"不明なアイテム"),
+              kind:String(rec.kind||"item"),
+              sig:rec.sig?String(rec.sig):null
+            }
+          : null;
+    }
+    return {
+      name:String(raw.name||"").trim()||"プリセット",
+      slots
+    };
+  }
+
+  // 読み取りは常に整形済みの写しを返し、書き戻しは
+  // writePresets 経由に統一する。
+  function presetsState(){
+    const saveData=G()?.save;
+    if(!saveData)return [];
+    if(!Array.isArray(saveData.presets)){
+      saveData.presets=[];
+    }
+    const out=[];
+    for(let i=0;i<PRESET_MAX;i++){
+      out.push(presetSanitizeEntry(saveData.presets[i]));
+    }
+    return out;
+  }
+
+  function writePresets(state){
+    const saveData=G()?.save;
+    if(!saveData)return;
+    saveData.presets=
+      state.slice(0,PRESET_MAX).map(entry=>entry||null);
+  }
+
+  function savePreset(index){
+    const equipment=G()?.save?.equipment||{};
+    const slots={};
+    for(const key of PRESET_SLOTS){
+      slots[key]=presetRecordOf(equipment[key]||null);
+    }
+    const state=presetsState();
+    state[index]={
+      name:state[index]?.name||("プリセット"+(index+1)),
+      slots
+    };
+    writePresets(state);
+    presetRenamingIndex=-1;
+    lastPresetResult=null;
+    save();
+    render();
+  }
+
+  function deletePreset(index){
+    const state=presetsState();
+    state[index]=null;
+    writePresets(state);
+    presetRenamingIndex=-1;
+    lastPresetResult=null;
+    save();
+    render();
+  }
+
+  function renamePreset(index,newName){
+    const state=presetsState();
+    if(state[index]){
+      state[index]={
+        ...state[index],
+        name:String(newName||"").trim()||state[index].name
+      };
+      writePresets(state);
+      save();
+    }
+    presetRenamingIndex=-1;
+    render();
+  }
+
+  // 探索対象の置き場所（倉庫→持込→装着中ケース）。
+  function presetPools(){
+    const pools=[
+      {surface:"stash",items:G()?.save?.stash||[]},
+      {surface:"carry",items:G()?.player?.loot||[]}
+    ];
+    const slotCount=
+      Number(window.EFRBaseCore?.warehouseSlotCount?.()||0);
+    for(let s=0;s<slotCount;s++){
+      const caseItem=
+        window.EFRBaseCore?.equippedCase?.(s);
+      if(caseItem&&Array.isArray(caseItem.items)){
+        pools.push({
+          surface:"case",
+          caseSlot:s,
+          items:caseItem.items
+        });
+      }
+    }
+    return pools;
+  }
+
+  function presetFindExact(record){
+    const pools=presetPools();
+    // iid＋sig の両方一致を最優先し、次に iid、最後に sig。
+    for(const mode of ["iidSig","iid","sig"]){
+      for(const pool of pools){
+        for(const item of pool.items){
+          if(!item||typeof item!=="object")continue;
+          const iidHit=
+            !!record.iid&&!!item.iid&&
+            String(item.iid)===String(record.iid);
+          const sigHit=
+            !!record.sig&&
+            presetItemSignature(item)===record.sig;
+          if(mode==="iidSig"&&iidHit&&sigHit)return {pool,item};
+          if(mode==="iid"&&iidHit)return {pool,item};
+          if(mode==="sig"&&sigHit)return {pool,item};
+        }
+      }
+    }
+    return null;
+  }
+
+  function presetSlotCompatible(item,slotKey){
+    const target=slot(item);
+    if(slotKey==="weapon1"||slotKey==="weapon2"){
+      return target==="weapon";
+    }
+    return target===slotKey;
+  }
+
+  // 代替候補: 同名・同種・スロット適合の中から IP 最大。
+  // 同点は 耐久 → 置き場所（倉庫→持込→ケース）→ 早い順。
+  function presetFindSubstitute(record,slotKey){
+    const poolRank={stash:0,carry:1,case:2};
+    let best=null;
+    for(const pool of presetPools()){
+      pool.items.forEach((item,itemIndex)=>{
+        if(!item||typeof item!=="object")return;
+        if(item.kind==="pet")return;
+        if(name(item)!==record.name)return;
+        if(kind(item)!==record.kind)return;
+        if(!presetSlotCompatible(item,slotKey))return;
+        const ip=Number(G()?.itemPower?.(item));
+        const cand={
+          pool,
+          item,
+          score:Number.isFinite(ip)?ip:0,
+          durability:Number(
+            item.durability??item.maxDurability??0
+          ),
+          rank:poolRank[pool.surface]??3,
+          index:itemIndex
+        };
+        if(
+          !best||
+          cand.score>best.score||
+          (cand.score===best.score&&
+            cand.durability>best.durability)||
+          (cand.score===best.score&&
+            cand.durability===best.durability&&
+            cand.rank<best.rank)||
+          (cand.score===best.score&&
+            cand.durability===best.durability&&
+            cand.rank===best.rank&&
+            cand.index<best.index)
+        ){
+          best=cand;
+        }
+      });
+    }
+    return best?{pool:best.pool,item:best.item}:null;
+  }
+
+  // 見つけた実物を対象スロットへ装備する。ケース内からは直接
+  // 装備できないため、先に倉庫へ移してから（手動の「倉庫へ」
+  // と同じ: 入らなければ中止）通常の装備経路に乗せる。
+  function presetEquipFound(found,slotKey,record){
+    let pool=found.pool;
+    let item=found.item;
+    if(pool.surface==="case"){
+      const added=
+        window.EFRBaseCore?.addStashItems?.(
+          [item],
+          {allOrNothing:true,silent:true}
+        );
+      if(!added?.success)return false;
+      const fromIndex=pool.items.indexOf(item);
+      if(fromIndex>=0)pool.items.splice(fromIndex,1);
+      const stashItems=G()?.save?.stash||[];
+      item=
+        stashItems.find(entry=>
+          presetRecordMatches(record,entry)
+        )||null;
+      if(!item)return false;
+      pool={surface:"stash",items:stashItems};
+    }
+    selSet({surface:pool.surface,item});
+    return equipSelectedItemToSlot(slotKey);
+  }
+
+  function presetEquipPet(record,slotKey){
+    const petId=String(record.petId||"");
+    // 持込・倉庫に参照があれば通常の装備経路を使う。
+    for(const surface of ["carry","stash"]){
+      const items=
+        surface==="carry"
+          ? (G()?.player?.loot||[])
+          : (G()?.save?.stash||[]);
+      const ref=items.find(
+        item=>
+          item?.kind==="pet"&&
+          String(item.petId||"")===petId
+      );
+      if(ref){
+        selSet({surface,item:ref});
+        return equipSelectedItemToSlot(slotKey);
+      }
+    }
+    const animal=
+      (G()?.save?.animals||[])
+        .find(pet=>String(pet?.id||"")===petId);
+    if(!animal)return false;
+    selSet({
+      surface:"cage",
+      petId:String(animal.id),
+      item:petReference(animal)
+    });
+    return equipCagePetToSlot(slotKey);
+  }
+
+  function applyPreset(index){
+    const preset=presetsState()[index];
+    if(!preset)return;
+    const lines=[];
+    let recorded=0;
+    for(const slotKey of PRESET_APPLY_ORDER){
+      const record=preset.slots?.[slotKey];
+      if(!record)continue;
+      recorded+=1;
+      const label=PRESET_SLOT_LABEL[slotKey];
+      const current=G()?.save?.equipment?.[slotKey]||null;
+      if(presetRecordMatches(record,current)){
+        lines.push({
+          status:"exact",
+          text:label+"："+record.name+"（装備済み）"
+        });
+        continue;
+      }
+      if(record.kind==="pet"){
+        const ok=presetEquipPet(record,slotKey);
+        lines.push(ok
+          ? {status:"exact",text:label+"："+record.name}
+          : {
+              status:"missing",
+              text:label+"："+record.name+
+                "（見つからないか、装備できませんでした）"
+            });
+        continue;
+      }
+      let found=presetFindExact(record);
+      let status="exact";
+      if(!found){
+        found=presetFindSubstitute(record,slotKey);
+        status="substitute";
+      }
+      if(!found){
+        lines.push({
+          status:"missing",
+          text:label+"："+record.name+"（見つかりません）"
+        });
+        continue;
+      }
+      const foundName=name(found.item);
+      const ok=presetEquipFound(found,slotKey,record);
+      if(ok){
+        lines.push({
+          status,
+          text:status==="exact"
+            ? label+"："+foundName
+            : label+"："+record.name+" → 代替："+foundName
+        });
+      }else{
+        lines.push({
+          status:"missing",
+          text:label+"："+record.name+"（装備できませんでした）"
+        });
+      }
+    }
+    lastPresetResult={
+      title:"「"+preset.name+"」を適用しました",
+      lines:recorded
+        ? lines
+        : [{status:"missing",text:"装備の記録がありません"}]
+    };
+    selSet(null);
+    save();
+    render();
+  }
+
+  function renderPresets(){
+    const host=document.getElementById("loadoutPresets");
+    if(!host)return;
+    const state=presetsState();
+    host.innerHTML=state.map((entry,index)=>{
+      if(presetRenamingIndex===index&&entry){
+        return `
+          <div class="loadoutPresetRow loadoutPresetEditing">
+            <input
+              class="loadoutPresetNameInput"
+              type="text"
+              maxlength="24"
+              value="${presetEsc(entry.name)}"
+            >
+            <span class="loadoutPresetButtons">
+              <button type="button" data-preset-action="renameCommit" data-preset-index="${index}">決定</button>
+              <button type="button" data-preset-action="renameCancel" data-preset-index="${index}">やめる</button>
+            </span>
+          </div>`;
+      }
+      if(!entry){
+        return `
+          <div class="loadoutPresetRow loadoutPresetEmpty">
+            <span class="loadoutPresetName">プリセット${index+1}（空き）</span>
+            <span class="loadoutPresetButtons">
+              <button type="button" data-preset-action="save" data-preset-index="${index}">現在の装備を保存</button>
+            </span>
+          </div>`;
+      }
+      const summary=PRESET_SLOTS
+        .map(key=>entry.slots?.[key])
+        .filter(Boolean)
+        .map(rec=>rec.name)
+        .join(" / ");
+      return `
+        <div class="loadoutPresetRow">
+          <span class="loadoutPresetName">${presetEsc(entry.name)}</span>
+          <span class="loadoutPresetSummary">${presetEsc(summary||"装備なし")}</span>
+          <span class="loadoutPresetButtons">
+            <button type="button" data-preset-action="apply" data-preset-index="${index}">適用</button>
+            <button type="button" data-preset-action="save" data-preset-index="${index}">上書き</button>
+            <button type="button" data-preset-action="rename" data-preset-index="${index}">名前</button>
+            <button type="button" data-preset-action="delete" data-preset-index="${index}">削除</button>
+          </span>
+        </div>`;
+    }).join("");
+
+    const resultBox=
+      document.getElementById("loadoutPresetResult");
+    if(resultBox){
+      if(lastPresetResult){
+        resultBox.innerHTML=
+          `<div class="loadoutPresetResultTitle">${presetEsc(lastPresetResult.title)}</div>`+
+          lastPresetResult.lines.map(line=>
+            `<div class="loadoutPresetResultLine presetResult-${line.status}">${presetEsc(line.text)}</div>`
+          ).join("");
+        resultBox.hidden=false;
+      }else{
+        resultBox.innerHTML="";
+        resultBox.hidden=true;
+      }
+    }
+  }
+
     function equipSelectedItemToSlot(slotName){
     if(
       ![
@@ -3739,6 +4298,8 @@
 
     renderLoadoutTotals();
 
+    renderPresets();
+
     document.getElementById("loadoutEquip").innerHTML=
       equipmentSlots.map(([key,label])=>{
         const item=equipment[key];
@@ -4297,7 +4858,14 @@ function open(){
     close,
     render,
     mountInline,
-    unmountInline
+    unmountInline,
+    presets:{
+      list:presetsState,
+      save:savePreset,
+      apply:applyPreset,
+      remove:deletePreset,
+      rename:renamePreset
+    }
   };
 
 })();

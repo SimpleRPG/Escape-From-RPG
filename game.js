@@ -856,7 +856,8 @@ const defaultSave = {
     legs:null,
     backpack:null
   },
-  quickUseSlots:[null,null]
+  quickUseSlots:[null,null],
+  presets:[]
 };
 
 let save;
@@ -1042,8 +1043,11 @@ try{
       : {name:item,kind:"material",slots:1,weight:1};
   });
 
-
-
+  // 装備プリセット（出撃準備）。無い旧セーブは空で開始する
+  // （中身の検証・整形は efr_loadout.js 側が読み取り時に行う）。
+  if(!Array.isArray(save.presets)){
+    save.presets=[];
+  }
 
 }catch{
   save=JSON.parse(JSON.stringify(defaultSave));
