@@ -349,21 +349,32 @@
     const waterRate=
       Math.round(water/survivalMax*100);
 
-    const foodCard=`
-      <div class="raidInventoryStatusCard raidInventoryStatusVitals raidStatusFood">
-        <span>食糧</span>
-        <strong>${Math.round(food)}/${survivalMax}</strong>
-        <i style="--raid-status-rate:${foodRate}%"></i>
+    // バイタル行のセルは全て同一構造（ラベル＋数値を1行、
+    // バーはセルの底辺に固定）。構造が揃っていないと、文字列の
+    // 長さで数値が折り返してバーの位置がセルごとにずれる。
+    const vitalCell=(cls,label,value,rate,valueStyle="")=>`
+      <div class="raidInventoryStatusCard raidInventoryStatusVitals raidStatusVital ${cls}">
+        <div class="raidStatusLine">
+          <span>${label}</span>
+          <strong${valueStyle}>${value}</strong>
+        </div>
+        <i style="--raid-status-rate:${rate}%"></i>
       </div>
     `;
 
-    const waterCard=`
-      <div class="raidInventoryStatusCard raidInventoryStatusVitals raidStatusWater">
-        <span>水分</span>
-        <strong>${Math.round(water)}/${survivalMax}</strong>
-        <i style="--raid-status-rate:${waterRate}%"></i>
-      </div>
-    `;
+    const foodCard=vitalCell(
+      "raidStatusFood",
+      "食糧",
+      `${Math.round(food)}/${survivalMax}`,
+      foodRate
+    );
+
+    const waterCard=vitalCell(
+      "raidStatusWater",
+      "水分",
+      `${Math.round(water)}/${survivalMax}`,
+      waterRate
+    );
 
     const equippedWeapon=
       g.equippedWeapon?.();
@@ -411,19 +422,16 @@
         ? (equippedWeapon.construction||[])
         : null;
 
-    // 防御は上のHUDから外したため、ここで確認する。
-    const defenseCard=`
-      <div class="raidInventoryStatusCard">
-        <span>防御</span>
-        <strong>${Math.max(0,Number(g.equippedArmor?.()?.reduction||0))}</strong>
-        <small>防具の軽減合計</small>
-      </div>
-    `;
+    // 防御の全部位合計は出さない（2026-12-10、きりあ判断）:
+    // 被弾処理は当たった部位の防具軽減だけを使うため、合計値は
+    // 実戦で発生しない数字になる。
 
-    const staffCard=
+    // 杖構築はセル列には混ぜず、バイタル行の下に細い1行で出す。
+    // 杖なしでは行自体が無く、セル列の並びは一切動かない。
+    const staffRow=
       staffConstruction?.length
         ? `
-          <div class="raidInventoryStatusCard">
+          <div class="raidStatusStaffRow">
             <span>杖構築</span>
             <strong>${
               window.EFRMagic?.constructionLabel?.(
@@ -445,16 +453,14 @@
         `
         : "";
 
-    const mpCard=
-      equippedWeapon?.magicStaff
-        ? `
-          <div class="raidInventoryStatusCard raidInventoryStatusVitals raidStatusMp">
-            <span>MP</span>
-            <strong>${mp}/${maxMp}</strong>
-            <i style="--raid-status-rate:${mpRate}%"></i>
-          </div>
-        `
-        : "";
+    // MPは全職にある値なので常設セル（杖の有無で出し分けると
+    // セル数が変わって行全体が組み直される）。
+    const mpCard=vitalCell(
+      "raidStatusMp",
+      "MP",
+      `${mp}/${maxMp}`,
+      mpRate
+    );
 
     const weightRate=
       weightCapacity>0
@@ -467,15 +473,30 @@
           )
         : 0;
 
+    const hpCard=vitalCell(
+      "raidStatusHp",
+      "HP",
+      `${hp}/${maxHp}`,
+      hpRate
+    );
+
+    // 重量も同じ構造のセルに揃える（説明文の small は置かない。
+    // 超過時は数値の赤字で示す）。
+    const weightCard=vitalCell(
+      "raidStatusWeight",
+      "重量",
+      `${weight.toFixed(1)}/${weightCapacity>0?weightCapacity.toFixed(1):"—"}`,
+      weightRate,
+      weightCapacity>0 && weight>weightCapacity
+        ? ' style="color:#e88"'
+        : ""
+    );
+
     status.innerHTML=`
       ${chipsHtml}
 
       <div class="raidStatusCells">
-        <div class="raidInventoryStatusCard raidInventoryStatusVitals raidStatusHp">
-          <span>HP</span>
-          <strong>${hp}/${maxHp}</strong>
-          <i style="--raid-status-rate:${hpRate}%"></i>
-        </div>
+        ${hpCard}
 
         ${mpCard}
 
@@ -483,17 +504,10 @@
 
         ${waterCard}
 
-        ${defenseCard}
-
-        ${staffCard}
-
-        <div class="raidInventoryStatusCard raidStatusWeight">
-          <span>重量</span>
-          <strong${weightCapacity>0 && weight>weightCapacity ? ' style="color:#e88"' : ""}>${weight.toFixed(1)}/${weightCapacity>0?weightCapacity.toFixed(1):"—"}</strong>
-          <i style="--raid-status-rate:${weightRate}%"></i>
-          <small>${weightCapacity>0 && weight>weightCapacity ? "超過：移動速度低下" : "携行重量"}</small>
-        </div>
+        ${weightCard}
       </div>
+
+      ${staffRow}
     `;
 
     const bagCount=

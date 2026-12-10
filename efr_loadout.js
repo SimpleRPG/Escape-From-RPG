@@ -181,14 +181,9 @@
     const equipment=
       G()?.save?.equipment||{};
 
-    const defense=
-      G()?.equippedArmor?.()?.reduction ??
-      ["head","chest","legs"].reduce(
-        (total,key)=>
-          total+Number(equipment[key]?.reduction||0),
-        0
-      );
-
+    // 防御の全部位合計は出さない（2026-12-10、きりあ判断）:
+    // 被弾処理は当たった部位の防具軽減だけを使うため、合計値は
+    // 実戦で発生しない数字になる。
     const weight=
       Object.values(equipment).reduce(
         (total,item)=>
@@ -200,7 +195,6 @@
     const w2=itemAttack(equipment.weapon2);
 
     el.innerHTML=
-      `<span>防御 <b>${Number(defense||0)}</b></span>`+
       `<span>装備重量 <b>${weight.toFixed(1)}kg</b></span>`+
       `<span>武器1 攻 <b>${w1===null ? "—" : Math.round(w1)}</b></span>`+
       `<span>武器2 攻 <b>${w2===null ? "—" : Math.round(w2)}</b></span>`;

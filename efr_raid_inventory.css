@@ -2591,3 +2591,89 @@ button:active{
   max-height:20vh;
   max-height:20dvh;
 }
+
+/* STATUS VITALS UNIFY 2026-12-10 (Kiria):
+   バイタル行のバーがセルごとにずれていた原因は、カードが
+   flex-wrap の行ボックスで、ラベル・数値・バーが同居して
+   いたこと。セル内幅に対してラベル＋数値が長いセルでは
+   数値が2行目へ折り返し、その分バーが下へずれていた
+   （実測: HP のバー下端 192.1 に対し食糧/水分/重量は 198.6）。
+   あわせてグリッドが全カードを最長カードの高さに引き
+   伸ばすため、折り返しの有無がそのままバーの高さの差に
+   なっていた。対策としてセルを全て同一構造に統一する:
+   セル＝縦フレックス、1行目＝ラベル＋数値の行（折り返し
+   禁止）、バーは margin-top:auto でセルの底辺へ固定。
+   セル数は HP/MP/食糧/水分/重量 の5つで固定（MP は常設、
+   防御の合計値は廃止、杖構築はセル列の外の細行へ）。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusCells{
+  grid-template-columns:repeat(5,minmax(0,1fr));
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusCells .raidStatusVital{
+  display:flex;
+  flex-direction:column;
+  flex-wrap:nowrap;
+  row-gap:0;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusLine{
+  display:flex;
+  align-items:baseline;
+  gap:4px;
+  min-width:0;
+  margin-bottom:2px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusLine span{
+  font-size:8px;
+  color:#9aa7b4;
+  white-space:nowrap;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusLine strong{
+  margin-left:auto;
+  font-size:10px;
+  white-space:nowrap;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusCells .raidStatusVital i{
+  flex:0 0 auto;
+  width:100%;
+  margin-top:auto;
+}
+/* 杖構築の細行: バイタル行の下に全幅1行。杖なしでは
+   描画自体が無く、セル列の並びは動かない。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusStaffRow{
+  display:flex;
+  align-items:baseline;
+  gap:6px;
+  margin-top:3px;
+  padding:3px 6px;
+  background:#171e28;
+  border:1px solid #333d49;
+  border-radius:2px;
+  box-shadow:inset 0 0 0 1px #05070a;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusStaffRow span{
+  font-size:8px;
+  color:#9aa7b4;
+  white-space:nowrap;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusStaffRow strong{
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:10px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidStatusStaffRow small{
+  margin-left:auto;
+  font-size:8px;
+  color:#77828f;
+  white-space:nowrap;
+}
