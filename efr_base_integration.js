@@ -54,7 +54,7 @@
       name:"整備台",
       desc:"修理・分解・装備Lv/レアリティ強化と上限解放",
       max:5,
-      unlock:2,
+      unlock:1,
       cost:[
         {"鉄くず":5,"金属板":2,"砂鉄":3,"取っ手":1,"磁石":2,"釘":2},
         {"鉄くず":6,"歯車":3,"金属部品":2,"潤滑油":3,"グリース":2,"キャスター":2,"ボルト":2},
@@ -318,6 +318,8 @@
     {name:"ウナギフライ",facility:"kitchen",level:3,researchable:false,cost:{"魚":1,"油":1},make:()=>({"name":"ウナギフライ","kind":"heal","value":11,"foodRestore":15,"weight":0.3,"slots":1,"gridW":1,"gridH":1,"foodBuff":{"name":"ウナギフライ","duration":420,damageMultiplier:1.02}})},
     {name:"ピリ辛ウナギ",facility:"kitchen",level:3,researchable:false,cost:{"魚":1,"トウガラシ":1},make:()=>({"name":"ピリ辛ウナギ","kind":"heal","value":17,"foodRestore":23,"weight":0.3,"slots":1,"gridW":1,"gridH":1,"foodBuff":{"name":"ピリ辛ウナギ","duration":420,damageMultiplier:1.02,speedMultiplier:1.2}})},
     {name:"刺し身",facility:"kitchen",level:2,researchable:false,cost:{"魚":1},make:()=>({"name":"刺し身","kind":"heal","value":11,"foodRestore":15,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
+    {name:"ニジマスの塩焼き",facility:"kitchen",level:3,researchable:false,cost:{"ニジマス":2},make:()=>({"name":"ニジマスの塩焼き","kind":"heal","value":18,"foodRestore":25,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
+    {name:"黄金魚の刺し身",facility:"kitchen",level:4,researchable:false,cost:{"黄金魚":1},make:()=>({"name":"黄金魚の刺し身","kind":"heal","value":40,"foodRestore":30,"weight":0.5,"slots":1,"gridW":1,"gridH":1})},
     {name:"巻きずし",facility:"kitchen",level:4,researchable:false,cost:{"魚":1,"海藻":1,"玄米":1},make:()=>({"name":"巻きずし","kind":"heal","value":15,"foodRestore":20,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
     {name:"トルティーヤ",facility:"kitchen",level:1,researchable:false,cost:{"トウモロコシ":1},make:()=>({"name":"トルティーヤ","kind":"heal","value":7,"foodRestore":10,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
     {name:"レッドサラダ",facility:"kitchen",level:5,researchable:false,cost:{"赤キャベツ":1,"ラディッシュ":1},make:()=>({"name":"レッドサラダ","kind":"heal","value":36,"foodRestore":58,"weight":0.7,"slots":1,"gridW":1,"gridH":1})},
@@ -368,7 +370,10 @@
     {name:"コケのスープ",facility:"kitchen",level:2,researchable:false,cost:{"山菜":20},make:()=>({"name":"コケのスープ","kind":"heal","value":10,"foodRestore":14,"waterRestore":20,"weight":0.3,"slots":1,"gridW":1,"gridH":1})},
 
     /* --- 弾薬 --- */
-    {name:"矢",facility:"workbench",level:1,cost:{"木材":1,"鉄くず":1},make:()=>({name:"矢",kind:"ammo",amount:12,weight:.24,slots:1})},
+    {name:"矢",facility:"workbench",level:1,cost:{"木材":1,"鉄くず":1},make:()=>({name:"矢",kind:"ammo",ammoType:"矢",ammoLevel:1,ammoKind:"FMJ",ammoUnitWeight:.020,amount:12,weight:.24,slots:1})},
+    {name:"釣り竿",facility:"workbench",level:1,researchable:false,cost:{"木材":3,"麻縄":2,"鉄くず":1},make:()=>({name:"釣り竿",kind:"tool",value:15,weight:.5,slots:1,gridW:1,gridH:1})},
+    {name:"ミミズ",facility:"workbench",level:1,researchable:false,cost:{"木材":1},make:()=>({name:"ミミズ",kind:"material",amount:2,rarity:1,value:0,weight:.1,slots:1,gridW:1,gridH:1})},
+    {name:"練り餌",facility:"workbench",level:1,researchable:false,cost:{"小麦粉":1},make:()=>({name:"練り餌",kind:"material",amount:3,rarity:1,value:0,weight:.1,slots:1,gridW:1,gridH:1})},
     {name:"棍棒",facility:"workbench",level:1,researchable:false,cost:{"木材":2},make:()=>({name:"棍棒",kind:"weapon",damage:12,range:40,cooldown:.48,knockback:2,weight:1.2,slots:1,durability:50,maxDurability:50})},
     {name:"斧",facility:"workbench",level:1,researchable:false,cost:{"木材":1,"鉄くず":1},make:()=>({name:"斧",kind:"weapon",damage:11,range:42,cooldown:.55,knockback:2,weight:1.5,slots:1,durability:60,maxDurability:60})},
 
@@ -505,10 +510,19 @@
     {name:"錬成：プラチナ材",facility:"alchemy",level:5,researchable:false,cost:{"プラチナ塊":1,"金材":1},description:"プラチナ塊と金材からプラチナ材1個を錬成する。",make:()=>materialItem("プラチナ材")},
 
 
-    {name:"9mm弾",facility:"workbench",level:1,cost:{"火薬":1,"鉄くず":1,"ネジ":1},make:()=>({name:"9mm",kind:"ammo",ammoType:"9mm",ammoLevel:1,ammoUnitWeight:.008,amount:12,weight:.096,slots:1})},
-    {name:"12ゲージ弾",facility:"workbench",level:1,cost:{"火薬":2,"鉄くず":1,"布":1,"鉛鉱石":1},make:()=>({name:"12ゲージ",kind:"ammo",ammoType:"12ゲージ",ammoLevel:1,ammoUnitWeight:.035,amount:6,weight:.21,slots:1})},
-    {name:"5.56mm弾",facility:"workbench",level:2,cost:{"火薬":2,"高品質金属":1,"ネジ":1},make:()=>({name:"5.56mm",kind:"ammo",ammoType:"5.56mm",ammoLevel:1,ammoUnitWeight:.012,amount:12,weight:.144,slots:1})},
-    {name:"7.62mm弾",facility:"workbench",level:2,cost:{"火薬":2,"高品質金属":1,"ボルト":1,"銅板":1},make:()=>({name:"7.62mm",kind:"ammo",ammoType:"7.62mm",ammoLevel:1,ammoUnitWeight:.025,amount:10,weight:.25,slots:1})},
+    {name:"9mm弾",facility:"workbench",level:1,cost:{"火薬":1,"鉄くず":1,"ネジ":1},make:()=>({name:"9mm",kind:"ammo",ammoType:"9mm",ammoLevel:1,ammoKind:"FMJ",ammoUnitWeight:.008,amount:12,weight:.096,slots:1})},
+    {name:"12ゲージ弾",facility:"workbench",level:1,cost:{"火薬":2,"鉄くず":1,"布":1,"鉛鉱石":1},make:()=>({name:"12ゲージ",kind:"ammo",ammoType:"12ゲージ",ammoLevel:1,ammoKind:"FMJ",ammoUnitWeight:.035,amount:6,weight:.21,slots:1})},
+    {name:"5.56mm弾",facility:"workbench",level:2,cost:{"火薬":2,"高品質金属":1,"ネジ":1},make:()=>({name:"5.56mm",kind:"ammo",ammoType:"5.56mm",ammoLevel:1,ammoKind:"FMJ",ammoUnitWeight:.012,amount:12,weight:.144,slots:1})},
+    {name:"7.62mm弾",facility:"workbench",level:2,cost:{"火薬":2,"高品質金属":1,"ボルト":1,"銅板":1},make:()=>({name:"7.62mm",kind:"ammo",ammoType:"7.62mm",ammoLevel:1,ammoKind:"FMJ",ammoUnitWeight:.025,amount:10,weight:.25,slots:1})},
+    {name:".45ACP弾",facility:"workbench",level:1,cost:{"火薬":1,"鉄くず":1,"ネジ":1},make:()=>({name:".45ACP",kind:"ammo",ammoType:".45ACP",ammoLevel:1,ammoKind:"FMJ",ammoUnitWeight:.010,amount:12,weight:.12,slots:1})},
+    {name:".308弾",facility:"workbench",level:2,cost:{"火薬":2,"高品質金属":1,"ボルト":1},make:()=>({name:".308",kind:"ammo",ammoType:".308",ammoLevel:1,ammoKind:"FMJ",ammoUnitWeight:.028,amount:10,weight:.28,slots:1})},
+    {name:"12ゲージ・スラッグ弾",facility:"workbench",level:2,cost:{"火薬":2,"鉄くず":1,"鉛鉱石":1},make:()=>({name:"12ゲージ・スラッグ",kind:"ammo",ammoType:"12ゲージ・スラッグ",ammoLevel:1,ammoKind:"SLUG",ammoUnitWeight:.045,amount:6,weight:.27,slots:1})},
+    {name:"12ゲージ・バックショット弾",facility:"workbench",level:2,cost:{"火薬":2,"鉄くず":1,"布":1},make:()=>({name:"12ゲージ・バックショット",kind:"ammo",ammoType:"12ゲージ・バックショット",ammoLevel:1,ammoKind:"BUCK",ammoUnitWeight:.040,amount:6,weight:.24,slots:1})},
+    {name:"ボルト",facility:"workbench",level:1,cost:{"木材":1,"鉄くず":1},make:()=>({name:"ボルト",kind:"ammo",ammoType:"ボルト",ammoLevel:1,ammoKind:"BOLT",ammoUnitWeight:.022,amount:12,weight:.264,slots:1})},
+    {name:"7.62mm 徹甲弾",facility:"workshop",level:5,cost:{"火薬":3,"高品質金属":2,"タングステン鉱石":1},make:()=>({name:"7.62mm 徹甲弾",kind:"ammo",ammoType:"7.62mm",ammoLevel:5,ammoKind:"AP",ammoUnitWeight:.030,amount:6,weight:.18,slots:1})},
+    {name:"5.56mm 焼夷弾",facility:"workshop",level:5,cost:{"火薬":3,"高品質金属":1,"化学薬品":2},make:()=>({name:"5.56mm 焼夷弾",kind:"ammo",ammoType:"5.56mm",ammoLevel:5,ammoKind:"INC",ammoUnitWeight:.016,amount:8,weight:.128,slots:1})},
+    {name:"9mm RIP弾",facility:"workshop",level:3,cost:{"火薬":2,"鉄くず":1,"鉛鉱石":1},make:()=>({name:"9mm RIP弾",kind:"ammo",ammoType:"9mm",ammoLevel:3,ammoKind:"RIP",ammoUnitWeight:.009,amount:10,weight:.09,slots:1})},
+    {name:".308 徹甲弾",facility:"workshop",level:5,cost:{"火薬":3,"高品質金属":2,"タングステン鉱石":1},make:()=>({name:".308 徹甲弾",kind:"ammo",ammoType:".308",ammoLevel:5,ammoKind:"AP",ammoUnitWeight:.034,amount:6,weight:.204,slots:1})},
     {name:"応急包帯",facility:"medical",level:1,researchable:false,cost:{"布":2,"医療素材":1,"接着剤":1},make:()=>({name:"応急包帯",kind:"heal",value:25,useSeconds:1,weight:.4,slots:1})},
     {name:"医療キット",facility:"medical",level:2,cost:{"布":2,"医療素材":2,"接着剤":1,"縫合糸":1},make:()=>({name:"医療キット",kind:"heal",value:50,useSeconds:1.5,weight:.6,slots:1})},
     {name:"高性能医療キット",facility:"medical",level:3,cost:{"布":2,"医療素材":3,"接着剤":2,"滅菌パック":1},make:()=>({name:"高性能医療キット",kind:"heal",value:75,useSeconds:2,weight:.8,slots:1})},
@@ -629,6 +643,13 @@
     {name:"Kar98k",facility:"workshop",level:4,cost:{"鉄くず":6,"ネジ":5,"火薬":4,"高品質金属":3,"真鍮材":2},make:()=>({name:"Kar98k",kind:"firearm",damage:105,range:690,cooldown:1.55,magSize:5,ammoType:"7.62mm",weight:6.9,durability:105,maxDurability:105,ammo:0,mods:[],slots:3})},
     {name:"モシン・ナガン",facility:"workshop",level:5,cost:{"鉄くず":7,"ネジ":6,"火薬":5,"高品質金属":4,"チタン合金材":1},make:()=>({name:"モシン・ナガン",kind:"firearm",damage:140,range:760,cooldown:1.6,magSize:5,ammoType:"7.62mm",weight:7.4,durability:125,maxDurability:125,ammo:0,mods:[],slots:3})},
     {name:"M40",facility:"workshop",level:5,cost:{"鉄くず":7,"ネジ":6,"火薬":5,"高品質金属":4,"演算ユニット":1,"光学ユニット":1},make:()=>({name:"M40",kind:"firearm",damage:132,range:780,cooldown:1.5,magSize:4,ammoType:"7.62mm",weight:7,durability:125,maxDurability:125,ammo:0,mods:[],slots:3})},
+    {name:"FNX-45",facility:"workshop",level:3,cost:{"鉄くず":5,"ネジ":4,"火薬":2,"高品質金属":2},make:()=>({name:"FNX-45",kind:"firearm",damage:30,range:250,cooldown:.34,magSize:15,ammoType:".45ACP",weight:1.5,durability:85,maxDurability:85,ammo:0,mods:[],slots:2})},
+    {name:"KRISS Vector.45",facility:"workshop",level:4,cost:{"鉄くず":5,"ネジ":4,"火薬":3,"高品質金属":2,"駆動ユニット":1},make:()=>({name:"KRISS Vector.45",kind:"firearm",damage:24,range:275,cooldown:.10,magSize:25,ammoType:".45ACP",weight:3.0,durability:100,maxDurability:100,ammo:0,mods:[],slots:3})},
+    {name:"AR-10",facility:"workshop",level:4,cost:{"鉄くず":6,"ネジ":5,"火薬":4,"高品質金属":3,"金属ケース":1},make:()=>({name:"AR-10",kind:"firearm",damage:52,range:460,cooldown:.55,magSize:10,ammoType:".308",weight:4.6,durability:110,maxDurability:110,ammo:0,mods:[],slots:3})},
+    {name:"レミントン700",facility:"workshop",level:5,cost:{"鉄くず":7,"ネジ":6,"火薬":5,"高品質金属":4,"演算ユニット":1,"光学ユニット":1},make:()=>({name:"レミントン700",kind:"firearm",damage:115,range:720,cooldown:1.35,magSize:4,ammoType:".308",weight:6.4,durability:115,maxDurability:115,ammo:0,mods:[],slots:3})},
+    {name:"ベネリ M3 スラッグ",facility:"workshop",level:3,cost:{"鉄くず":5,"ネジ":4,"火薬":3,"高品質金属":2,"レンズ":1},make:()=>({name:"ベネリ M3 スラッグ",kind:"firearm",damage:62,range:210,cooldown:.9,magSize:5,ammoType:"12ゲージ・スラッグ",pellets:1,weight:4.4,durability:90,maxDurability:90,ammo:0,mods:[],slots:3})},
+    {name:"M870 バックショット",facility:"workshop",level:3,cost:{"鉄くず":5,"ネジ":4,"火薬":3,"樫材":2},make:()=>({name:"M870 バックショット",kind:"firearm",damage:54,range:205,cooldown:.85,magSize:5,ammoType:"12ゲージ・バックショット",pellets:8,weight:4.0,durability:85,maxDurability:85,ammo:0,mods:[],slots:3})},
+    {name:"ヘビークロスボウ",facility:"workshop",level:4,cost:{"木材":4,"金属部品":1,"スプリング":1,"革":1,"滑車":1,"高品質金属":1},description:"一撃が重い大型クロスボウ。専用のボルトを使う。",make:()=>({name:"ヘビークロスボウ",kind:"firearm",isBow:true,damage:64,range:300,cooldown:1.1,magSize:1,ammoType:"ボルト",weight:3.4,durability:90,maxDurability:90,ammo:0,mods:[],slots:2,gridW:3,gridH:2,description:"一撃が重い大型クロスボウ。専用のボルトを使う。"})},
     /* ===== 装備大量追加：防具レシピ ===== */
     {name:"作業用ヘルメット",facility:"workshop",level:1,cost:{"布":2,"繊維":1,"プラスチック":2},make:()=>({name:"作業用ヘルメット",kind:"armor",slotType:"head",reduction:2,durability:70,maxDurability:70,slots:1,weight:1.2})},
     {name:"防塵マスク",facility:"workshop",level:1,cost:{"布":2,"繊維":1,"防護フィルタ":1},make:()=>({name:"防塵マスク",kind:"armor",slotType:"head",reduction:1,durability:50,maxDurability:50,slots:1,weight:0.6,contaminationResistance:0.5})},
@@ -732,6 +753,11 @@
     Object.freeze({caliber:"12ゲージ",amount:6,unitWeight:.035,cost:Object.freeze({"火薬":2,"鉄くず":1,"布":1})}),
     Object.freeze({caliber:"5.56mm",amount:12,unitWeight:.012,cost:Object.freeze({"火薬":2,"高品質金属":1,"ネジ":1})}),
     Object.freeze({caliber:"7.62mm",amount:10,unitWeight:.025,cost:Object.freeze({"火薬":2,"高品質金属":1,"ボルト":1})}),
+    Object.freeze({caliber:".45ACP",amount:12,unitWeight:.010,cost:Object.freeze({"火薬":1,"鉄くず":1,"ネジ":1})}),
+    Object.freeze({caliber:".308",amount:10,unitWeight:.028,cost:Object.freeze({"火薬":2,"高品質金属":1,"ボルト":1})}),
+    Object.freeze({caliber:"12ゲージ・スラッグ",amount:6,unitWeight:.045,cost:Object.freeze({"火薬":2,"鉄くず":1,"鉛鉱石":1})}),
+    Object.freeze({caliber:"12ゲージ・バックショット",amount:6,unitWeight:.040,cost:Object.freeze({"火薬":2,"鉄くず":1,"布":1})}),
+    Object.freeze({caliber:"ボルト",amount:12,unitWeight:.022,cost:Object.freeze({"木材":1,"鉄くず":1}),tierExtraCost:ARROW_TIER_EXTRA_COSTS}),
     Object.freeze({caliber:"矢",amount:12,unitWeight:.020,cost:Object.freeze({"木材":1,"鉄くず":1}),tierExtraCost:ARROW_TIER_EXTRA_COSTS})
   ]);
 
@@ -751,8 +777,8 @@
 
       const amount=Math.max(1,Math.floor(family.amount*rule.outputRatio));
       const ammoUnitWeight=family.unitWeight*rule.weightMultiplier;
-      const recipeName=family.caliber==="矢"
-        ?"矢 Lv."+tier
+      const recipeName=(family.caliber==="矢"||family.caliber==="ボルト")
+        ?family.caliber+" Lv."+tier
         :family.caliber+"弾 Lv."+tier;
 
       EXTRA_RECIPES.push({
@@ -765,6 +791,13 @@
           kind:"ammo",
           ammoType:family.caliber,
           ammoLevel:tier,
+          ammoKind:family.caliber==="12ゲージ・スラッグ"
+            ?"SLUG"
+            :family.caliber==="12ゲージ・バックショット"
+              ?"BUCK"
+              :family.caliber==="ボルト"
+                ?"BOLT"
+                :"FMJ",
           ammoUnitWeight,
           amount,
           weight:amount*ammoUnitWeight,
@@ -920,6 +953,7 @@
 
   const SHOP_BASIC_RECIPE_NAMES=Object.freeze([
     "矢","9mm弾","12ゲージ弾","5.56mm弾","7.62mm弾",
+    ".45ACP弾",".308弾","12ゲージ・スラッグ弾","12ゲージ・バックショット弾","ボルト",
     "応急包帯","微量魔力薬","ランタン",
     "夜視の薬","耐毒の薬","軽身の薬","興奮剤"
   ]);
@@ -937,7 +971,12 @@
     "12ゲージ":20,
     "5.56mm":16,
     "7.62mm":20,
-    "矢":3
+    "矢":3,
+    ".45ACP":8,
+    ".308":28,
+    "12ゲージ・スラッグ":26,
+    "12ゲージ・バックショット":24,
+    "ボルト":5
   });
 
   const AMMO_TIER_VALUE_MULTIPLIERS=Object.freeze({
@@ -1387,10 +1426,12 @@
   // 日替わり枠の弾薬（通常レート×1.5）は特価として別枠で共存する。
   const AMMO_ALWAYS_BUY_RATE=2.0;
   const AMMO_ALWAYS_STOCK_CAPS=Object.freeze({
-    "9mm":120,"12ゲージ":60,"5.56mm":120,"7.62mm":80,"矢":240
+    "9mm":120,"12ゲージ":60,"5.56mm":120,"7.62mm":80,"矢":240,
+    ".45ACP":120,".308":60,"12ゲージ・スラッグ":40,"12ゲージ・バックショット":40,"ボルト":180
   });
   const AMMO_ALWAYS_RECIPE_NAMES=Object.freeze([
-    "9mm弾","12ゲージ弾","5.56mm弾","7.62mm弾","矢"
+    "9mm弾","12ゲージ弾","5.56mm弾","7.62mm弾","矢",
+    ".45ACP弾",".308弾","12ゲージ・スラッグ弾","12ゲージ・バックショット弾","ボルト"
   ]);
 
   function shopAmmoAlwaysPrice(item){

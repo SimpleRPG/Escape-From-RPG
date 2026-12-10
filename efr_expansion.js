@@ -61,8 +61,14 @@
       ["Kar98k",105,690,1.55,5,"7.62mm",6.9,105,3,0],
       ["モシン・ナガン",140,760,1.6,5,"7.62mm",7.4,125,3,0],
       ["M40",132,780,1.5,4,"7.62mm",7,125,3,0],
+      ["FNX-45",30,250,.34,15,".45ACP",1.5,85,2,0],
+      ["KRISS Vector.45",24,275,.10,25,".45ACP",3.0,100,3,0],
+      ["AR-10",52,460,.55,10,".308",4.6,110,3,0],
+      ["レミントン700",115,720,1.35,4,".308",6.4,115,3,0],
+      ["ベネリ M3 スラッグ",62,210,.9,5,"12ゲージ・スラッグ",4.4,90,3,6],
+      ["M870 バックショット",54,205,.85,5,"12ゲージ・バックショット",4.0,85,3,5],
     ],
-    ammo: [["9mm",.25],["12ゲージ",.55],["5.56mm",.3],["7.62mm",.4]],
+    ammo: [["9mm",.25],["12ゲージ",.55],["5.56mm",.3],["7.62mm",.4],[".45ACP",.2],[".308",.55],["12ゲージ・スラッグ",.7],["12ゲージ・バックショット",.65],["ボルト",.4]],
     materials: [
       // 基礎素材 15
       "鉄くず","木材","布","革","ボルト","ネジ","電子部品",
@@ -260,6 +266,10 @@
       "ショウガ":2,
       "ココナッツ":2,
       "魚":2,
+      "ニジマス":3,
+      "黄金魚":5,
+      "ミミズ":1,
+      "練り餌":1,
       "貝":2,
       "キノコ":1,
       "山菜":1,
@@ -596,7 +606,7 @@
     ]
   };
   const item = (name,kind,extra={}) => ({name,kind,slots:1,weight:1,...extra});
-  const SHOTGUN_NAMES=new Set(["ショットガン","モスバーグ 500","M870","Saiga-12","AA-12","ベネリ M4","SPAS-12"]);
+  const SHOTGUN_NAMES=new Set(["ショットガン","モスバーグ 500","M870","Saiga-12","AA-12","ベネリ M4","SPAS-12","M870 バックショット"]);
   const weapon = name => {
     const v=C.weapons.find(x=>x[0]===name);
     if(!v)return null;
@@ -621,7 +631,7 @@
         knockback:v[9]||0,
         ammo:0,
         mods:[],
-        ...(SHOTGUN_NAMES.has(v[0])?{pellets:6}:{})
+        ...(v[0]==="M870 バックショット"?{pellets:8}:SHOTGUN_NAMES.has(v[0])?{pellets:6}:{})
       }
     );
 
@@ -1114,7 +1124,8 @@
   });
 
   const AMMO_FAMILY_NAMES=Object.freeze([
-    "9mm","12ゲージ","5.56mm","7.62mm","矢"
+    "9mm","12ゲージ","5.56mm","7.62mm","矢",
+    ".45ACP",".308","12ゲージ・スラッグ","12ゲージ・バックショット","ボルト"
   ]);
 
   function ammoFamily(itemOrName){
@@ -1126,9 +1137,33 @@
     const name=typeof itemOrName==="string"
       ?itemOrName
       :String(itemOrName?.name||"");
-    const match=name.match(/^(9mm|12ゲージ|5\.56mm|7\.62mm|矢)(?: Lv\.[2-5])?$/);
+    const match=name.match(/^(9mm|12ゲージ・スラッグ|12ゲージ・バックショット|12ゲージ|5\.56mm|7\.62mm|\.45ACP|\.308|ボルト|矢)(?: Lv\.[2-5])?$/);
     if(match)return match[1];
     return name==="矢"?"矢":"";
+  }
+
+  // 弾種（タルコフ式）。penBonus: 貫通レベルへの補正、flesh: 肉体ダメージ倍率。
+  // FMJ が既定。12ゲージ・スラッグ=SLUG、バックショット=BUCK、ボルト=BOLT。
+  const AMMO_KIND_STATS=Object.freeze({
+    FMJ:{penBonus:0,flesh:1},
+    AP:{penBonus:1,flesh:.9},
+    RIP:{penBonus:-1,flesh:1.3},
+    INC:{penBonus:0,flesh:.95,burn:true},
+    SLUG:{penBonus:1,flesh:1.1},
+    BUCK:{penBonus:-1,flesh:1},
+    BOLT:{penBonus:0,flesh:1.1}
+  });
+
+  function ammoKindOf(item){
+    const declared=String(item?.ammoKind||"");
+    if(Object.prototype.hasOwnProperty.call(AMMO_KIND_STATS,declared)){
+      return declared;
+    }
+    const family=ammoFamily(item);
+    if(family==="12ゲージ・スラッグ")return "SLUG";
+    if(family==="12ゲージ・バックショット")return "BUCK";
+    if(family==="ボルト")return "BOLT";
+    return "FMJ";
   }
 
   function ammoLevelOf(item){
@@ -1158,15 +1193,16 @@
     const normalized=[];
     let remaining=total;
 
-    const append=(level,count)=>{
+    const append=(level,count,kind)=>{
       const amount=Math.max(0,Math.floor(Number(count)||0));
       if(amount<=0)return;
       const safeLevel=Math.max(1,Math.min(5,Math.floor(Number(level)||1)));
+      const safeKind=typeof kind==="string"&&kind?kind:"FMJ";
       const last=normalized[normalized.length-1];
-      if(last&&last.level===safeLevel){
+      if(last&&last.level===safeLevel&&last.kind===safeKind){
         last.count+=amount;
       }else{
-        normalized.push({level:safeLevel,count:amount});
+        normalized.push({level:safeLevel,count:amount,kind:safeKind});
       }
     };
 
@@ -1176,41 +1212,49 @@
         const count=Math.max(0,Math.floor(Number(raw?.count)||0));
         if(count<=0)continue;
         const take=Math.min(count,remaining);
-        append(raw?.level,take);
+        append(raw?.level,take,raw?.kind);
         remaining-=take;
       }
     }
 
-    // 旧セーブでammoだけが保存されていた装填分はLv1として移行する。
-    if(remaining>0)append(1,remaining);
+    // 旧セーブでammoだけが保存されていた装填分はLv1・FMJとして移行する。
+    if(remaining>0)append(1,remaining,"FMJ");
 
     savedWeapon.ammoLoads=normalized;
     return normalized;
   }
 
-  function consumeMagazineAmmoLevel(savedWeapon){
+  // マガジン先頭の1発を消費する。弾レベルと弾種を返す。
+  // タルコフ式に装填順を保持するため、先頭のグループから1発ずつ取る。
+  function consumeMagazineAmmo(savedWeapon){
     const loads=normalizeMagazineAmmoLoads(savedWeapon);
-    if(!loads.length)return 1;
+    if(!loads.length)return {level:1,kind:"FMJ"};
 
-    const level=loads[0].level;
-    loads[0].count-=1;
-    if(loads[0].count<=0)loads.shift();
+    const first=loads[0];
+    const result={level:first.level,kind:first.kind||"FMJ"};
+    first.count-=1;
+    if(first.count<=0)loads.shift();
     savedWeapon.ammoLoads=loads;
-    return level;
+    return result;
   }
 
-  function appendMagazineAmmoLevel(savedWeapon,level,count){
+  function consumeMagazineAmmoLevel(savedWeapon){
+    return consumeMagazineAmmo(savedWeapon).level;
+  }
+
+  function appendMagazineAmmoLevel(savedWeapon,level,count,kind){
     if(!savedWeapon)return;
     const loads=normalizeMagazineAmmoLoads(savedWeapon);
     const amount=Math.max(0,Math.floor(Number(count)||0));
     if(amount<=0)return;
 
     const safeLevel=Math.max(1,Math.min(5,Math.floor(Number(level)||1)));
+    const safeKind=typeof kind==="string"&&kind?kind:"FMJ";
     const last=loads[loads.length-1];
-    if(last&&last.level===safeLevel){
+    if(last&&last.level===safeLevel&&last.kind===safeKind){
       last.count+=amount;
     }else{
-      loads.push({level:safeLevel,count:amount});
+      loads.push({level:safeLevel,count:amount,kind:safeKind});
     }
     savedWeapon.ammoLoads=loads;
   }
@@ -1305,10 +1349,20 @@
 
     if(a.attackTimer>0)return false;
 
-    const shotAmmoLevel=
+    const shotAmmo=
       window.EFRTraining?.isActive?.()
-        ?1
-        :consumeMagazineAmmoLevel(savedWeapon);
+        ?{level:1,kind:"FMJ"}
+        :consumeMagazineAmmo(savedWeapon);
+    const shotAmmoLevel=shotAmmo.level;
+    const shotAmmoKind=shotAmmo.kind;
+    // 貫通レベル = 弾レベル + 弾種ボーナス（Lv.1〜5 → 貫通1〜6）。
+    const shotPenLevel=Math.max(
+      1,
+      Math.min(
+        6,
+        shotAmmoLevel+(AMMO_KIND_STATS[shotAmmoKind]?.penBonus||0)
+      )
+    );
 
     const optMods=
       window.EFREquipmentOptions?.modsFor?.(w);
@@ -1368,7 +1422,8 @@
     const falloff=falloffProfile(w);
     const fullDamage=Math.round(
       Number(w.damage||0)*
-      Number(AMMO_LEVEL_DAMAGE_MULTIPLIERS[shotAmmoLevel]||1)
+      Number(AMMO_LEVEL_DAMAGE_MULTIPLIERS[shotAmmoLevel]||1)*
+      Number(AMMO_KIND_STATS[shotAmmoKind]?.flesh||1)
     );
     const pelletCount=Math.max(
       1,
@@ -1408,6 +1463,8 @@
           (1-falloff.floor)*(optMods?.falloffBoost || 0)
         ),
         ammoLevel:shotAmmoLevel,
+        ammoKind:shotAmmoKind,
+        penLevel:shotPenLevel,
         shotId,
         owner:"player",
         radius:isBow?2.2:1.5,
@@ -1442,6 +1499,13 @@
     if(name==="狩猟弓")return .65;
     if(name==="コンポジットボウ")return .75;
     if(name==="クロスボウ")return 2.0;
+    if(name==="FNX-45")return 1.4;
+    if(name==="KRISS Vector.45")return 1.6;
+    if(name==="AR-10")return 2.0;
+    if(name==="レミントン700")return 2.5;
+    if(name==="ヘビークロスボウ")return 2.0;
+    if(name==="ベネリ M3 スラッグ")return 2.2;
+    if(name==="M870 バックショット")return 2.2;
 
     return 1.8;
   }
@@ -1495,7 +1559,7 @@
     normalizeMagazineAmmoLoads(savedWeapon);
     let remaining=need;
     let loaded=0;
-    const loadedLevels=[];
+    const loadedLabels=[];
 
     while(remaining>0){
       const idx=findCompatibleAmmoIndex(
@@ -1510,7 +1574,8 @@
       if(count<=0)break;
 
       const level=ammoLevelOf(am);
-      appendMagazineAmmoLevel(savedWeapon,level,count);
+      const kind=ammoKindOf(am);
+      appendMagazineAmmoLevel(savedWeapon,level,count,kind);
       savedWeapon.ammo=
         Math.max(0,Math.floor(Number(savedWeapon.ammo)||0))+count;
 
@@ -1523,7 +1588,7 @@
 
       loaded+=count;
       remaining-=count;
-      loadedLevels.push(level);
+      loadedLabels.push("Lv."+level+"・"+kind+"×"+count);
     }
 
     if(loaded<=0){
@@ -1535,9 +1600,7 @@
     a.persist?.();
     a.renderInventory?.();
 
-    const levelLabel=[...new Set(loadedLevels)]
-      .map(level=>"Lv."+level)
-      .join(" / ");
+    const levelLabel=[...new Set(loadedLabels)].join(" / ");
     a.logMessage?.("弾薬を"+loaded+"発装填しました（"+levelLabel+"）");
     a.awardJobActionXP?.("reloadComplete");
     return true;
@@ -2049,7 +2112,23 @@
                 target,
                 outgoingDamage
               ) ?? outgoingDamage;
-            const result=a.resolveEnemyDamage?.(target,optDamage);
+            const result=a.resolveEnemyDamage?.(
+              target,
+              optDamage,
+              {penLevel:projectile.penLevel,ammoKind:projectile.ammoKind}
+            );
+
+            // 焼夷弾: 命中に燃焼を付与する（3秒、毎秒4ダメージ相当）。
+            if(
+              projectile.ammoKind==="INC" &&
+              result &&
+              !result.killed &&
+              target &&
+              !target.dead
+            ){
+              target.burnTimer=Math.max(Number(target.burnTimer)||0,3);
+              target.burnDamage=Math.max(Number(target.burnDamage)||0,4);
+            }
 
             // 装備オプション: 吸血・状態異常付与・解体屋
             window.EFREquipmentOptions?.afterOutgoingHit?.(
@@ -2394,6 +2473,73 @@
     for(const q of C.texts){ctx.globalAlpha=Math.max(0,q.life/.7);ctx.fillStyle="#fff";ctx.font="bold 13px sans-serif";ctx.fillText(q.t,q.x-12,q.y);ctx.globalAlpha=1}
     ctx.restore();
   }
+  /* --- 釣り（探索中）：待ってタップするだけ。餌で有利に --- */
+  function hasFishingRod(){
+    const a=A();
+    return (a?.player?.loot||[]).some(item=>item?.name==="釣り竿");
+  }
+  function raidBaitCount(name){
+    return (A()?.player?.loot||[]).reduce((n,item)=>n+(item?.name===name?Math.max(1,Number(item.amount)||1):0),0);
+  }
+  function bestRaidBait(){
+    if(raidBaitCount("ミミズ")>0)return "ミミズ";
+    if(raidBaitCount("練り餌")>0)return "練り餌";
+    return null;
+  }
+  function consumeRaidBait(name){
+    const loot=A()?.player?.loot||[];
+    const item=loot.find(entry=>entry?.name===name);
+    if(!item)return false;
+    if(Math.max(1,Number(item.amount)||1)>1)item.amount=Number(item.amount)-1;
+    else loot.splice(loot.indexOf(item),1);
+    return true;
+  }
+  function addRaidFish(name){
+    const loot=A()?.player?.loot||[];
+    const item=loot.find(entry=>entry?.name===name);
+    if(item)item.amount=Math.max(1,Number(item.amount)||1)+1;
+    else loot.push({name,kind:"material",amount:1,rarity:window.EFRCombat?.materialRarity?.(name)||1,value:0,slots:1,gridW:1,gridH:1});
+  }
+  function startRaidFishing(){
+    const a=A();
+    if(C.fishing)return;
+    if(!hasFishingRod()){a?.logMessage?.("釣り竿を持っていません");return;}
+    const p=a?.player;
+    if(!p||!nearFishingWater(p.x,p.y)){a?.logMessage?.("ここでは釣りができない");return;}
+    const bait=bestRaidBait();
+    if(bait)consumeRaidBait(bait);
+    C.fishing={phase:"waiting",bait:bait||"",biteAt:Date.now()+fishingWaitMs(bait),biteUntil:0};
+    a?.logMessage?.("糸を垂らした。アタリを待とう…");
+  }
+  function raidFishAction(){
+    const a=A();
+    if(!C.fishing){startRaidFishing();return;}
+    if(C.fishing.phase==="bite"){
+      const caught=rollFishingCatch(C.fishing.bait);
+      C.fishing=null;
+      addRaidFish(caught);
+      a?.logMessage?.(caught+"を釣り上げた！");
+    }else{
+      C.fishing=null;
+      a?.logMessage?.("釣りをやめた");
+    }
+  }
+  function tickFishing(){
+    const a=A();
+    if(!C.fishing)return;
+    const p=a?.player;
+    if(!p||!hasFishingRod()||!nearFishingWater(p.x,p.y)){C.fishing=null;a?.logMessage?.("釣りをやめた");return;}
+    const now=Date.now();
+    if(C.fishing.phase==="waiting"&&now>=C.fishing.biteAt){
+      C.fishing.phase="bite";
+      C.fishing.biteUntil=now+fishingBiteWindowMs(C.fishing.bait);
+      a?.logMessage?.("！ アタリが来た！");
+    }else if(C.fishing.phase==="bite"&&now>C.fishing.biteUntil){
+      C.fishing=null;
+      a?.logMessage?.("逃げられた…");
+    }
+  }
+
   function installControls(){
     const btn=document.getElementById("attackBtn");
     const reloadBtn=document.getElementById("reloadBtn");
@@ -2401,6 +2547,7 @@
     if(!btn)return;
 
     const a=A();
+    tickFishing();
     const weapon=a?.equippedWeapon?.();
     const reloading=!!C.reloadState;
 
@@ -2414,6 +2561,18 @@
               C.reloadState.remaining
             ).toFixed(1)+"s"
           : "リロード";
+    }
+
+    /* 釣りボタン：釣り竿を持って水辺にいるときだけ出す。釣り中は状態を表示。 */
+    const fishBtn=document.getElementById("fishBtn");
+    if(fishBtn){
+      const p=a?.player;
+      const nearWater=p?nearFishingWater(p.x,p.y):false;
+      const show=!!C.fishing||(hasFishingRod()&&nearWater);
+      fishBtn.hidden=!show;
+      fishBtn.disabled=!show;
+      fishBtn.textContent=!C.fishing?"🎣 釣りをする":C.fishing.phase==="bite"?"❗ 今だ！":"待ってる…";
+      fishBtn.classList.toggle("fishingBite",!!C.fishing&&C.fishing.phase==="bite");
     }
 
     /* 残弾表示：装填数／マガジン容量＋バッグ内の予備弾（同口径の合計）。
@@ -2453,7 +2612,25 @@
           }
         }
 
-        const label=loaded+"/"+magSize+"（残"+reserve+"）";
+        // マガジン内の弾種の混ざり具合と、次に撃つ弾種を表示する。
+        const mixGroups=[];
+        for(const entry of (savedWeapon?.ammoLoads||[])){
+          const kind=String(entry?.kind||"FMJ");
+          const level=Number(entry?.level)||1;
+          const count=Math.max(0,Math.floor(Number(entry?.count)||0));
+          if(count<=0)continue;
+          const last=mixGroups[mixGroups.length-1];
+          if(last&&last.kind===kind&&last.level===level){
+            last.count+=count;
+          }else{
+            mixGroups.push({kind,level,count});
+          }
+        }
+        const mixLabel=mixGroups.length
+          ? " ["+mixGroups.map(g=>g.kind+"×"+g.count).join(" ")+"]"
+          : "";
+        const nextKind=mixGroups.length?" 次:"+mixGroups[0].kind:"";
+        const label=loaded+"/"+magSize+"（残"+reserve+"）"+mixLabel+nextKind;
         if(ammoValue.textContent!==label){
           ammoValue.textContent=label;
         }
@@ -2487,6 +2664,15 @@
         e.preventDefault();
         e.stopImmediatePropagation();
         reload();
+      });
+    }
+
+    const fishBtnEl=document.getElementById("fishBtn");
+    if(fishBtnEl){
+      fishBtnEl.addEventListener("click",e=>{
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        raidFishAction();
       });
     }
 

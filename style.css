@@ -3231,6 +3231,12 @@ button:disabled{
   filter:brightness(1.14);
 }
 
+.fishingBite{
+  background:linear-gradient(180deg,#ffd36a,#e8a93c)!important;
+  color:#3a2a00!important;
+  border-color:#ffe9a8!important;
+}
+
 @media(max-width:700px){
   .controls{
     min-height:160px;
@@ -3912,7 +3918,7 @@ button:disabled{
   }
 }
 
-/* EFR 第1段階: 出撃準備の動物ケージ */
+/* EFR 第1段階: 出撃準備のペットケージ */
 .efrPetCage{
   display:grid;
   grid-template-columns:repeat(4,minmax(0,1fr));

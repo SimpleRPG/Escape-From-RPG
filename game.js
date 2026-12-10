@@ -374,6 +374,45 @@ function diminishedHitStop(base,killed,clock,lastClock){
   return (clock-lastClock)<.25 ? base*.45 : base;
 }
 
+// 弾薬の貫通レベル vs 防具の防護レベル（デルタフォース式の比較表）。
+// 差が 負:0% / 同じ:50% / +1:75% / +2以上:100% が軽減をすり抜ける。
+function armorPenetrationRatio(penLevel,armorLevel){
+  const diff=Math.floor(Number(penLevel)||0)-Math.floor(Number(armorLevel)||0);
+  if(diff<0)return 0;
+  if(diff===0)return .5;
+  if(diff===1)return .75;
+  return 1;
+}
+
+// 軽減値だけから防護レベルを推定する（旧セーブの防具の補完用）。
+function armorProtectionLevelFromReduction(reduction){
+  const r=Math.max(0,Number(reduction)||0);
+  if(r>=11)return 5;
+  if(r>=9)return 4;
+  if(r>=6)return 3;
+  if(r>=5)return 2;
+  return 1;
+}
+
+// 敵の防具の防護レベル（装備している部位のうち最大のもの）。
+function enemyArmorProtectionLevel(enemy){
+  const armor=enemy?.gear?.armor;
+  if(!armor)return 0;
+  let level=0;
+  for(const slot of ["head","chest","legs"]){
+    const piece=armor[slot];
+    if(!piece)continue;
+    const pl=Number(piece.protectionLevel);
+    level=Math.max(
+      level,
+      Number.isFinite(pl)&&pl>0
+        ? Math.floor(pl)
+        : armorProtectionLevelFromReduction(piece.reduction)
+    );
+  }
+  return level;
+}
+
 function resolveEnemyDamage(target,damage,opts){
   if(!target)return {applied:0,killed:false};
 
@@ -385,12 +424,24 @@ function resolveEnemyDamage(target,damage,opts){
       window.EFREquipmentOptions?.dotTakenMult?.(target) ?? 1;
   }
 
-  // 敵の防具: プレイヤーと同じく、部位ごとの軽減の合計を固定値で引く。
+  // 敵の防具: 部位ごとの軽減の合計を固定値で引く。ただし弾薬には
+  // 貫通判定が入る。貫通レベルが防護レベルを上回るほど軽減が効きにくい。
   // 継続ダメージ（dot）は防具を貫通する（プレイヤー側の扱いと対称）。
   if(target!==player && !opts?.dot){
     const gearReduction=enemyGearReduction(target);
     if(gearReduction>0){
-      damage=Math.max(1,(Number(damage)||0)-gearReduction);
+      if(opts?.penLevel!=null){
+        const ratio=armorPenetrationRatio(
+          opts.penLevel,
+          enemyArmorProtectionLevel(target)
+        );
+        const blocked=gearReduction*(1-ratio);
+        // 鈍器ダメージ: 防具に止められた衝撃の8%は体に通る（タルコフ式）。
+        const blunt=Math.round(blocked*.08);
+        damage=Math.max(1,(Number(damage)||0)-blocked+blunt);
+      }else{
+        damage=Math.max(1,(Number(damage)||0)-gearReduction);
+      }
     }
   }
 
@@ -1980,6 +2031,26 @@ function applyBackpackProgression(item){
   return item;
 }
 
+// 防具の防護レベル（タルコフのクラス／デルタフォースのレベルに相当、1〜6）。
+// 素材・名前で決め、名前から読めないものは基礎軽減値で補完する。
+// 旧セーブの防具も ensureArmorProgression 経由でこの値が付く。
+function armorProtectionLevelFor(item){
+  const name=String(item?.name||"");
+  const base=Math.max(0,Number(item?.baseReduction ?? item?.reduction ?? 0));
+  if(/チタン/.test(name))return 6;
+  if(/突撃アーマー/.test(name))return 6;
+  if(/セラミック/.test(name))return 5;
+  if(/重装アーマー|爆発物処理|工兵/.test(name))return 5;
+  if(/カーボン|プレート|戦闘アーマー/.test(name))return 4;
+  if(/ケブラー|防弾/.test(name))return 3;
+  if(/防刃|チェーン|チェーンメイル|チェーンレギンス/.test(name))return 2;
+  if(base>=11)return 5;
+  if(base>=9)return 4;
+  if(base>=6)return 3;
+  if(base>=5)return 2;
+  return 1;
+}
+
 function ensureArmorProgression(item){
   if(!isArmorItem(item))return item;
 
@@ -2024,6 +2095,10 @@ function ensureArmorProgression(item){
           : current
       )
     );
+  }
+
+  if(!Number.isFinite(Number(item.protectionLevel))){
+    item.protectionLevel=armorProtectionLevelFor(item);
   }
 
   delete item.upgradeLevel;
@@ -3522,13 +3597,7 @@ function playerCanSeeEnemy(enemy){
   );
 }
 
-function playerInTrench(){
-  if(!world||!Array.isArray(world.trenches))return false;
-  return world.trenches.some(t=>
-    player.x>t.x && player.x<t.x+t.w &&
-    player.y>t.y && player.y<t.y+t.h
-  );
-}
+// （efr_world.js へ移動: playerInTrench）
 
 /* 天候の効き: sight=プレイヤー視界、perception=敵の感知、spread=照準の散布。 */
 function weatherMods(){
@@ -3796,314 +3865,9 @@ const saveChance=jobWheelEffects().lockpickChance||0;if(!(saveChance>0&&Math.ran
 
 // 大きな建物の内側を、ドア穴のある壁で部屋に分ける（2026-11-22）。
 // 壁は矩形セグメントの配列で、衝突・視線・経路探索は buildingBlocked 経由で効く。
-function generateInteriorWalls(x,y,w,h,rng){
-  const walls=[];
-  const innerX=x+15, innerY=y+15, innerW=w-30, innerH=h-30;
-  if(innerW<170||innerH<140)return walls;
-  const T=8, GAP=56;
-  const seg=(sx,sy,sw,sh)=>{ if(sw>4&&sh>4)walls.push({x:sx,y:sy,w:sw,h:sh}); };
-  if(rng()<.5){
-    // 縦壁で左右に割る
-    const wx=Math.round(innerX+innerW*(.38+rng()*.24));
-    const gapY=innerY+10+Math.floor(rng()*Math.max(10,innerH-GAP-20));
-    seg(wx,innerY,T,gapY-innerY);
-    seg(wx,gapY+GAP,T,innerY+innerH-(gapY+GAP));
-    // 広ければ右の部屋を横壁でもう一部屋に割る
-    if(innerW>300&&rng()<.6){
-      const hy=Math.round(innerY+innerH*(.35+rng()*.3));
-      const segX=wx+T;
-      const gapX=segX+10+Math.floor(rng()*Math.max(10,(innerX+innerW-segX)-GAP-20));
-      seg(segX,hy,gapX-segX,T);
-      seg(gapX+GAP,hy,innerX+innerW-(gapX+GAP),T);
-    }
-  }else{
-    // 横壁で上下に割る
-    const wy=Math.round(innerY+innerH*(.38+rng()*.24));
-    const gapX=innerX+10+Math.floor(rng()*Math.max(10,innerW-GAP-20));
-    seg(innerX,wy,gapX-innerX,T);
-    seg(gapX+GAP,wy,innerX+innerW-(gapX+GAP),T);
-    if(innerH>280&&rng()<.6){
-      const vx=Math.round(innerX+innerW*(.35+rng()*.3));
-      const segY=wy+T;
-      const gapY=segY+10+Math.floor(rng()*Math.max(10,(innerY+innerH-segY)-GAP-20));
-      seg(vx,segY,T,gapY-segY);
-      seg(vx,gapY+GAP,T,innerY+innerH-(gapY+GAP));
-    }
-  }
-  return walls;
-}
+// （efr_world.js へ移動: generateInteriorWalls / generateWorld）
 
-function generateWorld(seedOverride){
-  const seed=Number.isFinite(seedOverride)
-    ? seedOverride>>>0
-    : randomSeed();
-  const rng=mulberry32(seed);
-
-  // 出現位置と脱出口は出撃ごとにSeed由来の乱数で決める。出現は左右どちらか
-  // の辺、脱出口は反対の辺。建物・木の配置はこの位置を避けるため、生成の
-  // 最初に決める。建物配置の乱数列を変えないよう、専用の派生乱数を使う。
-  const placeRng=mulberry32((seed ^ 0x5eed5eed)>>>0);
-  const spawnOnWest=placeRng()<0.5;
-  RAID_START_POSITION.x=spawnOnWest?60:WORLD_W-60;
-  RAID_START_POSITION.y=90+Math.floor(placeRng()*(WORLD_H-180));
-  exit.x=spawnOnWest?WORLD_W-70:35;
-  exit.y=72+Math.floor(placeRng()*(WORLD_H-214));
-  exit.w=35;
-  exit.h=70;
-
-  const walls=[
-    {x:0,y:0,w:WORLD_W,h:18},
-    {x:0,y:WORLD_H-18,w:WORLD_W,h:18},
-    {x:0,y:0,w:18,h:WORLD_H},
-    {x:WORLD_W-18,y:0,w:18,h:WORLD_H}
-  ];
-
-  const buildings=[];
-  const occupied=[];
-
-  const attempts=1500;
-
-  for(let i=0;i<attempts && buildings.length<84;i++){
-    const large=rng()<.55;
-    const w=large?260+Math.floor(rng()*200):120+Math.floor(rng()*100);
-    const h=large?200+Math.floor(rng()*160):95+Math.floor(rng()*80);
-    const x=45+Math.floor(rng()*(WORLD_W-w-90));
-    const y=35+Math.floor(rng()*(WORLD_H-h-70));
-
-    const r={
-      x:x-18,
-      y:y-18,
-      w:w+36,
-      h:h+36
-    };
-
-    if(
-      pointInRect(RAID_START_POSITION.x,RAID_START_POSITION.y,r) ||
-      (
-        exit.x<r.x+r.w &&
-        exit.x+exit.w>r.x &&
-        exit.y<r.y+r.h &&
-        exit.y+exit.h>r.y
-      ) ||
-      occupied.some(o =>
-        o.x<r.x+r.w &&
-        o.x+o.w>r.x &&
-        o.y<r.y+r.h &&
-        o.y+o.h>r.y
-      )
-    ){
-      continue;
-    }
-
-    const doorSide=rng()>0.5?"bottom":"right";
-
-    let door;
-
-    if(doorSide==="bottom"){
-      door={
-        x:x+w/2-24,
-        y:y+h-8,
-        w:48,
-        h:24
-      };
-    }else{
-      door={
-        x:x+w-8,
-        y:y+h/2-24,
-        w:24,
-        h:48
-      };
-    }
-
-    buildings.push({
-      id:i,
-      name:[
-        "倉庫","民家","事務所","整備室","施設",
-        "工場","研究棟","店舗","住宅","格納庫",
-        "診療所","管理棟"
-      ][buildings.length % 12],
-      x,y,w,h,
-      door,
-      color:[
-        "#554d45","#5a5146","#4c5058","#4d5054","#55504a",
-        "#514b46","#4d5358","#5a5048","#554c49","#4b5052",
-        "#55514d","#4e5048"
-      ][buildings.length % 12],
-      interiorWalls:generateInteriorWalls(x,y,w,h,rng)
-    });
-
-    occupied.push(r);
-  }
-
-  assignLockedBuildings(buildings,rng);
-
-  // 建物・開始地点・脱出口を避けて、伐採できる木を配置する。
-  const trees=[];
-  const exitRect={
-    x:exit.x-24,
-    y:exit.y-24,
-    w:exit.w+48,
-    h:exit.h+48
-  };
-  for(let attempt=0;attempt<600 && trees.length<100;attempt++){
-    const x=42+Math.floor(rng()*(WORLD_W-84));
-    const y=42+Math.floor(rng()*(WORLD_H-84));
-    const r={x:x-16,y:y-16,w:32,h:32};
-    const overlaps=(a,b)=>
-      a.x<b.x+b.w && a.x+a.w>b.x &&
-      a.y<b.y+b.h && a.y+a.h>b.y;
-
-    if(
-      Math.hypot(x-RAID_START_POSITION.x,y-RAID_START_POSITION.y)<110 ||
-      overlaps(r,exitRect) ||
-      occupied.some(o=>overlaps(r,o)) ||
-      trees.some(t=>Math.hypot(x-t.x,y-t.y)<46)
-    ){
-      continue;
-    }
-    trees.push({id:"tree-"+trees.length,x,y,r:14,cut:false});
-  }
-
-  // 障害物：岩や残骸。移動と弾・視線を遮る（木と同じ扱い）
-  const obstacles=[];
-  const rectsOverlap=(a,b)=>a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y;
-  for(let attempt=0;attempt<400 && obstacles.length<60;attempt++){
-    const x=42+Math.floor(rng()*(WORLD_W-84));
-    const y=42+Math.floor(rng()*(WORLD_H-84));
-    const r=12+Math.floor(rng()*9);
-    const box={x:x-r-6,y:y-r-6,w:(r+6)*2,h:(r+6)*2};
-    if(
-      Math.hypot(x-RAID_START_POSITION.x,y-RAID_START_POSITION.y)<110 ||
-      rectsOverlap(box,exitRect) ||
-      occupied.some(o=>rectsOverlap(box,o)) ||
-      trees.some(t=>Math.hypot(x-t.x,y-t.y)<52) ||
-      obstacles.some(o=>Math.hypot(x-o.x,y-o.y)<64)
-    ){
-      continue;
-    }
-    obstacles.push({x,y,r});
-  }
-
-  // 塹壕：地面の溝。中に入ると敵から見つかりにくい
-  const trenches=[];
-  for(let attempt=0;attempt<160 && trenches.length<7;attempt++){
-    const vertical=rng()<.35;
-    const w=vertical?26:130+Math.floor(rng()*110);
-    const h=vertical?130+Math.floor(rng()*110):26;
-    const x=50+Math.floor(rng()*(WORLD_W-w-100));
-    const y=50+Math.floor(rng()*(WORLD_H-h-100));
-    const box={x:x-14,y:y-14,w:w+28,h:h+28};
-    if(
-      rectsOverlap(box,{x:RAID_START_POSITION.x-90,y:RAID_START_POSITION.y-90,w:180,h:180}) ||
-      rectsOverlap(box,exitRect) ||
-      occupied.some(o=>rectsOverlap(box,o)) ||
-      trenches.some(t=>rectsOverlap(box,{x:t.x-14,y:t.y-14,w:t.w+28,h:t.h+28}))
-    ){
-      continue;
-    }
-    trenches.push({x,y,w,h});
-  }
-
-  return {
-    seed,
-    walls,
-    buildings,
-    trees,
-    wildPlants: generateWildPlants(rng, buildings, trees, RAID_START_POSITION, exit),
-    obstacles,
-    trenches,
-    start:{x:RAID_START_POSITION.x,y:RAID_START_POSITION.y},
-    exit:{x:exit.x,y:exit.y,w:exit.w,h:exit.h}
-  };
-}
-
-// ===== 野生植物（レイドマップの採取オブジェクト） =====
-// 採取物は拠点の作物データに紐づく（交配の親・種製造機と共通の流れ）。
-// 野生専用の2種は作物表に無く、採取物はその場で組み立てる。採取した
-// 収穫物には wildOrigin（原種）フラグが付き、交配で突然変異率が上がる。
-const WILD_PLANT_SPECIES=[
-  {id:"wildCarrot",name:"野生ニンジン",produceName:"ニンジン",seedName:"ニンジンの種",color:"#e8873a"},
-  {id:"wildStrawberry",name:"野生イチゴ",produceName:"イチゴ",seedName:"イチゴの種",color:"#e34a5e"},
-  {id:"wildGrape",name:"山ブドウ",produceName:"ブドウ",seedName:"ブドウの種",color:"#8a5fb0"},
-  {id:"wildNegi",name:"野生ネギ",produceName:"ネギ",seedName:"ネギの種",color:"#7fae4c"},
-  {id:"wildPumpkin",name:"野生カボチャ",produceName:"カボチャ",seedName:"カボチャの種",color:"#e8a33a"},
-  // 野生専用の季節はここで決める。山菜は春〜初夏に採れるため春・夏、
-  // キノコは秋。作物に紐づく種の季節は作物表（EFRGarden）側が正。
-  {id:"wildGreens",name:"山菜",produceName:"山菜",seedName:null,color:"#4c8a3f",wildOnly:true,seasons:["春","夏"]},
-  {id:"wildMushroom",name:"キノコ",produceName:"キノコ",seedName:null,color:"#c9553e",wildOnly:true,seasons:["秋"]}
-];
-
-// その種が出る季節。野生専用は種定義の seasons、作物に紐づく種は
-// 作物表の seasons を正とする。
-function wildPlantSeasons(species){
-  if(!species)return [];
-  if(Array.isArray(species.seasons))return species.seasons;
-  const crop=Object.values(window.EFRGarden?.cropCatalog||{})
-    .find(entry=>entry.harvestName===species.produceName);
-  return crop?[...crop.seasons]:[];
-}
-
-function wildPlantSpecies(id){
-  return WILD_PLANT_SPECIES.find(species=>species.id===id)||null;
-}
-
-function rollWildPlantQuality(){
-  const roll=Math.random();
-  if(roll<.60)return "normal";
-  if(roll<.88)return "silver";
-  return "gold";
-}
-
-function generateWildPlants(rand,buildings,trees,start,exit){
-  const plants=[];
-  // 探索に出るのは季節の物だけ。拠点カレンダーの現在季節で種を絞る
-  // （季節が取れない・該当種が無い場合は全種にフォールバック）。
-  const season=window.EFRGarden?.calendar?.()?.season||null;
-  const seasonalPool=WILD_PLANT_SPECIES.filter(species=>
-    !season||wildPlantSeasons(species).includes(season)
-  );
-  const pool=seasonalPool.length?seasonalPool:WILD_PLANT_SPECIES;
-  const count=14+Math.floor(rand()*7);
-  let guard=0;
-  while(plants.length<count&&guard++<count*60){
-    const x=70+rand()*(WORLD_W-140);
-    const y=70+rand()*(WORLD_H-140);
-    if(Math.hypot(x-start.x,y-start.y)<110)continue;
-    if(Math.hypot(x-exit.x,y-exit.y)<110)continue;
-    if(buildings.some(b=>
-      x>b.x-26&&x<b.x+b.w+26&&y>b.y-26&&y<b.y+b.h+26
-    ))continue;
-    if(trees.some(t=>Math.hypot(x-t.x,y-t.y)<30))continue;
-    if(plants.some(p=>Math.hypot(x-p.x,y-p.y)<70))continue;
-    const species=pool[
-      Math.floor(rand()*pool.length)
-    ];
-    plants.push({
-      id:"wildplant-"+(plants.length+1),
-      speciesId:species.id,
-      x,
-      y,
-      r:12,
-      quality:rollWildPlantQuality(),
-      gathered:false
-    });
-  }
-  return plants;
-}
-
-function wildPlantProduceItem(species){
-  if(!species)return null;
-  if(species.wildOnly){
-    if(species.id==="wildGreens"){
-      return {name:"山菜",kind:"heal",value:12,foodRestore:18,waterRestore:0,weight:.2,slots:1,gridW:1,gridH:1,farmBaseValue:20};
-    }
-    return {name:"キノコ",kind:"heal",value:10,foodRestore:12,waterRestore:0,weight:.2,slots:1,gridW:1,gridH:1,farmBaseValue:25};
-  }
-  const crop=Object.values(window.EFRGarden?.cropCatalog||{})
-    .find(entry=>entry.harvestName===species.produceName);
-  if(!crop)return null;
-  return {...crop.harvestItem};
-}
+// （efr_world.js へ移動: WILD_PLANT_SPECIES / generateWildPlants / wildPlantProduceItem）
 
 // ===== 種の入手率（採取・収穫） =====
 // 基本率は低く、ジョブホイールのスキル（seedChanceBonus）・鍬の格・
@@ -4438,9 +4202,27 @@ function generateRaid(resume){
   for(let i=0;i<world.buildings.length;i++){
     const b=world.buildings[i];
 
-    const containerCount=1+(rng()>.55?1:0)+(b.w>=260&&rng()>.5?1:0);
+    // コンテナは部屋ごとに置く。小建物2〜3個 / 中建物3〜5個 / 大建物5〜8個。
+    const sizeClass=b.w>=300?"large":b.w>=200?"mid":"small";
+    const roomList=Array.isArray(b.rooms)&&b.rooms.length
+      ? b.rooms
+      : [{x:b.x+15,y:b.y+15,w:Math.max(20,b.w-30),h:Math.max(20,b.h-30)}];
+    const roomTargets=[];
+    for(const room of roomList){
+      const perRoom=1+(rng()<.5?1:0);
+      for(let k=0;k<perRoom;k++)roomTargets.push(room);
+    }
+    const roomClamp={small:[2,3],mid:[3,5],large:[5,8]}[sizeClass];
+    while(roomTargets.length<roomClamp[0]){
+      roomTargets.push(roomList[Math.floor(rng()*roomList.length)]);
+    }
+    while(roomTargets.length>roomClamp[1]){
+      roomTargets.splice(Math.floor(rng()*roomTargets.length),1);
+    }
+    const containerCount=roomTargets.length;
 
     for(let c=0;c<containerCount;c++){
+      const room=roomTargets[c];
       // コンテナ種別は建物のテーマで重み付けして決める
       // （BUILDING_CONTAINER_TYPES。旧: 全建物共通の巡回割り当て）。
       const type=containerTypeForBuilding(b.name,rng);
@@ -4449,18 +4231,18 @@ function generateRaid(resume){
 
       let placeX=isCar
         ? Math.max(34,Math.min(WORLD_W-34,b.x+(i%2===0?b.w+24:-24)))
-        : b.x+28+rng()*Math.max(20,b.w-56);
+        : room.x+8+rng()*Math.max(20,room.w-16);
       let placeY=isCar
         ? Math.max(34,Math.min(WORLD_H-34,b.y+b.h/2+rng()*34-17))
-        : b.y+28+rng()*Math.max(20,b.h-56);
+        : room.y+8+rng()*Math.max(20,room.h-16);
       if(!isCar&&Array.isArray(b.interiorWalls)&&b.interiorWalls.length){
         for(let tries=0;tries<10;tries++){
           const inWall=b.interiorWalls.some(w=>
             placeX>w.x-16&&placeX<w.x+w.w+16&&placeY>w.y-16&&placeY<w.y+w.h+16
           );
           if(!inWall)break;
-          placeX=b.x+28+rng()*Math.max(20,b.w-56);
-          placeY=b.y+28+rng()*Math.max(20,b.h-56);
+          placeX=room.x+8+rng()*Math.max(20,room.w-16);
+          placeY=room.y+8+rng()*Math.max(20,room.h-16);
         }
       }
       containers.push({
@@ -4540,6 +4322,66 @@ function generateRaid(resume){
         alertSource:null,
         alertShareTimer:0
       });
+    }
+  }
+
+  // 野外コンテナ（建物外）: 木箱・ドラム缶・自販機・ゴミ箱・隠しキャッシュ。
+  // 建物・開始地点・脱出口を避けた開けた場所に置く。車のトランクも調べられる。
+  const openSpot=()=>{
+    for(let tries=0;tries<24;tries++){
+      const x=50+Math.floor(rng()*(WORLD_W-100));
+      const y=50+Math.floor(rng()*(WORLD_H-100));
+      if(Math.hypot(x-RAID_START_POSITION.x,y-RAID_START_POSITION.y)<110)continue;
+      if(x>exit.x-50&&x<exit.x+exit.w+50&&y>exit.y-50&&y<exit.y+exit.h+50)continue;
+      if(world.buildings.some(b=>x>b.x-24&&x<b.x+b.w+24&&y>b.y-24&&y<b.y+b.h+24))continue;
+      return {x,y};
+    }
+    return {x:WORLD_W/2,y:WORLD_H/2};
+  };
+  const outdoorTypes=[["木箱",.30],["ドラム缶",.22],["自販機",.16],["ゴミ箱",.20],["隠しキャッシュ",.12]];
+  const outdoorCount=10+Math.floor(rng()*11);
+  for(let o=0;o<outdoorCount;o++){
+    const spot=openSpot();
+    const type=pickWeightedEntry(outdoorTypes,rng)||"木箱";
+    containers.push({
+      id:"container-outdoor-"+o,
+      type,
+      x:spot.x,
+      y:spot.y,
+      buildingId:null,
+      outdoor:true,
+      searched:false,
+      loot:null,
+      preloadedLoot:[]
+    });
+  }
+  // 車（野外）3〜5台。トランクを調べられる。
+  const carCount=3+Math.floor(rng()*3);
+  for(let o=0;o<carCount;o++){
+    const spot=openSpot();
+    containers.push({
+      id:"container-car-"+o,
+      type:"車",
+      x:spot.x,
+      y:spot.y,
+      buildingId:null,
+      outdoor:true,
+      searched:false,
+      loot:null,
+      preloadedLoot:[]
+    });
+  }
+  // 野外の地面に直接落ちているアイテム 5〜10個。
+  const groundCount=5+Math.floor(rng()*6);
+  for(let g=0;g<groundCount;g++){
+    const spot=openSpot();
+    const groundRoll=rng();
+    if(groundRoll<.4){
+      items.push({name:"鉄くず",kind:"material",amount:1,rarity:1,value:0,slots:1,x:spot.x,y:spot.y,buildingId:null,taken:false});
+    }else if(groundRoll<.7){
+      items.push({name:"回復薬",type:"回復薬",kind:"heal",value:25,slots:1,x:spot.x,y:spot.y,buildingId:null,taken:false});
+    }else{
+      items.push({name:"飲料水",kind:"heal",value:0,foodRestore:0,waterRestore:55,slots:1,x:spot.x,y:spot.y,buildingId:null,taken:false});
     }
   }
 
@@ -5763,6 +5605,11 @@ function blocked(c){
     const dx=c.x-o.x, dy=c.y-o.y, rr=radius+o.r;
     return dx*dx+dy*dy<rr*rr;
   })){
+    return true;
+  }
+
+  // フェンスは壁と同じく通り抜けできない（川・池・茂み・ぬかるみは通れる）。
+  if((world.fences||[]).some(f=>rectHitCircle(collision,f))){
     return true;
   }
 
@@ -7263,7 +7110,12 @@ const AMMO_STACK_LIMITS=Object.freeze({
   "12ゲージ":60,
   "5.56mm":60,
   "7.62mm":60,
-  "矢":30
+  "矢":30,
+  ".45ACP":60,
+  ".308":40,
+  "12ゲージ・スラッグ":40,
+  "12ゲージ・バックショット":40,
+  "ボルト":30
 });
 
 const AMMO_UNIT_WEIGHTS=Object.freeze({
@@ -7271,17 +7123,23 @@ const AMMO_UNIT_WEIGHTS=Object.freeze({
   "12ゲージ":0.035,
   "5.56mm":0.012,
   "7.62mm":0.025,
-  "矢":0.020
+  "矢":0.020,
+  ".45ACP":0.010,
+  ".308":0.028,
+  "12ゲージ・スラッグ":0.045,
+  "12ゲージ・バックショット":0.040,
+  "ボルト":0.022
 });
 
 function ammoFamily(item){
+  if(typeof item==="string")item={name:item};
   const declared=String(item?.ammoType||"");
   if(Object.prototype.hasOwnProperty.call(AMMO_UNIT_WEIGHTS,declared)){
     return declared;
   }
 
   const name=String(item?.name||"");
-  const match=name.match(/^(9mm|12ゲージ|5\.56mm|7\.62mm|矢)(?: Lv\.[2-5])?$/);
+  const match=name.match(/^(9mm|12ゲージ・スラッグ|12ゲージ・バックショット|12ゲージ|5\.56mm|7\.62mm|\.45ACP|\.308|ボルト|矢)(?: Lv\.[2-5])?$/);
   if(match)return match[1];
   return name==="矢"?"矢":"";
 }
@@ -11938,966 +11796,7 @@ function itemLabel(item){
   return item?.name || item?.type || "不明なアイテム";
 }
 
-function applyGeneratedLootRarity(item){
-  if(!item)return item;
-
-  const equipment=
-    isWeaponItem(item) ||
-    isArmorItem(item) ||
-    isBackpackItem(item);
-
-  if(!equipment){
-    return item;
-  }
-
-  item.rarity=
-    window.EFRBaseParts?.randomRarity?.() || 1;
-
-  if(isWeaponItem(item)){
-    applyWeaponProgression(item);
-  }
-
-  if(isArmorItem(item)){
-    applyArmorProgression(item);
-  }
-
-  if(isBackpackItem(item)){
-    applyBackpackProgression(item);
-  }
-
-  // 装備オプション：武器と防具にだけ、レア度に応じた個数を付与する。
-  if(isWeaponItem(item) || isArmorItem(item)){
-    window.EFREquipmentOptions?.ensureOptions?.(item);
-  }
-
-  return item;
-}
-
-function catalogLootItem(name){
-  return applyGeneratedLootRarity(
-    catalogItem(name)
-  );
-}
-
-// 装備大量追加分：既存カテゴリの出現枠の中で、新規装備へ帯域重み付きで
-// 振り替えるためのプールと振り替え処理。カテゴリ全体の出現率は変えない。
-const EXPANDED_LOOT_POOLS={
-  melee:[{name:"木刀",band:1},{name:"竹刀",band:1},{name:"警棒",band:1},{name:"包丁",band:1},{name:"肉切り包丁",band:1},{name:"鉈",band:1},{name:"剪定鋏",band:1},{name:"バール",band:2},{name:"金槌",band:2},{name:"鎌",band:2},{name:"草刈り鎌",band:2},{name:"サバイバルナイフ",band:2},{name:"ボウイナイフ",band:2},{name:"タントー",band:2},{name:"ダガー",band:2},{name:"ククリ",band:2},{name:"脇差",band:2},{name:"竹槍",band:2},{name:"打刀",band:3},{name:"日本刀",band:3},{name:"軍刀",band:3},{name:"居合刀",band:3},{name:"太刀",band:3},{name:"レイピア",band:3},{name:"エストック",band:3},{name:"三叉槍",band:3},{name:"ハルバード",band:3},{name:"グレイブ",band:3},{name:"ウォークラブ",band:3},{name:"パルチザン",band:4},{name:"野太刀",band:4},{name:"斬馬刀",band:4},{name:"クレイモア",band:4},{name:"ツヴァイヘンダー",band:4},{name:"スパイククラブ",band:4},{name:"フレイル",band:4},{name:"戦鎚",band:4},{name:"両手戦鎚",band:5},{name:"大金槌",band:5},{name:"チェーンソー",band:5}],
-  head:[{name:"作業用ヘルメット",band:1},{name:"防塵マスク",band:1},{name:"登山ヘルメット",band:1},{name:"狩猟帽",band:1},{name:"バイザーキャップ",band:1},{name:"医療用キャップ",band:1},{name:"防寒フード",band:2},{name:"革の頭巾",band:2},{name:"タクティカルゴーグル",band:2},{name:"防音ヘッドセット",band:2},{name:"溶接マスク",band:2},{name:"消防ヘルメット",band:2},{name:"警備ヘルメット",band:3},{name:"鎖頭巾",band:3},{name:"防弾ヘルメット",band:3},{name:"鉄兜",band:3},{name:"夜視ゴーグル",band:4},{name:"フルフェイスヘルメット",band:4},{name:"重装ヘルメット",band:4},{name:"アサルトヘルメット",band:5}],
-  chest:[{name:"作業着",band:1},{name:"医療用白衣",band:1},{name:"革ジャケット",band:1},{name:"防寒コート",band:2},{name:"狩猟ベスト",band:2},{name:"ライダースジャケット",band:2},{name:"消防服",band:2},{name:"チェーンメイル",band:3},{name:"防刃ベスト",band:3},{name:"防弾チョッキ",band:3},{name:"プレートキャリア",band:3},{name:"迷彩アーマー",band:4},{name:"ケブラーベスト",band:4},{name:"カーボンアーマー",band:4},{name:"爆発物処理スーツ",band:4},{name:"工兵アーマー",band:4},{name:"重装アーマー",band:5},{name:"セラミックアーマー",band:5},{name:"突撃アーマー",band:5},{name:"チタンアーマー",band:5}],
-  legs:[{name:"作業ズボン",band:1},{name:"登山パンツ",band:1},{name:"革のレギンス",band:1},{name:"防寒ズボン",band:2},{name:"狩猟ズボン",band:2},{name:"膝当てセット",band:2},{name:"ライダースパンツ",band:2},{name:"消防ズボン",band:2},{name:"タクティカルパンツ",band:3},{name:"チェーンレギンス",band:3},{name:"防刃レギンス",band:3},{name:"ケブラーレギンス",band:3},{name:"迷彩レギンス",band:3},{name:"プレートレギンス",band:4},{name:"防弾レギンス",band:4},{name:"カーボンレギンス",band:4},{name:"工兵レギンス",band:4},{name:"重装レギンス",band:5},{name:"セラミックレギンス",band:5},{name:"チタンレギンス",band:5}],
-  backpack:[{name:"ウエストポーチ",band:1},{name:"折りたたみバッグ",band:1},{name:"ショルダーバッグ",band:1},{name:"トートバッグ",band:1},{name:"デイパック",band:1},{name:"レザーバッグ",band:2},{name:"スカウトパック",band:2},{name:"ボストンバッグ",band:2},{name:"キャンバスリュック",band:2},{name:"医療リュック",band:2},{name:"ハイキングリュック",band:3},{name:"工事用バッグ",band:3},{name:"パトロールパック",band:3},{name:"防水ドライバッグ",band:3},{name:"登山リュック",band:3},{name:"軍用リュック",band:4},{name:"フレームリュック",band:4},{name:"サバイバルパック",band:4},{name:"遠征リュック",band:4},{name:"エクスペディションパック",band:4},{name:"タイタンパック",band:5}]
-};
-
-function expandedLootSubstitute(item){
-  if(!item || typeof item!=="object")return item;
-
-  let pool=null;
-
-  if(item.kind==="weapon" && !item.magicStaff){
-    pool=EXPANDED_LOOT_POOLS.melee;
-  }else if(item.kind==="armor"){
-    pool=EXPANDED_LOOT_POOLS[item.slotType];
-  }else if(item.kind==="backpack"){
-    pool=EXPANDED_LOOT_POOLS.backpack;
-  }
-
-  if(!pool || !pool.length)return item;
-  if(Math.random()>=0.55)return item;
-
-  let total=0;
-  for(const entry of pool)total+=6-entry.band;
-
-  let roll=Math.random()*total;
-  let picked=pool[pool.length-1];
-
-  for(const entry of pool){
-    roll-=6-entry.band;
-    if(roll<0){
-      picked=entry;
-      break;
-    }
-  }
-
-  return catalogItem(picked.name) || item;
-}
-
-// 貴重品の階層化：単一の「貴重品」(2スロット・価値密度が低く判断が
-// 動かない)を1スロット4品目に分割し、重さと価格帯に差をつける。
-// 売却価格の正本は efr_base_integration.js の VALUABLE_BASE_VALUES。
-// normalWeight=通常コンテナの貴重品枠、upperWeight=施錠区域の上位帯。
-const VALUABLE_ITEMS=[
-  {name:"懐中時計",weight:.2,normalWeight:55,upperWeight:25},
-  {name:"宝石",weight:.1,normalWeight:20,upperWeight:32},
-  {name:"金塊",weight:1.2,normalWeight:17,upperWeight:30},
-  {name:"極秘文書",weight:.1,normalWeight:8,upperWeight:13},
-  {name:"紋章板",weight:2.5,normalWeight:4,upperWeight:10},
-  {name:"金箔パネル",weight:3,normalWeight:3,upperWeight:8},
-  {name:"大型記録板",weight:4,normalWeight:4,upperWeight:10}
-];
-
-function randomValuableItem(upperBand=false){
-  const key=upperBand?"upperWeight":"normalWeight";
-
-  let total=0;
-  for(const entry of VALUABLE_ITEMS)total+=entry[key];
-
-  let roll=Math.random()*total;
-  let picked=VALUABLE_ITEMS[VALUABLE_ITEMS.length-1];
-
-  for(const entry of VALUABLE_ITEMS){
-    roll-=entry[key];
-    if(roll<0){
-      picked=entry;
-      break;
-    }
-  }
-
-  return {
-    name:picked.name,
-    kind:"loot",
-    value:0,
-    slots:1,
-    gridW:1,
-    gridH:1,
-    weight:picked.weight
-  };
-}
-
-// ===== コンテナLootのテーマ設計（2026-12-06） =====
-// 偏りは3層で付ける:
-//  1) 建物 → コンテナ種別（BUILDING_CONTAINER_TYPES、重み付き）
-//  2) コンテナ種別 → カテゴリ抽選・貴重品率・素材プールの偏り
-//     （CONTAINER_LOOT_PROFILES）
-//  3) 素材プール内のアイテム重み（[名前, 重み]）
-// 旧仕様「全コンテナ一律30%で鉄くず×1」はこの設計へ置き換えた。
-// 鉄くずは工具箱・部品棚に寄せ、全コンテナ平均は旧一律方式を
-// 上限としてそれ以下に抑える（実測は Monte Carlo で検証）。
-
-const BUILDING_CONTAINER_TYPES={
-  "工場":[["部品棚",30],["工具箱",22],["棚",13],["箱",9],["ロッカー",8],["ゴミ箱",8],["車",10]],
-  "整備室":[["工具箱",30],["部品棚",24],["棚",13],["キャビネット",10],["ロッカー",8],["ゴミ箱",6],["車",9]],
-  "格納庫":[["部品棚",22],["武器庫",20],["工具箱",15],["棚",12],["箱",10],["ロッカー",8],["ゴミ箱",5],["車",8]],
-  "倉庫":[["棚",24],["箱",20],["部品棚",12],["食料棚",10],["ロッカー",9],["工具箱",8],["ゴミ箱",8],["車",9]],
-  "研究棟":[["書棚",24],["キャビネット",18],["薬品棚",13],["棚",14],["机",12],["箱",8],["金庫",4],["ゴミ箱",7]],
-  "診療所":[["薬品棚",34],["キャビネット",16],["棚",14],["机",10],["ロッカー",10],["箱",8],["ゴミ箱",8]],
-  "民家":[["棚",17],["冷蔵庫",16],["食料棚",14],["机",12],["箱",12],["ロッカー",10],["キャビネット",8],["ゴミ箱",11]],
-  "住宅":[["棚",17],["冷蔵庫",16],["食料棚",14],["机",12],["箱",12],["ロッカー",10],["キャビネット",8],["ゴミ箱",11]],
-  "事務所":[["机",24],["書棚",20],["キャビネット",18],["棚",12],["箱",8],["金庫",6],["ロッカー",6],["ゴミ箱",6]],
-  "店舗":[["食料棚",22],["棚",20],["冷蔵庫",14],["箱",12],["金庫",8],["ロッカー",7],["キャビネット",8],["ゴミ箱",9]],
-  "施設":[["棚",15],["ロッカー",14],["工具箱",12],["部品棚",12],["キャビネット",12],["箱",10],["武器庫",8],["ゴミ箱",8],["車",9]],
-  "管理棟":[["キャビネット",20],["机",18],["書棚",16],["棚",12],["ロッカー",10],["金庫",8],["箱",8],["ゴミ箱",8]]
-};
-
-const DEFAULT_CONTAINER_TYPES=[["棚",22],["箱",16],["机",12],["ロッカー",12],["キャビネット",12],["工具箱",10],["ゴミ箱",8],["車",8]];
-
-// [値, 重み] の配列から重み付きで1つ選ぶ（rng は 0..1 を返す関数）。
-function pickWeightedEntry(entries,rng){
-  if(!Array.isArray(entries)||!entries.length)return null;
-
-  let total=0;
-  for(const entry of entries)total+=Math.max(0,Number(entry?.[1])||0);
-  if(total<=0)return entries[0]?.[0] ?? null;
-
-  let roll=rng()*total;
-  for(const entry of entries){
-    roll-=Math.max(0,Number(entry?.[1])||0);
-    if(roll<0)return entry[0];
-  }
-  return entries[entries.length-1][0];
-}
-
-function containerTypeForBuilding(buildingName,rng){
-  const table=BUILDING_CONTAINER_TYPES[buildingName]||DEFAULT_CONTAINER_TYPES;
-  return pickWeightedEntry(table,rng)||"棚";
-}
-
-// 主抽選テーブル（primaryLootRoll 0..1）のカテゴリ区間。
-// favorSegments はこの区間名を指す。
-const CONTAINER_PRIMARY_SEGMENTS={
-  staff:[0,.12],
-  mp:[.12,.18],
-  weapon:[.18,.42],
-  armor:[.42,.89],
-  backpack:[.89,.98],
-  heal:[.98,.99],
-  parts:[.99,1]
-};
-
-// コンテナ種別ごとのLootプロファイル。
-//  food/water: 食料・飲料水カテゴリの確率（実コンテナのみ）
-//  favorChance/favorSegments: 主抽選を得意カテゴリへ寄せる確率と内訳
-//  valuable/valuableUpper: 貴重品抽選の確率と、そのうち上位帯の割合
-//  materialChance/materialPool/materialAmount2: 素材抽選の確率・プール・
-//    2個になる確率
-const CONTAINER_LOOT_PROFILES={
-  "棚":{food:.10,water:.06,favorChance:0,favorSegments:[],valuable:.28,valuableUpper:0,materialChance:.45,materialAmount2:0,materialPool:[["鉄くず",30],["木材",13],["布",11],["プラスチック",10],["ガラス",9],["ケーブル",7],["接着剤",6],["革",5],["アルミ片",4],["樹脂",5]]},
-  "机":{food:.04,water:.03,favorChance:.10,favorSegments:[["parts",100]],valuable:.34,valuableUpper:0,materialChance:.40,materialAmount2:0,materialPool:[["鉄くず",22],["プラスチック",14],["ケーブル",12],["電子部品",12],["ガラス",10],["バッテリー",8],["銅線",8],["接着剤",7],["布",4],["木材",3]]},
-  "箱":{food:.06,water:.04,favorChance:0,favorSegments:[],valuable:.26,valuableUpper:0,materialChance:.50,materialAmount2:0,materialPool:[["鉄くず",26],["木材",14],["布",13],["プラスチック",11],["ガラス",9],["革",8],["繊維",7],["樹脂",6],["アルミ片",3],["ゴム片",3]]},
-  "ロッカー":{food:.05,water:.03,favorChance:.45,favorSegments:[["armor",100]],valuable:.24,valuableUpper:0,materialChance:.35,materialAmount2:0,materialPool:[["鉄くず",20],["布",19],["革",14],["繊維",13],["プラスチック",10],["ゴム片",8],["アルミ片",6],["ケーブル",5],["接着剤",5]]},
-  "工具箱":{food:.02,water:.01,favorChance:.15,favorSegments:[["parts",100]],valuable:.22,valuableUpper:0,materialChance:.95,materialAmount2:.25,materialPool:[["鉄くず",55],["ボルト",12],["ネジ",12],["釘",7],["ワイヤー",3],["スプリング",3],["金属板",3],["火薬",3],["金属パイプ",2],["歯車",1],["アルミ片",2]]},
-  "キャビネット":{food:.02,water:.02,favorChance:.10,favorSegments:[["parts",100]],valuable:.32,valuableUpper:0,materialChance:.45,materialAmount2:0,materialPool:[["鉄くず",25],["電子部品",13],["ケーブル",12],["プラスチック",11],["バッテリー",8],["ガラス",8],["銅線",8],["絶縁材",6],["コネクタ",5],["ヒューズ",4]]},
-  "車":{food:.05,water:.05,favorChance:.08,favorSegments:[["heal",100]],valuable:.22,valuableUpper:0,materialChance:.70,materialAmount2:.15,materialPool:[["鉄くず",30],["ゴム片",13],["バッテリー",10],["金属板",10],["ケーブル",9],["ワイヤー",7],["ボルト",6],["ネジ",6],["アルミ片",5],["モーター",2],["ヒューズ",2],["火薬",2]]},
-  "部品棚":{food:.01,water:.01,favorChance:.18,favorSegments:[["parts",100]],valuable:.22,valuableUpper:0,materialChance:.95,materialAmount2:.25,materialPool:[["鉄くず",52],["ボルト",10],["ネジ",10],["金属板",6],["金属パイプ",5],["歯車",5],["スプリング",4],["軸受",3],["火薬",3],["モーター",2],["アルミ片",2],["電子部品",1]]},
-  "薬品棚":{food:0,water:.03,favorChance:.50,favorSegments:[["heal",100]],valuable:.16,valuableUpper:0,materialChance:.55,materialAmount2:0,materialPool:[["医療素材",24],["医療テープ",16],["滅菌ガーゼ",16],["布",12],["医療キット素材",10],["医療繊維素材",8],["化学薬品",7],["ガラス",4],["プラスチック",3]]},
-  "冷蔵庫":{food:.50,water:.22,favorChance:0,favorSegments:[],valuable:.14,valuableUpper:0,materialChance:.15,materialAmount2:0,materialPool:[["調味塩",22],["胡椒",18],["酵母",16],["だし素材",16],["醤油",14],["味噌",14]]},
-  "食料棚":{food:.38,water:.10,favorChance:0,favorSegments:[],valuable:.18,valuableUpper:0,materialChance:.30,materialAmount2:0,materialPool:[["調味塩",16],["胡椒",12],["酵母",12],["だし素材",12],["醤油",10],["味噌",10],["香辛料",10],["木材",6],["布",6],["プラスチック",6]]},
-  "武器庫":{food:.01,water:.01,favorChance:.58,favorSegments:[["weapon",78],["staff",22]],valuable:.30,valuableUpper:0,materialChance:.45,materialAmount2:0,materialPool:[["鉄くず",25],["火薬",25],["金属板",12],["金属パイプ",10],["歯車",8],["スプリング",8],["ボルト",7],["ネジ",7],["研磨材",4],["工具鋼",4]]},
-  "書棚":{food:.02,water:.01,favorChance:0,favorSegments:[],valuable:.42,valuableUpper:.15,materialChance:.20,materialAmount2:0,materialPool:[["鉄くず",12],["プラスチック",17],["ガラス",14],["布",13],["木材",16],["革",12],["繊維",10],["接着剤",6]]},
-  "金庫":{food:0,water:0,favorChance:0,favorSegments:[],valuable:.68,valuableUpper:.40,materialChance:.12,materialAmount2:0,materialPool:[["高品質金属",30],["金属板",24],["鉄くず",14],["ガラス",10],["プラスチック",8],["電子部品",14]]},
-  "ゴミ箱":{food:.05,water:.02,favorChance:0,favorSegments:[],valuable:.05,valuableUpper:0,materialChance:.70,materialAmount2:0,materialPool:[["鉄くず",35],["プラスチック",15],["ガラス",13],["布",11],["アルミ片",10],["ゴム片",8],["樹脂",5],["接着剤",3]]}
-};
-
-// 未知の種別（旧セーブ等）の実コンテナ用フォールバック。
-const DEFAULT_LOOT_PROFILE={food:.10,water:.06,favorChance:0,favorSegments:[],valuable:.28,valuableUpper:0,materialChance:.30,materialAmount2:0,materialPool:[["鉄くず",24],["木材",13],["布",12],["プラスチック",11],["ガラス",10],["ケーブル",8],["アルミ片",8],["ゴム片",7],["樹脂",7]]};
-
-// 敵の死体は建物のコンテナとは別プロファイルにする（工具箱ではない）。
-// 主抽選・貴重品率は従来どおりで、素材だけ所持品らしい範囲に絞る。
-const CORPSE_LOOT_PROFILE={food:0,water:0,favorChance:0,favorSegments:[],valuable:.28,valuableUpper:0,materialChance:.18,materialAmount2:0,materialPool:[["鉄くず",14],["ケーブル",14],["バッテリー",10],["布",14],["プラスチック",12],["電子部品",10],["ガラス",6],["アルミ片",8],["ゴム片",6],["火薬",6]]};
-
-// 種別不明の呼び出し（パックボーナスの一時オブジェクト等）。
-const GENERIC_LOOT_PROFILE={food:0,water:0,favorChance:0,favorSegments:[],valuable:.28,valuableUpper:0,materialChance:.30,materialAmount2:0,materialPool:[["鉄くず",24],["木材",13],["布",12],["プラスチック",11],["ガラス",10],["ケーブル",8],["アルミ片",8],["ゴム片",7],["樹脂",7]]};
-
-// ===== 敵の装備（2026-12-06） =====
-// 敵は実カタログの武器・防具・バッグを装備して戦い、倒せば死体から
-// その装備そのものを回収できる（タルコフ式）。付与はロール付与側
-// （efr_expansion の addWorldLoot）が assignEnemyGear を呼ぶ。
-// 武器ダメージはプレイヤー基準の値なので、敵の攻撃力へは単純加算せず
-// 「種別の基礎値と、武器値×0.5 の大きい方」で統合する（序盤の生存性が
-// 崩れない範囲で武器が効く）。防具はプレイヤーと同じく、部位ごとの
-// 軽減の合計を被ダメージから固定値で引く。
-const ENEMY_WEAPON_DAMAGE_SCALE=.5;
-
-// 拡張プール（EXPANDED_LOOT_POOLS）に無い基本カタログ分の帯域。
-const ENEMY_GEAR_BASE_POOLS={
-  melee:[
-    {name:"ナイフ",band:1},{name:"棍棒",band:1},{name:"斧",band:1},
-    {name:"ショートソード",band:2},{name:"鉄パイプ",band:2},{name:"バット",band:2},
-    {name:"トンファー",band:2},
-    {name:"ハンマー",band:3},{name:"手斧",band:3},
-    {name:"マチェット",band:3},{name:"ロングソード",band:3},{name:"槍",band:3},
-    {name:"戦斧",band:3},{name:"薙刀",band:3},
-    {name:"モーニングスター",band:4},{name:"大剣",band:4}
-  ],
-  head:[
-    {name:"軽量ヘルメット",band:1},{name:"防護ヘルメット",band:2},{name:"戦術ヘルメット",band:3}
-  ],
-  chest:[
-    {name:"軽量アーマー",band:1},{name:"防護ベスト",band:2},{name:"戦闘アーマー",band:3}
-  ],
-  legs:[
-    {name:"軽量ブーツ",band:1},{name:"防護ブーツ",band:2},{name:"戦術ブーツ",band:3}
-  ],
-  backpack:[
-    {name:"小型バックパック",band:1},{name:"タクティカルバックパック",band:2},{name:"大型バックパック",band:3}
-  ]
-};
-
-// 銃器は EFRCombat.weapons の行データから組み立てる（拡張側 weapon() と
-// 同じ形。敵用はレア度1固定、装弾は残弾として持たせる）。
-// ショットガンは散弾の再現が敵側の投射物に無いため敵装備には含めない。
-const ENEMY_FIREARM_POOLS={
-  sidearmLight:["ハンドガン","Glock 26","M1911","MAC-10","Glock 18"],
-  sidearm:["ハンドガン","Glock 26","M1911","MAC-10","Glock 18","CZ 75","デザートイーグル","コルト・パイソン"],
-  auto:["SMG","MP5","MP5SD","UMP45","ベクター","トンプソン","AKS-74U","AK-47","M16","M4A1","SCAR-H","HK416","AS Val"],
-  marksman:["マークスマンライフル","SR-25","M14","Mk 14 EBR","PSG-1","SVD"],
-  sniper:["スナイパーライフル","ボルトアクション","M24","VSS","AWP","M200","バレットM82","M700","ウィンチェスター M70","Kar98k","モシン・ナガン","M40"]
-};
-
-function enemyGearBandPool(poolName,band){
-  const merged=[
-    ...(EXPANDED_LOOT_POOLS[poolName]||[]),
-    ...(ENEMY_GEAR_BASE_POOLS[poolName]||[])
-  ];
-  for(let b=Math.max(1,Math.floor(Number(band)||1));b>=1;b--){
-    const names=merged.filter(entry=>entry.band===b).map(entry=>entry.name);
-    if(names.length)return names;
-  }
-  return merged.map(entry=>entry.name);
-}
-
-function enemyGearPick(names,rand){
-  if(!Array.isArray(names)||!names.length)return null;
-  return names[Math.floor(rand()*names.length)]||names[0];
-}
-
-function buildEnemyFirearm(name,rand){
-  const row=(window.EFRCombat?.weapons||[]).find(x=>x[0]===name);
-  if(!row)return null;
-
-  const magSize=Math.max(0,Number(row[4])||0);
-
-  return {
-    name:row[0],
-    kind:"firearm",
-    damage:row[1],
-    baseDamage:row[1],
-    weaponLevel:1,
-    rarity:1,
-    range:row[2],
-    cooldown:row[3],
-    magSize,
-    ammoType:row[5],
-    weight:row[6],
-    durability:row[7],
-    maxDurability:row[7],
-    slots:row[8]||1,
-    knockback:row[9]||0,
-    ammo:magSize>0
-      ? Math.max(1,Math.round(magSize*(0.3+rand()*0.7)))
-      : 0,
-    mods:[]
-  };
-}
-
-// ロール（＝このゲームでの敵の格）から装備の格を決める。
-function enemyGearTier(enemy){
-  switch(enemy?.role){
-    case "sniper":return 3;
-    case "rifle":
-    case "caster":return 2;
-    case "scout":return 1;
-    case "melee":
-      return String(enemy?.name||"").includes("非武装")?0:1;
-    default:return 1;
-  }
-}
-
-function rollEnemyGear(enemy,rand){
-  const tier=enemyGearTier(enemy);
-  const elite=!!enemy.elite;
-  const bandShift=elite?1:0;
-  const gear={
-    weapon:null,
-    armor:{head:null,chest:null,legs:null},
-    backpack:null
-  };
-
-  // 武器（種別で持ち方が決まる）
-  const role=enemy.role;
-  if(role==="melee"){
-    const chance=tier===0?.25:.85;
-    if(rand()<chance){
-      const band=pickWeightedEntry(
-        tier===0?[[1,1]]:[[1,3],[2,1]],
-        rand
-      )+bandShift;
-      const name=enemyGearPick(enemyGearBandPool("melee",band),rand);
-      gear.weapon=name?catalogItem(name):null;
-    }
-  }else if(role==="scout"){
-    if(rand()<.8){
-      gear.weapon=buildEnemyFirearm(
-        enemyGearPick(ENEMY_FIREARM_POOLS.sidearmLight,rand),
-        rand
-      );
-    }
-  }else if(role==="rifle"){
-    if(rand()<.85){
-      const pool=rand()<.4
-        ? ENEMY_FIREARM_POOLS.sidearm
-        : ENEMY_FIREARM_POOLS.auto;
-      gear.weapon=buildEnemyFirearm(enemyGearPick(pool,rand),rand);
-    }
-  }else if(role==="caster"){
-    if(rand()<.8){
-      gear.weapon=window.EFRMagic?.makeStaff?.()||null;
-    }
-  }else if(role==="sniper"){
-    if(rand()<.9){
-      const pool=(elite&&rand()<.5)
-        ? ENEMY_FIREARM_POOLS.sniper
-        : ENEMY_FIREARM_POOLS.marksman;
-      gear.weapon=buildEnemyFirearm(enemyGearPick(pool,rand),rand);
-    }
-  }
-  if(gear.weapon)applyWeaponProgression(gear.weapon);
-
-  // 防具（部位ごとに抽選）
-  const armorChance=[.08,.18,.30,.35][tier]+(elite?.18:0);
-  const armorBandWeights=
-    tier===0?[[1,1]]:
-    tier===1?[[1,17],[2,3]]:
-    tier===2?[[1,11],[2,9]]:
-    [[2,7],[3,3]];
-  for(const slot of ["head","chest","legs"]){
-    if(rand()>=armorChance)continue;
-    const band=pickWeightedEntry(armorBandWeights,rand)+bandShift;
-    const name=enemyGearPick(enemyGearBandPool(slot,band),rand);
-    const piece=name?catalogItem(name):null;
-    if(piece){
-      applyArmorProgression(piece);
-      gear.armor[slot]=piece;
-    }
-  }
-
-  // バッグ（確率で所持。中身は死亡時にバッグの容量・形状で生成する）
-  const bagChance=[.04,.12,.22,.30][tier]+(elite?.12:0);
-  if(rand()<bagChance){
-    const bagBandWeights=
-      tier<=1?[[1,1]]:
-      tier===2?[[1,3],[2,2]]:
-      [[2,3],[3,2]];
-    const band=pickWeightedEntry(bagBandWeights,rand)+bandShift;
-    const name=enemyGearPick(enemyGearBandPool("backpack",band),rand);
-    const bag=name?catalogItem(name):null;
-    if(bag){
-      applyBackpackProgression(bag);
-      gear.backpack=bag;
-    }
-  }
-
-  return gear;
-}
-
-// 装備の数値を敵の攻撃力へ反映する。再付与（再開時のロール再適用）でも
-// 二重に乗らないよう、基礎値との max で統合する。
-function applyEnemyGearStats(enemy){
-  const weapon=enemy?.gear?.weapon;
-  if(!weapon)return;
-
-  const contribution=Math.round(
-    (Number(weapon.damage)||0)*ENEMY_WEAPON_DAMAGE_SCALE
-  );
-  if(contribution<=0)return;
-
-  if(weapon.kind==="firearm"||weapon.magicStaff){
-    enemy.damage=Math.max(Number(enemy.damage)||0,contribution);
-  }else{
-    enemy.contactDamage=Math.max(
-      Number(enemy.contactDamage)||0,
-      contribution
-    );
-  }
-}
-
-function assignEnemyGear(enemy,rng){
-  if(!enemy||typeof enemy!=="object")return enemy;
-  if(enemy.boss||enemy.trainingDummy||enemy.efrContaminationMutant){
-    return enemy;
-  }
-
-  const rand=typeof rng==="function"?rng:Math.random;
-
-  if(!enemy.gear){
-    enemy.gear=rollEnemyGear(enemy,rand);
-  }
-  applyEnemyGearStats(enemy);
-
-  return enemy;
-}
-
-// 敵の防具軽減（プレイヤーの equippedArmor と同じく部位軽減の合計）。
-function enemyGearReduction(enemy){
-  const armor=enemy?.gear?.armor;
-  if(!armor)return 0;
-
-  let total=0;
-  for(const slot of ["head","chest","legs"]){
-    const piece=armor[slot];
-    if(piece)total+=Math.max(0,Number(piece.reduction)||0);
-  }
-  return total;
-}
-
-function isEnemyGearKindItem(item){
-  if(!item||typeof item!=="object")return false;
-  return item.kind==="weapon"||
-    item.kind==="firearm"||
-    item.kind==="armor"||
-    item.kind==="backpack"||
-    item.magicStaff===true;
-}
-
-/* 敵の装備バッグ単体のグリッド形状（中身の生成・追加・表示の
- * 正本）。中身はバッグ単体の形状（★1マスク）で詰める。マスク
- * 未登録のバッグは従来の長方形で代替する。容量は形状のマス数
- * そのもの（バッグの実グリッド容量）。 */
-function enemyBagGridShape(bag){
-  if(!bag)return null;
-
-  ensureBackpackProgression(bag);
-
-  const capacity=Math.max(
-    0,
-    Number(bag.baseCapacity ?? bag.capacity)||0
-  );
-  if(capacity<=0)return null;
-
-  return backpackMaskShape(bag,1)||
-    rectGridShape(Math.max(1,Number(bag.gridCols)||3),capacity);
-}
-
-/* 候補を contents へ、形状に詰められる時だけ追加する（敵バッグ・
- * ポケット共通の詰め込み規則）。バッグの中にバッグは入れない。 */
-function tryPlaceIntoGridList(contents,candidate,shape){
-  if(!candidate||typeof candidate!=="object")return false;
-  if(candidate.kind==="backpack")return false;
-
-  const trial=[...contents,candidate];
-  if(inventoryGridUsed(trial)>shape.count)return false;
-  if(!inventoryGridPack(trial,shape.count,shape.cols,shape))return false;
-
-  contents.push(candidate);
-  return true;
-}
-
-/* 品々を渡された順のまま敵の装備バッグへ詰める。入った品だけを
- * 返す（入り切らない品は呼び出し側で「生成しない」扱いにする）。 */
-function placeItemsIntoEnemyBag(bag,items){
-  const placed=[];
-  if(!bag||!Array.isArray(items))return placed;
-  if(!Array.isArray(bag.contents))bag.contents=[];
-
-  const shape=enemyBagGridShape(bag);
-  if(!shape)return placed;
-
-  for(const candidate of items){
-    if(tryPlaceIntoGridList(bag.contents,candidate,shape)){
-      placed.push(candidate);
-    }
-  }
-
-  return placed;
-}
-
-/* バッグを持たない敵のポケット: プレイヤーのバッグなし携行と
- * 同じ 3 列 × 9 マス。持ち物は抽選順に詰め、入らない分は
- * 生成しない。 */
-const CORPSE_POCKET_CELLS=9;
-
-function packCorpsePocketItems(items){
-  const shape=rectGridShape(
-    EFR_POCKET_GRID_COLUMNS,
-    CORPSE_POCKET_CELLS
-  );
-  const placed=[];
-
-  for(const candidate of Array.isArray(items)?items:[]){
-    tryPlaceIntoGridList(placed,candidate,shape);
-  }
-
-  return placed;
-}
-
-// バッグの中身: まず死体自身の抽選で出た持ち物（seedItems）を
-// 抽選順のまま詰め、残りをコンテナ抽選（createPackBonusLootItem
-// と同じ一時オブジェクト経由）の詰め増しで容量の 40〜75% まで
-// 埋める。バッグ自身の容量・列数で実際に詰められる物だけを
-// 残す。バッグの中にバッグは入れない。
-function generateEnemyBagContents(bag,seedItems){
-  const contents=[];
-  if(!bag)return contents;
-
-  const bagShape=enemyBagGridShape(bag);
-  if(!bagShape)return contents;
-
-  const capacity=bagShape.count;
-
-  if(Array.isArray(seedItems)){
-    for(const candidate of seedItems){
-      tryPlaceIntoGridList(contents,candidate,bagShape);
-    }
-  }
-
-  const targetCells=Math.max(
-    1,
-    Math.floor(capacity*(0.4+Math.random()*0.35))
-  );
-
-  for(
-    let draw=0;
-    draw<24&&inventoryGridUsed(contents)<targetCells;
-    draw++
-  ){
-    const temp={loot:null};
-    generateContainerLoot(temp);
-    if(!Array.isArray(temp.loot))continue;
-
-    for(const candidate of temp.loot){
-      if(!tryPlaceIntoGridList(contents,candidate,bagShape))continue;
-      if(inventoryGridUsed(contents)>=targetCells)break;
-    }
-  }
-
-  return contents;
-}
-
-// 死体に出す装備一式（戦闘で使っていた物そのもの）＋バッグの中身。
-// seedItems（死体自身の抽選で出た持ち物）はバッグの中へ詰める。
-function enemyGearLootItems(enemy,seedItems){
-  const gear=enemy?.gear;
-  if(!gear)return [];
-
-  const items=[];
-  // 武器・防具にも装備バッグの enemyWornBag と同じ理由で印を付ける
-  // （スナップショット復元後は gear との参照同一性が崩れるため、
-  // 調査画面の装備／バッグ振り分けを品側の印でも判定できるように）。
-  // 印はルート先を離れる時に消す（removeLootFromSource 等）。
-  if(gear.weapon){
-    gear.weapon.enemyGearSlot="weapon";
-    items.push(gear.weapon);
-  }
-  for(const slot of ["head","chest","legs"]){
-    if(gear.armor?.[slot]){
-      gear.armor[slot].enemyGearSlot=slot;
-      items.push(gear.armor[slot]);
-    }
-  }
-  if(gear.backpack){
-    // 中身はバッグ自身に持たせる（「バッグごと入れ替え」で中身
-    // ごと一緒に移動できるように）。ルート画面ではバッグの後ろに
-    // 展開して表示され、個別の回収・装備も従来どおりできる。
-    if(!Array.isArray(gear.backpack.contents)){
-      gear.backpack.contents=
-        generateEnemyBagContents(gear.backpack,seedItems);
-    }else if(Array.isArray(seedItems)&&seedItems.length){
-      // 中身が既にある場合は、入る分だけ持ち物を追加する
-      // （通常の生成経路では到達しない防御的な分岐）。
-      placeItemsIntoEnemyBag(gear.backpack,seedItems);
-    }
-    // 敵が装備していたバッグ本体の印。レイドスナップショットの
-    // 復元では gear.backpack との参照同一性が崩れる（経路ごとに
-    // 別コピーになる）ため、品側にも持たせて isEnemyWornBag で
-    // 判定できるようにする。死体から離れる時に消す
-    // （removeLootFromSource／バッグごと入れ替え）。
-    gear.backpack.enemyWornBag=true;
-    items.push(gear.backpack);
-  }
-  return items;
-}
-
-function containerLootProfileFor(container){
-  if(!Array.isArray(container?.preloadedLoot)){
-    if(container&&(container.dead===true||container.corpse===true)){
-      return CORPSE_LOOT_PROFILE;
-    }
-    return GENERIC_LOOT_PROFILE;
-  }
-  return CONTAINER_LOOT_PROFILES[container.type]||DEFAULT_LOOT_PROFILE;
-}
-
-// 農家がコンテナから得る収穫物の品質（通常の食料抽選は常に通常品質）。
-function rollFarmerLootQuality(){
-  const roll=Math.random();
-  if(roll<.20)return "gold";
-  if(roll<.55)return "silver";
-  return "normal";
-}
-
-function generateContainerLoot(container){
-  if(container.loot)return;
-
-  const profile=containerLootProfileFor(container);
-  const roll=Math.random();
-  const isActualContainer=Array.isArray(container.preloadedLoot);
-  // 農家：植物・食料系コンテナでは食料カテゴリに当たりやすく、
-  // 収穫物の品質も上がる（素材の2個目率も底上げ）。
-  const isFarmer=currentJobId()==="farmer";
-  const farmerGatherBonus=isFarmer
-    ? Number(jobWheelEffects().gatherBonus)||0
-    : 0;
-  const foodP=isActualContainer
-    ? (isFarmer?Math.min(.9,profile.food*1.6):profile.food)
-    : 0;
-  const waterP=isActualContainer?profile.water:0;
-  const foodCategoryRoll=isActualContainer&&roll<foodP;
-  const waterCategoryRoll=isActualContainer&&roll>=foodP&&roll<foodP+waterP;
-  let primaryLootRoll=isActualContainer
-    ? (roll-foodP-waterP)/(1-foodP-waterP)
-    : roll;
-
-  // テーマ寄せ: 得意カテゴリの区間へ主抽選を寄せる（区間内の
-  // アイテム内訳は従来テーブルそのまま）。
-  if(
-    !foodCategoryRoll&&
-    !waterCategoryRoll&&
-    profile.favorChance>0&&
-    Math.random()<profile.favorChance
-  ){
-    const segmentName=pickWeightedEntry(profile.favorSegments,Math.random);
-    const segment=CONTAINER_PRIMARY_SEGMENTS[segmentName];
-    if(segment){
-      primaryLootRoll=segment[0]+Math.random()*(segment[1]-segment[0]);
-    }
-  }
-  const loot=[];
-  const preloaded=Array.isArray(container.preloadedLoot)
-    ? container.preloadedLoot.filter(Boolean)
-    : [];
-
-  if(foodCategoryRoll){
-    const crops=Object.values(
-      window.EFRGarden?.cropCatalog||{}
-    ).filter(crop=>
-      typeof crop?.seedName==="string" &&
-      crop.seedName.length>0 &&
-      typeof crop?.harvestName==="string" &&
-      crop.harvestName.length>0 &&
-      crop.harvestItem?.kind==="heal" &&
-      crop.harvestItem.name===crop.harvestName
-    );
-
-    if(!crops.length){
-      console.error("[EFR] 食料Loot用の作物カタログを取得できません");
-    }else{
-      const isSeed=Math.random()<.70;
-      const crop=crops[Math.floor(Math.random()*crops.length)];
-
-      if(isSeed){
-        const name=crop.seedName;
-        loot.push({
-          name,
-          kind:"material",
-          amount:isFarmer&&Math.random()<.35?2:1,
-          rarity:window.EFRCombat?.materialRarity?.(name)||1,
-          value:0,
-          slots:1,
-          gridW:1,
-          gridH:1,
-          weight:.1
-        });
-      }else{
-        loot.push({
-          ...crop.harvestItem,
-          amount:isFarmer&&Math.random()<.30+farmerGatherBonus?2:1,
-          produceQuality:isFarmer?rollFarmerLootQuality():"normal"
-        });
-      }
-    }
-  }else if(waterCategoryRoll){
-    loot.push({
-      name:"飲料水",
-      kind:"heal",
-      value:0,
-      foodRestore:0,
-      waterRestore:55,
-      drinkBuff:{name:"水分補給",duration:90,speedMultiplier:1.08},
-      slots:1,
-      gridW:1,
-      gridH:1,
-      weight:.5
-    });
-  }else if(primaryLootRoll<.12){
-    loot.push(
-      window.EFRMagic?.makeStaff?.() || {
-        name:"魔法の杖",
-        kind:"weapon",
-        slotType:"weapon",
-        magicStaff:true,
-        damage:24,
-        range:330,
-        cooldown:1.2,
-        durability:90,
-        maxDurability:90,
-        weight:2,
-        slots:2,
-        spells:[]
-      }
-    );
-  }else if(primaryLootRoll<.18){
-    loot.push({
-      name:"魔力回復薬",
-      kind:"mpRestore",
-      value:50,
-      slots:1,
-      weight:.5
-    });
-  }else if(primaryLootRoll<.22){
-    loot.push(catalogItem("ナイフ"));
-  }else if(primaryLootRoll<.30){
-    loot.push(catalogItem("鉄パイプ"));
-  }else if(primaryLootRoll<.33){
-    loot.push(catalogItem("バット"));
-  }else if(primaryLootRoll<.35){
-    loot.push(catalogItem("ハンマー"));
-  }else if(primaryLootRoll<.36){
-    loot.push(catalogItem("手斧"));
-  }else if(primaryLootRoll<.38){
-    loot.push(catalogItem("マチェット"));
-  }else if(primaryLootRoll<.405){
-    loot.push(catalogItem("ショートソード"));
-  }else if(primaryLootRoll<.42){
-    loot.push(catalogItem("ロングソード"));
-  }else if(primaryLootRoll<.55){
-    loot.push(catalogItem("軽量アーマー"));
-  }else if(primaryLootRoll<.64){
-    loot.push(catalogItem("防護ベスト"));
-  }else if(primaryLootRoll<.68){
-    loot.push(catalogItem("戦闘アーマー"));
-  }else if(primaryLootRoll<.72){
-    loot.push(catalogItem("軽量ヘルメット"));
-  }else if(primaryLootRoll<.74){
-    loot.push(catalogItem("戦術ヘルメット"));
-  }else if(primaryLootRoll<.79){
-    loot.push(catalogItem("防護ヘルメット"));
-  }else if(primaryLootRoll<.84){
-    loot.push(catalogItem("軽量ブーツ"));
-  }else if(primaryLootRoll<.88){
-    loot.push(catalogItem("防護ブーツ"));
-  }else if(primaryLootRoll<.89){
-    loot.push(catalogItem("戦術ブーツ"));
-  }else if(primaryLootRoll<.93){
-    loot.push(catalogItem("小型バックパック"));
-  }else if(primaryLootRoll<.96){
-    loot.push(catalogItem("タクティカルバックパック"));
-  }else if(primaryLootRoll<.98){
-    loot.push(catalogItem("大型バックパック"));
-  }else if(primaryLootRoll<.99){
-    loot.push({
-      name:"回復薬",
-      type:"回復薬",
-      kind:"heal",
-      value:25,
-      slots:1
-    });
-  }else{
-    loot.push({
-      name:"部品",
-      type:"部品",
-      kind:"loot",
-      value:0,
-      slots:1
-    });
-
-    if(Math.random()>.55){
-      loot.push({
-        name:"電子部品",
-        kind:"material",
-        amount:1,
-        rarity:window.EFRCombat?.materialRarity?.("電子部品")||1,
-        value:0,
-        slots:1
-      });
-    }
-  }
-
-  if(Math.random()<profile.valuable){
-    loot.push(randomValuableItem(
-      profile.valuableUpper>0&&Math.random()<profile.valuableUpper
-    ));
-  }
-
-  // 基本素材の供給: コンテナ種別ごとのテーマプールから出す。
-  // 鉄くずは序盤のクラフト・施設・修理のほぼ全てに要る基幹素材で、
-  // ワールド配置素材の抽選だけでは建物1棟あたり約0.02個しかなく
-  // 実質入手できなかったため、コンテナ開封が主たる入手経路になる。
-  // ただし全コンテナ一律ではなく、工具箱・部品棚などテーマに合う
-  // コンテナへ寄せる（CONTAINER_LOOT_PROFILES）。
-  if(
-    profile.materialChance>0&&
-    Math.random()<profile.materialChance
-  ){
-    const materialName=pickWeightedEntry(profile.materialPool,Math.random);
-
-    if(materialName){
-      const amount2Chance=isFarmer
-        ? Math.max(profile.materialAmount2,.35)
-        : profile.materialAmount2;
-      loot.push({
-        name:materialName,
-        kind:"material",
-        amount:amount2Chance>0&&Math.random()<amount2Chance?2:1,
-        rarity:window.EFRCombat?.materialRarity?.(materialName)||1,
-        value:0,
-        slots:1
-      });
-    }
-  }
-
-  const standalonePart=
-    window.EFRBaseParts?.randomStandalonePartItem?.();
-
-  if(standalonePart){
-    loot.push(standalonePart);
-  }
-
-  if(
-    isActualContainer&&
-    currentDayStateId()==="treasure"&&
-    Math.random()<.4
-  ){
-    const rarePool=(window.EFRCombat?.materialLootPool?.()||[])
-      .filter(name=>(window.EFRCombat?.materialRarity?.(name)||1)>=3);
-    if(rarePool.length){
-      const name=window.EFRCombat?.selectWeightedMaterial?.(rarePool,Math.random) ?? rarePool[Math.floor(Math.random()*rarePool.length)];
-      loot.push({
-        name,
-        kind:"material",
-        amount:1,
-        rarity:window.EFRCombat?.materialRarity?.(name)||3,
-        value:0,
-        slots:1
-      });
-    }
-  }
-
-  addRareKeyLoot(loot);
-  addLockedAreaLoot(container,loot);
-
-  // 装備大量追加分：同カテゴリの新規装備へ一部を振り替える
-  for(let i=0;i<loot.length;i++){
-    loot[i]=expandedLootSubstitute(loot[i]);
-  }
-
-  for(let i=0;i<loot.length;i++){
-    loot[i]=applyGeneratedLootRarity(loot[i]);
-  }
-
-  // マップ生成時に既存のワールド報酬が割り当てられている場合も、
-  // 通常コンテナ報酬と同じUI・回収経路で扱う。
-  // 敵の死体: ランダム抽選の装備品は出さず、実際に装備していた物を
-  // そのまま出す。素材・貴重品・回復などの持ち物は、装備バッグの
-  // 中へ抽選順に詰める（入り切らない分は生成しない＝死体の外に
-  // 持ち物は出ない）。バッグを持たない敵の持ち物はポケット分
-  // （3列×9マス）だけが残る。
-  if(
-    (container.dead===true||container.corpse===true) &&
-    container.gear
-  ){
-    const belongings=
-      loot.filter(item=>!isEnemyGearKindItem(item));
-
-    container.loot=[
-      ...preloaded,
-      ...enemyGearLootItems(container,belongings),
-      ...(container.gear.backpack
-        ? []
-        : packCorpsePocketItems(belongings))
-    ];
-    return;
-  }
-
-  container.loot=[...preloaded,...loot];
-}
-
-function createPackBonusLootItem(){
-  const temp={loot:null};
-
-  generateContainerLoot(temp);
-
-  if(
-    !Array.isArray(temp.loot) ||
-    !temp.loot.length
-  ){
-    return {
-      name:"部品",
-      type:"部品",
-      kind:"loot",
-      value:0,
-      slots:1
-    };
-  }
-
-  const item=
-    temp.loot[
-      Math.floor(
-        Math.random()*temp.loot.length
-      )
-    ];
-
-  return cloneItem(item);
-}
+// （efr_loot.js へ移動: loot: rarity / catalogLootItem / EXPANDED_LOOT_POOLS / VALUABLE_ITEMS / container profiles / enemy gear / generateContainerLoot）
 
 function clearLootRevealTimer(){
   if(lootRevealTimer){
@@ -15478,6 +14377,7 @@ window.EFRGame={
   farmerVineAvailable,
   useFarmerVine,
   vineSlowMultiplierAt,
+  terrainSlowMultiplierAt,
   get vinePatches(){return vinePatches},
   get activeFireZones(){return activeFireZones},
   get activePoisonZones(){return activePoisonZones},
@@ -15541,6 +14441,9 @@ window.EFRGame={
   armorLevelMultiplier,
   armorRarityMultiplier,
   armorProgressionReduction,
+  armorProtectionLevelFor,
+  armorPenetrationRatio,
+  enemyArmorProtectionLevel,
   applyArmorProgression,
   isBackpackItem,
   ensureBackpackProgression,
@@ -15775,307 +14678,7 @@ function updateAlertedEnemy(enemy,dt,speed){
   return true;
 }
 
-function buildEnemyNavigationGrid(){
-  const cellSize=10;
-  const cols=Math.ceil(WORLD_W/cellSize);
-  const rows=Math.ceil(WORLD_H/cellSize);
-  const walkable=new Uint8Array(cols*rows);
-
-  for(let row=0;row<rows;row++){
-    const y=(row+.5)*cellSize;
-
-    for(let col=0;col<cols;col++){
-      const x=(col+.5)*cellSize;
-
-      if(!blocked({x,y,r:15})){
-        walkable[row*cols+col]=1;
-      }
-    }
-  }
-
-  return {
-    cellSize,
-    cols,
-    rows,
-    walkable,
-    version:Number(world?.navigationVersion)||0
-  };
-}
-
-/*
- * 探索中の小さな地形変化（解錠・伐採・バリケード設置）用に、変化した
- * 矩形の周辺セルだけを再計算する差分更新。全体再構築
- * （buildEnemyNavigationGrid）はセル数×障害物数ぶん blocked() を
- * 呼ぶため非常に重く、探索中の操作のたびに画面が固まっていた。
- * 再計算には本構築と同じ blocked({x,y,r:15}) を使うので結果は一致する。
- * 呼び出し側は事前に world.navigationVersion を進めておくこと。
- * バージョンもここで同期するため、敵の経路は次回再計算時に新しい
- * グリッドを参照する（全体再構築は走らない）。
- */
-function refreshNavigationGridRect(x,y,w,h,margin=30){
-  const grid=world?.navigationGrid;
-
-  if(
-    !grid ||
-    !grid.walkable ||
-    grid.cellSize!==10 ||
-    grid.walkable.length!==grid.cols*grid.rows
-  ){
-    if(world)world.navigationGrid=buildEnemyNavigationGrid();
-    return;
-  }
-
-  const cellSize=grid.cellSize;
-  const minCol=Math.max(0,Math.floor((x-margin)/cellSize));
-  const maxCol=Math.min(grid.cols-1,Math.floor((x+w+margin)/cellSize));
-  const minRow=Math.max(0,Math.floor((y-margin)/cellSize));
-  const maxRow=Math.min(grid.rows-1,Math.floor((y+h+margin)/cellSize));
-
-  for(let row=minRow;row<=maxRow;row++){
-    const cy=(row+.5)*cellSize;
-
-    for(let col=minCol;col<=maxCol;col++){
-      const cx=(col+.5)*cellSize;
-
-      grid.walkable[row*grid.cols+col]=blocked({x:cx,y:cy,r:15})?0:1;
-    }
-  }
-
-  grid.version=Number(world.navigationVersion)||0;
-}
-
-function getEnemyNavigationGrid(){
-  if(!world)return null;
-
-  const version=Number(world.navigationVersion)||0;
-
-  if(
-    world.navigationGrid &&
-    world.navigationGrid.version===version
-  ){
-    return world.navigationGrid;
-  }
-
-  world.navigationGrid=buildEnemyNavigationGrid();
-  return world.navigationGrid;
-}
-
-function findEnemyNavigationPath(grid,startX,startY,targetX,targetY){
-  if(!grid)return null;
-
-  function cellAt(x,y){
-    const size=grid.cellSize;
-    const centerCol=Math.max(
-      0,
-      Math.min(grid.cols-1,Math.floor(x/size))
-    );
-    const centerRow=Math.max(
-      0,
-      Math.min(grid.rows-1,Math.floor(y/size))
-    );
-
-    for(let radius=0;radius<=12;radius++){
-      let best=-1;
-      let bestDistance=Infinity;
-      const minCol=Math.max(0,centerCol-radius);
-      const maxCol=Math.min(grid.cols-1,centerCol+radius);
-      const minRow=Math.max(0,centerRow-radius);
-      const maxRow=Math.min(grid.rows-1,centerRow+radius);
-
-      for(let row=minRow;row<=maxRow;row++){
-        for(let col=minCol;col<=maxCol;col++){
-          if(
-            radius>0 &&
-            Math.max(
-              Math.abs(col-centerCol),
-              Math.abs(row-centerRow)
-            )!==radius
-          ){
-            continue;
-          }
-
-          const index=row*grid.cols+col;
-          if(!grid.walkable[index])continue;
-
-          const px=(col+.5)*size;
-          const py=(row+.5)*size;
-          const distance=(px-x)**2+(py-y)**2;
-
-          if(distance<bestDistance){
-            bestDistance=distance;
-            best=index;
-          }
-        }
-      }
-
-      if(best>=0)return best;
-    }
-
-    return -1;
-  }
-
-  function heuristic(index,goal){
-    const dx=Math.abs(index%grid.cols-goal%grid.cols);
-    const dy=Math.abs(
-      Math.floor(index/grid.cols)-Math.floor(goal/grid.cols)
-    );
-
-    return Math.max(dx,dy)+
-      (Math.SQRT2-1)*Math.min(dx,dy);
-  }
-
-  const start=cellAt(startX,startY);
-  const goal=cellAt(targetX,targetY);
-
-  if(start<0 || goal<0)return null;
-  if(start===goal)return [start];
-
-  const size=grid.walkable.length;
-  const previous=new Int32Array(size);
-  previous.fill(-1);
-  const scores=new Float32Array(size);
-  scores.fill(Infinity);
-  const closed=new Uint8Array(size);
-  const heapNodes=[];
-  const heapPriorities=[];
-
-  function push(node,priority){
-    let index=heapNodes.length;
-    heapNodes.push(node);
-    heapPriorities.push(priority);
-
-    while(index>0){
-      const parent=(index-1)>>1;
-      if(heapPriorities[parent]<=priority)break;
-
-      heapNodes[index]=heapNodes[parent];
-      heapPriorities[index]=heapPriorities[parent];
-      index=parent;
-    }
-
-    heapNodes[index]=node;
-    heapPriorities[index]=priority;
-  }
-
-  function pop(){
-    if(!heapNodes.length)return null;
-
-    const result={
-      node:heapNodes[0],
-      priority:heapPriorities[0]
-    };
-    const lastNode=heapNodes.pop();
-    const lastPriority=heapPriorities.pop();
-
-    if(heapNodes.length){
-      let index=0;
-
-      while(true){
-        const left=index*2+1;
-        const right=left+1;
-
-        if(left>=heapNodes.length)break;
-
-        let child=left;
-        if(
-          right<heapNodes.length &&
-          heapPriorities[right]<heapPriorities[left]
-        ){
-          child=right;
-        }
-
-        if(heapPriorities[child]>=lastPriority)break;
-
-        heapNodes[index]=heapNodes[child];
-        heapPriorities[index]=heapPriorities[child];
-        index=child;
-      }
-
-      heapNodes[index]=lastNode;
-      heapPriorities[index]=lastPriority;
-    }
-
-    return result;
-  }
-
-  scores[start]=0;
-  push(start,heuristic(start,goal));
-
-  const directions=[
-    [-1,0,1],
-    [1,0,1],
-    [0,-1,1],
-    [0,1,1],
-    [-1,-1,Math.SQRT2],
-    [1,-1,Math.SQRT2],
-    [-1,1,Math.SQRT2],
-    [1,1,Math.SQRT2]
-  ];
-
-  while(heapNodes.length){
-    const entry=pop();
-    const current=entry.node;
-    const expected=scores[current]+heuristic(current,goal);
-
-    if(entry.priority>expected+.001)continue;
-    if(closed[current])continue;
-
-    if(current===goal){
-      const path=[];
-      let node=goal;
-
-      for(let count=0;node>=0 && count<=size;count++){
-        path.push(node);
-        if(node===start)break;
-        node=previous[node];
-      }
-
-      if(path[path.length-1]!==start)return null;
-      path.reverse();
-      return path;
-    }
-
-    closed[current]=1;
-
-    const col=current%grid.cols;
-    const row=Math.floor(current/grid.cols);
-
-    for(const [dx,dy,cost] of directions){
-      const nextCol=col+dx;
-      const nextRow=row+dy;
-
-      if(
-        nextCol<0 ||
-        nextCol>=grid.cols ||
-        nextRow<0 ||
-        nextRow>=grid.rows
-      ){
-        continue;
-      }
-
-      const next=nextRow*grid.cols+nextCol;
-      if(!grid.walkable[next] || closed[next])continue;
-
-      if(dx!==0 && dy!==0){
-        const sideA=row*grid.cols+nextCol;
-        const sideB=nextRow*grid.cols+col;
-
-        if(!grid.walkable[sideA] || !grid.walkable[sideB]){
-          continue;
-        }
-      }
-
-      const nextScore=scores[current]+cost;
-      if(nextScore>=scores[next])continue;
-
-      previous[next]=current;
-      scores[next]=nextScore;
-      push(next,nextScore+heuristic(next,goal));
-    }
-  }
-
-  return null;
-}
+// （efr_world.js へ移動: buildEnemyNavigationGrid / refreshNavigationGridRect / getEnemyNavigationGrid / findEnemyNavigationPath）
 
 function moveEnemyToward(enemy,targetX,targetY,speed,dt,goalMode="pursue"){
   const dx=targetX-enemy.x;
@@ -16817,7 +15420,7 @@ function update(dt){
     movePlayer(
       dx/Math.max(1,length)*scale,
       dy/Math.max(1,length)*scale,
-      player.speed*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*dt
+      player.speed*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*terrainSlowMultiplierAt(player.x,player.y)*dt
     );
 
     noiseStepTimer-=dt;
@@ -16868,6 +15471,12 @@ function update(dt){
     const vineSlow=vineSlowMultiplierAt(enemy.x,enemy.y);
     if(vineSlow<1){
       speed*=vineSlow;
+    }
+
+    // 地形の減速（川・池・茂み・ぬかるみ）は敵にも掛かる。橋の上は通常速度。
+    const terrainSlow=terrainSlowMultiplierAt(enemy.x,enemy.y);
+    if(terrainSlow<1){
+      speed*=terrainSlow;
     }
 
     if(Number(enemy.buffTimer||0)>0){
@@ -18955,6 +17564,103 @@ function setHudText(el,value){
   el.textContent=value;
 }
 
+// 新地形の描画（視界内のみ）。地面・塹壕の直後に呼ぶ。
+function drawTerrain(ctx){
+  if(!world)return;
+  const vx0=camera.x-40, vy0=camera.y-40;
+  const vx1=camera.x+CAMERA_VIEW_W+40, vy1=camera.y+CAMERA_VIEW_H+40;
+  const inViewRect=(x,y,w,h)=>!(x>vx1||x+w<vx0||y>vy1||y+h<vy0);
+  const inViewCircle=(x,y,r)=>!(x+r<vx0||x-r>vx1||y+r<vy0||y-r>vy1);
+  ctx.fillStyle="#3a3733";
+  for(const r of (world.roads||[])){
+    if(!inViewRect(r.x,r.y,r.w,r.h))continue;
+    ctx.fillRect(r.x,r.y,r.w,r.h);
+  }
+  const pz=world.plaza;
+  if(pz&&inViewRect(pz.x,pz.y,pz.w,pz.h)){
+    ctx.fillStyle="#4a4238";
+    ctx.fillRect(pz.x,pz.y,pz.w,pz.h);
+    ctx.strokeStyle="rgba(0,0,0,.25)";
+    ctx.lineWidth=2;
+    ctx.strokeRect(pz.x+2,pz.y+2,pz.w-4,pz.h-4);
+  }
+  ctx.fillStyle="#3f6d8e";
+  for(const r of (world.rivers||[])){
+    if(!inViewRect(r.x,r.y,r.w,r.h))continue;
+    ctx.fillRect(r.x,r.y,r.w,r.h);
+  }
+  for(const p of (world.ponds||[])){
+    if(!inViewCircle(p.x,p.y,p.r))continue;
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    ctx.fill();
+  }
+  for(const b of (world.bridges||[])){
+    if(!inViewRect(b.x,b.y,b.w,b.h))continue;
+    ctx.fillStyle="#6b543a";
+    ctx.fillRect(b.x,b.y,b.w,b.h);
+    ctx.strokeStyle="rgba(0,0,0,.35)";
+    ctx.lineWidth=2;
+    ctx.strokeRect(b.x+1,b.y+1,b.w-2,b.h-2);
+  }
+  for(const b of (world.bushes||[])){
+    if(!inViewCircle(b.x,b.y,b.r))continue;
+    ctx.fillStyle="#4a7a3d";
+    ctx.beginPath();
+    ctx.arc(b.x,b.y,b.r,0,Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle="#5d9148";
+    ctx.beginPath();
+    ctx.arc(b.x-b.r*.25,b.y-b.r*.2,b.r*.55,0,Math.PI*2);
+    ctx.fill();
+  }
+  for(const m of (world.mud||[])){
+    if(!inViewCircle(m.x,m.y,m.r))continue;
+    ctx.fillStyle="rgba(93,74,51,.85)";
+    ctx.beginPath();
+    ctx.arc(m.x,m.y,m.r,0,Math.PI*2);
+    ctx.fill();
+  }
+  for(const f of (world.fences||[])){
+    if(!inViewRect(f.x,f.y,f.w,f.h))continue;
+    ctx.strokeStyle="#2e2620";
+    ctx.lineWidth=4;
+    ctx.beginPath();
+    ctx.moveTo(f.x,f.y+f.h/2);
+    ctx.lineTo(f.x+f.w,f.y+f.h/2);
+    ctx.stroke();
+  }
+  for(const lm of (world.landmarks||[])){
+    if(!inViewCircle(lm.x,lm.y,30))continue;
+    if(lm.kind==="bigTree"){
+      ctx.fillStyle="#3d6b34";
+      ctx.beginPath();ctx.arc(lm.x,lm.y-8,20,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="#5d4326";
+      ctx.fillRect(lm.x-3,lm.y+6,6,16);
+    }else if(lm.kind==="fountain"){
+      ctx.fillStyle="#8a8f96";
+      ctx.beginPath();ctx.arc(lm.x,lm.y,16,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="#3f6d8e";
+      ctx.beginPath();ctx.arc(lm.x,lm.y,11,0,Math.PI*2);ctx.fill();
+    }else if(lm.kind==="ruins"){
+      ctx.fillStyle="#6f6a63";
+      ctx.fillRect(lm.x-14,lm.y-10,10,22);
+      ctx.fillRect(lm.x+4,lm.y-14,10,26);
+      ctx.fillRect(lm.x-14,lm.y+10,28,5);
+    }else if(lm.kind==="stationSign"){
+      ctx.fillStyle="#5d4326";
+      ctx.fillRect(lm.x-2,lm.y-4,4,18);
+      ctx.fillStyle="#7a6a4f";
+      ctx.fillRect(lm.x-14,lm.y-16,28,13);
+    }else if(lm.kind==="clockTower"){
+      ctx.fillStyle="#6f6a63";
+      ctx.fillRect(lm.x-8,lm.y-24,16,38);
+      ctx.fillStyle="#e8e2d0";
+      ctx.beginPath();ctx.arc(lm.x,lm.y-16,7,0,Math.PI*2);ctx.fill();
+    }
+  }
+}
+
 function draw(){
   window.EFRErrorHandler?.setContext?.({
     phase:"探索描画",
@@ -19015,6 +17721,7 @@ function draw(){
     ctx.lineWidth=2;
     ctx.strokeRect(t.x+1,t.y+1,t.w-2,t.h-2);
   }
+  drawTerrain(ctx);
   drawThrowables(ctx);
   drawTraps(ctx);
   drawBarricades(ctx);

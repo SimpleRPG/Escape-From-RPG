@@ -62,12 +62,22 @@
     1.45
   ];
 
+  // 室内コンテナのレア度分布（コモン/アンコモン/レア/エピック/レジェンダリー）。
   const RARITY_WEIGHTS=Object.freeze({
-    1:70,
-    2:20,
-    3:7,
-    4:2.5,
-    5:.5
+    1:72.1,
+    2:19,
+    3:6.5,
+    4:2.2,
+    5:.2
+  });
+
+  // 野外コンテナのレア度分布。室内よりレアが出にくい。
+  const OUTDOOR_RARITY_WEIGHTS=Object.freeze({
+    1:85.9,
+    2:11,
+    3:2.5,
+    4:.5,
+    5:.1
   });
 
   const GENERATED_PART_FIRST_CHANCE=.25;
@@ -80,6 +90,30 @@
 
   function randomRarity(rng=Math.random){
     const weights=rarityWeights();
+    let total=0;
+
+    for(let rarity=1;rarity<=5;rarity++){
+      total+=Number(weights[rarity]||0);
+    }
+
+    let roll=rng()*total;
+
+    for(let rarity=1;rarity<=5;rarity++){
+      roll-=Number(weights[rarity]||0);
+      if(roll<0){
+        return rarity;
+      }
+    }
+
+    return 1;
+  }
+
+  function outdoorRarityWeights(){
+    return OUTDOOR_RARITY_WEIGHTS;
+  }
+
+  function randomOutdoorRarity(rng=Math.random){
+    const weights=outdoorRarityWeights();
     let total=0;
 
     for(let rarity=1;rarity<=5;rarity++){
@@ -412,6 +446,8 @@
     noiseMultiplier,
     rarityWeights,
     randomRarity,
+    outdoorRarityWeights,
+    randomOutdoorRarity,
     randomPartRarity,
     randomPart,
     makePartItem,

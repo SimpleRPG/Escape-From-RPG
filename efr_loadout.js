@@ -807,7 +807,7 @@
             <div id="loadoutCases" class="loadoutCases"></div>
 
             <div class="loadoutWarehousePets">
-              <h3>🐾 動物ケージ</h3>
+              <h3>🐾 ペットケージ</h3>
               <div id="loadoutPetCage" class="efrPetCage"></div>
             </div>
           </div>
@@ -1335,7 +1335,7 @@
           : "carry";
 
       /*
-       * 動物ケージは物理グリッドではないため、
+       * ペットケージは物理グリッドではないため、
        * ケージからはプレイヤーインベントリへだけ移動する。
        */
       if(sel.surface==="cage"){
@@ -4751,7 +4751,7 @@ function open(){
       ?.classList.add("hidden");
   }
 
-  // ケージに居る動物（装備中・持込中の個体を除く）。
+  // ケージに居るペット（装備中・持込中の個体を除く）。
   // render() のケージ描画と同じ条件。
   function cageAnimals(){
     const saveData=G()?.save;

@@ -51,7 +51,7 @@
     bed:{
       name:"ベッド",
       icon:"🛏️",
-      desc:"寝ると1日進む",
+      desc:"拠点の寝具",
       cost:{"木材":5,"布":2}
     },
     sprinkler_basic:{
@@ -486,6 +486,7 @@
   let selectedFarmMachineId=null;
   let selectedFruitTreeId=null;
   let selectedGreenhouseId=null;
+  let selectedPondId=null;
   let selectedSeedName=null;
   let selectedFertilizerKey="none";
   let activeExpedition=false;
@@ -1594,6 +1595,94 @@
     return true;
   }
 
+  function selectPond(x,y){
+    const pond=objectAt(x,y);
+    if(!pond||pond.type!=="pond")return false;
+    selectedPondId=pond.id;
+    selectedFieldId=null;
+    selectedTreeId=null;
+    selectedFruitTreeId=null;
+    selectedFarmMachineId=null;
+    selectedGreenhouseId=null;
+    selectedFacilityId=null;
+    selectedFacilityKey=null;
+    movingFacilityId=null;
+    pendingFacilityRemoveId=null;
+    window.EFRHub?.render?.();
+    return true;
+  }
+
+  /* --- 拠点の池での釣り（待ってタップするだけのゆるい釣り） --- */
+  let baseFishing=null;
+  function baseStashItems(){
+    const a=A();
+    return Array.isArray(a?.save?.stash)?a.save.stash:[];
+  }
+  function hasBaseFishingRod(){
+    return baseStashItems().some(item=>item?.name==="釣り竿");
+  }
+  function baseBaitCount(name){
+    return baseStashItems().reduce((n,item)=>n+(item?.name===name?Math.max(1,Number(item.amount)||1):0),0);
+  }
+  function bestBaseBait(){
+    if(baseBaitCount("ミミズ")>0)return "ミミズ";
+    if(baseBaitCount("練り餌")>0)return "練り餌";
+    return null;
+  }
+  function consumeBaseBait(name){
+    const stash=baseStashItems();
+    const item=stash.find(entry=>entry?.name===name);
+    if(!item)return false;
+    if(Math.max(1,Number(item.amount)||1)>1)item.amount=Number(item.amount)-1;
+    else stash.splice(stash.indexOf(item),1);
+    A()?.persist?.();
+    return true;
+  }
+  function addBaseFish(name){
+    const stash=baseStashItems();
+    const item=stash.find(entry=>entry?.name===name);
+    if(item)item.amount=Math.max(1,Number(item.amount)||1)+1;
+    else stash.push({name,kind:"material",amount:1,rarity:window.EFRCombat?.materialRarity?.(name)||1,value:0,slots:1,gridW:1,gridH:1});
+    A()?.persist?.();
+  }
+  function startBaseFishing(){
+    const a=A();
+    if(baseFishing)return;
+    if(!hasBaseFishingRod()){a?.logMessage?.("釣り竿を持っていません");return;}
+    const bait=bestBaseBait();
+    if(bait)consumeBaseBait(bait);
+    baseFishing={phase:"waiting",bait:bait||"",timer:null};
+    a?.logMessage?.("糸を垂らした。アタリを待とう…");
+    baseFishing.timer=setTimeout(()=>{
+      if(!baseFishing||baseFishing.phase!=="waiting")return;
+      baseFishing.phase="bite";
+      baseFishing.timer=setTimeout(()=>{
+        if(!baseFishing)return;
+        baseFishing=null;
+        a?.logMessage?.("逃げられた…");
+        window.EFRHub?.render?.();
+      },fishingBiteWindowMs(bait));
+      window.EFRHub?.render?.();
+    },fishingWaitMs(bait));
+    window.EFRHub?.render?.();
+  }
+  function pondFishAction(){
+    const a=A();
+    if(!baseFishing){startBaseFishing();return;}
+    if(baseFishing.phase==="bite"){
+      clearTimeout(baseFishing.timer);
+      const caught=rollFishingCatch(baseFishing.bait);
+      baseFishing=null;
+      addBaseFish(caught);
+      a?.logMessage?.(caught+"を釣り上げた！");
+    }else{
+      clearTimeout(baseFishing.timer);
+      baseFishing=null;
+      a?.logMessage?.("釣りをやめた");
+    }
+    window.EFRHub?.render?.();
+  }
+
   function selectFruitTree(x,y){
     const tree=objectAt(x,y);
     if(!tree||tree.type!=="fruitTree"||!FRUIT_TREES[tree.fruitTreeType]){
@@ -2449,24 +2538,6 @@
     }
 
     const farmCalendar=calendar();
-    const hasBed=(g?.objects||[]).some(object=>object?.type==="bed");
-    const nextSeason=FARM_SEASONS[
-      (farmCalendar.seasonIndex+1)%FARM_SEASONS.length
-    ];
-    const seasonRisk=g.objects
-      .filter(object=>{
-        if(object?.type!=="field"||!object.crop||object.crop.wilted===true){
-          return false;
-        }
-        const definition=CROP[object.crop.type];
-        return !!definition&&!isFieldGreenhouseProtected(object,g)&&(!definition.seasons.includes(farmCalendar.season)||!definition.seasons.includes(nextSeason));
-      })
-      .map(object=>CROP[object.crop.type]?.label)
-      .filter(Boolean);
-    const seasonWarningHtml=
-      farmCalendar.daysUntilSeasonChange<=3&&seasonRisk.length
-        ? `<p class="gardenFacilityWarning">季節の切り替わりが近づいています。${seasonRisk.map(escapeHtml).join("、")}は次の季節に育たないため、切り替わり前の収穫を検討してください。</p>`
-        : "";
 
     const selector=Object.entries(TYPES)
       .map(([key,def])=>{
@@ -2548,6 +2619,8 @@
                     ? "gardenFarmMachineSelect"
                     : object.type==="greenhouse"
                     ? "gardenGreenhouseSelect"
+                    : object.type==="pond"
+                    ? "gardenPondSelect"
                     : selectedFacilityKey
                     ? "gardenOccupiedBlocked"
                     : "gardenRemove")
@@ -2676,6 +2749,9 @@
     const selectedTreeProgress=selectedTree
       ? treeProgress(selectedTree,g)
       : null;
+    const selectedPond=g.objects.find(o=>
+      o?.type==="pond"&&o.id===selectedPondId
+    )||null;
     const selectedFruitTree=(
       selectedFieldId===null&&selectedTreeId===null&&
       selectedFarmMachineId===null&&selectedFacilityId===null&&
@@ -2836,16 +2912,13 @@
     const gridSection=`
         <section class="hubSection">
           <h3>拠点グリッド</h3>
-          <p class="gardenHint">
-            ${movingFacilityId?"移動先の空きマスをタップしてください。":selectedFacilityKey?"空いている場所をタップすると「"+escapeHtml(selectedFacilityDef?.name||"施設")+"」を建設します。":buildCell?"下の建設画面から、選んだマスに建てるものを選んでください。":"空いている場所をタップすると建設画面が出ます。"}
-            建物・畑・木のタップでは詳細を表示します。
-          </p>
+          ${movingFacilityId?`<p class="gardenHint">移動先の空きマスをタップしてください。</p>`:""}
           <div class="gardenGridViewport">
             <div class="gardenGrid" style="grid-template-columns:repeat(${g.width},var(--efr-cell-size))">
               ${cells.join("")}
             </div>
           </div>
-          <p class="gardenLegend"><i class="lgReady"></i>収穫・完成可<i class="lgBusy"></i>加工中<i class="lgWilt"></i>枯死／マス下のバー：成長度／マス下の点：施設Lv</p>
+          <p class="gardenLegend"><i class="lgReady"></i>収穫・完成可<i class="lgBusy"></i>加工中<i class="lgWilt"></i>枯死</p>
         </section>
     `;
     const buildSection=buildCell?`
@@ -2880,29 +2953,6 @@
             <strong>選択中</strong>
             <span>${escapeHtml(selectedFarmMachineDef?.name||selectedFacilityDef?.name||TYPES[selectedType]?.name||"なし")}</span>
           </div>
-        </section>
-
-        <section class="hubSection gardenCalendarStatus">
-          <h3>カレンダー</h3>
-          <p>
-            ${farmCalendar.year}年目・${farmCalendar.season} ${farmCalendar.day}日目
-            （季節切替まで${farmCalendar.daysUntilSeasonChange}日）
-          </p>
-          ${[0,1,2,3].map(offset=>{
-            const state=dayStateAt(farmCalendar.dayIndex+offset);
-            const when=offset===0?"今日":offset===1?"明日":offset===2?"明後日":"3日後";
-            return `<p class="gardenDayState">${when}：${escapeHtml(state.label)}${state.hint?`（${escapeHtml(state.hint)}）`:""}</p>`;
-          }).join("")}
-          ${seasonWarningHtml}
-          <div class="gardenFieldActions">
-            <button type="button" data-action="gardenWaterAll">
-              未水やりの畑にまとめて水やり
-            </button>
-            <button type="button" data-action="gardenSleep" ${hasBed?"":"disabled"}>
-              ベッドで寝る（1日進む）
-            </button>
-          </div>
-          ${hasBed?"":"<p>ベッドを配置すると、出撃しなくても1日進められます。</p>"}
         </section>
 
         ${(selectedFacilityKey||selectedFacilityObject)?`
@@ -3032,7 +3082,7 @@
                 ? `<p>完成品：<strong>${escapeHtml(selectedFarmMachine.outputItem.name)} × ${Math.max(1,Number(selectedFarmMachine.outputItem.amount)||1)}</strong></p>
                    ${selectedFarmMachine.outputItem.produceQuality?`<p>品質：${produceQualityLabel(selectedFarmMachine.outputItem.produceQuality)}</p>`:""}
                    <div class="gardenFieldActions"><button type="button" data-action="gardenFarmMachineCollect" data-machine-id="${escapeHtml(selectedFarmMachine.id)}">完成品を倉庫へ回収</button></div>`
-                : `<p>入力素材を1個消費して加工を開始します。処理は探索終了で進み、完成品を回収するまで次の素材は投入できません。</p>
+                : `<p>素材1個を加工します。探索終了で進みます。</p>
                    <div class="gardenSeedOptions">${selectedFarmMachineInputOptions}</div>
                    <div class="gardenFieldActions"><button type="button" data-action="gardenRemove" data-garden-x="${selectedFarmMachine.x}" data-garden-y="${selectedFarmMachine.y}">設備を撤去</button></div>`
             }
@@ -3042,7 +3092,7 @@
           <section class="hubSection gardenFieldManagement gardenGreenhouseManagement">
             <h3>温室・品種改良</h3>
             <p class="gardenFieldStatus">設置位置（${Number(selectedGreenhouse.x)+1}, ${Number(selectedGreenhouse.y)+1}）</p>
-            <p>同種の種か収穫物を2つ交配すると、特性を持つ品種種子が得られます（${BREEDING_DAYS}日）。異種交配では新作物が生まれます（${CROSS_BREEDING_DAYS}日）。野生で採取した原種を親にすると突然変異が起きやすくなります。</p>
+            <p>同種×2で品種改良、異種で新作物。</p>
             ${breedingJob
               ? breedingJob.ready
                 ? `<p>交配が完了しました。</p>
@@ -3093,7 +3143,6 @@
                 `
                 : `
                   <p>木を育てています。あと <strong>${selectedTreeProgress?.remaining??REQUIRED_TREE_EXPEDITIONS} 回</strong> の探索終了で伐採できます。</p>
-                  <p>探索結果が成功・失敗のどちらでも1回として数えます。現実時間では成長しません。</p>
                   <div class="gardenFieldActions">
                     <button type="button" data-action="gardenRemove" data-garden-x="${selectedTree.x}" data-garden-y="${selectedTree.y}">木を撤去</button>
                   </div>
@@ -3102,6 +3151,26 @@
             : `<p>木のマスをタップすると、植え付けからの探索回数と伐採操作を管理できます。</p>`
           }
         </section>
+
+        ${selectedPond ? `
+          <section class="hubSection gardenFieldManagement">
+            <h3>池の管理</h3>
+            <p class="gardenFieldStatus">設置位置（${Number(selectedPond.x)+1}, ${Number(selectedPond.y)+1}）</p>
+            ${!hasBaseFishingRod()
+              ? `<p>釣り竿を持っていないと釣りができません。作業台で作れます。</p>`
+              : baseFishing
+                ? baseFishing.phase==="bite"
+                  ? `<p>！ アタリが来た！今すぐタップ！</p>`
+                  : `<p>糸を垂らしています。アタリを待っています…</p>`
+                : `<p>釣り竿を持っています。${bestBaseBait()?`餌：${escapeHtml(bestBaseBait())}`:"餌なしでも釣れます"}。</p>`}
+            <div class="gardenFieldActions">
+              ${baseFishing
+                ? `<button type="button" data-action="gardenPondFish">${baseFishing.phase==="bite"?"❗ 今だ！":"やめる"}</button>`
+                : `<button type="button" data-action="gardenPondFish" ${hasBaseFishingRod()?"":"disabled"}>🎣 釣りをする</button>`}
+              <button type="button" data-action="gardenRemove" data-garden-x="${selectedPond.x}" data-garden-y="${selectedPond.y}">池を撤去</button>
+            </div>
+          </section>
+        ` : ""}
 
         ${selectedFruitTree ? `
           <section class="hubSection gardenFieldManagement gardenTreeManagement">
@@ -3112,7 +3181,7 @@
             </p>
             ${selectedFruitTreeProgress?.ready
               ? `<p>成熟済みです。結実季節は<strong>${escapeHtml(selectedFruitTreeDef?.season||"")}</strong>です。水やり・肥料は不要で、季節外でも枯れません。</p>`
-              : `<p>成熟まであと <strong>${selectedFruitTreeProgress?.remaining??28}日</strong> です。探索終了時か、ベッドで寝ると1日進みます。</p>`
+              : `<p>成熟まであと <strong>${selectedFruitTreeProgress?.remaining??28}日</strong> です。探索終了時に1日進みます。</p>`
             }
             <p>未回収の果実：<strong>${selectedFruitTreeProgress?.fruitCount||0} / 7</strong></p>
             ${selectedFruitTreeProgress?.fruitCount>0
@@ -3174,6 +3243,8 @@
     startFarmMachine,
     collectFarmMachine,
     selectGreenhouse,
+    selectPond,
+    pondFishAction,
     startBreeding,
     startCrossBreeding,
     collectBreeding,

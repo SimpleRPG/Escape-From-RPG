@@ -740,6 +740,12 @@
         const locked=Boolean(state?.locked);
         const max=key!=="training"&&Boolean(state?.max);
         const canUpgrade=key!=="training"&&Boolean(state?.canUpgrade);
+        // 未建設時は建設に必要な素材を出す（facilityUpgradeState が
+        // facilityBuildCost から所持数つきで計算済み）。
+        const buildMaterials=built?[]:(state?.materials||[]);
+        const buildMaterialsLabel=buildMaterials
+          .map(m=>esc(m.name)+" ×"+m.required+"（所持"+m.owned+"）")
+          .join(" / ");
         const targetTab=facilityTab(key);
         const rootAction=built?(targetTab?"facilityOpen":"facility"):"facilityPlace";
 
@@ -758,7 +764,9 @@
 
             <small>${built
               ? (key==="training"?"強化レベルなし":max?"最大レベル":locked?"拠点Lv."+f.unlock+"で強化解放":"設置済み")
-              : (locked?"拠点Lv."+f.unlock+"で建設解放":"未設置・拠点に建設")
+              : (locked
+                  ? "拠点Lv."+f.unlock+"で建設解放"+(buildMaterialsLabel?"<br>"+buildMaterialsLabel:"")
+                  : buildMaterialsLabel)
             }</small>
 
             <div class="hubFacilityActions">
@@ -3149,6 +3157,19 @@
         return;
       }
 
+      if(type==="gardenPondSelect"){
+        window.EFRGarden?.selectPond?.(
+          Number(action.dataset.gardenX),
+          Number(action.dataset.gardenY)
+        );
+        return;
+      }
+
+      if(type==="gardenPondFish"){
+        window.EFRGarden?.pondFishAction?.();
+        return;
+      }
+
       if(type==="gardenFruitTreeSelect"){
         window.EFRGarden?.selectFruitTree?.(
           Number(action.dataset.gardenX),
@@ -3476,12 +3497,12 @@
           </div>
         </div>
         <div class="hubSection">
-          <h4>動物ケージ・鍵保管</h4>
+          <h4>ペットケージ・鍵保管</h4>
           <div class="hubRecipeGrid">
             ${extraTargets.length
               ? extraTargets.map(target=>{
                   const selected=!target.protected&&storageSellSelection.has(target.key);
-                  const label=target.source==="pet"?"ペット（動物ケージ）":"鍵（永続鍵保管）";
+                  const label=target.source==="pet"?"ペットケージ":"鍵（永続鍵保管）";
                   const basicValue=Number(window.EFRBaseCore?.itemBasicValue?.(target.item)||0);
                   return `
                     <div class="hubRecipe${selected?" efrSellSelected":""}">
@@ -3659,7 +3680,7 @@
 
     const classId=sp.classId||"melee";
 
-    const statusTabs=[["character","キャラ"],["equipment","装備"],["skill","スキル"],["pet","ペット"],["save","セーブ"]];
+    const statusTabs=[["character","キャラ"],["equipment","装備"],["skill","スキル"],["pet","ペット"],["save","セーブ"],["help","ヘルプ"]];
 
     return `
       <nav class="efrStatusTabs" aria-label="ステータスメニュー">
@@ -3832,6 +3853,30 @@
             </button>
           </div>
         </div>
+      </div>
+      </div>
+      <div class="efrStatusPanel ${statusSection==="help"?"active":""}">
+      <div class="hubSection">
+        <h3>ヘルプ</h3>
+        <h4>拠点グリッド</h4>
+        <p>空きマスをタップすると建設画面が出ます。建物・畑・木をタップすると詳細を表示します。</p>
+        <p>凡例：■収穫・完成可　■加工中　■枯死。マス下のバーは成長度、点は施設Lvです。</p>
+        <h4>畑</h4>
+        <p>種と肥料を選んで植えます。作物は水やり済みの日だけ成長します（1日1回まで水やり可）。成熟したら収穫します。</p>
+        <p>季節が合わなくなると作物は枯れます。枯れた作物は片付けてから植え直してください。</p>
+        <h4>木・果樹</h4>
+        <p>木は探索終了3回で伐採でき、木材×3を回収します。果樹は約28日で成熟し、果実は最大7個まで実ります。果樹は水やり・肥料不要で、季節外でも枯れません。</p>
+        <h4>温室・品種改良</h4>
+        <p>同種の種か収穫物を2つ交配すると、特性を持つ品種種子が得られます（3日）。異種交配では新作物が生まれます（4日）。野生で採取した原種を親にすると突然変異が起きやすくなります。品種改良は農家だけの仕事です。</p>
+        <h4>農機</h4>
+        <p>入力素材を1個消費して加工を開始します。処理は探索終了で進み、完成品を回収するまで次の素材は投入できません。</p>
+        <h4>農家</h4>
+        <p>農具を武器に戦い、採取・栽培・品種改良に特化したクラスです。品種改良（交配）は農家だけができます。</p>
+        <h4>釣り</h4>
+        <p>釣り竿（作業台で作成）を持って、川や池のそばで「🎣 釣りをする」を押します。アタリ（！）が出たらすぐにタップして釣り上げます。</p>
+        <p>餌がなくても釣れますが、魚しか釣れず、アタリまで少し時間がかかります。練り餌（小麦粉から作成）やミミズ（木材から作成）を使うとアタリが早く、ニジマスや黄金魚などのレアな魚も釣れます。拠点の池でも釣れます。釣った魚は料理の材料になります。</p>
+        <h4>日送り・季節</h4>
+        <p>1日は探索終了時に進みます。季節ごとに育つ作物が変わるので、切り替わり前の収穫を忘れずに。</p>
       </div>
       </div>
     `;
@@ -5795,7 +5840,7 @@
                     const amount=item?.kind==="ammo"||item?.kind==="material"
                       ? Math.max(1,Number(item.amount||1))
                       : 1;
-                    const sourceLabel=target.source==="pet"?" / 動物ケージ":target.source==="key"?" / 永続鍵保管":"";
+                    const sourceLabel=target.source==="pet"?" / ペットケージ":target.source==="key"?" / 永続鍵保管":"";
                     return `
                       <div class="hubRecipe">
                         ${window.EFRItemIcons?.markup?.(item,true)||""}
