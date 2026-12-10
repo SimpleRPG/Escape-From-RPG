@@ -127,6 +127,15 @@
         entry,
         "SVG image load failed"
       );
+
+      /*
+       * 読み込み失敗も、読み込み完了と同じく描き直す。
+       * 失敗したアイコンが空白のまま残らないように、
+       * エラー表示へ切り替える。
+       */
+      if(window.EFRPet){
+        window.EFRPet.mountPetIcons?.(document);
+      }
     };
 
     /*
@@ -8111,6 +8120,47 @@
     ctx.restore();
   }
 
+  // EFRPetが無くても使える、依存なしの最小エラー印。
+  // 色の丸などのフォールバックは描かない。
+  function drawInlineIconError(ctx,x,y,r){
+    if(!ctx||!(r>0))return;
+
+    ctx.save();
+
+    ctx.fillStyle="#b3261e";
+    ctx.beginPath();
+    ctx.arc(x,y,r*.92,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.strokeStyle="rgba(255,255,255,.85)";
+    ctx.lineWidth=Math.max(1,r*.08);
+    ctx.beginPath();
+    ctx.arc(x,y,r*.92,0,Math.PI*2);
+    ctx.stroke();
+
+    ctx.fillStyle="#fff";
+    ctx.font=`bold ${Math.max(10,Math.round(r*1.05))}px sans-serif`;
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    ctx.fillText("!",x,y-r*.04);
+
+    ctx.restore();
+  }
+
+  // SVG失敗時はエラー表示にする。
+  // EFRPet経由ならDOM側の文言も付く。
+  function drawPetIconError(ctx,x,y,r,reason){
+    if(
+      window.EFRPet &&
+      typeof window.EFRPet.drawIconError==="function"
+    ){
+      window.EFRPet.drawIconError(ctx,x,y,r,reason);
+      return;
+    }
+
+    drawInlineIconError(ctx,x,y,r);
+  }
+
   function draw(
     ctx,
     animal,
@@ -8436,7 +8486,7 @@
     /*
      * 現行の全種族はSVG masterを正式原本とする。
      * 現行40種はすべて16×16直接ピクセルSVG masterであり、
-     * SVG失敗時はCanvas fallbackへ戻さない。
+     * SVG失敗時はフォールバックの絵ではなくエラー表示にする。
      */
     const directionalGraphic={
       ...g,
@@ -8477,29 +8527,18 @@
     }
 
     if(!svgReady){
-      // SVGが読めなかった種族は同期フォールバックで描き、
-      // 影だけの空白にしない。読み込み中の場合は onload 側の
-      // 再マウントで後から描き直される。
+      // SVGが読めなかった種族はエラー表示にする。
+      // 汎用顔のフォールバックや色の丸ではごまかさない。
+      // 読み込み中の場合は onload 側の再マウントで後から
+      // 描き直される。
       if(svgMaster?.state==="failed"){
-        if(
-          window.EFRPet &&
-          typeof window.EFRPet.drawIconFallback==="function"
-        ){
-          window.EFRPet.drawIconFallback(
-            ctx,
-            0,
-            0,
-            r,
-            base
-          );
-        }else{
-          ctx.fillStyle=base||"#e8a06a";
-          ctx.globalAlpha=.55;
-          ctx.beginPath();
-          ctx.arc(0,0,r*.92,0,Math.PI*2);
-          ctx.fill();
-          ctx.globalAlpha=1;
-        }
+        drawPetIconError(ctx,0,0,r,"svg-failed");
+      }else if(!svgMaster){
+        // SVGマスター自体が無い（パス欠落）。
+        drawPetIconError(ctx,0,0,r,"no-svg");
+      }else if(svgMaster.state==="ready"){
+        // readyのはずが描けなかった場合も空白にせずエラー表示。
+        drawPetIconError(ctx,0,0,r,"svg-draw-failed");
       }
 
       ctx.restore();

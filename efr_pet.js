@@ -3663,9 +3663,16 @@
   };
 
   function drawPetGraphic(ctx,animal,x,y,r,state){
-    const key=String(animal?.type||"hound");
+    const key=String(animal?.type||"");
+
+    // 種族不明：ハウンドでごまかさずエラー表示にする。
+    if(!PET_GRAPHICS[key]){
+      drawIconError(ctx,x,y,r,"unknown-type");
+      return;
+    }
+
     const g={
-      ...(PET_GRAPHICS[key]||PET_GRAPHICS.hound),
+      ...(PET_GRAPHICS[key]),
       key
     };
     const base=PET_GRAPHIC_COLORS[key]||"#a86f4d";
@@ -3689,68 +3696,116 @@
       return;
     }
 
-    // レンダラーが無い環境では同期フォールバックで描く
-    // （空白のままにしない）。
-    drawIconFallback(ctx,x,y,r,base);
+    // レンダラーが無い環境では、汎用顔のフォールバックは描かず
+    // エラー表示にする。
+    drawIconError(ctx,x,y,r,"no-renderer");
   }
 
-  // SVGマスターが無い・読めない時の同期フォールバック。
-  // ゆるい丸い身体に顔だけの、空白にならない最低限の絵。
-  function drawIconFallback(ctx,x,y,r,base){
+  // アイコン描画が失敗したときのエラー表示。
+  // 汎用の顔フォールバックは描かない。失敗は隠さず、
+  // キャンバスに赤いエラー印を描き、カード側にも文言を出す。
+  function drawIconError(ctx,x,y,r,reason){
     if(!ctx||!(r>0))return;
-
-    const hex=String(base||"#e8a06a");
-    const m=/^#([0-9a-f]{6})$/i.exec(hex);
-    const rgb=m
-      ? [
-          parseInt(m[1].slice(0,2),16),
-          parseInt(m[1].slice(2,4),16),
-          parseInt(m[1].slice(4,6),16)
-        ]
-      : [232,160,106];
-
-    const mix=(c,t)=>Math.round(c+(255-c)*t);
-    const body=
-      `rgb(${mix(rgb[0],.55)},${mix(rgb[1],.55)},${mix(rgb[2],.55)})`;
-    const dark="rgba(74,52,38,.85)";
 
     ctx.save();
 
-    // 丸い耳（身体の下に敷く）
-    ctx.fillStyle=body;
-    ctx.beginPath();
-    ctx.arc(x-r*.52,y-r*.62,r*.26,0,Math.PI*2);
-    ctx.arc(x+r*.52,y-r*.62,r*.26,0,Math.PI*2);
-    ctx.fill();
-
-    // 丸い身体
-    ctx.fillStyle=body;
+    // 赤い円＋白い「!」のエラー印
+    ctx.fillStyle="#b3261e";
     ctx.beginPath();
     ctx.arc(x,y,r*.92,0,Math.PI*2);
     ctx.fill();
 
-    // 目
-    ctx.fillStyle=dark;
+    ctx.strokeStyle="rgba(255,255,255,.85)";
+    ctx.lineWidth=Math.max(1,r*.08);
     ctx.beginPath();
-    ctx.arc(x-r*.32,y-r*.08,r*.10,0,Math.PI*2);
-    ctx.arc(x+r*.32,y-r*.08,r*.10,0,Math.PI*2);
-    ctx.fill();
-
-    // ほっぺ
-    ctx.fillStyle="rgba(244,130,130,.55)";
-    ctx.beginPath();
-    ctx.arc(x-r*.55,y+r*.22,r*.12,0,Math.PI*2);
-    ctx.arc(x+r*.55,y+r*.22,r*.12,0,Math.PI*2);
-    ctx.fill();
-
-    // 口（小さな笑み）
-    ctx.strokeStyle=dark;
-    ctx.lineWidth=Math.max(1,r*.07);
-    ctx.beginPath();
-    ctx.arc(x,y+r*.18,r*.22,Math.PI*.15,Math.PI*.85);
+    ctx.arc(x,y,r*.92,0,Math.PI*2);
     ctx.stroke();
 
+    ctx.fillStyle="#fff";
+    ctx.font=`bold ${Math.max(10,Math.round(r*1.05))}px sans-serif`;
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    ctx.fillText("!",x,y-r*.04);
+
     ctx.restore();
+
+    markIconError(ctx.canvas,reason);
+  }
+
+  // キャンバスがアイコン用のものなら、DOM側にもエラー表示を付ける。
+  // ワールド描画のキャンバスには付けない。
+  function markIconError(canvas,reason){
+    if(
+      !canvas ||
+      typeof canvas.hasAttribute!=="function" ||
+      !canvas.hasAttribute("data-efr-pet-icon") ||
+      typeof document==="undefined"
+    ){
+      return;
+    }
+
+    canvas.setAttribute(
+      "data-efr-pet-icon-error",
+      String(reason||"error")
+    );
+
+    const iconSpan=
+      typeof canvas.closest==="function"
+        ? canvas.closest(".efrPetIcon")
+        : null;
+
+    if(iconSpan){
+      iconSpan.classList.add("efrPetIconError");
+      iconSpan.setAttribute(
+        "title",
+        "アイコン表示エラー"
+      );
+    }
+
+    // カードの文言エリアに「アイコン表示エラー」を出す。
+    // ハブは .efrPetCageMain、ロードアウトは .efrPetCageSlot。
+    const host=
+      typeof canvas.closest==="function"
+        ? canvas.closest(
+            ".efrPetCageMain, .efrPetCageSlot"
+          )
+        : null;
+
+    if(
+      host &&
+      !host.querySelector(".efrPetIconErrorLabel")
+    ){
+      const label=document.createElement("span");
+      label.className="efrPetIconErrorLabel";
+      label.textContent="⚠ アイコン表示エラー";
+      host.appendChild(label);
+    }
+  }
+
+  // 再マウント時に古いエラー表示を消す（成功したら残さない）。
+  function clearIconError(canvas){
+    if(!canvas||typeof canvas.closest!=="function"){
+      return;
+    }
+
+    canvas.removeAttribute("data-efr-pet-icon-error");
+
+    const iconSpan=canvas.closest(".efrPetIcon");
+    if(iconSpan){
+      iconSpan.classList.remove("efrPetIconError");
+      iconSpan.removeAttribute("title");
+    }
+
+    const host=canvas.closest(
+      ".efrPetCageMain, .efrPetCageSlot"
+    );
+    const label=
+      host
+        ? host.querySelector(".efrPetIconErrorLabel")
+        : null;
+    if(label){
+      label.remove();
+    }
   }
 
   function petIconMarkup(animal,options={}){
@@ -3839,13 +3894,14 @@
 
         if(!animal){
           // 個体が無い・種族だけのアイコンは見本として描く。
-          // 種族すら無ければ描くものが無いので飛ばす。
+          // 種族すら無ければ描くものが無いのでエラー表示にする。
           const type=
             String(
               canvas.dataset.petType||""
             );
 
           if(!type){
+            markIconError(canvas,"no-animal");
             return;
           }
 
@@ -3863,8 +3919,12 @@
           canvas.getContext("2d");
 
         if(!ctx){
+          markIconError(canvas,"no-context");
           return;
         }
+
+        // 再マウント時に古いエラー表示を消す。
+        clearIconError(canvas);
 
         const cssSize=Math.max(
           36,
@@ -4579,7 +4639,7 @@
     swapAnimals,
     petIconMarkup,
     petTypeIconMarkup,
-    drawIconFallback,
+    drawIconError,
     mountPetIcons,
     equippedAnimals,
     healEquippedPets,
