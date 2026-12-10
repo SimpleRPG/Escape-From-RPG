@@ -69,6 +69,9 @@
   let petDetailMode="detail";
   let petSkillDetailIndex=null;
 
+  // ハブの動物ケージでタップ選択中のペットID（移動・入れ替え用）。
+  let petCageSelPetId=null;
+
   let facilityUpgradeKey=null;
 
 
@@ -2385,6 +2388,80 @@
         return;
       }
 
+      // 動物ケージのタップ: 空きマス＝選択中ペットを移動、
+      // 別のカード＝入れ替え、同じカード＝選択解除、
+      // 何も選んでいなければ選択だけする。
+      // （ハブ内の出撃準備パネルはロードアウト側が処理する。）
+      if(
+        tab==="pet" &&
+        !e.target.closest("#efrLoadoutPanel")
+      ){
+        const cageSlotEl=
+          e.target.closest(
+            ".efrPetCageSlot"
+          );
+
+        if(
+          cageSlotEl &&
+          !cageSlotEl.classList.contains(
+            "efrPetCageCard"
+          )
+        ){
+          const slotIndex=
+            Number(cageSlotEl.dataset.cageSlot);
+
+          if(
+            petCageSelPetId &&
+            Number.isInteger(slotIndex)
+          ){
+            window.EFRPet?.moveAnimalToSlot?.(
+              petCageSelPetId,
+              slotIndex
+            );
+            petCageSelPetId=null;
+            renderHub?.();
+          }
+
+          return;
+        }
+
+        const cageCardEl=
+          e.target.closest(
+            ".efrPetCageCard[data-pet-id]"
+          );
+
+        if(cageCardEl){
+          const petId=
+            String(cageCardEl.dataset.petId||"");
+
+          if(
+            petCageSelPetId &&
+            petCageSelPetId!==petId
+          ){
+            window.EFRPet?.swapAnimals?.(
+              petCageSelPetId,
+              petId
+            );
+            petCageSelPetId=null;
+            renderHub?.();
+            return;
+          }
+
+          if(petCageSelPetId===petId){
+            petCageSelPetId=null;
+            renderHub?.();
+            return;
+          }
+
+          if(petId){
+            petCageSelPetId=petId;
+            renderHub?.();
+          }
+
+          return;
+        }
+      }
+
       if(
         tab==="storage" &&
         storageSellMode &&
@@ -3497,12 +3574,12 @@
           </div>
         </div>
         <div class="hubSection">
-          <h4>ペットケージ・鍵保管</h4>
+          <h4>動物ケージ・鍵保管</h4>
           <div class="hubRecipeGrid">
             ${extraTargets.length
               ? extraTargets.map(target=>{
                   const selected=!target.protected&&storageSellSelection.has(target.key);
-                  const label=target.source==="pet"?"ペットケージ":"鍵（永続鍵保管）";
+                  const label=target.source==="pet"?"動物ケージ":"鍵（永続鍵保管）";
                   const basicValue=Number(window.EFRBaseCore?.itemBasicValue?.(target.item)||0);
                   return `
                     <div class="hubRecipe${selected?" efrSellSelected":""}">
@@ -4779,17 +4856,12 @@
     const animals=
       petApi?.getAnimals?.() || [];
 
-    if(!animals.length){
-      return `
-        <div class="hubSection">
-          <h3>ペットケージ</h3>
-          <div class="efrPetEmpty">
-            <strong>ペットはいません</strong>
-            <span>探索中に野生動物を仲間にするとここへ追加されます。</span>
-          </div>
-        </div>
-      `;
-    }
+    const cageMaxSlots=
+      petApi?.MAX_ANIMALS || 20;
+
+    // ハブのケージは全ペットを表示する（出撃中・持込中も含む）。
+    // 並び順は save.animals の順で、スロット番号＝配列の位置。
+    const cagePets=animals.slice(0,cageMaxSlots);
 
     const equipment=
       a.save?.equipment||{};
@@ -4801,73 +4873,117 @@
           .map(item=>item.petId)
       );
 
+    const cageTitleIcon=
+      petApi?.petTypeIconMarkup?.(
+        "hound",
+        {size:36}
+      ) || "";
+
     return `
       <div class="hubSection">
         <div class="efrPetCageHeader">
-          <div>
-            <h3>ペットケージ</h3>
-            <p>所持 ${animals.length}/${petApi.MAX_ANIMALS}</p>
+          <div class="efrPetCageTitle">
+            <span class="efrPetCageTitleIcon">${cageTitleIcon}</span>
+            <div>
+              <h3>動物ケージ</h3>
+              <p>所持 ${animals.length}/${petApi.MAX_ANIMALS}</p>
+            </div>
           </div>
-          <small>ペットを長押しすると詳細を開けます</small>
+          <small>タップで選択・移動、長押しで詳細</small>
         </div>
 
+        ${
+          animals.length
+            ? ""
+            : `
+              <div class="efrPetEmpty">
+                <strong>ペットはいません</strong>
+                <span>探索中に野生動物を仲間にするとここへ追加されます。</span>
+              </div>
+            `
+        }
+
         <div class="efrPetCageGrid">
-          ${animals.map(animal=>{
-            const type=
-              petApi.PET_TYPES?.[animal.type] || {};
+          ${Array.from(
+            {length:cageMaxSlots},
+            (_,index)=>{
+              const animal=cagePets[index];
 
-            const selected=
-              (animal.skillBoard||[])
-                .filter(cell=>cell.selected)
-                .length;
+              if(!animal){
+                return `
+                  <div
+                    class="efrPetCageSlot isEmpty"
+                    data-cage-slot="${index}"
+                  >
+                    <span class="efrPetCageIndex">${index+1}</span>
+                    <span class="efrPetCageEmpty">＋</span>
+                  </div>
+                `;
+              }
 
-            return `
-              <article
-                class="efrPetCageCard ${
-                  equippedIds.has(animal.id)
-                    ? "equipped"
-                    : ""
-                }"
-                data-pet-id="${esc(animal.id)}"
-              >
-                <div class="efrPetCageIcon">
-                  ${
-                    petApi.petIconMarkup?.(
-                      animal,
-                      {size:48}
-                    ) || ""
-                  }
-                </div>
+              const type=
+                petApi.PET_TYPES?.[animal.type] || {};
 
-                <div class="efrPetCageMain">
-                  <strong>${esc(animal.name)}</strong>
-                  <span>
-                    ${esc(type.name||animal.type)}
-                    / Lv.${Number(animal.level||1)}
-                  </span>
-                  <small>
-                    サイズ ${Number(animal.size||1).toFixed(2)}
-                    / 取得 ${selected}/Lv.${Number(animal.level||1)}
-                  </small>
-                </div>
+              const selected=
+                (animal.skillBoard||[])
+                  .filter(cell=>cell.selected)
+                  .length;
 
-                <div class="efrPetCageState">
-                  ${
+              return `
+                <article
+                  class="efrPetCageCard ${
                     equippedIds.has(animal.id)
-                      ? "出撃中"
-                      : "待機"
-                  }
-                </div>
-              </article>
-            `;
-          }).join("")}
+                      ? "equipped"
+                      : ""
+                  } ${
+                    petCageSelPetId===animal.id
+                      ? "efrSelected"
+                      : ""
+                  }"
+                  data-pet-id="${esc(animal.id)}"
+                  data-cage-slot="${index}"
+                >
+                  <div class="efrPetCageIcon">
+                    ${
+                      petApi.petIconMarkup?.(
+                        animal,
+                        {size:48}
+                      ) || ""
+                    }
+                  </div>
+
+                  <div class="efrPetCageMain">
+                    <strong>${esc(animal.name)}</strong>
+                    <span>
+                      ${esc(type.name||animal.type)}
+                      / Lv.${Number(animal.level||1)}
+                    </span>
+                    <small>
+                      サイズ ${Number(animal.size||1).toFixed(2)}
+                      / 取得 ${selected}/Lv.${Number(animal.level||1)}
+                    </small>
+                  </div>
+
+                  <div class="efrPetCageState">
+                    ${
+                      equippedIds.has(animal.id)
+                        ? "出撃中"
+                        : "待機"
+                    }
+                  </div>
+                </article>
+              `;
+            }
+          ).join("")}
         </div>
       </div>
 
       <div class="hubSection hubInfoCard">
         <strong>ペットの管理</strong>
         <p>
-          ペットを長押しすると個体詳細を開けます。
+          ペットをタップで選んで空きマスをタップすると移動、
+          別のペットをタップすると入れ替えができます。
+          長押しすると個体詳細を開けます。
         </p>
       </div>
     `;
@@ -5840,7 +5956,7 @@
                     const amount=item?.kind==="ammo"||item?.kind==="material"
                       ? Math.max(1,Number(item.amount||1))
                       : 1;
-                    const sourceLabel=target.source==="pet"?" / ペットケージ":target.source==="key"?" / 永続鍵保管":"";
+                    const sourceLabel=target.source==="pet"?" / 動物ケージ":target.source==="key"?" / 永続鍵保管":"";
                     return `
                       <div class="hubRecipe">
                         ${window.EFRItemIcons?.markup?.(item,true)||""}

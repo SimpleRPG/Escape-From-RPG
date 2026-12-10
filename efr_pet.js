@@ -3686,7 +3686,71 @@
         downed,
         state
       );
+      return;
     }
+
+    // レンダラーが無い環境では同期フォールバックで描く
+    // （空白のままにしない）。
+    drawIconFallback(ctx,x,y,r,base);
+  }
+
+  // SVGマスターが無い・読めない時の同期フォールバック。
+  // ゆるい丸い身体に顔だけの、空白にならない最低限の絵。
+  function drawIconFallback(ctx,x,y,r,base){
+    if(!ctx||!(r>0))return;
+
+    const hex=String(base||"#e8a06a");
+    const m=/^#([0-9a-f]{6})$/i.exec(hex);
+    const rgb=m
+      ? [
+          parseInt(m[1].slice(0,2),16),
+          parseInt(m[1].slice(2,4),16),
+          parseInt(m[1].slice(4,6),16)
+        ]
+      : [232,160,106];
+
+    const mix=(c,t)=>Math.round(c+(255-c)*t);
+    const body=
+      `rgb(${mix(rgb[0],.55)},${mix(rgb[1],.55)},${mix(rgb[2],.55)})`;
+    const dark="rgba(74,52,38,.85)";
+
+    ctx.save();
+
+    // 丸い耳（身体の下に敷く）
+    ctx.fillStyle=body;
+    ctx.beginPath();
+    ctx.arc(x-r*.52,y-r*.62,r*.26,0,Math.PI*2);
+    ctx.arc(x+r*.52,y-r*.62,r*.26,0,Math.PI*2);
+    ctx.fill();
+
+    // 丸い身体
+    ctx.fillStyle=body;
+    ctx.beginPath();
+    ctx.arc(x,y,r*.92,0,Math.PI*2);
+    ctx.fill();
+
+    // 目
+    ctx.fillStyle=dark;
+    ctx.beginPath();
+    ctx.arc(x-r*.32,y-r*.08,r*.10,0,Math.PI*2);
+    ctx.arc(x+r*.32,y-r*.08,r*.10,0,Math.PI*2);
+    ctx.fill();
+
+    // ほっぺ
+    ctx.fillStyle="rgba(244,130,130,.55)";
+    ctx.beginPath();
+    ctx.arc(x-r*.55,y+r*.22,r*.12,0,Math.PI*2);
+    ctx.arc(x+r*.55,y+r*.22,r*.12,0,Math.PI*2);
+    ctx.fill();
+
+    // 口（小さな笑み）
+    ctx.strokeStyle=dark;
+    ctx.lineWidth=Math.max(1,r*.07);
+    ctx.beginPath();
+    ctx.arc(x,y+r*.18,r*.22,Math.PI*.15,Math.PI*.85);
+    ctx.stroke();
+
+    ctx.restore();
   }
 
   function petIconMarkup(animal,options={}){
@@ -3742,6 +3806,15 @@
     `;
   }
 
+  // 個体ではなく種族だけのアイコン（ケージ見出し用）。
+  // mountPetIcons が種族の見本として描く。
+  function petTypeIconMarkup(type,options={}){
+    return petIconMarkup(
+      {type:String(type||"hound")},
+      options
+    );
+  }
+
   function mountPetIcons(root){
     const scope=
       root &&
@@ -3759,13 +3832,31 @@
             canvas.dataset.petId||""
           );
 
-        const animal=
+        let animal=
           petId
             ? getAnimalById(petId)
             : null;
 
         if(!animal){
-          return;
+          // 個体が無い・種族だけのアイコンは見本として描く。
+          // 種族すら無ければ描くものが無いので飛ばす。
+          const type=
+            String(
+              canvas.dataset.petType||""
+            );
+
+          if(!type){
+            return;
+          }
+
+          animal={
+            id:"",
+            type,
+            name:
+              PET_TYPES[type]?.name ||
+              type,
+            size:1
+          };
         }
 
         const ctx=
@@ -4194,6 +4285,210 @@
     ) || null;
   }
 
+  // ケージに居るペット（装備中・持込中の個体を除く）。
+  // 並び順がそのままケージの固定スロット順になる。
+  function cageAnimals(){
+    const g=G();
+
+    if(!g?.save){
+      return [];
+    }
+
+    const animals=ensure();
+
+    const equippedPetIds=new Set(
+      equippedAnimals()
+        .map(({animal})=>String(animal?.id||""))
+    );
+
+    const carriedPetIds=new Set(
+      (g.player?.loot||[])
+        .filter(item=>item?.kind==="pet" && item.petId)
+        .map(item=>String(item.petId))
+    );
+
+    return animals.filter(animal=>{
+      const id=String(animal?.id||"");
+
+      return Boolean(id) &&
+        !equippedPetIds.has(id) &&
+        !carriedPetIds.has(id);
+    });
+  }
+
+  // ケージの並び替えを save.animals へ書き戻す。
+  // 装備中・持込中の個体は元の位置に残し、ケージに居る個体だけを
+  // 新しい並び順へ置き換える。
+  // （ensure() は呼ぶたびに g.save.animals を張り替えるため、
+  // 生配列はケージ集合の確定後に読み直す。）
+  function writeCageOrder(nextCage){
+    const g=G();
+
+    if(!g?.save){
+      return;
+    }
+
+    const cageIds=new Set(
+      cageAnimals()
+        .map(animal=>String(animal?.id||""))
+    );
+
+    const animals=g.save.animals;
+
+    if(!Array.isArray(animals)){
+      return;
+    }
+
+    let index=0;
+
+    for(let i=0;i<animals.length;i++){
+      if(
+        cageIds.has(
+          String(animals[i]?.id||"")
+        )
+      ){
+        animals[i]=nextCage[index++]||animals[i];
+      }
+    }
+
+    g.persist?.();
+  }
+
+  // ケージ内のペットを指定スロットへ動かす。
+  // スロット番号はケージの並び順（0起点）で、範囲外は末尾扱い。
+  function moveAnimalToCageSlot(petId,slotIndex){
+    const cage=cageAnimals();
+
+    const from=cage.findIndex(
+      animal=>
+        String(animal?.id||"")===
+        String(petId||"")
+    );
+
+    if(from<0){
+      return false;
+    }
+
+    const target=Math.max(
+      0,
+      Math.min(
+        cage.length-1,
+        Math.floor(Number(slotIndex))
+      )
+    );
+
+    if(
+      !Number.isInteger(target) ||
+      target===from
+    ){
+      return false;
+    }
+
+    const [pet]=cage.splice(from,1);
+    cage.splice(target,0,pet);
+
+    writeCageOrder(cage);
+
+    return true;
+  }
+
+  // ケージ内のペット2匹の位置を入れ替える。
+  function swapCageAnimals(petIdA,petIdB){
+    const cage=cageAnimals();
+
+    const a=cage.findIndex(
+      animal=>
+        String(animal?.id||"")===
+        String(petIdA||"")
+    );
+
+    const b=cage.findIndex(
+      animal=>
+        String(animal?.id||"")===
+        String(petIdB||"")
+    );
+
+    if(a<0||b<0||a===b){
+      return false;
+    }
+
+    const tmp=cage[a];
+    cage[a]=cage[b];
+    cage[b]=tmp;
+
+    writeCageOrder(cage);
+
+    return true;
+  }
+
+  // ペットを save.animals 全体の中で指定位置へ動かす
+  // （ハブの動物ケージ用。装備中・持込中の個体も含む並び順）。
+  function moveAnimalToSlot(petId,slotIndex){
+    const animals=ensure();
+
+    const from=animals.findIndex(
+      animal=>
+        String(animal?.id||"")===
+        String(petId||"")
+    );
+
+    if(from<0){
+      return false;
+    }
+
+    const target=Math.max(
+      0,
+      Math.min(
+        animals.length-1,
+        Math.floor(Number(slotIndex))
+      )
+    );
+
+    if(
+      !Number.isInteger(target) ||
+      target===from
+    ){
+      return false;
+    }
+
+    const [pet]=animals.splice(from,1);
+    animals.splice(target,0,pet);
+
+    G()?.persist?.();
+
+    return true;
+  }
+
+  // save.animals 全体の中でペット2匹の位置を入れ替える
+  // （ハブの動物ケージ用）。
+  function swapAnimals(petIdA,petIdB){
+    const animals=ensure();
+
+    const a=animals.findIndex(
+      animal=>
+        String(animal?.id||"")===
+        String(petIdA||"")
+    );
+
+    const b=animals.findIndex(
+      animal=>
+        String(animal?.id||"")===
+        String(petIdB||"")
+    );
+
+    if(a<0||b<0||a===b){
+      return false;
+    }
+
+    const tmp=animals[a];
+    animals[a]=animals[b];
+    animals[b]=tmp;
+
+    G()?.persist?.();
+
+    return true;
+  }
+
   function init(){
     ensure();
     ensureHud();
@@ -4277,7 +4572,14 @@
     getAnimals,
     getMagicTargets,
     getAnimalById,
+    cageAnimals,
+    moveAnimalToCageSlot,
+    swapCageAnimals,
+    moveAnimalToSlot,
+    swapAnimals,
     petIconMarkup,
+    petTypeIconMarkup,
+    drawIconFallback,
     mountPetIcons,
     equippedAnimals,
     healEquippedPets,

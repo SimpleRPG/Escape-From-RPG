@@ -1040,10 +1040,10 @@
         kind: "list",
         elements: () => [
           ...document.querySelectorAll(
-            "#loadoutPetCage .efrPetCageCard"
+            "#loadoutPetCage .efrPetCageSlot"
           )
         ],
-        keyOf: el => el.dataset.petId
+        keyOf: el => el.dataset.cageSlot
       }
     ];
   }
@@ -1360,7 +1360,53 @@
   // 規則込み）をそのまま使う。収まるマスが無ければ自動転送は
   // しない（×の手動配置に任せる）。
   function loadoutTransferAction(focus) {
+    // ケージのペット→持込: 焦点のマスがペット入りなら
+    // 選択してから持込の空き2×2へタップする。
+    if (focus.panel.key === "cage") {
+      const slotEl = focus.el;
+      if (!slotEl) return;
+      const petId = String(slotEl.dataset?.petId || "");
+      if (!petId) return;
+      const carryPanel = loadoutPanels().find(p => p.key === "carry");
+      const carryScan = carryPanel && scanCellGrid(carryPanel.container());
+      if (!carryScan) return;
+      const fit = firstFitCell(
+        carryScan.items,
+        carryScan.cols,
+        carryScan.rows,
+        carryScan.capacity,
+        2,
+        2
+      );
+      if (!fit) return;
+      if (!slotEl.classList.contains("efrSelected")) {
+        tapElement(slotEl);
+      }
+      tapElement(carryScan.cellMap.get(fit.x + "," + fit.y));
+      return;
+    }
+
     if (!focus.item) return;
+
+    // 持込のペット参照→ケージ: 空きマスへタップする
+    // （倉庫へは行かせない）。
+    if (focus.panel.key === "carry") {
+      const obj = loadoutItemObject(focus);
+      if (obj?.kind === "pet") {
+        const emptySlots = [
+          ...document.querySelectorAll(
+            "#loadoutPetCage .efrPetCageSlot.isEmpty"
+          )
+        ];
+        if (!emptySlots.length) return;
+        if (!focus.item.el.classList.contains("efrSelected")) {
+          tapElement(focus.item.el);
+        }
+        tapElement(emptySlots[0]);
+        return;
+      }
+    }
+
     const destKey =
       focus.panel.key === "carry"
         ? "stash"

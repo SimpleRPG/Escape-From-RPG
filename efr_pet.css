@@ -216,6 +216,42 @@
   text-align:right;
 }
 
+/* ケージ見出しの描いたアイコン（2026-12-10） */
+.efrPetCageTitle{
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+
+.efrPetCageTitleIcon{
+  display:inline-flex;
+  flex:0 0 auto;
+  align-items:center;
+  justify-content:center;
+  vertical-align:middle;
+}
+
+.efrPetCageTitleIcon .efrPetIcon{
+  width:36px;
+  height:36px;
+}
+
+.efrPetCageTitle h3{
+  margin:0;
+}
+
+.efrPetCageTitle p{
+  margin:4px 0 0;
+  opacity:.72;
+}
+
+/* 空きマスの「＋」 */
+.efrPetCageEmpty{
+  font-size:20px;
+  line-height:1;
+  opacity:.8;
+}
+
 .efrPetCageGrid{
   display:grid;
   grid-template-columns:

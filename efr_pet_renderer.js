@@ -109,6 +109,14 @@
           cache.delete(key);
         }
       }
+
+      /*
+       * ロード前に mountPetIcons が走ったアイコンは影だけの
+       * 空白になっているため、読み込み完了で描き直す。
+       */
+      if(window.EFRPet){
+        window.EFRPet.mountPetIcons?.(document);
+      }
     };
 
     image.onerror=()=>{
@@ -8469,6 +8477,31 @@
     }
 
     if(!svgReady){
+      // SVGが読めなかった種族は同期フォールバックで描き、
+      // 影だけの空白にしない。読み込み中の場合は onload 側の
+      // 再マウントで後から描き直される。
+      if(svgMaster?.state==="failed"){
+        if(
+          window.EFRPet &&
+          typeof window.EFRPet.drawIconFallback==="function"
+        ){
+          window.EFRPet.drawIconFallback(
+            ctx,
+            0,
+            0,
+            r,
+            base
+          );
+        }else{
+          ctx.fillStyle=base||"#e8a06a";
+          ctx.globalAlpha=.55;
+          ctx.beginPath();
+          ctx.arc(0,0,r*.92,0,Math.PI*2);
+          ctx.fill();
+          ctx.globalAlpha=1;
+        }
+      }
+
       ctx.restore();
       return;
     }

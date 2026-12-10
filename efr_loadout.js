@@ -596,6 +596,13 @@
       }
     }
 
+    // ケージからは持込へだけ出せる（倉庫へは出せない）。
+    if(sel.surface==="cage"){
+      actions.push(
+        `<button type="button" data-detail-action="toCarry">持込へ</button>`
+      );
+    }
+
     if(
       sel.surface==="stash" ||
       sel.surface==="carry"
@@ -807,7 +814,7 @@
             <div id="loadoutCases" class="loadoutCases"></div>
 
             <div class="loadoutWarehousePets">
-              <h3>🐾 ペットケージ</h3>
+              <h3><span class="efrPetCageTitleIcon"></span>動物ケージ</h3>
               <div id="loadoutPetCage" class="efrPetCage"></div>
             </div>
           </div>
@@ -1335,8 +1342,9 @@
           : "carry";
 
       /*
-       * ペットケージは物理グリッドではないため、
-       * ケージからはプレイヤーインベントリへだけ移動する。
+       * ケージの選択中ペットを持込グリッドへ置く。
+       * ケージ→持込だけができ、倉庫へは置けない
+       * （持込のペット参照はケージへ戻す・装備する専用）。
        */
       if(sel.surface==="cage"){
         if(destination!=="carry"){
@@ -1695,6 +1703,80 @@
       render();
 
       return true;
+    };
+
+    // ケージ内のペットを指定スロットへ動かす（空きマスへの移動）。
+    const moveCagePetToSlot=(petId,slotIndex)=>{
+      if(
+        !window.EFRPet?.moveAnimalToCageSlot?.(
+          petId,
+          slotIndex
+        )
+      ){
+        return false;
+      }
+
+      save();
+      selSet(null);
+      render();
+
+      return true;
+    };
+
+    // ケージ内のペット2匹の位置を入れ替える。
+    const swapCagePets=(petIdA,petIdB)=>{
+      if(
+        !window.EFRPet?.swapCageAnimals?.(
+          petIdA,
+          petIdB
+        )
+      ){
+        return false;
+      }
+
+      save();
+      selSet(null);
+      render();
+
+      return true;
+    };
+
+    // ケージのマスへのドロップ: ケージ同士は入れ替え／移動、
+    // 持込のペット参照はケージへ戻す。
+    const handleCageSlotDrop=(source,slotIndex,targetEl)=>{
+      if(!Number.isInteger(slotIndex)){
+        return false;
+      }
+
+      if(source?.surface==="cage"){
+        const targetPetId=
+          String(targetEl?.dataset?.petId||"");
+
+        if(
+          targetPetId &&
+          targetPetId!==source.petId
+        ){
+          return swapCagePets(
+            source.petId,
+            targetPetId
+          );
+        }
+
+        return moveCagePetToSlot(
+          source.petId,
+          slotIndex
+        );
+      }
+
+      if(
+        source?.surface==="carry" &&
+        source.item?.kind==="pet" &&
+        source.item.petId
+      ){
+        return returnPetSelectionToCage();
+      }
+
+      return false;
     };
 
     // 詳細バーの「詳細」: 長押し詳細と同じモーダルを開く。
@@ -2071,10 +2153,28 @@
 
       if(
         cageSlot &&
-        !cageSlot.classList.contains("efrPetCageCard") &&
-        selGet()?.surface==="carry"
+        !cageSlot.classList.contains("efrPetCageCard")
       ){
-        returnPetSelectionToCage();
+        const slotIndex=
+          Number(cageSlot.dataset.cageSlot);
+
+        // 空きマスへのタップ: 持込のペット参照はケージへ戻し、
+        // ケージの選択中ペットはそのマスへ動かす。
+        if(selGet()?.surface==="carry"){
+          returnPetSelectionToCage();
+          return;
+        }
+
+        if(
+          selGet()?.surface==="cage" &&
+          Number.isInteger(slotIndex)
+        ){
+          moveCagePetToSlot(
+            selGet().petId,
+            slotIndex
+          );
+        }
+
         return;
       }
 
@@ -2088,6 +2188,36 @@
           String(cageCard.dataset.petId||"");
 
         if(!petId)return;
+
+        const sel=selGet();
+
+        // ケージの選択中ペットを別のカードへタップしたら
+        // 2匹の位置を入れ替える。同じカードなら選択解除。
+        if(
+          sel?.surface==="cage" &&
+          sel.petId &&
+          sel.petId!==petId
+        ){
+          swapCagePets(sel.petId,petId);
+          return;
+        }
+
+        if(
+          sel?.surface==="cage" &&
+          sel.petId===petId
+        ){
+          selSet(null);
+
+          document
+            .querySelectorAll(
+              ".efrPetCageCard"
+            )
+            .forEach(el=>{
+              el.classList.remove("efrSelected");
+            });
+
+          return;
+        }
 
         const animal=
           (G().save.animals||[])
@@ -2734,6 +2864,19 @@
             return {element:cell,cell};
           }
 
+          // ケージのマスも落とし先にする（入れ替え／移動／戻す）。
+          const cageSlotEl=
+            el.closest(".efrPetCageSlot");
+
+          if(cageSlotEl && panel.contains(cageSlotEl)){
+            return {
+              element:cageSlotEl,
+              cageSlot:Number(
+                cageSlotEl.dataset.cageSlot
+              )
+            };
+          }
+
           const slotEl=el.closest(".loadoutSlot");
 
           if(
@@ -2806,6 +2949,15 @@
             if(target.cell){
               handleCaseTransfer(target.cell);
             }
+            return;
+          }
+
+          if(Number.isInteger(target.cageSlot)){
+            handleCageSlotDrop(
+              source,
+              target.cageSlot,
+              target.element
+            );
             return;
           }
 
@@ -4232,6 +4384,9 @@
         .map(item=>String(item.petId))
     );
 
+    const cageMaxSlots=
+      window.EFRPet?.MAX_ANIMALS || 20;
+
     const cagePets=
       animals
         .filter(animal=>{
@@ -4240,45 +4395,90 @@
             !equippedPetIds.has(id) &&
             !carriedPetIds.has(id);
         })
-        .slice(0,20);
+        .slice(0,cageMaxSlots);
 
     const cage=document.getElementById("loadoutPetCage");
 
     if(cage){
       // The cage belongs to the trainer's loadout only (Kiria,
-      // 2026-11-26): other classes never see it, and empty slots are
-      // not rendered — only the animals actually present.
+      // 2026-11-26): other classes never see it.
+      // ケージは MAX_ANIMALS 分の固定スロットを持つ本物のグリッドで、
+      // 空きマスも表示する。スロット番号がそのままケージの並び順。
       const isTrainer=G().save.player?.classId==="trainer";
       const cageBox=cage.closest(".loadoutWarehousePets");
       if(cageBox)cageBox.style.display=isTrainer?"":"none";
       cage.innerHTML=!isTrainer
         ? ""
-        : cagePets.map((pet,index)=>{
+        : Array.from(
+            {length:cageMaxSlots},
+            (_,index)=>{
+              const pet=cagePets[index];
 
-          return `
-            <div
-              class="efrPetCageSlot efrPetCageCard"
-              data-pet-id="${String(pet.id)}"
-            >
-              <span class="efrPetCageIndex">${index+1}</span>
-              <div class="efrPetCageIcon">
-                ${
-                  window.EFRPet?.petIconMarkup?.(
-                    pet,
-                    {size:48}
-                  ) || ""
-                }
-              </div>
-              <strong>${name(pet)}</strong>
-              <small>
-                Lv.${Number(pet.level||1)}
-                / ${escPetTypeName(pet.type)}
-              </small>
-              <em>長押しで詳細</em>
-            </div>
-          `;
-        }).join("") ||
-        `<div class="loadoutMeta">動物はいません</div>`;
+              if(!pet){
+                return `
+                  <div
+                    class="efrPetCageSlot isEmpty"
+                    data-cage-slot="${index}"
+                  >
+                    <span class="efrPetCageIndex">${index+1}</span>
+                    <span class="efrPetCageEmpty">${
+                      cagePets.length===0 && index===0
+                        ? "動物はいません"
+                        : "＋"
+                    }</span>
+                  </div>
+                `;
+              }
+
+              return `
+                <div
+                  class="efrPetCageSlot efrPetCageCard"
+                  data-pet-id="${String(pet.id)}"
+                  data-cage-slot="${index}"
+                >
+                  <span class="efrPetCageIndex">${index+1}</span>
+                  <div class="efrPetCageIcon">
+                    ${
+                      window.EFRPet?.petIconMarkup?.(
+                        pet,
+                        {size:48}
+                      ) || ""
+                    }
+                  </div>
+                  <strong>${name(pet)}</strong>
+                  <small>
+                    Lv.${Number(pet.level||1)}
+                    / ${escPetTypeName(pet.type)}
+                  </small>
+                  <em>長押しで詳細</em>
+                </div>
+              `;
+            }
+          ).join("");
+    }
+
+    // ケージ見出しへ描いたアイコンを一度だけ差し込む。
+    // ensure() 時点では EFRPet がまだ無いため render() で行う。
+    const cageTitleIcon=
+      document.querySelector(
+        ".loadoutWarehousePets .efrPetCageTitleIcon"
+      );
+
+    if(
+      cageTitleIcon &&
+      !cageTitleIcon.querySelector(
+        "[data-efr-pet-icon]"
+      )
+    ){
+      const titleMarkup=
+        window.EFRPet?.petTypeIconMarkup?.(
+          "hound",
+          {size:36}
+        );
+
+      if(titleMarkup){
+        cageTitleIcon.innerHTML=titleMarkup;
+      }
     }
 
     document.getElementById("loadoutMeta").textContent=
@@ -4840,7 +5040,7 @@ function open(){
     });
     reg({
       id:"cage",
-      kind:"list",
+      kind:"grid",
       items:()=>cageAnimals()
     });
   }
