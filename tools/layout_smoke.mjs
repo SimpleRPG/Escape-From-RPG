@@ -190,8 +190,8 @@ function extractTrees() {
       const html = m[1].replace(/\$\{[^}]*\}/g, "");
       const roots = parseHtml(html, f);
       // 直前に定義されたパネル祖先へ結び付ける
-      const w = wrappers.filter(x => x.at < m.index).pop();
-      if (w) for (const r of roots) { r.parent = w; w.children.push(r); }
+      const w = wrappers.filter(x => x.at < m.index && !x._filled).pop();
+      if (w) { w._filled = true; for (const r of roots) { r.parent = w; w.children.push(r); } }
       else trees.push(...roots);
     }
     trees.push(...wrappers);
@@ -210,10 +210,26 @@ for (const f of cssFiles) for (const r of parseCss(read(f))) {
   if (!parts) { skippedSelectors++; continue; }
   rules.push({ ...r, parts, spec: specificity(parts) });
 }
+const FORCE_SHOW = new Set();
+let EXPANDED_STATE = false; // details展開状態 // ボタン押下で表示される窓は display:none でも表示状態で評価
+const ruleIndex = new Map();
+for (const r of rules) {
+  const last = r.parts[r.parts.length - 1];
+  const keys = last.ids.map(i => "#" + i)
+    .concat(last.classes.map(c => "." + c));
+  if (!keys.length) keys.push(last.tag || "*");
+  for (const k of keys) {
+    if (!ruleIndex.has(k)) ruleIndex.set(k, []);
+    ruleIndex.get(k).push(r);
+  }
+}
 function styleOf(el, width = null) {
   if (width === null && el._style) return el._style;
   if (width !== null) { el._simStyles ??= new Map(); if (el._simStyles.has(width)) return el._simStyles.get(width); }
-  const matched = rules.filter(r => matchSelector(el, r.parts) &&
+  const cand = new Set();
+  for (const k of [el.id && "#" + el.id, ...el.classes.map(c => "." + c), el.tag, "*"])
+    if (k && ruleIndex.has(k)) for (const r of ruleIndex.get(k)) cand.add(r);
+  const matched = [...cand].filter(r => matchSelector(el, r.parts) &&
     (width === null || !r.media ||
       ((r.media.max === null || width <= r.media.max) && (r.media.min === null || width >= r.media.min))));
   matched.sort((a, b) =>
@@ -380,6 +396,7 @@ const px = (val, ctx, fs = 16, pctBase = null) => {
   if (val === undefined || val === null) return null;
   val = String(val).trim();
   if (val.startsWith("calc(") && val.endsWith(")")) {
+    val = val.replace(/env\([^)]*\)/g, "0px");
     if (/var\(|[*\/]/.test(val)) return null;
     const terms = val.slice(5, -1).match(/[+-]?[^+-]+/g) || [];
     let sum = 0;
@@ -432,7 +449,7 @@ const fake = (tag, classes, text = "", children = []) => {
   children.forEach(c => c.parent = el);
   return el;
 };
-function syntheticChildren(el) {
+function syntheticChildren(el, ctx = null) {
   if (el.children.length || el.text) return null;
   const key = el.id + " " + el.classes.join(" ");
   if (/loadoutPresets/.test(key))
@@ -451,18 +468,31 @@ function syntheticChildren(el) {
   if (/loadoutTotals/.test(key))
     return ["装備重量 0.0kg", "武器1 攻 —", "武器2 攻 —"].map(t => fake("span", [], t));
   if (/loadoutMeta/.test(key)) return [fake("span", [], "重量 0.0 / 20.0 kg　今日の世界：ボスの日")];
+  if (/raidInventoryStatus/.test(key))
+    return [fake("div", ["raidStatusChips"], "", ["Lv 12", "職業 斥候", "仮クレジット 1200"].map(t => fake("span", ["raidStatusChip"], t))),
+      ...["HP 80/100", "MP 30/40", "重量 12.0kg", "攻撃 45"].map(t => fake("div", ["raidStatusCell"], t))];
+  if (/Tabs|TabGroup|ModeSwitch|CategorySwitch/.test(key))
+    return ["拠点", "店", "市場", "工房", "状態", "倉庫"].map(t => fake("button", [], t));
+  if (ctx && styleOf(el, ctx.vw)["display"] === "grid")
+    return Array.from({ length: 8 }, (_, i) => fake("div", [], `項目${i + 1}`));
+  if (/List|Grid|Rows|Items|Cards|Shop|Market|Craft|Inventory|Stash|Body|Content|Sections|Slots|Menu|Options|Recipes|Facilities/.test(key))
+    return Array.from({ length: 6 }, (_, i) => fake("div", [], "", [
+      fake("span", [], `項目サンプル${i + 1} 説明テキスト`),
+      fake("small", [], "x3 / 価格 120"),
+      fake("button", [], "選択"),
+    ]));
   if (/efrWishlistPreview|loadoutWishlistContent/.test(key))
     return [fake("div", [], "欲しいものリストの素材進捗サンプル"), fake("div", [], "鉄 x12 / 20")];
   return null;
 }
 function minContentWidth(el, ctx, parentFs) {
   const st = styleOf(el, ctx.vw);
-  if (st["display"] === "none" || el.hiddenAttr) return 0;
+  if (!FORCE_SHOW.has(el) && (st["display"] === "none" || el.hiddenAttr)) return 0;
   const fs = fontSizeOf(el, st, parentFs, ctx);
   const pad = sides(st, "padding", ctx, fs, ctx.vw);
   const basis = px(st["flex-basis"], ctx, fs, ctx.vw);
   const w = px(st["width"], ctx, fs, ctx.vw);
-  const kids = el.children.length ? el.children : (syntheticChildren(el) || []);
+  const kids = el.children.length ? el.children : (syntheticChildren(el, ctx) || []);
   const kidW = kids.map(k => minContentWidth(k, ctx, fs));
   const gap = px(st["gap"]?.split(/\s+/)[0], ctx, fs, ctx.vw) ?? 0;
   let content = textWidth(el.text, fs, ctx.wf);
@@ -474,7 +504,7 @@ function minContentWidth(el, ctx, parentFs) {
 }
 function estimateHeight(el, availW, ctx, parentFs) {
   const st = styleOf(el, ctx.vw);
-  if (st["display"] === "none" || el.hiddenAttr) return 0;
+  if (!FORCE_SHOW.has(el) && (st["display"] === "none" || el.hiddenAttr)) return 0;
   const fs = fontSizeOf(el, st, parentFs, ctx);
   const pad = sides(st, "padding", ctx, fs, availW);
   const borderY = st["border"] && !/^0|none/.test(st["border"]) ? 2 : 0;
@@ -489,8 +519,10 @@ function estimateHeight(el, availW, ctx, parentFs) {
     ? (px(st["line-height"], ctx, fs, fs) ?? parseFloat(st["line-height"]) * fs)
     : 1.4 * fs;
   let content = el.text ? textLines(el.text, innerW, fs, ctx.wf) * lh : 0;
-  const kids = (el.children.length ? el.children : (syntheticChildren(el) || []))
-    .filter(k => styleOf(k, ctx.vw)["display"] !== "none" && !k.hiddenAttr);
+  const kids = (el.children.length ? el.children : (syntheticChildren(el, ctx) || []))
+    .filter(k => styleOf(k, ctx.vw)["display"] !== "none" && !k.hiddenAttr &&
+      !["absolute", "fixed"].includes(styleOf(k, ctx.vw)["position"]) &&
+      !(el.tag === "details" && !EXPANDED_STATE && k.tag !== "summary"));
   const gap = px(st["gap"]?.split(/\s+/).pop(), ctx, fs, innerW) ?? 0;
   const kidH = (k, kw) => {
     const ks = styleOf(k, ctx.vw);
@@ -649,6 +681,181 @@ check(`width/font simulation: no crushed primary section (${simWindows.length} w
   simFailures.length === 0,
   simFailures.slice(0, 4).join(" | ") +
   (simFailures.length > 4 ? ` | ... ${simFailures.length} combos crushed` : ""));
+
+
+/* ---------- 6. 全画面・全窓・全パネル シミュレーション ----------
+ * きりあ指示（2026-12-11）: モーダル中心ではなく全部やる。
+ * 候補 = クラス/id が Window|Modal|Dialog|Panel|Overlay|Backdrop|Sheet|
+ * Drawer|Popup|Screen に一致する要素、position:fixed の要素、
+ * 縦flex＋vh制約の窓。ボタン押下で出る窓は hidden/display:none でも
+ * 表示状態（FORCE_SHOW）で評価する。状態は既定／展開（collapsed・hidden
+ * 除去＋active/open付与）の2状態 × 108組み合わせ = 216通り/窓。
+ * 判定: 窓自体がスクロール可能なら到達可能。overflow:hidden 等で
+ * スクロール不可かつ、内部スクロール子が吸収しきれない超過が残る場合は
+ * 中身・ボタンが到達不能として FAIL。主要セクション（見出し付き）が
+ * 60px未満に潰れる場合も FAIL。高さ制約が無く固定でもないパネルは
+ * ページ／親スクロールで到達可能として構造検証のみ（件数を明示）。
+ */
+const WINDOW_RE = /(Window|Modal|Dialog|Panel|Overlay|Backdrop|Sheet|Drawer|Popup|Screen)/;
+const candMap = new Map();
+for (const el of all) {
+  const st = styleOf(el);
+  const named = WINDOW_RE.test(el.id) || el.classes.some(c => WINDOW_RE.test(c));
+  const fixed = st["position"] === "fixed";
+  const flexVh = st["display"] === "flex" && st["flex-direction"] === "column" &&
+    /vh|dvh/.test(st["max-height"] || st["height"] || "");
+  if (!named && !fixed && !flexVh) continue;
+  const key = label(el) + "|" + el.source;
+  const prev = candMap.get(key);
+  if (!prev || descendants(el).length > descendants(prev).length) candMap.set(key, el);
+}
+const candidates = [...candMap.values()];
+function simulateGeneric(win, ctx) {
+  const st = styleOf(win, ctx.vw);
+  const fs = 16 * ctx.fontScale;
+  const pad = sides(st, "padding", ctx, fs, ctx.vw);
+  const parentPad = win.parent
+    ? sides(styleOf(win.parent, ctx.vw), "padding", ctx, 16, ctx.vw) : { l: 0, r: 0 };
+  let winW = px(st["width"], ctx, fs, ctx.vw) ?? (ctx.vw - parentPad.l - parentPad.r);
+  const maxW = px(st["max-width"], ctx, fs, ctx.vw);
+  if (maxW !== null) winW = Math.min(winW, maxW);
+  winW = Math.min(winW, ctx.vw);
+  const innerW = Math.max(10, winW - pad.l - pad.r - (st["border"] ? 2 : 0));
+  let bound = px(st["max-height"], ctx, fs, ctx.vh) ?? px(st["height"], ctx, fs, ctx.vh);
+  if (bound === null && (st["position"] === "fixed" || st["inset"] !== undefined))
+    bound = ctx.vh;
+  if (bound === null) return null; // 制約なし: 親/ページスクロールで到達可能
+  if (["auto", "scroll"].includes(overflowY(st))) return { bound, unreachable: 0, crushed: [] };
+  const kids = (win.children.length ? win.children : (syntheticChildren(win, ctx) || []))
+    .filter(k => (FORCE_SHOW.has(k) ||
+      (styleOf(k, ctx.vw)["display"] !== "none" && !k.hiddenAttr)) &&
+      !["absolute", "fixed"].includes(styleOf(k, ctx.vw)["position"]));
+  const gap = (st["display"] === "flex" || st["display"] === "grid")
+    ? (px(st["gap"]?.split(/\s+/).pop(), ctx, fs, innerW) ?? 0) : 0;
+  const isRow = (st["display"] === "flex" && st["flex-direction"] !== "column") ||
+    st["display"] === "grid";
+  const items = kids.map(k => {
+    const ks = styleOf(k, ctx.vw);
+    const mar = sides(ks, "margin", ctx, fs, innerW);
+    const natural = estimateHeight(k, innerW, ctx, fs) + mar.t + mar.b;
+    const scrollChild = ["auto", "scroll"].includes(overflowY(ks));
+    const shrinkable = scrollChild &&
+      (ks["min-height"] === "0" || ks["min-height"] === "0px" ||
+       flexShrink(ks) >= 1 && st["display"] === "flex");
+    const floor = px(ks["min-height"], ctx, fs, ctx.vh) ?? 0;
+    return { el: k, natural, shrinkable, floor,
+             headings: descendants(k).filter(e => e.tag === "h3").length,
+             buttons: descendants(k).filter(e => e.tag === "button").length +
+               (k.tag === "button" ? 1 : 0) };
+  });
+  const textH = win.text ? textLines(win.text, innerW, fs, ctx.wf) * 1.4 * fs : 0;
+  const contentH = isRow
+    ? Math.max(0, ...items.map(i => i.natural))
+    : items.reduce((a, i) => a + i.natural, 0) + gap * Math.max(0, items.length - 1);
+  const total = pad.t + pad.b + textH + contentH;
+  let deficit = Math.max(0, total - bound);
+  const crushed = [];
+  if (!isRow && deficit > 0) {
+    for (const i of items) {
+      if (deficit <= 0) break;
+      if (!i.shrinkable) continue;
+      const absorb = Math.min(deficit, Math.max(0, i.natural - i.floor));
+      const allocated = i.natural - absorb;
+      deficit -= absorb;
+      if ((i.headings >= 1 || i.buttons >= 3) && allocated < 60 && i.natural >= 120)
+        crushed.push({ label: label(i.el), natural: Math.round(i.natural),
+                       allocated: Math.round(allocated) });
+    }
+  }
+  return { bound: Math.round(bound), total: Math.round(total),
+           unreachable: Math.round(deficit), crushed,
+           buttons: items.reduce((a, i) => a + i.buttons, 0),
+           items: items.map(i => `${label(i.el)}=${Math.round(i.natural)}${i.shrinkable?"(scroll)":""}`) };
+}
+let genCombos = 0, genBounded = 0;
+const genFailures = [], genUnbounded = [], genEmpty = [];
+for (const win of candidates) {
+  const hasContent = descendants(win).length > 0 || win.text || syntheticChildren(win);
+  if (!hasContent) { genEmpty.push(`${label(win)} (${win.source})`); continue; }
+  let boundedHere = false;
+  for (const state of ["default", "expanded"]) {
+    EXPANDED_STATE = state === "expanded";
+    const touched = [];
+    if (win.classes.some(c => /hidden/i.test(c))) {
+      touched.push([win, win.classes]);
+      win.classes = win.classes.filter(c => !/hidden/i.test(c));
+      all.forEach(e => { delete e._style; e._simStyles?.clear(); });
+    }
+    if (state === "expanded") {
+      for (const e of [win, ...descendants(win)]) {
+        const before = e.classes;
+        const after = before.filter(c => !/collapsed|hidden/i.test(c));
+        if (after.length !== before.length) { touched.push([e, before]); e.classes = after; }
+      }
+      if (!win.classes.includes("active")) { touched.push([win, win.classes]); win.classes = [...win.classes, "active", "open"]; }
+      all.forEach(e => { delete e._style; e._simStyles?.clear(); });
+    }
+    FORCE_SHOW.add(win);
+    for (const [vpName, vw, vh] of VIEWPORTS)
+      for (const fontScale of FONT_SCALES)
+        for (const wf of WIDTH_FACTORS) {
+          genCombos++;
+          const r = simulateGeneric(win, { vw, vh, fontScale, wf });
+          if (r === null) continue;
+          boundedHere = true;
+          if (process.env.LAYOUT_SIM_DEBUG && vpName === "galaxy-s25" && fontScale === 1 && wf === 1)
+            console.log(`[sim-all] ${label(win)} (${win.source}) [${state}] total=${r.total ?? "-"} bound=${r.bound} unreachable=${r.unreachable} items=${(r.items||[]).join(" ")}`);
+          if (r.unreachable > 8 || r.crushed.length)
+            genFailures.push(`${label(win)} (${win.source}) [${state}] ${vpName} ${vw}x${vh} ` +
+              `font x${fontScale} charW x${wf}: content ${r.total}px > bound ${r.bound}px, ` +
+              `unreachable ${r.unreachable}px (${r.buttons} buttons in window)` +
+              (r.crushed.length ? ", crushed " + r.crushed.map(c =>
+                `${c.label} ${c.natural}px->${c.allocated}px`).join(", ") : ""));
+        }
+    FORCE_SHOW.delete(win);
+    EXPANDED_STATE = false;
+    for (const [e, before] of touched) e.classes = before;
+    if (touched.length) all.forEach(e => { delete e._style; e._simStyles?.clear(); });
+  }
+  if (boundedHere) genBounded++;
+  else genUnbounded.push(`${label(win)} (${win.source})`);
+}
+if (process.env.LAYOUT_SIM_DEBUG) {
+  console.log(`[sim-all] candidates=${candidates.length} bounded=${genBounded} ` +
+    `unbounded(parent/page scroll)=${genUnbounded.length} empty-template=${genEmpty.length}`);
+  console.log("[sim-all] unbounded:", genUnbounded.join(", "));
+  console.log("[sim-all] empty:", genEmpty.join(", "));
+}
+check(`all-window simulation: no unreachable/crushed content (${candidates.length} windows/panels, ` +
+  `${genBounded} height-bounded x 216 combos = ${genCombos} evaluated, ` +
+  `${genUnbounded.length} unbounded via parent/page scroll, ${genEmpty.length} empty templates)`,
+  genFailures.length === 0,
+  [...new Set(genFailures.map(f => f.split(" [")[0]))].slice(0, 6).join(" | ") +
+  (genFailures.length ? ` || first: ${genFailures[0]} | ${genFailures.length} combos failing` : ""));
+
+
+/* 固定モーダル直下の窓は max-height＋スクロール必須（無いと長い中身が
+ * 小画面で到達不能になる。KeyDetail/Confirm/Resume が該当していた） */
+const unboundedModalWindows = [];
+for (const win of candidates) {
+  if (styleOf(win)["position"] !== "fixed") continue;
+  for (const kid of win.children) {
+    if (!kid.classes.some(c => /(Window|Dialog)$/.test(c))) continue;
+    const ks = styleOf(kid);
+    const hasBound = (ks["max-height"] && ks["max-height"] !== "none") ||
+      (ks["height"] && ks["height"] !== "auto");
+    // 窓自体がスクロールしなくても、内部スクロール領域があれば到達可能
+    const innerScroll = descendants(kid).some(e => {
+      const es = styleOf(e);
+      return ["auto", "scroll"].includes(overflowY(es)) &&
+        (es["min-height"] === "0" || es["min-height"] === "0px" || es["flex"] !== undefined);
+    });
+    if (!hasBound || (!["auto", "scroll"].includes(overflowY(ks)) && !innerScroll))
+      unboundedModalWindows.push(`${label(kid)} in ${label(win)} (${win.source})`);
+  }
+}
+check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.length} violations)`,
+  unboundedModalWindows.length === 0, unboundedModalWindows.slice(0, 6).join(" | "));
 
 console.log(`(skipped unsupported selectors: ${skippedSelectors})`);
 console.log(`\nlayout_smoke: ${pass} passed, ${fail} failed`);

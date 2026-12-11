@@ -704,10 +704,11 @@ button:active{
 
 .efrLoadoutKeyDetailWindow{
   width:min(520px,100%);
+  max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);
   background:var(--efr-bg-3);
   border:1px solid var(--efr-line);
   border-radius:14px;
-  overflow:hidden;
+  overflow-y:auto;
   box-shadow:0 18px 55px #000;
 }
 
@@ -4527,6 +4528,8 @@ button:disabled{
   position:relative;
   z-index:1;
   width:min(420px,100%);
+  max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);
+  overflow-y:auto;
   box-sizing:border-box;
   padding:18px 16px 16px;
   border:1px solid #396dae;
@@ -6251,6 +6254,8 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 }
 .efrResumeWindow{
   width:min(420px,100%);
+  max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);
+  overflow-y:auto;
   padding:18px;
   background:#151a20;
   border:1px solid #46505e;

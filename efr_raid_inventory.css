@@ -2758,3 +2758,17 @@ button:active{
   color:#77828f;
   white-space:nowrap;
 }
+
+/* レイアウト検証（全窓シミュレーション 2026-12-11）で検出:
+   パネル padding 7px 分を差し引かず窓 max-height が dvh-16px のままだと
+   窓の下端がパネル max-height（dvh-20px）を超えてクリップされる。 */
+#inventoryPanel.efrRaidInventoryModal .raidInspectWindow{
+  max-height:calc(100vh - 38px);
+  max-height:calc(100dvh - 38px);
+}
+@media(max-width:700px){
+  #inventoryPanel.efrRaidInventoryModal .raidInspectWindow{
+    max-height:calc(100vh - 28px);
+    max-height:calc(100dvh - 28px);
+  }
+}
