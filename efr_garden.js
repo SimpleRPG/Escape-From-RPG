@@ -438,6 +438,7 @@
   const FACILITY_ICONS=Object.freeze({
     storage:"📦",
     shop:"🛒",
+    market:"🏪",
     workbench:"🛠️",
     workshop:"⚒️",
     maintenance:"🔧",
@@ -454,6 +455,8 @@
   const FACILITY_PIXEL_ICONS=Object.freeze({
     storage:"fac_storage",
     shop:"fac_shop",
+    // 仮アイコン（Solstice生成、2026-12-11）。正式なドット絵は後日差し替え。
+    market:"fac_market",
     workbench:"fac_workbench",
     workshop:"fac_workshop",
     maintenance:"fac_maintenance",
@@ -1561,6 +1564,8 @@
     }
 
     a.persist?.();
+    // 市場の相場・出品判定も同じ日送りに乗せる（遅延照合も市場側にある）。
+    window.EFRMarket?.onDayAdvance?.();
     window.EFRHub?.render?.();
     return true;
   }

@@ -26,6 +26,16 @@
       unlock:1,
       cost:[]
     },
+    market:{
+      name:"市場",
+      desc:"相場で売買するフリーマーケット（出品枠は施設Lvで拡張）",
+      max:3,
+      unlock:3,
+      cost:[
+        {"木材":8,"金属板":3,"布":4,"革":2,"釘":4},
+        {"加工金属":3,"木材":6,"金属部品":3,"綿布":3,"ヒンジ":2,"革":3}
+      ]
+    },
     workbench:{
       name:"工作台",
       desc:"簡易武器・消耗品・素材クラフトを強化する",
@@ -125,6 +135,7 @@
   const FACILITY_BUILD_COSTS=Object.freeze({
     storage:Object.freeze({}),
     shop:Object.freeze({"木材":2,"鉄くず":1}),
+    market:Object.freeze({"木材":6,"鉄くず":4,"布":3}),
     workbench:Object.freeze({"木材":2,"鉄くず":1}),
     workshop:Object.freeze({"木材":2,"革":1}),
     maintenance:Object.freeze({"木材":2,"鉄くず":1}),

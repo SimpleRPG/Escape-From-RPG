@@ -509,6 +509,7 @@
     return {
       storage:"storage",
       shop:"shop",
+      market:"market",
       workbench:"craft",
       workshop:"craft",
       maintenance:"upgrade",
@@ -1978,6 +1979,7 @@
           <button data-tab="storage">倉庫</button>
           <button data-tab="craft">クラフト</button>
           <button data-tab="shop">ショップ</button>
+          <button data-tab="market">市場</button>
           <span class="efrHubTabGroup">整備</span>
           <button data-tab="upgrade">整備・修理</button>
           <button data-tab="research">研究所</button>
@@ -2121,6 +2123,9 @@
       if(e.target?.matches?.("[data-craft-search]")){
         craftQuery=e.target.value;
         applyCraftFilter();
+      }
+      if(e.target?.matches?.("[data-market-search]")){
+        window.EFRMarket?.handleSearchInput?.(e.target.value);
       }
     });
 
@@ -2881,6 +2886,10 @@
         storageGridSelSet(null);
         render();
         return;
+      }
+
+      if(type.startsWith("market")){
+        if(window.EFRMarket?.handleAction?.(action))return;
       }
 
       if(type==="setShopMode"){
@@ -3960,6 +3969,8 @@
         <p>餌がなくても釣れますが、コイやフナなどのありふれた魚しか釣れず、アタリまで少し時間がかかります。練り餌（小麦粉から作成）やミミズ（木材から作成）を使うとアタリが早く、レアな魚も釣れやすくなります。川ではコイ・アユ・ヤマメ・ウナギ・ニジマス、池ではフナ・ブラックバス・ナマズが釣れます。黄金魚はどこでもごくまれに釣れます。レアな魚がかかると「！！ 大物のアタリだ！」と分かります。拠点の池でも釣れます。釣った魚は料理の材料になります。</p>
         <h4>日送り・季節</h4>
         <p>1日は探索終了時に進みます。季節ごとに育つ作物が変わるので、切り替わり前の収穫を忘れずに。</p>
+        <h4>市場</h4>
+        <p>拠点Lv.3で建設できます。相場は日替わりで変動し、買いすぎると上がり、売りすぎると下がります。出品手数料は相場価格で5%、高く付けるほど上がり、返金されません。出品は7日で期限切れとなり、売れなければ倉庫へ戻ります。</p>
       </div>
       </div>
     `;
@@ -6615,6 +6626,9 @@
     if(tab==="storage")content.innerHTML=renderStorage();
     if(tab==="craft"){content.innerHTML=renderCraft();applyCraftFilter();}
     if(tab==="shop")content.innerHTML=renderShop();
+    if(tab==="market")content.innerHTML=facilityBuilt("market")
+      ? (window.EFRMarket?.render?.()||"")
+      : renderFacilityUnavailable("market");
     if(tab==="research")content.innerHTML=renderResearch();
     if(tab==="upgrade")content.innerHTML=renderUpgrade();
     if(tab==="wishlist")content.innerHTML=renderWishlist();
@@ -6683,7 +6697,7 @@
     ensure();
     endStorageSellMode();
     hubMode=requestedTab==="character"?"status":"base";
-    tab=["garden","base","storage","craft","shop","upgrade","research","wishlist","character","commissions"].includes(requestedTab)
+    tab=["garden","base","storage","craft","shop","market","upgrade","research","wishlist","character","commissions"].includes(requestedTab)
       ? requestedTab
       : "garden";
     render();
