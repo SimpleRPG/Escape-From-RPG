@@ -19,6 +19,12 @@
  *     なしに display:none になっている。
  *  4. loadout invariants: プリセットは折りたためる（トグル＋既定collapsed＋
  *     CSSで非表示化）こと、現在の装備がプリセットより前にあり隠れていないこと。
+ *  5. 幅×フォントシミュレーション（2026-12-11 きりあ指示）:
+ *     コードが確定していればレイアウト結果も確定する。描画は不要で、
+ *     画面幅・フォント拡大率・文字幅（フォールバック差）を入力として
+ *     列挙し、テキスト折り返しと flex/grid の高さ・flex縮小配分を
+ *     決定的に計算して、主要セクションが押しつぶされる組み合わせを検出する。
+ *     想定と違うフォント代替が実機で出たら、その時その幅係数を表に足す。
  *
  * CSSセレクタは tag/#id/.class/:not(.class)/子孫/子 のみ対応。
  * それ以外（:has、属性、:hover等）はスキップし件数を表示する。
@@ -42,7 +48,7 @@ function parseCss(css) {
   const rules = [];
   let order = 0;
   // @media/@supports の中身も平坦化して拾う（波括弧の対応を数える）
-  const walk = (text) => {
+  const walk = (text, media = null) => {
     let i = 0;
     while (i < text.length) {
       const open = text.indexOf("{", i);
@@ -55,7 +61,14 @@ function parseCss(css) {
         j++;
       }
       const body = text.slice(open + 1, j - 1);
-      if (sel.startsWith("@")) walk(body);
+      if (sel.startsWith("@")) {
+        let m = media;
+        if (sel.startsWith("@media")) {
+          const mx = sel.match(/max-width:\s*(\d+)px/), mn = sel.match(/min-width:\s*(\d+)px/);
+          m = { max: mx ? +mx[1] : (media?.max ?? null), min: mn ? +mn[1] : (media?.min ?? null) };
+        }
+        walk(body, m);
+      }
       else if (sel) {
         const decl = {};
         for (const d of body.split(";")) {
@@ -66,7 +79,7 @@ function parseCss(css) {
           decl[prop] = val;
           if (prop === "overflow") { decl["overflow-x"] = val; decl["overflow-y"] = val; }
         }
-        for (const s of sel.split(",")) rules.push({ sel: s.trim().replace(/\s+/g, " "), decl, order: order++ });
+        for (const s of sel.split(",")) rules.push({ sel: s.trim().replace(/\s+/g, " "), decl, order: order++, media });
       }
       i = j;
     }
@@ -197,14 +210,17 @@ for (const f of cssFiles) for (const r of parseCss(read(f))) {
   if (!parts) { skippedSelectors++; continue; }
   rules.push({ ...r, parts, spec: specificity(parts) });
 }
-function styleOf(el) {
-  if (el._style) return el._style;
-  const matched = rules.filter(r => matchSelector(el, r.parts));
+function styleOf(el, width = null) {
+  if (width === null && el._style) return el._style;
+  if (width !== null) { el._simStyles ??= new Map(); if (el._simStyles.has(width)) return el._simStyles.get(width); }
+  const matched = rules.filter(r => matchSelector(el, r.parts) &&
+    (width === null || !r.media ||
+      ((r.media.max === null || width <= r.media.max) && (r.media.min === null || width >= r.media.min))));
   matched.sort((a, b) =>
     a.spec[0] - b.spec[0] || a.spec[1] - b.spec[1] || a.spec[2] - b.spec[2] || a.order - b.order);
   const st = {};
   for (const r of matched) Object.assign(st, r.decl);
-  el._style = st;
+  if (width === null) el._style = st; else el._simStyles.set(width, st);
   return st;
 }
 const overflowY = (st) => st["overflow-y"] || st["overflow"] || "";
@@ -213,7 +229,7 @@ const flexShrink = (st) => {
   if (st["flex"]) {
     const p = st["flex"].split(/\s+/);
     if (p[0] === "none") return 0;
-    if (p.length >= 2 && !isNaN(parseFloat(p[1]))) return parseFloat(p[1]);
+    if (p.length >= 1 && !isNaN(parseFloat(p[1]))) return parseFloat(p[1]);
     return 1;
   }
   return 1; // 既定
@@ -311,6 +327,328 @@ if (equipBox && presetBox && equipBox.parent === presetBox.parent) {
   check("loadout: equipment appears before presets",
     sibs.indexOf(equipBox) < sibs.indexOf(presetBox));
 } else check("loadout: equipment appears before presets", false, "structure not found");
+
+
+/* ---------- 5. 幅×フォント シミュレーション ----------
+ * 入力の列挙: viewport（S25級スマホ〜デスクトップ）× フォント拡大率
+ * （システム文字サイズ設定）× 文字幅係数（フォント代替で太る/細る差）。
+ * 各組み合わせで @media を幅で評価し、テキスト折り返し・flex/grid 高さ・
+ * 縦flex窓の縮小配分を計算する。窓がスクロール可能（overflow auto/scroll）
+ * なら子は自然高を保つので潰れない。overflow:hidden の窓で、縮める主要
+ * セクションの配分高が自然高の35%未満かつ200px未満なら「隠れた」と判定。
+ */
+const VIEWPORTS = [
+  ["small-phone", 320, 568], ["galaxy-s25", 360, 780], ["phone-384", 384, 854],
+  ["phone-412", 412, 915], ["large-phone", 480, 800], ["small-tablet", 700, 900],
+  ["tablet", 768, 1024], ["laptop", 1024, 768], ["desktop", 1280, 800],
+];
+const FONT_SCALES = [0.85, 1, 1.15, 1.3];
+const WIDTH_FACTORS = [0.95, 1, 1.08]; // フォールバックで文字が太る分も含む
+
+const charEm = (ch) => {
+  const c = ch.codePointAt(0);
+  if ((c >= 0x1100 && c <= 0x11ff) || (c >= 0x2e80 && c <= 0x9fff) ||
+      (c >= 0xa000 && c <= 0xa4ff) || (c >= 0xac00 && c <= 0xd7a3) ||
+      (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) ||
+      (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6)) return 1; // 全角
+  if (ch === " ") return 0.28;
+  if (/[0-9]/.test(ch)) return 0.55;
+  if (/[A-Z]/.test(ch)) return 0.68;
+  if (/[iljtf.,:;!|']/.test(ch)) return 0.3;
+  if (/[mw]/.test(ch)) return 0.85;
+  if (/[a-z]/.test(ch)) return 0.5;
+  return 0.4;
+};
+const textWidth = (text, fs, wf) =>
+  [...text].reduce((a, ch) => a + charEm(ch), 0) * fs * wf;
+function textLines(text, avail, fs, wf) {
+  if (!text || avail <= 0) return text ? 1 : 0;
+  // 全角はどこでも折り返し可、半角語は語単位で折り返す近似
+  const tokens = text.match(/[A-Za-z0-9][A-Za-z0-9_.\-]*/g) && /[A-Za-z0-9]/.test(text)
+    ? text.split(/(\s+|[A-Za-z0-9][A-Za-z0-9_.\-]*)/).filter(Boolean)
+    : [...text];
+  let lines = 1, cur = 0;
+  for (const tok of tokens) {
+    const w = textWidth(tok, fs, wf);
+    if (cur > 0 && cur + w > avail) { lines++; cur = Math.min(w, avail); }
+    else cur += w;
+    while (cur > avail) { lines++; cur -= avail; }
+  }
+  return lines;
+}
+const px = (val, ctx, fs = 16, pctBase = null) => {
+  if (val === undefined || val === null) return null;
+  val = String(val).trim();
+  if (val.startsWith("calc(") && val.endsWith(")")) {
+    if (/var\(|[*\/]/.test(val)) return null;
+    const terms = val.slice(5, -1).match(/[+-]?[^+-]+/g) || [];
+    let sum = 0;
+    for (const t of terms) {
+      const sign = t.trim().startsWith("-") ? -1 : 1;
+      const v = px(t.trim().replace(/^[+-]/, ""), ctx, fs, pctBase);
+      if (v === null) return null;
+      sum += sign * v;
+    }
+    return sum;
+  }
+  const mm = val.match(/^(min|max)\((.+)\)$/);
+  if (mm) {
+    const vs = mm[2].split(",").map(v => px(v, ctx, fs, pctBase)).filter(v => v !== null);
+    return vs.length ? (mm[1] === "min" ? Math.min(...vs) : Math.max(...vs)) : null;
+  }
+  const m = val.match(/^(-?[\d.]+)(px|em|rem|%|vh|dvh|vw)?$/);
+  if (!m) return null;
+  const n = parseFloat(m[1]);
+  switch (m[2]) {
+    case "em": case "rem": return n * fs;
+    case "%": return pctBase === null ? null : n / 100 * pctBase;
+    case "vh": case "dvh": return n / 100 * ctx.vh;
+    case "vw": return n / 100 * ctx.vw;
+    default: return n;
+  }
+};
+const sides = (st, prop, ctx, fs, pctBase) => {
+  const v = st[prop];
+  let t = 0, r = 0, b = 0, l = 0;
+  if (v) {
+    const p = v.split(/\s+/).map(x => px(x, ctx, fs, pctBase) ?? 0);
+    [t, r = t, b = t, l = r] = p;
+  }
+  const one = (k, d) => px(st[`${prop}-${k}`], ctx, fs, pctBase) ?? d;
+  return { t: one("top", t), r: one("right", r), b: one("bottom", b), l: one("left", l) };
+};
+const TAG_FS = { h1: 2, h2: 1.5, h3: 1.17, h4: 1, small: 0.83 };
+function fontSizeOf(el, st, parentFs, ctx) {
+  const v = px(st["font-size"], ctx, parentFs, parentFs);
+  if (v !== null) return v;
+  if (el.tag === "button" || el.tag === "input" || el.tag === "select") return 15 * ctx.fontScale;
+  return parentFs * (TAG_FS[el.tag] || 1);
+}
+/* JSで生成される動的中身の代表注入（空コンテナのままでは高さ0になるため）。
+ * 件数はコード由来: プリセット PRESET_MAX、装備スロット6種。リスト類は代表4行。 */
+const presetMax = +(loadoutJs.match(/PRESET_MAX\s*=\s*(\d+)/)?.[1] || 5);
+const fake = (tag, classes, text = "", children = []) => {
+  const el = { tag, id: "", source: "(sim)", classes, children, parent: null, text, hiddenAttr: false };
+  children.forEach(c => c.parent = el);
+  return el;
+};
+function syntheticChildren(el) {
+  if (el.children.length || el.text) return null;
+  const key = el.id + " " + el.classes.join(" ");
+  if (/loadoutPresets/.test(key))
+    return Array.from({ length: presetMax }, (_, i) => fake("div", ["loadoutPresetRow"], "", [
+      fake("span", ["loadoutPresetName"], `プリセット${i + 1}（空き）`),
+      fake("div", ["loadoutPresetButtons"], "", [fake("button", [], "現在の装備を保存")]),
+    ]));
+  if (/loadoutEquip/.test(key))
+    return ["頭", "胴", "脚", "武器1", "武器2", "バッグ"].map(t =>
+      fake("div", ["loadoutSlot"], "", [fake("strong", [], t), fake("span", [], "なし")]));
+  if (/efrPetCage/.test(key))
+    return Array.from({ length: 8 }, () => fake("div", ["efrPetCageSlot"], "空き"));
+  if (/loadoutList|loadoutCarry|loadoutStash/.test(key))
+    return Array.from({ length: 4 }, () => fake("div", ["loadoutItem"], "", [
+      fake("span", [], "アイテム名サンプル"), fake("small", [], "x3")]));
+  if (/loadoutTotals/.test(key))
+    return ["装備重量 0.0kg", "武器1 攻 —", "武器2 攻 —"].map(t => fake("span", [], t));
+  if (/loadoutMeta/.test(key)) return [fake("span", [], "重量 0.0 / 20.0 kg　今日の世界：ボスの日")];
+  if (/efrWishlistPreview|loadoutWishlistContent/.test(key))
+    return [fake("div", [], "欲しいものリストの素材進捗サンプル"), fake("div", [], "鉄 x12 / 20")];
+  return null;
+}
+function minContentWidth(el, ctx, parentFs) {
+  const st = styleOf(el, ctx.vw);
+  if (st["display"] === "none" || el.hiddenAttr) return 0;
+  const fs = fontSizeOf(el, st, parentFs, ctx);
+  const pad = sides(st, "padding", ctx, fs, ctx.vw);
+  const basis = px(st["flex-basis"], ctx, fs, ctx.vw);
+  const w = px(st["width"], ctx, fs, ctx.vw);
+  const kids = el.children.length ? el.children : (syntheticChildren(el) || []);
+  const kidW = kids.map(k => minContentWidth(k, ctx, fs));
+  const gap = px(st["gap"]?.split(/\s+/)[0], ctx, fs, ctx.vw) ?? 0;
+  let content = textWidth(el.text, fs, ctx.wf);
+  if (kidW.length)
+    content = Math.max(content, (st["display"] === "flex" && st["flex-direction"] !== "column")
+      ? kidW.reduce((a, b) => a + b, 0) + gap * (kidW.length - 1)
+      : Math.max(...kidW));
+  return Math.max(w ?? 0, basis ?? 0, content + pad.l + pad.r + (st["border"] ? 2 : 0));
+}
+function estimateHeight(el, availW, ctx, parentFs) {
+  const st = styleOf(el, ctx.vw);
+  if (st["display"] === "none" || el.hiddenAttr) return 0;
+  const fs = fontSizeOf(el, st, parentFs, ctx);
+  const pad = sides(st, "padding", ctx, fs, availW);
+  const borderY = st["border"] && !/^0|none/.test(st["border"]) ? 2 : 0;
+  const borderX = borderY;
+  let w = px(st["width"], ctx, fs, availW) ?? availW;
+  const maxW = px(st["max-width"], ctx, fs, availW);
+  if (maxW !== null) w = Math.min(w, maxW);
+  const minW = px(st["min-width"], ctx, fs, availW);
+  if (minW !== null) w = Math.max(w, minW);
+  const innerW = Math.max(10, w - pad.l - pad.r - borderX);
+  const lh = st["line-height"]
+    ? (px(st["line-height"], ctx, fs, fs) ?? parseFloat(st["line-height"]) * fs)
+    : 1.4 * fs;
+  let content = el.text ? textLines(el.text, innerW, fs, ctx.wf) * lh : 0;
+  const kids = (el.children.length ? el.children : (syntheticChildren(el) || []))
+    .filter(k => styleOf(k, ctx.vw)["display"] !== "none" && !k.hiddenAttr);
+  const gap = px(st["gap"]?.split(/\s+/).pop(), ctx, fs, innerW) ?? 0;
+  const kidH = (k, kw) => {
+    const ks = styleOf(k, ctx.vw);
+    const mar = sides(ks, "margin", ctx, fs, kw);
+    return estimateHeight(k, kw, ctx, fs) + mar.t + mar.b;
+  };
+  if (kids.length) {
+    if (st["display"] === "grid") {
+      const tpl = st["grid-template-columns"] || "1fr";
+      const rep = tpl.match(/repeat\((\d+),(.+)\)/);
+      const tracks = rep ? Array(+rep[1]).fill(rep[2].trim())
+        : tpl.split(/\s+(?![^()]*\))/).filter(Boolean);
+      const fixed = tracks.reduce((a, t) => a + (px(t, ctx, fs, innerW) ?? 0), 0);
+      const frTotal = tracks.reduce((a, t) => {
+        const m = t.match(/([\d.]+)fr/); return a + (m ? +m[1] : 0);
+      }, 0) || 1;
+      const colW = tracks.map(t => {
+        const m = t.match(/([\d.]+)fr/);
+        return m ? Math.max(10, (innerW - fixed - gap * (tracks.length - 1)) * +m[1] / frTotal)
+                 : (px(t, ctx, fs, innerW) ?? innerW / tracks.length);
+      });
+      let rowsH = 0;
+      for (let i = 0; i < kids.length; i += colW.length) {
+        const row = kids.slice(i, i + colW.length);
+        rowsH += Math.max(...row.map((k, j) => kidH(k, colW[j])));
+        if (i + colW.length < kids.length) rowsH += gap;
+      }
+      content += rowsH;
+    } else if (st["display"] === "flex" && st["flex-direction"] !== "column") {
+      // 横flex: 子の幅（basis/最小内容/伸長）を決め、wrapなら行に詰める
+      const widths = kids.map(k => {
+        const ks = styleOf(k, ctx.vw);
+        const basis = px(ks["flex-basis"], ctx, fs, innerW);
+        const kw = px(ks["width"], ctx, fs, innerW);
+        return Math.min(innerW, basis ?? kw ?? minContentWidth(k, ctx, fs));
+      });
+      const grow = kids.map(k => {
+        const ks = styleOf(k, ctx.vw);
+        if (ks["flex-grow"] !== undefined) return parseFloat(ks["flex-grow"]);
+        const p = (ks["flex"] || "").split(/\s+/);
+        return p[0] && !isNaN(parseFloat(p[0])) ? parseFloat(p[0]) : 0;
+      });
+      const free = innerW - widths.reduce((a, b) => a + b, 0) - gap * (kids.length - 1);
+      const gTotal = grow.reduce((a, b) => a + b, 0);
+      if (free > 0 && gTotal > 0)
+        widths.forEach((_, i) => widths[i] += free * grow[i] / gTotal);
+      if (st["flex-wrap"] === "wrap") {
+        let rowsH = 0, rowW = 0, rowH = 0;
+        kids.forEach((k, i) => {
+          if (rowW > 0 && rowW + gap + widths[i] > innerW) {
+            rowsH += rowH + gap; rowW = 0; rowH = 0;
+          }
+          rowW += (rowW ? gap : 0) + widths[i];
+          rowH = Math.max(rowH, kidH(k, widths[i]));
+        });
+        content += rowsH + rowH;
+      } else {
+        content += Math.max(...kids.map((k, i) => kidH(k, widths[i])));
+      }
+    } else {
+      content += kids.reduce((a, k) => a + kidH(k, innerW), 0) +
+        (st["display"] === "flex" ? gap * (kids.length - 1) : 0);
+    }
+  }
+  let h = pad.t + pad.b + borderY + content;
+  const fixedH = px(st["height"], ctx, fs, ctx.vh);
+  if (fixedH !== null) h = fixedH;
+  const minH = px(st["min-height"], ctx, fs, ctx.vh);
+  if (minH !== null) h = Math.max(h, minH);
+  if ((el.tag === "button") && minH === null) h = Math.max(h, 44);
+  if ((el.tag === "input" || el.tag === "select") && minH === null) h = Math.max(h, 36);
+  const maxH = px(st["max-height"], ctx, fs, ctx.vh);
+  if (maxH !== null) h = Math.min(h, maxH);
+  return h;
+}
+/* 縦flex窓の縮小配分を1組み合わせ分シミュレーションする */
+function simulateWindow(win, ctx) {
+  const st = styleOf(win, ctx.vw);
+  const pad = sides(st, "padding", ctx, 16 * ctx.fontScale, ctx.vw);
+  // 親パネルのpadding分を差し引いた窓幅（loadoutPanel padding:10px等）
+  const parentPad = win.parent ? sides(styleOf(win.parent, ctx.vw), "padding", ctx, 16, ctx.vw) : { l: 0, r: 0 };
+  const winW = Math.min(ctx.vw - parentPad.l - parentPad.r,
+    px(st["width"], ctx, 16, ctx.vw) ?? ctx.vw);
+  const innerW = Math.max(10, winW - pad.l - pad.r - (st["border"] ? 2 : 0));
+  const maxH = px(st["max-height"], ctx, 16, ctx.vh) ?? px(st["height"], ctx, 16, ctx.vh);
+  if (maxH === null) return null;
+  const kids = win.children.filter(k =>
+    styleOf(k, ctx.vw)["display"] !== "none" && !k.hiddenAttr);
+  const gap = px(st["gap"]?.split(/\s+/).pop(), ctx, 16, innerW) ?? 0;
+  const items = kids.map(k => {
+    const ks = styleOf(k, ctx.vw);
+    const mar = sides(ks, "margin", ctx, 16 * ctx.fontScale, innerW);
+    const natural = estimateHeight(k, innerW, ctx, 16 * ctx.fontScale) + mar.t + mar.b;
+    const shrinkable = flexShrink(ks) >= 1 &&
+      (ks["min-height"] === "0" || ks["min-height"] === "0px" ||
+       ["auto", "scroll"].includes(overflowY(ks)));
+    return { el: k, natural, shrinkable, shrink: flexShrink(ks),
+             headings: descendants(k).filter(e => e.tag === "h3").length };
+  });
+  const total = items.reduce((a, i) => a + i.natural, 0) + gap * (items.length - 1) + pad.t + pad.b;
+  const scrollable = ["auto", "scroll"].includes(overflowY(st));
+  const deficit = Math.max(0, total - maxH);
+  const crushed = [];
+  if (!scrollable && deficit > 0) {
+    const shrinkTotal = items.filter(i => i.shrinkable)
+      .reduce((a, i) => a + i.shrink * i.natural, 0);
+    for (const i of items) {
+      if (!i.shrinkable || i.headings < 1 || shrinkTotal === 0) continue;
+      const allocated = Math.max(0, i.natural - deficit * (i.shrink * i.natural / shrinkTotal));
+      if (allocated < 60 || (allocated < 0.35 * i.natural && allocated < 200))
+        crushed.push({ label: label(i.el), natural: Math.round(i.natural),
+                       allocated: Math.round(allocated) });
+    }
+  }
+  return { total: Math.round(total), maxH: Math.round(maxH), crushed,
+           items: items.map(i => `${label(i.el)}=${Math.round(i.natural)}`) };
+}
+const simWindows = all.filter(el => {
+  const st = styleOf(el);
+  return st["display"] === "flex" && st["flex-direction"] === "column" &&
+    /vh|dvh/.test(st["max-height"] || st["height"] || "") &&
+    el.children.some(c => descendants(c).filter(e => e.tag === "h3").length >= 1);
+});
+const simVariants = [["default", () => {}]];
+if (presetBox && presetBox.classes.includes("presetCollapsed"))
+  simVariants.push(["presets-expanded", () => {
+    presetBox.classes = presetBox.classes.filter(c => c !== "presetCollapsed");
+    all.forEach(e => { delete e._style; e._simStyles?.clear(); });
+  }]);
+let simCombos = 0;
+const simFailures = [];
+for (const [vname, apply] of simVariants) {
+  apply();
+  for (const win of simWindows)
+    for (const [vpName, vw, vh] of VIEWPORTS)
+      for (const fontScale of FONT_SCALES)
+        for (const wf of WIDTH_FACTORS) {
+          simCombos++;
+          const r = simulateWindow(win, { vw, vh, fontScale, wf });
+          if (process.env.LAYOUT_SIM_DEBUG && vpName === "galaxy-s25" && fontScale === 1 && wf === 1)
+            console.log(`[sim-debug] ${label(win)} [${vname}] total=${r?.total} maxH=${r?.maxH} items: ${r?.items.join(" ")}`);
+          if (r && r.crushed.length)
+            simFailures.push(`${label(win)} [${vname}] ${vpName} ${vw}x${vh} ` +
+              `font x${fontScale} charW x${wf}: ` +
+              r.crushed.map(c => `${c.label} natural ${c.natural}px -> allocated ${c.allocated}px`).join(", ") +
+              ` (content ${r.total}px > window ${r.maxH}px)`);
+        }
+  if (vname === "presets-expanded" && presetBox) {
+    presetBox.classes.push("presetCollapsed");
+    all.forEach(e => { delete e._style; e._simStyles?.clear(); });
+  }
+}
+check(`width/font simulation: no crushed primary section (${simWindows.length} windows x ` +
+  `${VIEWPORTS.length} viewports x ${FONT_SCALES.length} font scales x ${WIDTH_FACTORS.length} char widths` +
+  ` x ${simVariants.length} states = ${simCombos} combos)`,
+  simFailures.length === 0,
+  simFailures.slice(0, 4).join(" | ") +
+  (simFailures.length > 4 ? ` | ... ${simFailures.length} combos crushed` : ""));
 
 console.log(`(skipped unsupported selectors: ${skippedSelectors})`);
 console.log(`\nlayout_smoke: ${pass} passed, ${fail} failed`);
