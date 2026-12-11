@@ -1,0 +1,357 @@
+// efr_weapon_class.js — 武器クラスの統一分類表（2026-12-11、段階1）。
+// 読み込み順: index.html で efr_loot.js / game.js より前に読むこと。
+// トップレベルでは定義のみ（window への登録を除く）。
+//
+// 方針:
+//  - 武器125種（近接57 / 銃53 / 弓2 / クロスボウ2 / 杖4 / 盾1 /
+//    投擲6）＋素手の名前→クラスをこの表だけが持つ。名前の部分文字列
+//    推論（meleeFamily / aimProfile / 減衰 / 騒音 / 弾速 / 両手判定 /
+//    敵プール / アイコン）はこの表経由に寄せる。
+//  - クラスはアイテム実体にキャッシュしない（セーブ形式不変・移行不要）。
+//    毎回名前とフラグから引く。
+//  - 解決順: フラグ（magicStaff / isShield / isBow / kind:throwable）
+//    → 名前表 → スタット帯推定（unregistered:true を付ける）。
+//  - 近接の family（必殺技の系統）は従来の meleeFamily() の結果を
+//    そのまま表に持つ。プレイヤー側の振り・必殺技は後段の課題のため、
+//    段階1では挙動を変えない。敵側の振りはクラスから導出する（段階2）。
+(function(){
+  "use strict";
+
+  const WEAPON_CLASS_TABLE={
+    "ナイフ":{class:"dagger",family:"dash"},
+    "ショートソード":{class:"sword",family:"swing"},
+    "鉄パイプ":{class:"blunt",family:"thrust"},
+    "バット":{class:"blunt",family:"swing"},
+    "ハンマー":{class:"blunt",family:"slam"},
+    "手斧":{class:"axe",family:"spin"},
+    "マチェット":{class:"sword",family:"triple"},
+    "ロングソード":{class:"sword",family:"swing"},
+    "棍棒":{class:"blunt",family:"swing"},
+    "斧":{class:"axe",family:"spin"},
+    "槍":{class:"spear",family:"thrust",twoHanded:true},
+    "トンファー":{class:"blunt",family:"triple"},
+    "戦斧":{class:"axe",family:"spin",twoHanded:true},
+    "モーニングスター":{class:"blunt",family:"slam"},
+    "大剣":{class:"greatsword",family:"cleave",twoHanded:true},
+    "薙刀":{class:"spear",family:"cleave",twoHanded:true},
+    "木刀":{class:"katana",family:"triple"},
+    "竹刀":{class:"katana",family:"triple"},
+    "警棒":{class:"blunt",family:"swing"},
+    "包丁":{class:"dagger",family:"swing"},
+    "肉切り包丁":{class:"dagger",family:"swing"},
+    "鉈":{class:"sword",family:"swing"},
+    "剪定鋏":{class:"dagger",family:"swing"},
+    "バール":{class:"blunt",family:"swing"},
+    "金槌":{class:"blunt",family:"swing"},
+    "鎌":{class:"special",family:"swing"},
+    "草刈り鎌":{class:"special",family:"swing"},
+    "スコップ":{class:"blunt",family:"swing"},
+    "サバイバルナイフ":{class:"dagger",family:"dash"},
+    "ボウイナイフ":{class:"dagger",family:"dash"},
+    "タントー":{class:"dagger",family:"swing"},
+    "ダガー":{class:"dagger",family:"dash"},
+    "ククリ":{class:"sword",family:"swing"},
+    "脇差":{class:"katana",family:"swing"},
+    "竹槍":{class:"spear",family:"thrust",twoHanded:true},
+    "打刀":{class:"katana",family:"triple"},
+    "日本刀":{class:"katana",family:"triple"},
+    "軍刀":{class:"katana",family:"triple"},
+    "居合刀":{class:"katana",family:"triple"},
+    "太刀":{class:"katana",family:"triple"},
+    "レイピア":{class:"sword",family:"swing"},
+    "エストック":{class:"sword",family:"swing"},
+    "三叉槍":{class:"spear",family:"thrust",twoHanded:true},
+    "ハルバード":{class:"spear",family:"swing",twoHanded:true},
+    "グレイブ":{class:"spear",family:"swing",twoHanded:true},
+    "ウォークラブ":{class:"blunt",family:"swing"},
+    "パルチザン":{class:"spear",family:"swing",twoHanded:true},
+    "野太刀":{class:"greatsword",family:"triple",twoHanded:true},
+    "斬馬刀":{class:"greatsword",family:"triple",twoHanded:true},
+    "クレイモア":{class:"greatsword",family:"swing",twoHanded:true},
+    "ツヴァイヘンダー":{class:"greatsword",family:"swing",twoHanded:true},
+    "スパイククラブ":{class:"blunt",family:"swing"},
+    "フレイル":{class:"blunt",family:"swing"},
+    "戦鎚":{class:"blunt",family:"swing"},
+    "両手戦鎚":{class:"blunt",family:"swing",twoHanded:true},
+    "大金槌":{class:"blunt",family:"swing",twoHanded:true},
+    "チェーンソー":{class:"special",family:"swing",twoHanded:true},
+    "ハンドガン":{class:"pistol"},
+    "Glock 26":{class:"pistol"},
+    "M1911":{class:"pistol"},
+    "デザートイーグル":{class:"pistol"},
+    "コルト・パイソン":{class:"pistol"},
+    "CZ 75":{class:"pistol"},
+    "Glock 18":{class:"pistol"},
+    "FNX-45":{class:"pistol"},
+    "SMG":{class:"smg"},
+    "MAC-10":{class:"smg"},
+    "トンプソン":{class:"smg"},
+    "UMP45":{class:"smg"},
+    "MP5SD":{class:"smg"},
+    "MP5":{class:"smg"},
+    "ベクター":{class:"smg"},
+    "KRISS Vector.45":{class:"smg"},
+    "ショットガン":{class:"shotgun",pellets:6},
+    "モスバーグ 500":{class:"shotgun",pellets:6},
+    "M870":{class:"shotgun",pellets:6},
+    "Saiga-12":{class:"shotgun",pellets:6},
+    "AA-12":{class:"shotgun",pellets:6},
+    "ベネリ M4":{class:"shotgun",pellets:6},
+    "SPAS-12":{class:"shotgun",pellets:6},
+    "ベネリ M3 スラッグ":{class:"shotgun",pellets:1},
+    "M870 バックショット":{class:"shotgun",pellets:8},
+    "アサルトライフル":{class:"rifle"},
+    "AKS-74U":{class:"rifle"},
+    "AK-47":{class:"rifle"},
+    "SCAR-H":{class:"rifle"},
+    "HK416":{class:"rifle"},
+    "AS Val":{class:"rifle"},
+    "M16":{class:"rifle"},
+    "M4A1":{class:"rifle"},
+    "マークスマンライフル":{class:"marksman"},
+    "SR-25":{class:"marksman"},
+    "M14":{class:"marksman"},
+    "Mk 14 EBR":{class:"marksman"},
+    "PSG-1":{class:"marksman"},
+    "SVD":{class:"marksman"},
+    "AR-10":{class:"marksman"},
+    "スナイパーライフル":{class:"sniper"},
+    "M24":{class:"sniper"},
+    "VSS":{class:"sniper"},
+    "AWP":{class:"sniper"},
+    "M200":{class:"sniper"},
+    "バレットM82":{class:"sniper"},
+    "ボルトアクション":{class:"bolt"},
+    "M700":{class:"bolt"},
+    "ウィンチェスター M70":{class:"bolt"},
+    "Kar98k":{class:"bolt"},
+    "モシン・ナガン":{class:"bolt"},
+    "M40":{class:"bolt"},
+    "レミントン700":{class:"bolt"},
+    "狩猟弓":{class:"bow"},
+    "コンポジットボウ":{class:"bow",projectileSpeed:520,aimProfile:{minSpread:0.030,maxSpread:0.1888,moveFloorSpread:0.048,restRecovery:4.8,fullInputRecovery:1.5,fireKick:.27}},
+    "クロスボウ":{class:"crossbow"},
+    "ヘビークロスボウ":{class:"crossbow"},
+    "魔法の杖":{class:"staff"},
+    "炎の杖":{class:"staff",element:"fire"},
+    "氷の杖":{class:"staff",element:"ice"},
+    "雷の杖":{class:"staff",element:"lightning"},
+    "ガードシールド":{class:"shield"},
+    "破片手榴弾":{class:"throwable",effect:"explosion"},
+    "煙幕弾":{class:"throwable",effect:"smoke"},
+    "デコイ弾":{class:"throwable",effect:"decoy"},
+    "火炎瓶":{class:"throwable",effect:"fire"},
+    "毒瓶":{class:"throwable",effect:"poison"},
+    "閃光弾":{class:"throwable",effect:"flash"},
+    "素手":{class:"unarmed",family:"swing"}
+
+  };
+
+  // クラス別プロファイル。aimProfile / falloff / noise / projectileSpeed は
+  // 従来の汎用名（ハンドガン / SMG / …）の値をクラス値として引き継ぐ。
+  // 実在モデル名の銃は従来デフォルトプロファイルに落ちていたが、段階1で
+  // クラス正しい値になる（意図した変更）。
+  const WEAPON_CLASS_PROFILES={
+    dagger:{category:"melee",iconKey:"knife"},
+    sword:{category:"melee",iconKey:"longsword"},
+    katana:{category:"melee",iconKey:"katana"},
+    greatsword:{category:"melee",iconKey:"greatsword"},
+    spear:{category:"melee",iconKey:"spear"},
+    blunt:{category:"melee",iconKey:"club"},
+    axe:{category:"melee",iconKey:"axe"},
+    special:{category:"melee",iconKey:"sickle"},
+    shield:{category:"melee",iconKey:"shield"},
+    unarmed:{category:"melee",iconKey:"weapon"},
+    pistol:{category:"ranged",iconKey:"pistol",noise:240,projectileSpeed:1200,
+      falloff:{start:.55,floor:.45},
+      aimProfile:{minSpread:0.01275,maxSpread:0.09375,moveFloorSpread:0.0255,restRecovery:5.0,fullInputRecovery:1.6,fireKick:.20}},
+    smg:{category:"ranged",iconKey:"smg",noise:260,projectileSpeed:1350,
+      falloff:{start:.5,floor:.4},
+      aimProfile:{minSpread:0.0221,maxSpread:0.1755,moveFloorSpread:0.078,restRecovery:4.6,fullInputRecovery:1.0,fireKick:.09}},
+    shotgun:{category:"ranged",iconKey:"shotgun",noise:330,projectileSpeed:900,
+      falloff:{start:.35,floor:.25},
+      aimProfile:{minSpread:0.034,maxSpread:0.25,moveFloorSpread:0.156,restRecovery:5.2,fullInputRecovery:1.2,fireKick:.26}},
+    rifle:{category:"ranged",iconKey:"rifle",noise:300,projectileSpeed:1650,
+      falloff:{start:.65,floor:.55},
+      aimProfile:{minSpread:0.0153,maxSpread:0.117,moveFloorSpread:0.0495,restRecovery:4.8,fullInputRecovery:1.1,fireKick:.10}},
+    marksman:{category:"ranged",iconKey:"marksman",noise:310,projectileSpeed:2200,
+      falloff:{start:.8,floor:.7},
+      aimProfile:{minSpread:0.01275,maxSpread:0.0885,moveFloorSpread:0.0285,restRecovery:5.8,fullInputRecovery:1.7,fireKick:.18}},
+    sniper:{category:"ranged",iconKey:"sniper",noise:360,projectileSpeed:3200,
+      falloff:{start:1,floor:1},
+      aimProfile:{minSpread:0.00935,maxSpread:0.0605,moveFloorSpread:0.0154,restRecovery:6.4,fullInputRecovery:2.1,fireKick:.22}},
+    bolt:{category:"ranged",iconKey:"bolt",noise:370,projectileSpeed:3400,
+      falloff:{start:1,floor:1},
+      aimProfile:{minSpread:0.00765,maxSpread:0.0486,moveFloorSpread:0.0108,restRecovery:6.8,fullInputRecovery:2.2,fireKick:.24}},
+    bow:{category:"ranged",iconKey:"bow",noise:35,projectileSpeed:420,
+      falloff:{start:.7,floor:.6},
+      aimProfile:{minSpread:0.0272,maxSpread:0.1952,moveFloorSpread:0.0544,restRecovery:4.2,fullInputRecovery:1.3,fireKick:.25}},
+    crossbow:{category:"ranged",iconKey:"crossbow",noise:35,projectileSpeed:1000,
+      falloff:{start:.7,floor:.6},
+      aimProfile:{minSpread:0.0085,maxSpread:0.055,moveFloorSpread:0.02,restRecovery:5.5,fullInputRecovery:1.8,fireKick:.3}},
+    staff:{category:"ranged",iconKey:"staff",noise:90,projectileSpeed:620,
+      falloff:{start:1,floor:1},
+      aimProfile:{minSpread:0.0272,maxSpread:0.192,moveFloorSpread:0.080,restRecovery:4.5,fullInputRecovery:1.3,fireKick:.15}},
+    throwable:{category:"throwable",iconKey:"grenade",noise:90,projectileSpeed:520,
+      falloff:{start:1,floor:1},
+      aimProfile:{minSpread:0.0272,maxSpread:0.192,moveFloorSpread:0.080,restRecovery:4.5,fullInputRecovery:1.3,fireKick:.15}}
+  };
+
+  const DEFAULT_AIM_PROFILE={
+    minSpread:0.0272,maxSpread:0.192,moveFloorSpread:0.080,
+    restRecovery:4.5,fullInputRecovery:1.3,fireKick:.15
+  };
+
+  // 杖の属性はスペルから引く（固定スペル杖は表の element が先）。
+  const SPELL_ELEMENTS={
+    fire:"fire",flameBurst:"fire",ember:"fire",fireball:"fire",burn:"fire",
+    ice:"ice",frostLance:"ice",frostBind:"ice",freeze:"ice",
+    lightning:"lightning",thunderBolt:"lightning",
+    earth:"earth",rockBlast:"earth",
+    wind:"wind",galeBlade:"wind",
+    aquaJet:"water",
+    shadowBolt:"shadow",
+    holyLance:"holy",
+    poison:"poison",venom:"poison",
+    meteor:"star",starFall:"star"
+  };
+
+  function staffElement(item,entry){
+    if(entry?.element)return entry.element;
+    const ids=[
+      ...(Array.isArray(item?.lockedSpells)?item.lockedSpells:[]),
+      ...(Array.isArray(item?.spells)
+        ? item.spells.map(spell=>spell?.id).filter(Boolean)
+        : [])
+    ];
+    for(const id of ids){
+      if(SPELL_ELEMENTS[id])return SPELL_ELEMENTS[id];
+    }
+    return "arcane";
+  }
+
+  // 未登録武器のスタット帯推定。unregistered フラグ付きで返すので、
+  // 呼び出し側・検証で「表に足すべき武器」として拾える。
+  function estimateWeaponClass(item){
+    const damage=Number(item?.damage)||0;
+    const range=Number(item?.range)||0;
+    const cooldown=Number(item?.cooldown)||0;
+    const magSize=Number(item?.magSize)||0;
+    const knockback=Number(item?.knockback)||0;
+
+    if(item?.kind==="firearm"){
+      if(Number(item?.pellets)>1||String(item?.ammoType||"").includes("12ゲージ")){
+        return "shotgun";
+      }
+      if(range>=600&&cooldown>=1)return cooldown>=1.3?"bolt":"sniper";
+      if(range>=380)return "marksman";
+      if(cooldown>0&&cooldown<=.18&&magSize>=18)return "smg";
+      if(range<=300&&magSize<=18&&cooldown>=.25)return "pistol";
+      return "rifle";
+    }
+    if(item?.kind==="weapon"){
+      if(range>=58)return "spear";
+      if(damage>=55&&cooldown>=.6)return "greatsword";
+      if(cooldown>0&&cooldown<=.3&&range<=46)return "dagger";
+      if(knockback>=16)return "blunt";
+      return "sword";
+    }
+    return null;
+  }
+
+  // 武器アイテム（または名前文字列・null）→
+  // {class, category, family, twoHanded, pellets, element, effect,
+  //  unregistered, profile}
+  // null / 武器なしは unarmed。武器でないアイテムは class:null。
+  function weaponClassInfo(item){
+    if(!item){
+      return {
+        class:"unarmed",category:"melee",family:"swing",
+        twoHanded:false,pellets:1,element:null,effect:null,
+        unregistered:false,profile:WEAPON_CLASS_PROFILES.unarmed
+      };
+    }
+    const obj=typeof item==="string"?{name:item}:item;
+    const name=String(obj.name||"");
+    const entry=WEAPON_CLASS_TABLE[name]||null;
+
+    let cls=null;
+    let unregistered=false;
+
+    // 1) フラグ優先（杖・盾・弓・投擲は実体のフラグが正本）。
+    if(obj.magicStaff){
+      cls="staff";
+    }else if(obj.isShield){
+      cls="shield";
+    }else if(obj.isBow){
+      cls=(entry?.class==="crossbow"||obj.ammoType==="ボルト")
+        ? "crossbow"
+        : "bow";
+    }else if(obj.kind==="throwable"){
+      cls="throwable";
+    }else if(entry){
+      // 2) 名前表。
+      cls=entry.class;
+    }else{
+      // 3) スタット帯推定。
+      cls=estimateWeaponClass(obj);
+      unregistered=!!cls;
+    }
+
+    if(!cls){
+      return {
+        class:null,category:null,family:null,twoHanded:false,
+        pellets:1,element:null,effect:null,unregistered:false,profile:null
+      };
+    }
+
+    const profile=WEAPON_CLASS_PROFILES[cls]||null;
+    return {
+      class:cls,
+      category:profile?.category||null,
+      family:entry?.family||null,
+      twoHanded:!!entry?.twoHanded,
+      pellets:Math.max(
+        1,
+        Math.floor(Number(obj.pellets)||Number(entry?.pellets)||1)
+      ),
+      element:cls==="staff"?staffElement(obj,entry):null,
+      effect:cls==="throwable"
+        ? (obj.effect||entry?.effect||null)
+        : null,
+      unregistered,
+      // 名前固有の上書き（コンポジットボウの照準・弾速など）。
+      aimProfile:entry?.aimProfile||profile?.aimProfile||DEFAULT_AIM_PROFILE,
+      projectileSpeed:entry?.projectileSpeed||profile?.projectileSpeed||1200,
+      profile
+    };
+  }
+
+  function weaponClassOf(item){
+    return weaponClassInfo(item).class;
+  }
+
+  function weaponNamesByClass(cls){
+    return Object.keys(WEAPON_CLASS_TABLE)
+      .filter(name=>WEAPON_CLASS_TABLE[name].class===cls);
+  }
+
+  const api={
+    WEAPON_CLASS_TABLE,
+    WEAPON_CLASS_PROFILES,
+    weaponClassInfo,
+    weaponClassOf,
+    weaponNamesByClass
+  };
+
+  if(typeof window!=="undefined"){
+    window.EFRWeaponClass=api;
+    // game.js / efr_loot.js はトップレベル関数と同居するため、
+    // 頻用ヘルパはグローバル関数としても出す。
+    window.weaponClassInfo=weaponClassInfo;
+    window.weaponClassOf=weaponClassOf;
+  }
+  if(typeof module!=="undefined"&&module.exports){
+    module.exports=api;
+  }
+})();

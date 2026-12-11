@@ -4906,15 +4906,11 @@ function equippedWeapon(slot=activeWeaponSlot){
    その他：チェーンソー
    上記以外の近接武器（短剣・刀類・ナイフ・棍・鎌・農具など）は全て片手。
    盾（isShield）は武器とは別扱いで、振らずに軽減だけを担う。 */
-const TWO_HANDED_MELEE_PATTERN=
-  /槍|薙刀|ハルバード|グレイブ|パルチザン|大剣|クレイモア|ツヴァイヘンダー|野太刀|斬馬刀|戦斧|両手戦鎚|大金槌|チェーンソー/;
-
 function meleeHandedness(item){
   if(!item || item.kind!=="weapon" || item.magicStaff)return null;
   if(item.isShield)return "shield";
-  return TWO_HANDED_MELEE_PATTERN.test(String(item.name||""))
-    ? "two"
-    : "one";
+  // 両手判定は武器クラス表（efr_weapon_class.js）の twoHanded が正本。
+  return weaponClassInfo(item).twoHanded ? "two" : "one";
 }
 
 /* ペア成立時は {mainSlot, offSlot, mainItem, offItem, mainHand,
@@ -10053,7 +10049,7 @@ function itemIconKey(item){
     "AS Val":"rifle",
     "M16":"rifle",
     "M4A1":"rifle",
-    "AR-10":"rifle",
+    "AR-10":"marksman",
     "SR-25":"marksman",
     "M14":"marksman",
     "Mk 14 EBR":"marksman",
@@ -10182,11 +10178,11 @@ function itemIconKey(item){
                         ? "pack"
                         : item?.kind==="armor"
                           ? "armor"
-                          : item?.kind==="firearm"
-                            ? "rifle"
-                            : item?.kind==="weapon"
-                              ? "weapon"
-                              : "item"
+                          : item?.kind==="firearm" ||
+                          item?.kind==="weapon"
+                        ? (weaponClassInfo(item).profile?.iconKey ||
+                            "weapon")
+                        : "item"
     );
 }
 
@@ -14211,7 +14207,7 @@ function attack(){
 
   if(!target){
     // 斧類（斧・手斧・戦斧）で木を攻撃すると伐採できる。
-    if(/斧/.test(weapon.name||"")){
+    if(weaponClassOf(weapon)==="axe"){
       const aimAngle=Math.atan2(player.facingY,player.facingX);
       let targetTree=null;
       let bestTreeScore=Infinity;
@@ -15877,15 +15873,9 @@ function meleeSwingPose(swing){
 }
 
 function meleeFamily(weapon){
-  const n=String(weapon?.name||"");
-  if(/ナイフ|短剣|ダガー/.test(n))return "dash";
-  if(/斧/.test(n))return "spin";
-  if(/ハンマー|モーニングスター/.test(n))return "slam";
-  if(/バット|棍棒|クラブ/.test(n))return "swing";
-  if(/パイプ|槍/.test(n))return "thrust";
-  if(/大剣|薙刀/.test(n))return "cleave";
-  if(/マチェット|剣|刀|トンファー/.test(n))return "triple";
-  return "swing";
+  // 必殺技の系統は武器クラス表の family が正本（従来の名前推論の
+  // 結果をそのまま表へ移した。プレイヤー側の振り分けは後段で見直す）。
+  return weaponClassInfo(weapon).family || "swing";
 }
 
 const MELEE_SPECIALS={
@@ -18094,18 +18084,15 @@ function drawPlayerSprite(){
   // ドット絵（efr_map_art.js）が描けたらそちらを使う。
   // 武器種別の判定は従来描画と同じ条件。
   const equipped=equippedWeapon();
-  const equippedName=String(equipped?.name||"");
+  const equippedClass=weaponClassInfo(equipped);
   const weaponKind=
-    equipped?.magicStaff ||
-    equippedName.includes("杖") ||
-    equippedName.includes("魔")
+    equippedClass.class==="staff"
       ? "staff"
-      : equipped?.kind==="firearm" ||
-          equipped?.kind==="weapon"
+      : equippedClass.category==="ranged"
         ? "gun"
-        : equipped
-          ? "blade"
-          : "none";
+        : equippedClass.class==="unarmed"
+          ? "none"
+          : "blade";
 
   // 近接攻撃の振り姿勢（見た目のみ）。杖・銃器には付けない。
   // ドット絵側（efr_map_art.js）にも同じ姿勢を渡す。

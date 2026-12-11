@@ -282,14 +282,30 @@ const ENEMY_GEAR_BASE_POOLS={
 
 // 銃器は EFRCombat.weapons の行データから組み立てる（拡張側 weapon() と
 // 同じ形。敵用はレア度1固定、装弾は残弾として持たせる）。
-// ショットガンは散弾の再現が敵側の投射物に無いため敵装備には含めない。
-const ENEMY_FIREARM_POOLS={
-  sidearmLight:["ハンドガン","Glock 26","M1911","MAC-10","Glock 18"],
-  sidearm:["ハンドガン","Glock 26","M1911","MAC-10","Glock 18","CZ 75","デザートイーグル","コルト・パイソン","FNX-45"],
-  auto:["SMG","MP5","MP5SD","UMP45","ベクター","トンプソン","AKS-74U","AK-47","M16","M4A1","SCAR-H","HK416","AS Val","KRISS Vector.45"],
-  marksman:["マークスマンライフル","SR-25","M14","Mk 14 EBR","PSG-1","SVD","AR-10"],
-  sniper:["スナイパーライフル","ボルトアクション","M24","VSS","AWP","M200","バレットM82","M700","ウィンチェスター M70","Kar98k","モシン・ナガン","M40","レミントン700"]
-};
+// プールは武器クラス表（efr_weapon_class.js）から生成する。名前の
+// 手書きリストは持たない（クラス表に足せば敵プールにも入る）。
+function enemyWeaponNamesByClass(cls){
+  return window.EFRWeaponClass?.weaponNamesByClass?.(cls)||[];
+}
+function enemyFirearmPools(){
+  const pistol=enemyWeaponNamesByClass("pistol");
+  const smg=enemyWeaponNamesByClass("smg");
+  return {
+    // 偵察兵の軽量サイドアーム: ハンドガン級＋小型SMG（MAC-10）。
+    sidearmLight:[
+      ...pistol.filter(name=>
+        ["ハンドガン","Glock 26","M1911","Glock 18"].includes(name)),
+      ...smg.filter(name=>name==="MAC-10")
+    ],
+    sidearm:[...pistol,...smg.filter(name=>name==="MAC-10")],
+    auto:[...smg,...enemyWeaponNamesByClass("rifle")],
+    marksman:enemyWeaponNamesByClass("marksman"),
+    sniper:[
+      ...enemyWeaponNamesByClass("sniper"),
+      ...enemyWeaponNamesByClass("bolt")
+    ]
+  };
+}
 
 function enemyGearBandPool(poolName,band){
   const merged=[
@@ -333,7 +349,10 @@ function buildEnemyFirearm(name,rand){
     ammo:magSize>0
       ? Math.max(1,Math.round(magSize*(0.3+rand()*0.7)))
       : 0,
-    mods:[]
+    mods:[],
+    ...(window.EFRWeaponClass?.weaponClassInfo?.(name)?.pellets>1
+      ? {pellets:window.EFRWeaponClass.weaponClassInfo(name).pellets}
+      : {})
   };
 }
 
@@ -375,15 +394,14 @@ function rollEnemyGear(enemy,rand){
   }else if(role==="scout"){
     if(rand()<.8){
       gear.weapon=buildEnemyFirearm(
-        enemyGearPick(ENEMY_FIREARM_POOLS.sidearmLight,rand),
+        enemyGearPick(enemyFirearmPools().sidearmLight,rand),
         rand
       );
     }
   }else if(role==="rifle"){
     if(rand()<.85){
-      const pool=rand()<.4
-        ? ENEMY_FIREARM_POOLS.sidearm
-        : ENEMY_FIREARM_POOLS.auto;
+      const pools=enemyFirearmPools();
+      const pool=rand()<.4 ? pools.sidearm : pools.auto;
       gear.weapon=buildEnemyFirearm(enemyGearPick(pool,rand),rand);
     }
   }else if(role==="caster"){
@@ -392,9 +410,8 @@ function rollEnemyGear(enemy,rand){
     }
   }else if(role==="sniper"){
     if(rand()<.9){
-      const pool=(elite&&rand()<.5)
-        ? ENEMY_FIREARM_POOLS.sniper
-        : ENEMY_FIREARM_POOLS.marksman;
+      const pools=enemyFirearmPools();
+      const pool=(elite&&rand()<.5) ? pools.sniper : pools.marksman;
       gear.weapon=buildEnemyFirearm(enemyGearPick(pool,rand),rand);
     }
   }

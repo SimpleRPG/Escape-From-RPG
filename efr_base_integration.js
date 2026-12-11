@@ -3684,8 +3684,9 @@
     if(item?.kind==="backpack")return "backpack";
     if(item?.kind==="armor")return "armor";
     if(item?.kind==="weaponPart")return "weaponPart";
-    if(item?.isBow||/弓|bow/i.test(name))return "bow";
-    if(item?.kind==="wand"||item?.kind==="staff"||/杖|ワンド|wand|staff/i.test(name))return "magic";
+    const cls=window.EFRWeaponClass?.weaponClassOf?.(item);
+    if(cls==="bow"||cls==="crossbow")return "bow";
+    if(cls==="staff"||item?.kind==="wand"||item?.kind==="staff")return "magic";
     if(item?.kind==="firearm")return "firearm";
     return "melee";
   }

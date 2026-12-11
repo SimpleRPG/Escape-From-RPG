@@ -620,7 +620,7 @@
     ]
   };
   const item = (name,kind,extra={}) => ({name,kind,slots:1,weight:1,...extra});
-  const SHOTGUN_NAMES=new Set(["ショットガン","モスバーグ 500","M870","Saiga-12","AA-12","ベネリ M4","SPAS-12","M870 バックショット"]);
+  // 散弾数（pellets）は武器クラス表が正本。
   const weapon = name => {
     const v=C.weapons.find(x=>x[0]===name);
     if(!v)return null;
@@ -645,7 +645,9 @@
         knockback:v[9]||0,
         ammo:0,
         mods:[],
-        ...(v[0]==="M870 バックショット"?{pellets:8}:SHOTGUN_NAMES.has(v[0])?{pellets:6}:{})
+        ...(window.EFRWeaponClass?.weaponClassInfo?.(v[0])?.pellets>1
+          ? {pellets:window.EFRWeaponClass.weaponClassInfo(v[0]).pellets}
+          : {})
       }
     );
 
@@ -755,88 +757,9 @@
   /* Weapon-specific spread values are defined directly in aimProfile(). */
 
   function aimProfile(w){
-    const n=w?.name||"";
-    if(n.includes("ハンドガン")) return {
-      minSpread:0.01275,
-      maxSpread:0.09375,
-      moveFloorSpread:0.0255,
-      restRecovery:5.0,
-      fullInputRecovery:1.6,
-      fireKick:.20
-    };
-    if(n.includes("SMG")) return {
-      minSpread:0.0221,
-      maxSpread:0.1755,
-      moveFloorSpread:0.078,
-      restRecovery:4.6,
-      fullInputRecovery:1.0,
-      fireKick:.09
-    };
-    if(n.includes("ショットガン")) return {
-      minSpread:0.034,
-      maxSpread:0.25,
-      moveFloorSpread:0.156,
-      restRecovery:5.2,
-      fullInputRecovery:1.2,
-      fireKick:.26
-    };
-    if(n.includes("アサルト")) return {
-      minSpread:0.0153,
-      maxSpread:0.117,
-      moveFloorSpread:0.0495,
-      restRecovery:4.8,
-      fullInputRecovery:1.1,
-      fireKick:.10
-    };
-    if(n.includes("マークスマン")) return {
-      minSpread:0.01275,
-      maxSpread:0.0885,
-      moveFloorSpread:0.0285,
-      restRecovery:5.8,
-      fullInputRecovery:1.7,
-      fireKick:.18
-    };
-    if(n.includes("スナイパー")) return {
-      minSpread:0.00935,
-      maxSpread:0.0605,
-      moveFloorSpread:0.0154,
-      restRecovery:6.4,
-      fullInputRecovery:2.1,
-      fireKick:.22
-    };
-    if(n.includes("ボルト")) return {
-      minSpread:0.00765,
-      maxSpread:0.0486,
-      moveFloorSpread:0.0108,
-      restRecovery:6.8,
-      fullInputRecovery:2.2,
-      fireKick:.24
-    };
-    if(n.includes("狩猟弓")) return {
-      minSpread:0.0272,
-      maxSpread:0.1952,
-      moveFloorSpread:0.0544,
-      restRecovery:4.2,
-      fullInputRecovery:1.3,
-      fireKick:.25
-    };
-    if(n.includes("クロスボウ")) return {
-      minSpread:0.0085,
-      maxSpread:0.055,
-      moveFloorSpread:0.02,
-      restRecovery:5.5,
-      fullInputRecovery:1.8,
-      fireKick:.3
-    };
-    if(n.includes("コンポジットボウ")) return {
-      minSpread:0.030,
-      maxSpread:0.1888,
-      moveFloorSpread:0.048,
-      restRecovery:4.8,
-      fullInputRecovery:1.5,
-      fireKick:.27
-    };
-    return {
+    // 照準プロファイルは武器クラス表（efr_weapon_class.js）が正本。
+    // 実在モデル名の銃もクラス正しい値になる。
+    return window.EFRWeaponClass?.weaponClassInfo?.(w)?.aimProfile || {
       minSpread:0.0272,
       maxSpread:0.192,
       moveFloorSpread:0.080,
@@ -1067,17 +990,8 @@
   }
 
   function falloffProfile(w){
-    const n=w?.name||"";
-
-    if(n.includes("ショットガン"))return{start:.35,floor:.25};
-    if(n.includes("スナイパー")||n.includes("ボルト"))return{start:1,floor:1};
-    if(n.includes("マークスマン"))return{start:.8,floor:.7};
-    if(n.includes("アサルト"))return{start:.65,floor:.55};
-    if(n.includes("SMG"))return{start:.5,floor:.4};
-    if(n.includes("ハンドガン"))return{start:.55,floor:.45};
-    if(w?.isBow||n.includes("弓"))return{start:.7,floor:.6};
-
-    return{start:.7,floor:.5};
+    return window.EFRWeaponClass?.weaponClassInfo?.(w)?.profile?.falloff ||
+      {start:.7,floor:.5};
   }
 
   function falloffMultiplier(projectile){
@@ -1101,40 +1015,16 @@
 
   function gunshotNoiseRadius(w){
     if(!w)return 280;
-
-    const n=w.name||"";
-
-    if(w.isBow||n.includes("弓")||n.includes("クロスボウ"))return 35;
-
-    let base=280;
-
-    if(n.includes("ボルト"))base=370;
-    else if(n.includes("スナイパー"))base=360;
-    else if(n.includes("ショットガン"))base=330;
-    else if(n.includes("マークスマン"))base=310;
-    else if(n.includes("アサルト"))base=300;
-    else if(n.includes("SMG"))base=260;
-    else if(n.includes("ハンドガン"))base=240;
-
+    const base=
+      window.EFRWeaponClass?.weaponClassInfo?.(w)?.profile?.noise ?? 280;
     const mult=
       window.EFRBaseParts?.noiseMultiplier?.(w) ?? 1;
-
     return Math.max(10,Math.round(base*mult));
   }
 
   function weaponProjectileSpeed(w){
-    const n=w?.name||"";
-    if(n.includes("クロスボウ"))return 1000;
-    if(n.includes("コンポジットボウ"))return 520;
-    if(n.includes("狩猟弓"))return 420;
-    if(n.includes("ボルト"))return 3400;
-    if(n.includes("スナイパー"))return 3200;
-    if(n.includes("マークスマン"))return 2200;
-    if(n.includes("アサルト"))return 1650;
-    if(n.includes("ショットガン"))return 900;
-    if(n.includes("SMG"))return 1350;
-    if(n.includes("ハンドガン"))return 1200;
-    return 1200;
+    return window.EFRWeaponClass?.weaponClassInfo?.(w)?.projectileSpeed ||
+      1200;
   }
 
   function enemyProjectileSpeed(e){
@@ -1446,7 +1336,8 @@
     );
 
     const muzzleOffset=(Number(p.r)||10)+2;
-    const isBow=!!w.isBow||w.name.includes("弓");
+    const weaponCls=window.EFRWeaponClass?.weaponClassOf?.(w);
+    const isBow=weaponCls==="bow"||weaponCls==="crossbow";
     const falloff=falloffProfile(w);
     const fullDamage=Math.round(
       Number(w.damage||0)*
@@ -1506,11 +1397,11 @@
         optHitSet:null
       });
     }
-    a.addScreenShake?.(w.name.includes("スナイパー")?3:1.4,.12);
-    burst(p.x+p.facingX*18,p.y+p.facingY*18,w.name.includes("ショットガン")?10:4,"muzzle");
+    a.addScreenShake?.(weaponCls==="sniper"?3:1.4,.12);
+    burst(p.x+p.facingX*18,p.y+p.facingY*18,weaponCls==="shotgun"?10:4,"muzzle");
     if(isBow)tone(520,.06,"sine",.015);
-    else if(w.name.includes("ショットガン"))tone(95,.1,"sawtooth",.05);
-    else tone(w.name.includes("スナイパー")||w.name.includes("ボルト")?70:150,.08,"sawtooth",.045);
+    else if(weaponCls==="shotgun")tone(95,.1,"sawtooth",.05);
+    else tone(weaponCls==="sniper"||weaponCls==="bolt"?70:150,.08,"sawtooth",.045);
 
     return true;
   }
