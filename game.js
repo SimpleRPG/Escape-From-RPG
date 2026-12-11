@@ -507,7 +507,12 @@ function resolveEnemyDamage(target,damage,opts){
         const blunt=Math.round(blocked*.08);
         damage=Math.max(1,(Number(damage)||0)-blocked+blunt);
       }else{
-        damage=Math.max(1,(Number(damage)||0)-gearReduction);
+        // 鈍器（段階3）: 防具軽減の一部を上限つきで無視する。
+        const ignore=opts?.mitigationIgnore
+          ? window.EFRWeaponClass.bluntMitigationIgnore(
+              gearReduction,!!target.boss,opts.mitigationIgnore)
+          : 0;
+        damage=Math.max(1,(Number(damage)||0)-gearReduction+ignore);
       }
     }
   }
@@ -524,7 +529,12 @@ function resolveEnemyDamage(target,damage,opts){
     const killedNow=Number(target.hp||0)<=0;
     target.flinchTimer=Math.max(
       Number(target.flinchTimer||0),
-      target.boss?.02:(killedNow?.3:(applied>=25?.14:.08))
+      target.boss
+        ? Math.max(.02,Number(opts?.bossFlinch)||0)
+        : Math.max(
+            killedNow?.3:(applied>=25?.14:.08),
+            Number(opts?.flinch)||0
+          )
     );
     const stopSeconds=diminishedHitStop(
       hitStopForDamage(applied,killedNow),
@@ -14115,11 +14125,23 @@ function attack(){
     return;
   }
 
+  /* 段階3: 通常近接は武器クラスのパターンで振る（efr_weapon_class.js）。
+     二刀流では手ごとに自分のクラスのパターンを使い、副手x0.5と
+     手別クールダウンは従来どおり。短剣は単発・高速・踏み込み強めの
+     単体（3連コンボではない）。 */
+  const pattern=playerMeleePattern(weapon)||playerMeleePattern(null);
+  const baseCooldown=Math.min(
+    Number(weapon.cooldown)||.35,
+    pattern?.cooldownCap||Infinity
+  );
+  // チェーンソーは保持tick間隔がそのままクールダウンになる。
+  const swingCooldown=pattern?.tickInterval||baseCooldown;
+
   if(pair){
     /* ペア時は手ごとにクールダウンを持つ。全体ゲート（attackTimer）は
        「次にどちらかの手が振れるまでの時間」に合わせ、保持入力の
        ポーリングでも交互のリズムが崩れないようにする。 */
-    const cd=(weapon.cooldown || .35)*pair.cdMult;
+    const cd=swingCooldown*pair.cdMult;
     pairCdBySlot[swingSlot]=cd;
     const otherSlot=swingSlot===1 ? 2 : 1;
     const otherSwings=
@@ -14129,15 +14151,27 @@ function attack(){
       : cd;
     pairNextSlot=otherSwings ? otherSlot : pair.mainSlot;
   }else{
-    attackTimer=weapon.cooldown || .35;
+    attackTimer=swingCooldown;
   }
   attackFlash=.14;
   startMeleeSwing(weapon);
 
-  // 近接モーション：小さく踏み込み、武器種別の振りエフェクトを出す
+  // 大剣: 振り〜回復（クールダウンの70%）は移動が遅くなる。
+  // クールダウン自体は伸ばさない（単体DPS維持）。減速は手によらず全体。
+  if(pattern?.moveSlowMult){
+    player.meleeSlowTimer=Math.max(
+      Number(player.meleeSlowTimer||0),
+      swingCooldown*(pattern.moveSlowFraction||.7)
+    );
+    player.meleeSlowMult=pattern.moveSlowMult;
+  }
+
+  // 近接モーション：踏み込み（短剣は強め20px、他は重量連動で最大12px）、
+  // 判定形状（扇/直線/円）に合わせた振りエフェクトを出す。
   {
     const fam=meleeFamily(weapon);
-    const lunge=Math.max(4,12-(Number(weapon.weight)||1)*2);
+    const lunge=pattern?.stepIn
+      ?? Math.max(4,12-(Number(weapon.weight)||1)*2);
     const lx=player.x+player.facingX*lunge;
     const ly=player.y+player.facingY*lunge;
     if(!blocked({x:lx,y:ly,r:player.r})){
@@ -14145,148 +14179,139 @@ function attack(){
       player.y=ly;
     }
     const aimA=Math.atan2(player.facingY,player.facingX);
+    const range=Number(weapon.range)||42;
     // arc系の振りでは、エフェクトの帯を振りの進行に同期させる。
     const swingFx=(player.swing&&player.swing.mode==="arc")
       ? {dir:player.swing.dir,amp:player.swing.amp,dur:player.swing.dur}
       : null;
-    spawnMeleeFx({
-      kind:fam==="thrust" ? "line" : "arc",
-      x:player.x,
-      y:player.y,
-      angle:aimA,
-      range:(Number(weapon.range)||42)+(fam==="thrust" ? 26 : 8),
-      spread:fam==="dash" ? .34 : .62,
-      color:(fam==="slam" || fam==="swing") ? "#f0a35e" : "#e8eef4",
-      t:0,
-      ttl:swingFx ? swingFx.dur : (fam==="dash" ? .12 : .18),
-      sweep:swingFx
-    });
-  }
-
-  let target=null;
-  let best=Infinity;
-
-  for(const enemy of enemies){
-    if(enemy.dead)continue;
-
-    const dx=enemy.x-player.x;
-    const dy=enemy.y-player.y;
-    const d=Math.hypot(dx,dy);
-
-    if(d > weapon.range + enemy.r)continue;
-    if(!playerCanSeeEnemy(enemy))continue;
-
-    const targetAngle =
-      Math.atan2(dy,dx);
-
-    const aimAngle =
-      Math.atan2(
-        player.facingY,
-        player.facingX
-      );
-
-    const delta =
-      angleDifference(
-        aimAngle,
-        targetAngle
-      );
-
-    const angularWindow = 0.55;
-
-    if(delta > angularWindow)continue;
-
-    const score =
-      d + delta * 180;
-
-    if(score < best){
-      best = score;
-      target = enemy;
+    if(pattern?.shape==="line"){
+      spawnMeleeFx({
+        kind:"line",x:player.x,y:player.y,angle:aimA,
+        range:range+8,color:"#e8eef4",t:0,ttl:.16
+      });
+    }else if(pattern?.shape==="circle"){
+      spawnMeleeFx({
+        kind:"ring",
+        x:player.x+player.facingX*range*.55,
+        y:player.y+player.facingY*range*.55,
+        range:Math.max(28,range*.62),
+        color:"#f0a35e",t:0,ttl:.2
+      });
+    }else{
+      spawnMeleeFx({
+        kind:"arc",
+        x:player.x,
+        y:player.y,
+        angle:aimA,
+        range:range+8,
+        spread:pattern?.halfAngle??.62,
+        color:(fam==="slam" || fam==="swing" || pattern?.class==="blunt")
+          ? "#f0a35e" : "#e8eef4",
+        t:0,
+        ttl:swingFx ? swingFx.dur : .18,
+        sweep:swingFx
+      });
     }
   }
+
+  const aimAngle=Math.atan2(player.facingY,player.facingX);
+  const weaponRange=Number(weapon.range)||42;
+  const visibleEnemies=enemies.filter(enemy=>
+    !enemy.dead &&
+    Math.hypot(enemy.x-player.x,enemy.y-player.y)<=weaponRange*1.3+enemy.r+8 &&
+    playerCanSeeEnemy(enemy)
+  );
+  const hits=window.EFRWeaponClass.selectPlayerMeleeTargets(
+    pattern,
+    player,
+    aimAngle,
+    weaponRange,
+    visibleEnemies
+  );
 
   emitNoise(
     player.x,
     player.y,
-    90,
+    pattern?.noise||90,
     "melee"
   );
 
-  if(!target){
-    // 斧類（斧・手斧・戦斧）で木を攻撃すると伐採できる。
-    if(weaponClassOf(weapon)==="axe"){
-      const aimAngle=Math.atan2(player.facingY,player.facingX);
-      let targetTree=null;
-      let bestTreeScore=Infinity;
+  if(!hits.length){
+  // 斧類（斧・手斧・戦斧）で木を攻撃すると伐採できる。
+  if(weaponClassOf(weapon)==="axe"){
+    const aimAngle=Math.atan2(player.facingY,player.facingX);
+    let targetTree=null;
+    let bestTreeScore=Infinity;
 
-      for(const tree of (world.trees||[])){
-        if(tree.cut)continue;
+    for(const tree of (world.trees||[])){
+      if(tree.cut)continue;
 
-        const dx=tree.x-player.x;
-        const dy=tree.y-player.y;
-        const distance=Math.hypot(dx,dy);
-        if(distance>weapon.range+tree.r)continue;
+      const dx=tree.x-player.x;
+      const dy=tree.y-player.y;
+      const distance=Math.hypot(dx,dy);
+      if(distance>weapon.range+tree.r)continue;
 
-        const targetAngle=Math.atan2(dy,dx);
-        const delta=angleDifference(aimAngle,targetAngle);
-        if(delta>0.55)continue;
+      const targetAngle=Math.atan2(dy,dx);
+      const delta=angleDifference(aimAngle,targetAngle);
+      if(delta>0.55)continue;
 
-        const score=distance+delta*180;
-        if(score<bestTreeScore){
-          bestTreeScore=score;
-          targetTree=tree;
-        }
-      }
-
-      if(targetTree){
-        const savedChopAxe=save.equipment["weapon"+swingSlot];
-        const durability=Number(
-          savedChopAxe?.durability??savedChopAxe?.maxDurability??60
-        );
-
-        if(durability<=0){
-          logMessage("斧が壊れています。整備台で修理してください");
-          return;
-        }
-
-        const amount=(1+Math.floor(Math.random()*2))*
-          (window.EFREquipmentOptions?.activeWeaponMods?.()?.woodcut ? 2 : 1);
-        const wood={
-          name:"木材",
-          kind:"material",
-          amount,
-          slots:1,
-          gridW:1,
-          gridH:3,
-          weight:amount*.5,
-          rarity:1,
-          value:0
-        };
-
-        // 収納できない場合は木を残し、耐久も消費しない。
-        if(!inventoryGridAdd(player.loot,wood,player.backpackCapacity,undefined,undefined,carryGridColumns(),carryGridShape())){
-          logMessage("インベントリに空きがありません。木材を回収できません");
-          return;
-        }
-
-        savedChopAxe.durability=Math.max(0,durability-1);
-        targetTree.cut=true;
-
-        // 木がなくなったことを敵の経路探索にも反映する。
-        world.navigationVersion=(Number(world.navigationVersion)||0)+1;
-        refreshNavigationGridRect(
-          targetTree.x-(targetTree.r||14),
-          targetTree.y-(targetTree.r||14),
-          (targetTree.r||14)*2,
-          (targetTree.r||14)*2,
-          30
-        );
-
-        persist();
-        renderInventory();
-        logMessage("木を伐採し、木材×"+amount+"を入手しました");
-        awardJobActionXP("chopWood");
+      const score=distance+delta*180;
+      if(score<bestTreeScore){
+        bestTreeScore=score;
+        targetTree=tree;
       }
     }
+
+    if(targetTree){
+      const savedChopAxe=save.equipment["weapon"+swingSlot];
+      const durability=Number(
+        savedChopAxe?.durability??savedChopAxe?.maxDurability??60
+      );
+
+      if(durability<=0){
+        logMessage("斧が壊れています。整備台で修理してください");
+        return;
+      }
+
+      const amount=(1+Math.floor(Math.random()*2))*
+        (window.EFREquipmentOptions?.activeWeaponMods?.()?.woodcut ? 2 : 1);
+      const wood={
+        name:"木材",
+        kind:"material",
+        amount,
+        slots:1,
+        gridW:1,
+        gridH:3,
+        weight:amount*.5,
+        rarity:1,
+        value:0
+      };
+
+      // 収納できない場合は木を残し、耐久も消費しない。
+      if(!inventoryGridAdd(player.loot,wood,player.backpackCapacity,undefined,undefined,carryGridColumns(),carryGridShape())){
+        logMessage("インベントリに空きがありません。木材を回収できません");
+        return;
+      }
+
+      savedChopAxe.durability=Math.max(0,durability-1);
+      targetTree.cut=true;
+
+      // 木がなくなったことを敵の経路探索にも反映する。
+      world.navigationVersion=(Number(world.navigationVersion)||0)+1;
+      refreshNavigationGridRect(
+        targetTree.x-(targetTree.r||14),
+        targetTree.y-(targetTree.r||14),
+        (targetTree.r||14)*2,
+        (targetTree.r||14)*2,
+        30
+      );
+
+      persist();
+      renderInventory();
+      logMessage("木を伐採し、木材×"+amount+"を入手しました");
+      awardJobActionXP("chopWood");
+    }
+  }
     return;
   }
 
@@ -14316,8 +14341,22 @@ function attack(){
       return;
     }
 
+    /* チェーンソーはtickごとに耐久を削らず、従来の1振り分
+       （クールダウン換算）ごとに1削る。 */
+    let consumeDurability=true;
+    if(pattern?.tickInterval){
+      player.chainsawDurabilityAcc=
+        (Number(player.chainsawDurabilityAcc)||0)+
+        window.EFRWeaponClass.chainsawTickMult(pattern,baseCooldown);
+      consumeDurability=player.chainsawDurabilityAcc>=1;
+      if(consumeDurability)player.chainsawDurabilityAcc-=1;
+    }
+
     // 装備オプション（堅牢）: 耐久消費を確率で無効化
-    if(!window.EFREquipmentOptions?.durabilitySaveRoll?.(savedWeapon)){
+    if(
+      consumeDurability &&
+      !window.EFREquipmentOptions?.durabilitySaveRoll?.(savedWeapon)
+    ){
       savedWeapon.durability=Math.max(
         0,
         durability-1
@@ -14334,58 +14373,95 @@ function attack(){
   }
 
   // 二刀流ペアの副手はダメージ倍率（×0.5／両手ペア時は×0.4）がかかる。
-  const baseDamage=characterWeaponDamage(weapon)*handFactor;
-  // 影討ち系（盗賊）: 未検知の敵への攻撃はダメージ倍率がかかる
-  const unseenMult=(!target.alerted && (Number(target.detection)||0)<1)
-    ? jobWheelEffects().unseenDamageMultiplier
+  // チェーンソーはtick換算で単体DPSを従来と同一に保つ。
+  const tickMult=pattern?.tickInterval
+    ? window.EFRWeaponClass.chainsawTickMult(pattern,baseCooldown)
     : 1;
-  // 装備オプション: 状況補正とクリティカル
-  const hitInfo={};
-  const optDamage=
-    window.EFREquipmentOptions?.modifyOutgoingHit?.(
+  const baseDamage=characterWeaponDamage(weapon)*handFactor*tickMult;
+
+  for(const hit of hits){
+    const target=hit.target;
+    if(target.dead)continue;
+    // 影討ち系（盗賊）: 未検知の敵への攻撃はダメージ倍率がかかる
+    const unseenMult=(!target.alerted && (Number(target.detection)||0)<1)
+      ? jobWheelEffects().unseenDamageMultiplier
+      : 1;
+    // 装備オプション: 状況補正とクリティカル（対象ごとに判定）
+    const hitInfo={};
+    const optDamage=
+      window.EFREquipmentOptions?.modifyOutgoingHit?.(
+        weapon,
+        target,
+        baseDamage*hit.damageMult,
+        hitInfo
+      ) ?? baseDamage*hit.damageMult;
+    const attackResult=resolveEnemyDamage(
+      target,
+      (window.EFRMagic?.modifyOutgoingDamage?.(optDamage,player) ?? optDamage)*unseenMult,
+      {
+        crit:!!hitInfo.crit,
+        feedback:"melee",
+        // 鈍器: 強怯み＋防具軽減の部分無視（上限つき）
+        flinch:pattern?.flinch,
+        bossFlinch:pattern?.bossFlinch,
+        mitigationIgnore:pattern?.mitigationIgnore
+      }
+    );
+
+    // 装備オプション: 吸血・状態異常付与・解体屋
+    window.EFREquipmentOptions?.afterOutgoingHit?.(
       weapon,
       target,
-      baseDamage,
-      hitInfo
-    ) ?? baseDamage;
-  const attackResult=resolveEnemyDamage(
-    target,
-    (window.EFRMagic?.modifyOutgoingDamage?.(optDamage,player) ?? optDamage)*unseenMult,
-    {crit:!!hitInfo.crit,feedback:"melee"}
-  );
+      attackResult?.applied || 0,
+      !!attackResult?.killed
+    );
 
-  // 装備オプション: 吸血・状態異常付与・解体屋
-  window.EFREquipmentOptions?.afterOutgoingHit?.(
-    weapon,
-    target,
-    attackResult?.applied || 0,
-    !!attackResult?.killed
-  );
+    if(attackResult?.killed && weapon?.kind==="weapon"){
+      awardJobActionXP("meleeKill");
+    }
 
-  if(attackResult?.killed && weapon?.kind==="weapon"){
-    awardJobActionXP("meleeKill");
-  }
+    if(target.hp>0 && pattern?.pull){
+      // 鎌: 命中した敵をプレイヤー側へ引き寄せる（ボスは効きにくい）。
+      const dx=player.x-target.x;
+      const dy=player.y-target.y;
+      const distance=Math.hypot(dx,dy)||1;
+      const pull=window.EFRWeaponClass.sicklePullDistance(
+        pattern,
+        distance,
+        player.r+target.r+4,
+        !!target.boss
+      );
+      if(pull>0){
+        const nextX=target.x+dx/distance*pull;
+        const nextY=target.y+dy/distance*pull;
+        if(!blocked({x:nextX,y:nextY,r:target.r})){
+          target.x=nextX;
+          target.y=nextY;
+        }
+      }
+    }else if(target.hp>0 && weapon.knockback>0){
+      const dx=target.x-player.x;
+      const dy=target.y-player.y;
+      const distance=Math.hypot(dx,dy)||1;
+      // チェーンソーはtick換算でノックバックも割る（押し出し続け防止）。
+      const kb=weapon.knockback*tickMult;
 
-  if(target.hp>0 && weapon.knockback>0){
-    const dx=target.x-player.x;
-    const dy=target.y-player.y;
-    const distance=Math.hypot(dx,dy)||1;
+      const nextX=
+        target.x+
+        dx/distance*kb;
 
-    const nextX=
-      target.x+
-      dx/distance*weapon.knockback;
+      const nextY=
+        target.y+
+        dy/distance*kb;
 
-    const nextY=
-      target.y+
-      dy/distance*weapon.knockback;
-
-    if(!blocked({
-      x:nextX,
-      y:nextY,
-      r:target.r
-    })){
-      target.x=nextX;
-      target.y=nextY;
+      if(!blocked({
+        x:nextX,
+        y:nextY,
+        r:target.r
+      })){
+        target.x=nextX;
+        target.y=nextY;
+      }
     }
   }
 
@@ -14879,6 +14955,7 @@ window.EFRGame={
   useMeleeSpecial,
   meleeSpecialOf,
   meleeFamily,
+  playerMeleePattern,
   meleeSpecialAvailable,
   farmerVineAvailable,
   useFarmerVine,
@@ -15829,18 +15906,24 @@ let meleeSwingDir=1;
 
 function startMeleeSwing(weapon){
   const fam=meleeFamily(weapon);
+  const pattern=playerMeleePattern(weapon);
   const fist=String(weapon?.name||"")==="素手";
-  const mode=fist ? "fist" : fam==="thrust" ? "thrust" : "arc";
-  const cd=Number(weapon?.cooldown)||.35;
+  // 槍（直線）は突き出し、他は判定の半角ぶん振る（見た目=判定形状）。
+  const mode=fist ? "fist"
+    : pattern?.shape==="line" || fam==="thrust" ? "thrust" : "arc";
+  const cd=pattern?.tickInterval
+    || Math.min(Number(weapon?.cooldown)||.35,pattern?.cooldownCap||Infinity);
 
   // 連射時に振りが途切れて見えないよう、長さはクールダウン連動で上限を設ける。
   meleeSwingDir=-meleeSwingDir;
   player.swing={
     t:0,
-    dur:Math.min(.32,Math.max(.15,cd*.55)),
+    dur:Math.min(.32,Math.max(.12,cd*.55)),
     dir:meleeSwingDir,
     mode,
-    amp:fam==="slam" || fam==="cleave" ? 1.25 : 1.05
+    amp:pattern?.shape==="circle"
+      ? .8
+      : Math.max(.5,Math.min(1.25,pattern?.halfAngle||1.05))
   };
 }
 
@@ -16263,7 +16346,7 @@ function update(dt){
     movePlayer(
       dx/Math.max(1,length)*scale,
       dy/Math.max(1,length)*scale,
-      player.speed*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*terrainSlowMultiplierAt(player.x,player.y)*dt
+      player.speed*(Number(player.meleeSlowTimer||0)>0?(player.meleeSlowMult||1):1)*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*terrainSlowMultiplierAt(player.x,player.y)*dt
     );
 
     noiseStepTimer-=dt;
@@ -16556,6 +16639,7 @@ function update(dt){
     0,
     attackTimer-dt
   );
+  player.meleeSlowTimer=Math.max(0,Number(player.meleeSlowTimer||0)-dt);
 
   pairCdBySlot[1]=Math.max(0,pairCdBySlot[1]-dt);
   pairCdBySlot[2]=Math.max(0,pairCdBySlot[2]-dt);

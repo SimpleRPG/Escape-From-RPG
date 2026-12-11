@@ -43,9 +43,9 @@
     "剪定鋏":{class:"dagger",family:"swing"},
     "バール":{class:"blunt",family:"swing"},
     "金槌":{class:"blunt",family:"swing"},
-    "鎌":{class:"special",family:"swing"},
-    "草刈り鎌":{class:"special",family:"swing"},
-    "スコップ":{class:"blunt",family:"swing"},
+    "鎌":{class:"special",family:"swing",pattern:"pull"},
+    "草刈り鎌":{class:"special",family:"swing",pattern:"pull"},
+    "スコップ":{class:"blunt",family:"swing",pattern:"farmSingle"},
     "サバイバルナイフ":{class:"dagger",family:"dash"},
     "ボウイナイフ":{class:"dagger",family:"dash"},
     "タントー":{class:"dagger",family:"swing"},
@@ -74,7 +74,7 @@
     "戦鎚":{class:"blunt",family:"swing"},
     "両手戦鎚":{class:"blunt",family:"swing",twoHanded:true},
     "大金槌":{class:"blunt",family:"swing",twoHanded:true},
-    "チェーンソー":{class:"special",family:"swing",twoHanded:true},
+    "チェーンソー":{class:"special",family:"swing",twoHanded:true,pattern:"chainsaw"},
     "ハンドガン":{class:"pistol"},
     "Glock 26":{class:"pistol"},
     "M1911":{class:"pistol"},
@@ -259,6 +259,13 @@
     return null;
   }
 
+  // 必殺技系統のクラス既定（名前表に family が無い武器用、段階3）。
+  const CLASS_DEFAULT_FAMILY={
+    dagger:"dash",sword:"swing",katana:"triple",greatsword:"cleave",
+    spear:"thrust",blunt:"slam",axe:"spin",special:"swing",
+    shield:"swing",unarmed:"swing"
+  };
+
   // 武器アイテム（または名前文字列・null）→
   // {class, category, family, twoHanded, pellets, element, effect,
   //  unregistered, profile}
@@ -266,7 +273,7 @@
   function weaponClassInfo(item){
     if(!item){
       return {
-        class:"unarmed",category:"melee",family:"swing",
+        class:"unarmed",category:"melee",family:"swing",pattern:null,
         twoHanded:false,pellets:1,element:null,effect:null,
         unregistered:false,profile:WEAPON_CLASS_PROFILES.unarmed
       };
@@ -300,7 +307,7 @@
 
     if(!cls){
       return {
-        class:null,category:null,family:null,twoHanded:false,
+        class:null,category:null,family:null,pattern:null,twoHanded:false,
         pellets:1,element:null,effect:null,unregistered:false,profile:null
       };
     }
@@ -309,7 +316,10 @@
     return {
       class:cls,
       category:profile?.category||null,
-      family:entry?.family||null,
+      // family は名前表が正本。表に無い武器（未登録推定・盾など）は
+      // クラス既定へ落とし、必殺技系統が無言で swing 固定にならない。
+      family:entry?.family||CLASS_DEFAULT_FAMILY[cls]||null,
+      pattern:entry?.pattern||null,
       twoHanded:!!entry?.twoHanded,
       pellets:Math.max(
         1,
@@ -543,6 +553,144 @@
     return profile;
   }
 
+  // ===== プレイヤーの通常近接パターン（段階3） =====
+  //
+  // クラスごとに通常攻撃の当たり形状を持つ。単体DPSは武器値と
+  // クールダウンそのまま（短剣の上限とチェーンソーのtick換算を除く）
+  // で、複数対象は減衰で室内DPSの爆発を防ぐ。
+  // 短剣は3連コンボではない（きりあ訂正2026-12-11）: 単発・高速・
+  // 踏み込み強め・単体。必殺技の三連斬りは必殺技として残る。
+  // 二刀流: 手ごとに自分のクラスのパターンで振り、副手ダメージ
+  // x0.5（両手ペアx0.4）と手別クールダウンは従来どおり。必殺技は
+  // アクティブ枠（主手）のみ。大剣の移動減速はプレイヤー全体に掛かる。
+  const PLAYER_MELEE_PATTERNS={
+    // 半角32°は従来の単体判定（0.55rad≒31.5°）とほぼ同じ。
+    dagger:{shape:"single",halfAngleDeg:32,stepIn:20,cooldownCap:.30},
+    sword:{shape:"fan",halfAngleDeg:55,falloff:.6},
+    katana:{shape:"fan",halfAngleDeg:55,falloff:.6},
+    // 広扇・2体目以降x0.7。振り〜回復（クールダウンの70%）は移動x0.45。
+    // クールダウン自体は伸ばさない（単体DPSアンカー維持）。
+    greatsword:{shape:"fan",halfAngleDeg:70,falloff:.7,
+      moveSlowMult:.45,moveSlowFraction:.7},
+    // 直線貫通。半幅16px、貫通ごとにx0.85（2体目85%・3体目72%…）。
+    spear:{shape:"line",halfWidth:16,pierceFalloff:.85},
+    // 前方小円（中心=射程x0.55前方、半径=max(28,射程x0.62)、前方到達は射程x1.17）。
+    // 強怯み0.28秒（通常0.08/0.14、ボスは0.06に制限）と
+    // 防具軽減の部分無視（軽減の50%、上限8、ボス上限4）。
+    blunt:{shape:"circle",falloff:.6,flinch:.28,bossFlinch:.06,
+      mitigationIgnore:{fraction:.5,cap:8,bossCap:4}},
+    axe:{shape:"fan",halfAngleDeg:62,falloff:.6},
+    special:{shape:"single",halfAngleDeg:40},
+    shield:{shape:"single",halfAngleDeg:32},
+    unarmed:{shape:"single",halfAngleDeg:32}
+  };
+
+  // 名前固有パターン（クラス既定を上書きする）。
+  const PLAYER_MELEE_NAME_PATTERNS={
+    // 鎌: 扇で薙ぎ、命中した敵をプレイヤー側へ引き寄せる。
+    pull:{shape:"fan",halfAngleDeg:50,falloff:.6,pull:26,bossPullMult:.25},
+    // チェーンソー: 保持中0.15秒tickで削る。1tickのダメージは
+    // 武器値x(tick/クールダウン)で単体DPSは従来と同一。騒音は大きい。
+    chainsaw:{shape:"fan",halfAngleDeg:40,falloff:.6,
+      tickInterval:.15,noise:220},
+    // 農具（スコップ）: 単体。農家の熟練x1.25は characterWeaponDamage 側。
+    farmSingle:{shape:"single",halfAngleDeg:36}
+  };
+
+  // 武器→解決済みパターン。近接でなければ null。
+  function playerMeleePattern(weapon){
+    const info=weaponClassInfo(weapon);
+    if(info.category!=="melee")return null;
+    const base=PLAYER_MELEE_PATTERNS[info.class]
+      ||PLAYER_MELEE_PATTERNS.unarmed;
+    const named=info.pattern
+      ? PLAYER_MELEE_NAME_PATTERNS[info.pattern]
+      : null;
+    const merged={...base,...(named||{})};
+    return {
+      ...merged,
+      class:info.class,
+      name:info.pattern||info.class,
+      halfAngle:(merged.halfAngleDeg||32)*Math.PI/180
+    };
+  }
+
+  function angleDiff(a,b){
+    let d=Math.abs(a-b)%(Math.PI*2);
+    if(d>Math.PI)d=Math.PI*2-d;
+    return d;
+  }
+
+  // 対象選択の純粋関数。candidates は {x,y,r} を持つ敵配列
+  // （可視判定・死亡判定は呼び出し側で済ませる）。主対象が先頭で、
+  // damageMult は2体目以降の減衰込み。range は武器射程。
+  function selectPlayerMeleeTargets(pattern,origin,aimAngle,range,candidates){
+    if(!pattern||!origin)return [];
+    const R=Math.max(1,Number(range)||42);
+    const hits=[];
+    for(const target of candidates||[]){
+      if(!target)continue;
+      const dx=target.x-origin.x;
+      const dy=target.y-origin.y;
+      const dist=Math.hypot(dx,dy);
+      const r=Math.max(0,Number(target.r)||0);
+      const delta=angleDiff(aimAngle,Math.atan2(dy,dx));
+      const along=dx*Math.cos(aimAngle)+dy*Math.sin(aimAngle);
+      const perp=Math.abs(-dx*Math.sin(aimAngle)+dy*Math.cos(aimAngle));
+      let score=null;
+      if(pattern.shape==="line"){
+        if(along<=-r||along>R+r)continue;
+        if(perp>(pattern.halfWidth||16)+r)continue;
+        score=along;
+      }else if(pattern.shape==="circle"){
+        const cx=origin.x+Math.cos(aimAngle)*R*.55;
+        const cy=origin.y+Math.sin(aimAngle)*R*.55;
+        const radius=Math.max(28,R*.62);
+        const cd=Math.hypot(target.x-cx,target.y-cy);
+        if(cd>radius+r)continue;
+        if(along<-r)continue;
+        score=cd;
+      }else{ // fan / single
+        if(dist>R+r)continue;
+        if(delta>pattern.halfAngle)continue;
+        score=dist+delta*180;
+      }
+      hits.push({target,dist,delta,along,score});
+    }
+    hits.sort((a,b)=>a.score-b.score);
+    const limited=pattern.shape==="single" ? hits.slice(0,1) : hits;
+    return limited.map((hit,index)=>({
+      ...hit,
+      index,
+      damageMult:index===0
+        ? 1
+        : pattern.shape==="line"
+          ? Math.pow(pattern.pierceFalloff||.85,index)
+          : (pattern.falloff??.6)
+    }));
+  }
+
+  // 鈍器の防具軽減無視量（上限つき）。ボスは上限が低い
+  // （現行ボスは防具を持たないため実質0だが、将来の防具付与に備える）。
+  function bluntMitigationIgnore(gearReduction,isBoss,params){
+    const p=params||PLAYER_MELEE_PATTERNS.blunt.mitigationIgnore;
+    const cap=isBoss ? p.bossCap : p.cap;
+    return Math.min(cap,Math.max(0,Number(gearReduction)||0)*p.fraction);
+  }
+
+  // 鎌の引き寄せ量。近づきすぎないよう minDist で止め、ボスは効きにくい。
+  function sicklePullDistance(pattern,dist,minDist,isBoss){
+    const pull=(pattern?.pull||0)*(isBoss?(pattern?.bossPullMult??.25):1);
+    return Math.max(0,Math.min(pull,(Number(dist)||0)-(Number(minDist)||0)));
+  }
+
+  // チェーンソー1tickのダメージ倍率（単体DPSを従来と同一に保つ）。
+  function chainsawTickMult(pattern,cooldown){
+    const cd=Math.max(.05,Number(cooldown)||.5);
+    return Math.min(1,(pattern?.tickInterval||.15)/cd);
+  }
+
+
   const api={
     WEAPON_CLASS_TABLE,
     WEAPON_CLASS_PROFILES,
@@ -552,7 +700,15 @@
     NORMAL_TIER,
     enemyTierParams,
     ENEMY_CLASS_DERIVATION,
-    deriveEnemyWeaponProfile
+    deriveEnemyWeaponProfile,
+    CLASS_DEFAULT_FAMILY,
+    PLAYER_MELEE_PATTERNS,
+    PLAYER_MELEE_NAME_PATTERNS,
+    playerMeleePattern,
+    selectPlayerMeleeTargets,
+    bluntMitigationIgnore,
+    sicklePullDistance,
+    chainsawTickMult
   };
 
   if(typeof window!=="undefined"){
@@ -561,6 +717,7 @@
     // 頻用ヘルパはグローバル関数としても出す。
     window.weaponClassInfo=weaponClassInfo;
     window.weaponClassOf=weaponClassOf;
+    window.playerMeleePattern=playerMeleePattern;
   }
   if(typeof module!=="undefined"&&module.exports){
     module.exports=api;
