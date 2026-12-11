@@ -286,6 +286,10 @@
     const maxHp = Math.ceil(baseMaxHp * 1.35);
     return {
       ...template,
+      // 装備は深くコピーする（参照共有すると残弾・ドロップが連動する）。
+      gear: template.gear
+        ? JSON.parse(JSON.stringify(template.gear))
+        : null,
       x,
       y,
       r: Math.max(12, Number(template.r) || 15),

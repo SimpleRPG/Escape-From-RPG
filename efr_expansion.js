@@ -1028,6 +1028,10 @@
   }
 
   function enemyProjectileSpeed(e){
+    // 弾速は装備武器のクラス導出が正本（ボス等は従来値）。
+    if(e?.weaponProfile?.projectileSpeed){
+      return e.weaponProfile.projectileSpeed;
+    }
     if(e?.role==="caster")return 620;
     if(e?.role==="sniper")return 3000;
     if(e?.role==="scout")return 1550;
@@ -1905,132 +1909,226 @@
             e.x>=area.x&&e.x<area.x+area.w&&e.y>=area.y&&e.y<area.y+area.h
           )?.kind||null;
       const t=pickEnemyType({building,areaKind},rng);
-      Object.assign(e,t,{maxHp:t.hp,hp:t.hp,baseSpeed:t.speed,rangedCooldown:rand(1.1,2.4),rangedTimer:rand(.3,1.5),aiming:false,aimTimer:0,aimTargetX:null,aimTargetY:null,lastShotX:null,lastShotY:null,homeX:e.x,homeY:e.y,patrolTargetX:null,patrolTargetY:null,patrolPauseTimer:rand(.5,2),swingState:null,swingTimer:0,swingAngle:0,strafeTimer:0,strafeTargetX:null,strafeTargetY:null,strafePending:false});
+      Object.assign(e,t,{maxHp:t.hp,hp:t.hp,baseSpeed:t.speed,rangedTimer:rand(.3,1.5),aiming:false,aimTimer:0,aimTargetX:null,aimTargetY:null,aimLine:false,burstLeft:0,burstTimer:0,reloadTimer:0,lastShotX:null,lastShotY:null,homeX:e.x,homeY:e.y,patrolTargetX:null,patrolTargetY:null,patrolPauseTimer:rand(.5,2),swingState:null,swingTimer:0,swingAngle:0,strafeTimer:0,strafeTargetX:null,strafeTargetY:null,strafePending:false,spawnAreaKind:areaKind,spawnBuildingName:building?.name||null});
+      // 種別を振り直したので導出の基礎値は捕捉し直す。
+      delete e.baseDamage;
+      delete e.baseContactDamage;
+      delete e.baseMaxHp;
+      delete e.appliedTier;
       if(!e.efrContaminationMutant&&!e.trainingDummy&&rng()<ELITE_CHANCE)makeElite(e);
     });
-    // 敵の装備: ロールに沿った実カタログの武器・防具・バッグを付与する
-    // （game.js の assignEnemyGear。倒せば死体からそのまま回収できる）。
-    a.enemies.forEach(e=>{try{a.assignEnemyGear?.(e,rng)}catch(_){}});
+    // 敵の装備: 種別・エリア文脈のクラス重みで実武器を持ち、攻撃・AIは
+    // 武器クラスから導出する（assignEnemyGear。倒せば死体から回収できる）。
+    a.enemies.forEach(e=>{
+      try{
+        a.assignEnemyGear?.(e,rng,{
+          areaKind:e.spawnAreaKind,
+          buildingName:e.spawnBuildingName
+        });
+      }catch(_){}
+    });
     spawnBoss(a,rng,bossDayActive());
   }
+  // 敵の遠距離攻撃。照準時間・周期・バースト・散弾・マガジン/リロード・
+  // 弾速・減衰はすべて装備武器のクラス導出（e.weaponProfile）に従う。
+  // 照準開始時点で狙点を固定し、発射後に追尾しない（従来どおり）。
+  // スナイパー/ボルトは照準線（aimLine）、弓/クロスボウは溜め
+  // （chargeTelegraph）の予告状態を持つ。
+  function clearEnemyAim(e){
+    e.aiming=false;
+    e.aimTimer=0;
+    e.aimTargetX=null;
+    e.aimTargetY=null;
+    e.aimLine=false;
+  }
+
+  function enemyShotDamage(e,profile){
+    return Math.max(
+      1,
+      Math.round(
+        (Number(profile?.damage ?? e.damage)||1)*
+        (Number(e.buffTimer||0)>0?1.3:1)*
+        (Number(e.attackDownTimer||0)>0
+          ? Math.max(
+              0,
+              Math.min(1,Number(e.attackDownMultiplier)||.7)
+            )
+          : 1)
+      )
+    );
+  }
+
+  const ENEMY_ELEMENT_COLORS={
+    fire:"#ff8a4c",ice:"#8fd8ff",lightning:"#ffe66b",earth:"#c9a06b",
+    wind:"#b8f0c8",water:"#6bb8ff",shadow:"#9a6be8",holy:"#fff3b0",
+    poison:"#9be15d",star:"#ffd1f2",arcane:"#b16be8"
+  };
+
+  function fireEnemyWeapon(e,profile,targetX,targetY){
+    const a=A();
+    const weapon=e.gear?.weapon||null;
+    const baseAngle=Math.atan2(targetY-e.y,targetX-e.x);
+    const muzzleOffset=(Number(e.r)||10)+2;
+    const pellets=Math.max(1,profile.pellets||1);
+    const isBow=profile.class==="bow"||profile.class==="crossbow";
+
+    for(let i=0;i<pellets;i++){
+      const spread=pellets>1
+        ? (Math.random()*2-1)*(profile.pelletSpread||.13)
+        : (Math.random()*2-1)*(profile.aimSpread||0);
+      const angle=baseAngle+spread;
+      const vx=Math.cos(angle),vy=Math.sin(angle);
+      C.projectiles.push({
+        x:e.x+vx*muzzleOffset,
+        y:e.y+vy*muzzleOffset,
+        vx,
+        vy,
+        speed:profile.projectileSpeed||enemyProjectileSpeed(e),
+        range:Math.max(0,(Number(profile.range)||0)-muzzleOffset),
+        traveled:0,
+        damage:enemyShotDamage(e,profile),
+        falloffStart:profile.falloff?.start,
+        falloffFloor:profile.falloff?.floor,
+        ownerEntity:e,
+        owner:"enemy",
+        radius:isBow?2.2:1.8,
+        isBow,
+        weaponClass:profile.class,
+        element:profile.element||null,
+        rider:profile.rider||null,
+        color:profile.class==="staff"
+          ? (ENEMY_ELEMENT_COLORS[profile.element]||"#b16be8")
+          : profile.class==="sniper"||profile.class==="bolt"
+            ? "#ffb46e"
+            : isBow
+              ? "#e2dfc8"
+              : "#f16b5b"
+      });
+    }
+
+    // マガジン消費（弓/クロスボウは周期に装填を含むため消費しない）。
+    if(weapon&&profile.magSize>1){
+      weapon.ammo=Math.max(0,(Number(weapon.ammo)||0)-1);
+    }
+    e.lastShotX=targetX;
+    e.lastShotY=targetY;
+    a?.addScreenShake?.(.7,.08);
+    if(profile.class==="staff")tone(660,.12,"sine",.02);
+    else if(isBow)tone(520,.06,"sine",.015);
+    else if(profile.class==="shotgun")tone(95,.1,"sawtooth",.05);
+    else tone(
+      profile.class==="sniper"||profile.class==="bolt"?95:120,
+      .05,"sawtooth",.018);
+  }
+
+  function finishEnemyCycle(e,profile){
+    // 撃った直後は横移動して位置を変える（移動自体は game.js 側）。
+    e.strafePending=true;
+    const weapon=e.gear?.weapon||null;
+    if(
+      weapon&&profile.magSize>1&&
+      (Number(weapon.ammo)||0)<=0&&profile.reloadTime>0
+    ){
+      // 空マガジン: リロード中は照準できない。終われば満タン。
+      e.reloadTimer=profile.reloadTime;
+      e.rangedTimer=0;
+    }else{
+      e.rangedTimer=profile.cycleCooldown||1.5;
+    }
+  }
+
   function enemyCombat(e,dt){
     const a=A(),p=a?.player;
     if(!a||!p||e.dead)return;
+    const step=Math.max(0,Number(dt)||0);
 
-    if(e.boss){
-      e.aiming=false;
-      e.aimTimer=0;
-      e.aimTargetX=null;
-      e.aimTargetY=null;
-      return;
-    }
+    const profile=e.weaponProfile;
 
-    if(Number(e.freezeTimer||0)>0 || Number(e.flinchTimer||0)>0){
-      e.aiming=false;
-      e.aimTimer=0;
-      e.aimTargetX=null;
-      e.aimTargetY=null;
+    // リロードは視認が切れても進む（照準はしない）。
+    if(
+      profile?.category==="ranged"&&
+      Number(e.reloadTimer||0)>0&&
+      !e.boss&&
+      !(Number(e.freezeTimer||0)>0)
+    ){
+      e.reloadTimer=Math.max(0,e.reloadTimer-step);
+      clearEnemyAim(e);
+      if(e.reloadTimer<=0&&e.gear?.weapon){
+        e.gear.weapon.ammo=profile.magSize;
+      }
       return;
     }
 
     if(
-      !a.enemyCanSeePlayer(e) ||
-      ((Number(e.detection)||0)<1 && !e.trainingDummy)
+      e.boss||
+      Number(e.freezeTimer||0)>0||
+      Number(e.flinchTimer||0)>0||
+      !a.enemyCanSeePlayer(e)||
+      ((Number(e.detection)||0)<1&&!e.trainingDummy)
     ){
-      e.aiming=false;
-      e.aimTimer=0;
-      e.aimTargetX=null;
-      e.aimTargetY=null;
+      clearEnemyAim(e);
+      e.burstLeft=0;
       return;
     }
 
-    if(e.role==="melee"){
-      e.aiming=false;
-      e.aimTimer=0;
-      e.aimTargetX=null;
-      e.aimTargetY=null;
+    if(!profile||profile.category!=="ranged"){
+      // 近接クラス（または武器なし）は game.js の予告振りが担当。
+      clearEnemyAim(e);
+      e.burstLeft=0;
+      return;
+    }
+
+    // バースト継続（SMGの3点バースト等）。狙点は照準時の固定点。
+    if(Number(e.burstLeft||0)>0){
+      e.burstTimer=Math.max(0,(Number(e.burstTimer)||0)-step);
+      if(e.burstTimer<=0){
+        fireEnemyWeapon(
+          e,profile,
+          Number.isFinite(e.burstTargetX)?e.burstTargetX:p.x,
+          Number.isFinite(e.burstTargetY)?e.burstTargetY:p.y
+        );
+        e.burstLeft--;
+        e.burstTimer=profile.burstInterval||.12;
+        if(e.burstLeft<=0)finishEnemyCycle(e,profile);
+      }
       return;
     }
 
     const d=Math.hypot(p.x-e.x,p.y-e.y)||1;
-    e.rangedTimer=Math.max(
-      0,
-      (Number(e.rangedTimer)||0)-Math.max(0,Number(dt)||0)
-    );
+    e.rangedTimer=Math.max(0,(Number(e.rangedTimer)||0)-step);
 
-    if(d>Number(e.range)||e.rangedTimer>0){
-      e.aiming=false;
-      e.aimTimer=0;
-      e.aimTargetX=null;
-      e.aimTargetY=null;
+    if(d>Number(profile.range)||e.rangedTimer>0){
+      clearEnemyAim(e);
       return;
     }
 
     if(!e.aiming){
       e.aiming=true;
-      e.aimTimer=Math.max(0,Number(e.aimTime)||0);
+      e.aimTimer=Math.max(0,Number(profile.aimTime)||0);
+      e.aimDuration=e.aimTimer;
       e.aimTargetX=p.x;
       e.aimTargetY=p.y;
+      e.aimLine=!!profile.aimLine;
+      e.chargeTelegraph=!!profile.chargeTelegraph;
       return;
     }
 
-    e.aimTimer=Math.max(
-      0,
-      (Number(e.aimTimer)||0)-Math.max(0,Number(dt)||0)
-    );
+    e.aimTimer=Math.max(0,(Number(e.aimTimer)||0)-step);
     if(e.aimTimer>0)return;
 
-    // Aim at the location captured when the warning began; never home after firing.
     const targetX=Number.isFinite(e.aimTargetX)?e.aimTargetX:p.x;
     const targetY=Number.isFinite(e.aimTargetY)?e.aimTargetY:p.y;
-    const aimSpread=Math.max(0,Number(e.aimSpread)||0);
-    const shotAngle=
-      Math.atan2(targetY-e.y,targetX-e.x)+
-      (Math.random()*2-1)*aimSpread;
-    const vx=Math.cos(shotAngle),vy=Math.sin(shotAngle);
-    const muzzleOffset=(Number(e.r)||10)+2;
+    clearEnemyAim(e);
 
-    e.rangedTimer=e.rangedCooldown||1.5;
-    // 撃った直後は横移動して位置を変える（移動自体は game.js 側）。
-    e.strafePending=true;
-    e.lastShotX=targetX;
-    e.lastShotY=targetY;
-    e.aiming=false;
-    e.aimTimer=0;
-    e.aimTargetX=null;
-    e.aimTargetY=null;
-
-    C.projectiles.push({
-      x:e.x+vx*muzzleOffset,
-      y:e.y+vy*muzzleOffset,
-      vx,
-      vy,
-      speed:enemyProjectileSpeed(e),
-      range:Math.max(0,(Number(e.range)||0)-muzzleOffset),
-      traveled:0,
-      damage:Math.max(
-        1,
-        Math.round(
-          (Number(e.damage)||1)*
-          (Number(e.buffTimer||0)>0?1.3:1)*
-          (Number(e.attackDownTimer||0)>0
-            ? Math.max(
-                0,
-                Math.min(1,Number(e.attackDownMultiplier)||.7)
-              )
-            : 1)
-        )
-      ),
-      ownerEntity:e,
-      owner:"enemy",
-      radius:1.8,
-      isBow:false,
-      color:e.role==="sniper"?"#ffb46e":e.role==="scout"?"#e5c66b":e.role==="caster"?"#b16be8":"#f16b5b"
-    });
-
-    a.addScreenShake?.(.7,.08);
-    if(e.role==="caster")tone(660,.12,"sine",.02);
-    else tone(e.role==="sniper"?95:120,.05,"sawtooth",.018);
+    fireEnemyWeapon(e,profile,targetX,targetY);
+    if((profile.burst||1)>1){
+      e.burstLeft=profile.burst-1;
+      e.burstTimer=profile.burstInterval||.12;
+      e.burstTargetX=targetX;
+      e.burstTargetY=targetY;
+    }else{
+      finishEnemyCycle(e,profile);
+    }
   }
 
   function updateCombatProjectiles(dt){
@@ -2195,9 +2293,9 @@
             const hitSlot=window.EFRDurability?.resolveHitLocation?.()||"chest";
             const armorReduction=window.EFRDurability?.getArmorReduction?.(hitSlot)||0;
             const outgoingDamage=window.EFRMagic?.modifyOutgoingDamage?.(
-              projectile.damage,
+              projectile.damage*falloffMultiplier(projectile),
               projectile.ownerEntity
-            ) ?? projectile.damage;
+            ) ?? projectile.damage*falloffMultiplier(projectile);
             const baseIncomingDamage=Math.max(1,Number(outgoingDamage||1)-armorReduction);
             const incomingDamage=window.EFRMagic?.modifyIncomingDamage?.(
               target,
@@ -2331,9 +2429,9 @@
         5,
         Math.min(18,Math.tan(aimSpread)*targetDistance)
       );
-      const warningColor=e.role==="sniper"
+      const warningColor=e.aimLine
         ? "#ff765f"
-        : e.role==="scout"
+        : e.chargeTelegraph
           ? "#ffd36a"
           : "#ef5b5b";
 
@@ -2426,15 +2524,24 @@
 
       // Never draw a center warning line or target marker through cover.
       if(centerVisible){
+        // 狙撃/ボルトは照準線を実線で太く引く（射線から外れる合図）。
+        // 弓/クロスボウは溜めとして敵の周りの輪が縮む。
         ctx.strokeStyle=warningColor;
-        ctx.lineWidth=1.4;
-        ctx.globalAlpha=.28+.4*progress;
-        ctx.setLineDash([7,5]);
+        ctx.lineWidth=e.aimLine?2.2:1.4;
+        ctx.globalAlpha=e.aimLine?.45+.5*progress:.28+.4*progress;
+        if(!e.aimLine)ctx.setLineDash([7,5]);
         ctx.beginPath();
         ctx.moveTo(e.x,e.y);
         ctx.lineTo(target.x,target.y);
         ctx.stroke();
         ctx.setLineDash([]);
+        if(e.chargeTelegraph){
+          ctx.lineWidth=2;
+          ctx.globalAlpha=.35+.55*progress;
+          ctx.beginPath();
+          ctx.arc(e.x,e.y,26-12*progress,0,Math.PI*2);
+          ctx.stroke();
+        }
 
         ctx.lineWidth=1.6;
         ctx.globalAlpha=.8;
@@ -2810,6 +2917,9 @@
   window.EFRCombat.spawnBoss=spawnBoss;
   window.EFRCombat.selectWeightedMaterial=selectWeightedMaterial;
   window.EFRCombat.spawnEnemyShot=spawnEnemyShot;
+  window.EFRCombat.enemyCombat=enemyCombat;
+  window.EFRCombat.aimProfile=aimProfile;
+  window.EFRCombat.weaponProjectileSpeed=weaponProjectileSpeed;
   window.EFRCombat.BOSS_KINDS=BOSS_KINDS;
   window.EFRCombat.BOSS_TYPES=BOSS_TYPES;
   window.EFRCombat.BOSS_CHANCE=BOSS_CHANCE;

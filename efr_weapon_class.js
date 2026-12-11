@@ -336,12 +336,223 @@
       .filter(name=>WEAPON_CLASS_TABLE[name].class===cls);
   }
 
+
+  // ===== 敵の武器クラス導出＋難易度ティア（段階2） =====
+  //
+  // ティアは将来の Hard / Expert / 無限ティア用の単一の定義場所。
+  // ティア1が通常（現在のバランスと完全一致）、2=Hard想定、3=Expert
+  // 想定、4以上は同じ式で伸びる。選択UI・報酬は未実装（後段）。
+  // 係数は通常ティアで近接/銃 x0.5 水準にアンカーし、高ティアで
+  // 1.0 へ近づき超える（ティア7で x0.5*2.08=1.04）。
+  const NORMAL_TIER=1;
+
+  function enemyTierParams(tier){
+    const n=Math.max(1,Math.floor(Number(tier)||NORMAL_TIER));
+    const steps=n-NORMAL_TIER;
+    return {
+      tier:n,
+      // 武器値→敵ダメージ係数への倍率（通常1）。
+      damageCoeffScale:1+0.18*steps,
+      // 敵HP倍率（通常1）。
+      hpScale:1+0.35*steps,
+      // 照準・予告の速さ倍率（通常1、上限2.2で頭打ち）。
+      aimSpeedScale:Math.min(2.2,1+0.08*steps),
+      // 装備帯域（band）の底上げ（2ティアごとに+1）。
+      gearBandBonus:Math.floor(steps/2),
+      // 装備レア度の上限（通常1=コモン固定、最大5）。
+      // ドロップは装備レア度-1（下限1）。
+      rarityAllowance:Math.min(5,1+Math.floor(steps/2))
+    };
+  }
+
+  // クラス別の敵導出値。cycleCooldown は発射後〜次の照準開始まで。
+  // swing.range が null の槍は武器自体の range を使う（直線判定）。
+  const ENEMY_CLASS_DERIVATION={
+    dagger:{coefficient:.5,swing:{windup:.28,arcDeg:60,range:48,recover:.35}},
+    sword:{coefficient:.5,swing:{windup:.38,arcDeg:90,range:56,recover:.50}},
+    katana:{coefficient:.5,swing:{windup:.34,arcDeg:100,range:58,recover:.45}},
+    greatsword:{coefficient:.5,swing:{windup:.62,arcDeg:130,range:64,recover:.80}},
+    spear:{coefficient:.5,swing:{windup:.45,arcDeg:40,range:null,recover:.55},
+      preferredRatio:.8,retreatWhenClosed:true},
+    blunt:{coefficient:.5,swing:{windup:.50,arcDeg:80,range:52,recover:.65,knockback:true}},
+    axe:{coefficient:.5,swing:{windup:.55,arcDeg:110,range:54,recover:.70}},
+    special:{coefficient:.5,swing:{windup:.45,arcDeg:90,range:54,recover:.55}},
+    shield:{coefficient:.5,swing:{windup:.50,arcDeg:70,range:52,recover:.60}},
+    unarmed:{coefficient:0,swing:{windup:.45,arcDeg:80,range:52,recover:.55}},
+    pistol:{coefficient:.5,aimTime:.3,cycleCooldown:1.6,preferredDistance:160,
+      aimSpread:.06,strafeDistance:44,strafeCooldown:2.2,reloadTime:1.4},
+    smg:{coefficient:.35,aimTime:.35,cycleCooldown:1.8,burst:3,burstInterval:.12,
+      preferredDistance:110,noRetreat:true,aimSpread:.09,
+      strafeDistance:52,strafeCooldown:1.6,reloadTime:1.6},
+    shotgun:{coefficient:.5,aimTime:.5,cycleCooldown:1.6,
+      preferredDistance:100,noRetreat:true,aimSpread:.04,pelletSpread:.13,
+      strafeDistance:36,strafeCooldown:2.4,reloadTime:2.2},
+    rifle:{coefficient:.5,aimTime:.55,cycleCooldown:2.0,preferredDistance:220,
+      aimSpread:.045,strafeDistance:46,strafeCooldown:2.6,reloadTime:1.9},
+    marksman:{coefficient:.5,aimTime:.8,cycleCooldown:2.4,preferredDistance:320,
+      aimSpread:.025,strafeDistance:38,strafeCooldown:3.0,reloadTime:2.0},
+    sniper:{coefficient:.5,aimTime:1.4,cycleCooldown:3.2,preferredDistance:420,
+      aimSpread:.008,strafeDistance:30,strafeCooldown:3.4,reloadTime:2.5,
+      aimLine:true,rangeCap:560},
+    bolt:{coefficient:.5,aimTime:1.2,cycleCooldown:3.6,preferredDistance:420,
+      aimSpread:.006,strafeDistance:30,strafeCooldown:3.6,reloadTime:2.3,
+      aimLine:true,rangeCap:560},
+    bow:{coefficient:.5,aimTime:.85,cycleCooldown:1.9,preferredDistance:260,
+      aimSpread:.05,strafeDistance:48,strafeCooldown:2.2,reloadTime:0,
+      chargeTelegraph:true},
+    crossbow:{coefficient:.5,aimTime:1.25,cycleCooldown:2.9,preferredDistance:320,
+      aimSpread:.02,strafeDistance:36,strafeCooldown:3.0,reloadTime:0,
+      chargeTelegraph:true},
+    staff:{coefficient:.4,aimTime:1.1,cycleCooldown:1.9,preferredDistance:240,
+      aimSpread:.03,strafeDistance:42,strafeCooldown:2.8,reloadTime:0},
+    throwable:{coefficient:.5,aimTime:.6,cycleCooldown:2.0,preferredDistance:180,
+      aimSpread:.05,strafeDistance:44,strafeCooldown:2.4,reloadTime:0}
+  };
+
+  // 杖の属性ライダー（後段で状態異常として適用するデータ。今は保持のみ）。
+  const STAFF_RIDER_EFFECTS={
+    fire:"burn",ice:"freeze",lightning:"slow",poison:"poison",
+    earth:"knockback",wind:"knockback",shadow:"blind",star:"blast",
+    water:null,holy:null,arcane:null
+  };
+
+  // 敵1体の武器から攻撃・AIの導出プロファイルを作る純粋関数。
+  // weapon: 装備武器（null=素手）、opts: {tier, elite,
+  // baseDamage, baseContactDamage}（種別の基礎値）。
+  function deriveEnemyWeaponProfile(weapon,opts={}){
+    const tierParams=enemyTierParams(opts.tier);
+    const info=weaponClassInfo(weapon);
+    const cls=info.class||"unarmed";
+    const deriv=ENEMY_CLASS_DERIVATION[cls]||ENEMY_CLASS_DERIVATION.unarmed;
+    const coefficient=(deriv.coefficient||0)*tierParams.damageCoeffScale;
+    const weaponDamage=Math.max(0,Number(weapon?.damage)||0);
+    const baseDamage=Math.max(0,Number(opts.baseDamage)||0);
+    const baseContact=Math.max(0,Number(opts.baseContactDamage)||0);
+    const aimScale=tierParams.aimSpeedScale;
+
+    const profile={
+      class:cls,
+      category:info.category||"melee",
+      tier:tierParams.tier,
+      coefficient,
+      damage:0,
+      totalDamage:0,
+      pellets:info.pellets||1,
+      burst:deriv.burst||1,
+      burstInterval:deriv.burstInterval||0,
+      aimTime:0,
+      cycleCooldown:deriv.cycleCooldown||0,
+      preferredDistance:deriv.preferredDistance||0,
+      preferredIndoor:Math.min(deriv.preferredDistance||0,260),
+      noRetreat:!!deriv.noRetreat,
+      retreatWhenClosed:!!deriv.retreatWhenClosed,
+      range:0,
+      aimSpread:deriv.aimSpread||0,
+      pelletSpread:deriv.pelletSpread||0,
+      projectileSpeed:info.projectileSpeed||1200,
+      falloff:info.profile?.falloff||{start:1,floor:1},
+      strafeDistance:deriv.strafeDistance||44,
+      strafeCooldown:deriv.strafeCooldown||2.6,
+      reloadTime:deriv.reloadTime||0,
+      magSize:Math.max(0,Number(weapon?.magSize)||0),
+      aimLine:!!deriv.aimLine,
+      chargeTelegraph:!!deriv.chargeTelegraph,
+      element:info.element||null,
+      rider:null,
+      swing:null,
+      contactDamage:baseContact
+    };
+
+    if(profile.category==="melee"){
+      const swing=deriv.swing||ENEMY_CLASS_DERIVATION.unarmed.swing;
+      const swingRange=swing.range!=null
+        ? swing.range
+        : Math.max(48,Number(weapon?.range)||64);
+      let windup=swing.windup/aimScale;
+      if(opts.elite)windup=Math.max(.22,windup*.8);
+      profile.swing={
+        windup:Math.max(.18,windup),
+        arc:swing.arcDeg*Math.PI/180,
+        arcDeg:swing.arcDeg,
+        range:swingRange,
+        recover:swing.recover,
+        knockback:swing.knockback
+          ? Math.max(12,Number(weapon?.knockback)||0)
+          : 0
+      };
+      profile.range=swingRange;
+      profile.preferredDistance=deriv.preferredRatio
+        ? Math.round(swingRange*deriv.preferredRatio)
+        : Math.round(swingRange*.8);
+      profile.preferredIndoor=profile.preferredDistance;
+      profile.damage=weapon
+        ? Math.max(baseContact,Math.round(weaponDamage*coefficient))
+        : baseContact;
+      profile.totalDamage=profile.damage;
+      profile.contactDamage=profile.damage;
+      return profile;
+    }
+
+    // 遠距離。
+    profile.aimTime=Math.max(
+      deriv.aimLine?.6:.18,
+      (deriv.aimTime||.5)/aimScale
+    );
+    const weaponRange=Number(weapon?.range)||profile.preferredDistance;
+    profile.range=deriv.rangeCap
+      ? Math.min(weaponRange,deriv.rangeCap)
+      : weaponRange;
+
+    if(cls==="staff"){
+      // スペル威力（攻撃スペルの最大、上限55）x0.4。メテオ級の
+      // スペルで即死級にならないよう上限を置く。
+      const powers=(Array.isArray(weapon?.spells)?weapon.spells:[])
+        .map(spell=>Number(spell?.power)||0)
+        .filter(power=>power>0);
+      const spellPower=Math.min(
+        55,
+        powers.length?Math.max(...powers):weaponDamage
+      );
+      profile.damage=Math.max(
+        baseDamage,
+        Math.round(spellPower*coefficient)
+      );
+      profile.rider={
+        element:profile.element,
+        effect:STAFF_RIDER_EFFECTS[profile.element]||null,
+        spellPower
+      };
+    }else if(profile.pellets>1){
+      // 散弾は全ペレット合計が武器値x係数（種別基礎値で底上げしない）。
+      const total=Math.max(1,Math.round(weaponDamage*coefficient));
+      const perHit=Math.max(1,Math.round(total/profile.pellets));
+      profile.damage=perHit;
+      profile.totalDamage=perHit*profile.pellets;
+    }else if(profile.burst>1){
+      // バーストは1発ごとに武器値x係数（SMG x0.35x3発）。
+      profile.damage=Math.max(1,Math.round(weaponDamage*coefficient));
+      profile.totalDamage=profile.damage*profile.burst;
+    }else{
+      profile.damage=Math.max(
+        baseDamage,
+        Math.round(weaponDamage*coefficient)
+      );
+      profile.totalDamage=profile.damage;
+    }
+    if(profile.totalDamage===0)profile.totalDamage=profile.damage;
+    return profile;
+  }
+
   const api={
     WEAPON_CLASS_TABLE,
     WEAPON_CLASS_PROFILES,
     weaponClassInfo,
     weaponClassOf,
-    weaponNamesByClass
+    weaponNamesByClass,
+    NORMAL_TIER,
+    enemyTierParams,
+    ENEMY_CLASS_DERIVATION,
+    deriveEnemyWeaponProfile
   };
 
   if(typeof window!=="undefined"){

@@ -162,5 +162,221 @@ check("non-weapon has no class",
   info({ name: "鉄くず", kind: "material" }).class === null);
 check("no weapon is unarmed", info(null).class === "unarmed");
 
+// ===== stage 2: enemy derivation + tier =====
+const derive = WC.deriveEnemyWeaponProfile;
+const gun = (name, damage, range, magSize, extra = {}) =>
+  ({ name, kind: "firearm", damage, range, magSize, ...extra });
+const meleeW = (name, damage, range, extra = {}) =>
+  ({ name, kind: "weapon", damage, range, ...extra });
+
+const dagger = derive(meleeW("ナイフ", 22, 42), { baseContactDamage: 10 });
+check("dagger: fast single swing, coeff .5",
+  dagger.damage === 11 && dagger.swing.windup === .28 &&
+  dagger.swing.arcDeg === 60 && dagger.swing.range === 48 &&
+  dagger.swing.recover === .35 && dagger.burst === 1);
+const great = derive(meleeW("大剣", 58, 56), { baseContactDamage: 10 });
+check("greatsword swing",
+  great.swing.windup === .62 && great.swing.arcDeg === 130 &&
+  great.swing.range === 64 && great.swing.recover === .80);
+const spear = derive(meleeW("槍", 30, 70), { baseContactDamage: 10 });
+check("spear: line arc, weapon range, preferred 80%",
+  spear.swing.arcDeg === 40 && spear.swing.range === 70 &&
+  spear.preferredDistance === 56 && spear.retreatWhenClosed === true);
+const blunt = derive(meleeW("ハンマー", 42, 42, { knockback: 18 }),
+  { baseContactDamage: 10 });
+check("blunt knockback", blunt.swing.knockback >= 12 &&
+  blunt.swing.windup === .50 && blunt.swing.recover === .65);
+
+const pistol = derive(gun("ハンドガン", 28, 250, 12), { baseDamage: 6 });
+check("pistol aim/cycle/preferred",
+  pistol.damage === 14 && pistol.aimTime === .3 &&
+  pistol.cycleCooldown === 1.6 && pistol.preferredDistance === 160);
+const smg = derive(gun("SMG", 18, 260, 30), { baseDamage: 8 });
+check("smg coeff .35, 3-round burst, close no-retreat",
+  smg.coefficient === .35 && smg.burst === 3 &&
+  smg.damage === 6 && smg.noRetreat === true &&
+  smg.preferredDistance >= 60 && smg.preferredDistance <= 140);
+const shotgun = derive(gun("ショットガン", 52, 190, 6, { pellets: 6 }),
+  { baseDamage: 8 });
+check("shotgun pellets total ~x0.5, pump cycle, close no-retreat",
+  shotgun.pellets === 6 && shotgun.totalDamage >= 24 &&
+  shotgun.totalDamage <= 26 && shotgun.cycleCooldown === 1.6 &&
+  shotgun.noRetreat === true);
+const sniper = derive(gun("スナイパーライフル", 95, 650, 5),
+  { baseDamage: 24 });
+check("sniper aim line, clamped range/preferred",
+  sniper.aimLine === true && sniper.aimTime === 1.4 &&
+  sniper.cycleCooldown === 3.2 && sniper.range === 560 &&
+  sniper.preferredDistance === 420 && sniper.preferredIndoor === 260);
+const bolt = derive(gun("ボルトアクション", 125, 720, 4),
+  { baseDamage: 24 });
+check("bolt aim/cycle", bolt.aimTime === 1.2 && bolt.cycleCooldown === 3.6);
+const bow = derive({ name: "狩猟弓", kind: "firearm", isBow: true,
+  damage: 38, range: 360, magSize: 1 }, { baseDamage: 6 });
+check("bow charge telegraph", bow.chargeTelegraph === true && bow.aimTime > 0);
+const staff = derive({ name: "魔法の杖", kind: "weapon", magicStaff: true,
+  damage: 24, range: 330, spells: [{ id: "fire", power: 34 }] },
+  { baseDamage: 14 });
+check("staff spell power x0.4 + element rider data",
+  staff.coefficient === .4 && staff.damage === 14 &&
+  staff.element === "fire" && staff.rider.effect === "burn" &&
+  staff.aimTime === 1.1 && staff.preferredDistance === 240);
+const staffCap = derive({ name: "魔法の杖", kind: "weapon",
+  magicStaff: true, damage: 24, range: 330,
+  spells: [{ id: "meteor", power: 120 }] }, { baseDamage: 14 });
+check("staff spell power capped", staffCap.damage === 22);
+
+// tier formula: normal identity, monotonic, coeff passes 1.0
+const t1 = WC.enemyTierParams(1);
+check("normal tier is identity",
+  t1.damageCoeffScale === 1 && t1.hpScale === 1 &&
+  t1.aimSpeedScale === 1 && t1.gearBandBonus === 0 &&
+  t1.rarityAllowance === 1);
+let monotonic = true;
+for (let n = 2; n <= 12; n++) {
+  const a = WC.enemyTierParams(n - 1), b = WC.enemyTierParams(n);
+  if (!(b.damageCoeffScale > a.damageCoeffScale &&
+        b.hpScale > a.hpScale &&
+        b.aimSpeedScale >= a.aimSpeedScale &&
+        b.gearBandBonus >= a.gearBandBonus &&
+        b.rarityAllowance >= a.rarityAllowance)) monotonic = false;
+}
+check("tier formula monotonic to tier 12", monotonic);
+check("damage coefficient passes 1.0 at high tier",
+  derive(gun("アサルトライフル", 24, 300, 30), { tier: 7 })
+    .coefficient > 1);
+check("tier aim speed shortens aim but keeps floor",
+  derive(gun("スナイパーライフル", 95, 650, 5), { tier: 10 }).aimTime >= .6 &&
+  derive(gun("スナイパーライフル", 95, 650, 5), { tier: 10 }).aimTime < 1.4);
+
+// ===== stage 2: pools + assignment (efr_loot.js in vm) =====
+const lootSandbox = {
+  console,
+  window: {
+    EFRWeaponClass: WC,
+    EFRCombat: { weapons: gunRows.map(r => [
+      r[1], Number(r[2]), Number(r[3]), Number(r[4]), Number(r[5]), r[6]
+    ]) },
+    EFRMagic: { makeStaff: () => ({ name: "魔法の杖", kind: "weapon",
+      magicStaff: true, damage: 24, baseDamage: 24, range: 330,
+      spells: [{ id: "ice", power: 28 }] }) }
+  },
+  weaponClassOf: WC.weaponClassOf,
+  catalogItem: name => ({ name, kind: "weapon", damage: 30, range: 50,
+    cooldown: .4, knockback: 8, rarity: 1, baseDamage: 30 }),
+  applyWeaponProgression: item => item,
+  applyArmorProgression: item => item,
+  applyBackpackProgression: item => item
+};
+lootSandbox.window.window = lootSandbox.window;
+vm.createContext(lootSandbox);
+vm.runInContext(
+  read("efr_loot.js") +
+  ";globalThis.__loot={ENEMY_WEAPON_CLASS_WEIGHTS,rollEnemyWeaponClass," +
+  "assignEnemyGear,enemyGearLootItems,setEnemyDifficultyTier};",
+  lootSandbox);
+const loot = lootSandbox.__loot;
+check("pools include shotgun for soldier/raider",
+  loot.ENEMY_WEAPON_CLASS_WEIGHTS.rifle.shotgun > 0 &&
+  loot.ENEMY_WEAPON_CLASS_WEIGHTS.melee.shotgun > 0);
+check("pools include bow/crossbow for scout/sniper",
+  loot.ENEMY_WEAPON_CLASS_WEIGHTS.scout.bow > 0 &&
+  loot.ENEMY_WEAPON_CLASS_WEIGHTS.scout.crossbow > 0 &&
+  loot.ENEMY_WEAPON_CLASS_WEIGHTS.sniper.bow > 0 &&
+  loot.ENEMY_WEAPON_CLASS_WEIGHTS.sniper.crossbow > 0);
+
+// deterministic rng cycling through values
+const seqRng = values => {
+  let i = 0;
+  return () => values[i++ % values.length];
+};
+const soldier = { role: "rifle", key: "rifle", name: "武装兵", hp: 90,
+  maxHp: 90, speed: 34, range: 300, damage: 8, contactDamage: 10 };
+loot.assignEnemyGear(soldier, seqRng([.01, .5, .5, .99, .99, .99, .99]));
+check("assignment derives profile + keeps normal-tier HP",
+  !!soldier.weaponProfile && soldier.maxHp === 90 &&
+  soldier.hp === 90 && soldier.appliedTier === 1);
+const bypass = { hp: 70, maxHp: 70, speed: 52, name: "召喚された眷属",
+  contactDamage: 10, role: "melee" };
+loot.assignEnemyGear(bypass, seqRng([.5, .5, .5, .99, .99, .99]));
+check("bypass spawn (minion-like) gets gear + profile",
+  !!bypass.gear && !!bypass.weaponProfile);
+const tiered = { role: "rifle", key: "rifle", hp: 90, maxHp: 90,
+  damage: 8, contactDamage: 10, range: 300 };
+loot.assignEnemyGear(tiered, seqRng([.5, .5, .5, .99, .99, .99]),
+  { tier: 3 });
+check("tier 3 scales HP and rarity allowance applies",
+  tiered.maxHp === Math.round(90 * 1.7) && tiered.appliedTier === 3);
+const dropEnemy = { gear: { weapon: { name: "AK-47", kind: "firearm",
+  damage: 24, baseDamage: 22, rarity: 3 }, armor: {}, backpack: null } };
+const dropped = loot.enemyGearLootItems(dropEnemy, []);
+check("drop weapon rarity is equipped rarity - 1",
+  dropped[0].rarity === 2);
+const droppedAgain = loot.enemyGearLootItems(dropEnemy, []);
+check("drop rarity not decremented twice", droppedAgain[0].rarity === 2);
+
+// ===== stage 2: enemyCombat aim line / burst / pellets / reload =====
+const expSandbox = {
+  console,
+  setInterval: () => 0,
+  performance: { now: () => 0 },
+  window: { EFRWeaponClass: WC }
+};
+expSandbox.window.window = expSandbox.window;
+vm.createContext(expSandbox);
+vm.runInContext(read("efr_expansion.js"), expSandbox);
+const combat = expSandbox.window.EFRCombat;
+const player = { x: 300, y: 0, r: 12, hp: 100 };
+expSandbox.window.EFRGame = {
+  player, enemies: [], running: true,
+  enemyCanSeePlayer: () => true,
+  addScreenShake: () => {},
+  equippedWeapon: () => ({ name: "素手", kind: "weapon", range: 38 })
+};
+const mkEnemy = (weapon, base) => {
+  const e = { x: 0, y: 0, r: 15, hp: 80, maxHp: 80, detection: 1,
+    gear: { weapon }, rangedTimer: 0, ...base };
+  e.weaponProfile = derive(weapon, base);
+  e.range = e.weaponProfile.range;
+  return e;
+};
+combat.projectiles.length = 0;
+const sniperEnemy = mkEnemy(gun("ボルトアクション", 125, 720, 4,
+  { ammo: 4 }), { baseDamage: 24, baseContactDamage: 10 });
+combat.enemyCombat(sniperEnemy, .01);
+check("sniper aim line state exists while aiming",
+  sniperEnemy.aiming === true && sniperEnemy.aimLine === true &&
+  sniperEnemy.aimTimer > 1);
+combat.enemyCombat(sniperEnemy, 2);
+check("bolt fires one fast projectile after aim",
+  combat.projectiles.length === 1 &&
+  combat.projectiles[0].speed === 3400 &&
+  sniperEnemy.aimLine === false);
+
+combat.projectiles.length = 0;
+const smgEnemy = mkEnemy(gun("SMG", 18, 260, 30, { ammo: 2 }),
+  { baseDamage: 8, baseContactDamage: 10 });
+player.x = 150;
+combat.enemyCombat(smgEnemy, .01);       // start aim
+combat.enemyCombat(smgEnemy, 1);         // fire round 1
+combat.enemyCombat(smgEnemy, .2);        // burst round 2
+combat.enemyCombat(smgEnemy, .2);        // burst round 3 -> empty -> reload
+check("smg fires 3-round burst and consumes magazine",
+  combat.projectiles.length === 3 && smgEnemy.gear.weapon.ammo === 0);
+check("empty magazine starts reload, no aim during reload",
+  smgEnemy.reloadTimer > 0);
+combat.enemyCombat(smgEnemy, 5);
+check("reload refills magazine", smgEnemy.gear.weapon.ammo === 30 &&
+  !(smgEnemy.reloadTimer > 0));
+
+combat.projectiles.length = 0;
+const shotgunEnemy = mkEnemy(gun("ショットガン", 52, 190, 6,
+  { pellets: 6, ammo: 6 }), { baseDamage: 8, baseContactDamage: 10 });
+player.x = 100;
+combat.enemyCombat(shotgunEnemy, .01);
+combat.enemyCombat(shotgunEnemy, 1);
+check("shotgun fires 6 pellets", combat.projectiles.length === 6 &&
+  shotgunEnemy.gear.weapon.ammo === 5);
+
 console.log(`\nweapon_class_smoke: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

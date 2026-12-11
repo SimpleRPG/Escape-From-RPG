@@ -543,6 +543,33 @@
     return null;
   }
 
+  // ミッション湧きも通常スポーンと同じ種別抽選＋装備付与＋
+  // 武器クラス導出を通す（HP・速度・警戒状態は湧き側の値を保持）。
+  function equipMissionEnemy(game, enemy) {
+    const type = window.EFRCombat?.pickEnemyType?.(
+      { building: null, areaKind: null }, Math.random);
+    if (type) {
+      const keep = {
+        hp: enemy.hp, maxHp: enemy.maxHp, speed: enemy.speed,
+        alerted: enemy.alerted, lastSeenX: enemy.lastSeenX,
+        lastSeenY: enemy.lastSeenY, alertX: enemy.alertX,
+        alertY: enemy.alertY, alertConfidence: enemy.alertConfidence,
+        alertTimer: enemy.alertTimer, missionSpawned: true,
+        homeX: enemy.x, homeY: enemy.y
+      };
+      Object.assign(enemy, type, keep, {
+        baseSpeed: enemy.speed,
+        rangedTimer: .3 + Math.random() * 1.2,
+        aiming: false, aimTimer: 0, aimTargetX: null, aimTargetY: null,
+        aimLine: false, burstLeft: 0, reloadTimer: 0,
+        swingState: null, swingTimer: 0, swingAngle: 0,
+        strafePending: false, detection: enemy.alerted ? 1 : 0
+      });
+    }
+    try { game.assignEnemyGear?.(enemy, Math.random); } catch (_) {}
+    return enemy;
+  }
+
   // キル任務のエリア付近に敵を湧かせ、「敵がいなくて達成できない」を無くす。
   function spawnKillTargetEnemies(game, point, count) {
     if (!Array.isArray(game?.enemies)) return;
@@ -562,7 +589,7 @@
         ) break;
       }
 
-      game.enemies.push({
+      game.enemies.push(equipMissionEnemy(game, {
         x,
         y,
         r: 15,
@@ -570,7 +597,7 @@
         maxHp: 90,
         speed: 42 + Math.random() * 18,
         buildingId: null,
-        visualType: Math.random() > .72 ? "arcane" : "human",
+        visualType: "human",
         facingX: 1,
         facingY: 0,
         alerted: false,
@@ -585,7 +612,7 @@
         alertSource: null,
         alertShareTimer: 0,
         missionSpawned: true
-      });
+      }));
     }
   }
 
@@ -607,7 +634,7 @@
         ) break;
       }
 
-      game.enemies.push({
+      game.enemies.push(equipMissionEnemy(game, {
         x,
         y,
         r: 15,
@@ -615,7 +642,7 @@
         maxHp: 90,
         speed: 42 + Math.random() * 18,
         buildingId: null,
-        visualType: Math.random() > .72 ? "arcane" : "human",
+        visualType: "human",
         facingX: 1,
         facingY: 0,
         alerted: true,
@@ -630,7 +657,7 @@
         alertSource: null,
         alertShareTimer: 0,
         missionSpawned: true
-      });
+      }));
     }
   }
 

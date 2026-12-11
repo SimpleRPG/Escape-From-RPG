@@ -4030,9 +4030,15 @@ function weatherMods(){
 }
 
 function enemyVisionRange(enemy){
-  let range=Math.max(
-    ENEMY_VISION_RANGE,
-    Number(enemy?.range)||0
+  // 狙撃級の射程で視界が伸びすぎないよう上限を置く。屋内
+  // （敵が建物内スポーン、またはプレイヤーが屋内）はさらに絞る。
+  const indoor=enemy?.buildingId!=null||!!player.inside;
+  let range=Math.min(
+    indoor?360:480,
+    Math.max(
+      ENEMY_VISION_RANGE,
+      Number(enemy?.range)||0
+    )
   );
 
   range*=(player.petEnemyVisionMultiplier||1);
@@ -4727,7 +4733,7 @@ function generateRaid(resume){
         maxHp:90,
         speed:42+rng()*18,
         buildingId:b.id,
-        visualType:rng()>.72 ? "arcane" : "human",
+        visualType:"human",
         facingX:1,
         facingY:0,
         alerted:false,
@@ -4819,7 +4825,7 @@ function generateRaid(resume){
       maxHp:60,
       speed:45+rng()*12,
       buildingId:null,
-      visualType:rng()>.72 ? "arcane" : "human",
+      visualType:"human",
       facingX:1,
       facingY:0,
       alerted:false,
@@ -14865,6 +14871,7 @@ window.EFRGame={
   resolveEnemyDamage,
   noteOutgoingHit,
   assignEnemyGear,
+  setEnemyDifficultyTier,
   enemyGearReduction,
   addHitStop,
   addScreenShake,
@@ -15463,7 +15470,12 @@ function applyEnemySeparation(dt){
 // ダメージは従来の接触ダメージ（contactDamage）をそのまま使う。
 // 戻り値 true の間は通常移動を止める。
 function updateEnemySwing(enemy,dt,spottedPlayer,distanceToPlayer){
-  if(enemy.boss||enemy.role!=="melee")return false;
+  if(enemy.boss)return false;
+  // 近接クラス（短剣は速い単発の振り。コンボにはしない）または
+  // 武器なしの敵が予告振りを使う。遠距離クラスは射撃側が担当。
+  const profile=enemy.weaponProfile;
+  if(profile&&profile.category!=="melee")return false;
+  if(!profile&&enemy.role&&enemy.role!=="melee")return false;
   const windup=Number(enemy.swingWindup)>0?Number(enemy.swingWindup):.42;
   const arc=Number(enemy.swingArc)>0?Number(enemy.swingArc):1.45;
   const range=Number(enemy.swingRange)>0?Number(enemy.swingRange):54;
@@ -15486,6 +15498,16 @@ function updateEnemySwing(enemy,dt,spottedPlayer,distanceToPlayer){
         hasLineOfSight(enemy,player)
       ){
         applyEnemyAttackToPlayer(enemy,enemy.contactDamage);
+        // 鈍器は命中時にプレイヤーを押し出す。
+        const knockback=Number(profile?.swing?.knockback)||0;
+        if(knockback>0&&d>0){
+          const nx=player.x+dx/d*knockback;
+          const ny=player.y+dy/d*knockback;
+          if(!blocked({x:nx,y:ny,r:player.r})){
+            player.x=nx;
+            player.y=ny;
+          }
+        }
       }
       spawnMeleeFx({
         kind:"arc",
@@ -15542,7 +15564,8 @@ function updateEnemyStrafe(enemy,dt,speed,desiredRange,d,dx,dy){
 
   if(!hasTarget){
     const wantStrafe=
-      enemy.strafePending||d<desiredRange*.62;
+      enemy.strafePending||
+      (!enemy.noRetreat&&d<desiredRange*.62);
     if(
       !wantStrafe||
       enemy.strafeCooldownTimer>0||
@@ -15555,7 +15578,7 @@ function updateEnemyStrafe(enemy,dt,speed,desiredRange,d,dx,dy){
       : 44;
     const sign=Math.random()<.5?-1:1;
     // 横方向＋（近すぎる場合のみ）少し後ろへ。
-    const back=d<desiredRange*.62?.45:0;
+    const back=!enemy.noRetreat&&d<desiredRange*.62?.45:0;
     let picked=null;
     for(const s of [sign,-sign]){
       const tx=enemy.x+(-dy/d)*s*strafeDistance-(dx/d)*strafeDistance*back;
@@ -16089,6 +16112,8 @@ function spawnBossMinion(x,y,spec){
     missionSpawned:true,
     bossMinion:true
   };
+  // 眷属も装備付与＋クラス導出を通す（迂回スポーンの統一）。
+  try{assignEnemyGear(minion,Math.random,{meleeOnly:true})}catch(_){}
   enemies.push(minion);
   return minion;
 }
@@ -16120,7 +16145,7 @@ function updateRangedBossCombat(enemy,dt,d,speed){
       enemy.bossSpecialCd=13;
       const guards=enemies.filter(e=>!e.dead&&e.bossGuard).length;
       for(let i=guards;i<3;i++){
-        const g=spawnBossMinion(enemy.x,enemy.y,{hp:70,speed:52,name:"巣の護衛",contactDamage:9,visualType:"arcane"});
+        const g=spawnBossMinion(enemy.x,enemy.y,{hp:70,speed:52,name:"巣の護衛",contactDamage:9,visualType:"human"});
         if(g)g.bossGuard=true;
       }
     }
@@ -16377,17 +16402,22 @@ function update(dt){
       ){
         updateRangedBossCombat(enemy,dt,d,speed);
       }else if(
-        enemy.role &&
-        enemy.role!=="melee" &&
+        enemy.weaponProfile?.category==="ranged" &&
         Number(enemy.range)>0
       ){
+        // 希望距離は武器クラス導出。屋内では狙撃級でも詰める。
+        const indoor=enemy.buildingId!=null||!!player.inside;
+        const profile=enemy.weaponProfile;
         const effectiveRange=Math.min(
           Number(enemy.range),
           enemyVisionRange(enemy)
         );
         const desiredRange=Math.max(
           48,
-          effectiveRange*.72
+          Math.min(
+            indoor?profile.preferredIndoor:profile.preferredDistance,
+            effectiveRange
+          )
         );
 
         if(updateEnemyStrafe(enemy,dt,speed,desiredRange,d,dx,dy)){
@@ -16401,7 +16431,7 @@ function update(dt){
             dt,
             "ranged-approach"
           );
-        }else if(d<desiredRange*.78){
+        }else if(!enemy.noRetreat&&d<desiredRange*.78){
           const retreatDistance=desiredRange-d;
 
           moveEnemyToward(
@@ -16413,6 +16443,20 @@ function update(dt){
             "ranged-retreat"
           );
         }
+      }else if(
+        enemy.weaponProfile?.class==="spear" &&
+        d<Number(enemy.swingRange||64)*.55
+      ){
+        // 槍は間合い（射程の8割）を保ち、詰められたら下がる。
+        const desiredRange=enemy.weaponProfile.preferredDistance;
+        moveEnemyToward(
+          enemy,
+          enemy.x-dx/d*Math.max(10,desiredRange-d),
+          enemy.y-dy/d*Math.max(10,desiredRange-d),
+          speed,
+          dt,
+          "spear-retreat"
+        );
       }else if(enemy.boss){
         updateBossCombat(enemy,dt,d,speed);
       }else{
@@ -16475,7 +16519,9 @@ function update(dt){
     );
     if(
       !enemy.boss &&
-      enemy.role!=="melee" &&
+      (enemy.weaponProfile
+        ? enemy.weaponProfile.category==="ranged"
+        : enemy.role!=="melee") &&
       contactDistance<enemy.r+player.r+4 &&
       damageTimer<=0 &&
       hasLineOfSight(enemy,player)
@@ -17889,6 +17935,14 @@ function drawEnemySprite(enemy){
   ctx.restore();
 }
 
+function enemyIsArcaneVisual(enemy){
+  // arcane の見た目は杖持ち（または武器なし魔法使い）だけ。
+  // ランダムな visualType が実武器と食い違う描画はしない。
+  const cls=enemy.weaponProfile?.class;
+  if(cls)return cls==="staff";
+  return enemy.role==="caster";
+}
+
 function drawEnemySpriteBody(enemy){
   // ドット絵（efr_map_art.js）が描けたらそちらを使う
   if(window.EFRMapArt?.drawEnemy(ctx,enemy))return;
@@ -17907,7 +17961,7 @@ function drawEnemySpriteBody(enemy){
   ctx.ellipse(
     0,
     12,
-    (enemy.visualType==="arcane" || enemy.role==="caster") ? 13 : 11,
+    enemyIsArcaneVisual(enemy) ? 13 : 11,
     5,
     0,
     0,
@@ -17959,7 +18013,7 @@ function drawEnemySpriteBody(enemy){
     return;
   }
 
-  if(enemy.visualType==="arcane" || enemy.role==="caster"){
+  if(enemyIsArcaneVisual(enemy)){
     const glow=.5+.5*Math.sin(
       performance.now()*.005+x*.03
     );
@@ -18034,7 +18088,8 @@ function drawEnemySpriteBody(enemy){
     ctx.arc(0,-13,7,Math.PI,Math.PI*2);
     ctx.fill();
 
-    if(enemy.name==="非武装の略奪者"){
+    const weaponCls=enemy.weaponProfile?.class;
+    if(!enemy.gear?.weapon){
       ctx.strokeStyle="#b99374";
       ctx.lineWidth=2.5;
       ctx.beginPath();
@@ -18043,20 +18098,41 @@ function drawEnemySpriteBody(enemy){
       ctx.moveTo(7,1);
       ctx.lineTo(12,5);
       ctx.stroke();
-    }else{
+    }else if(weaponCls==="bow"||weaponCls==="crossbow"){
+      // 弓は弧、クロスボウは横木付きで描く。
       ctx.strokeStyle="#c5b8a1";
-      ctx.lineWidth=3;
+      ctx.lineWidth=2;
       ctx.beginPath();
-
-      if(enemy.role==="sniper"){
-        ctx.moveTo(3,1);
-        ctx.lineTo(21,1);
+      if(weaponCls==="bow"){
+        ctx.arc(8,2,9,-1.1,1.1);
       }else{
-        ctx.moveTo(3,2);
-        ctx.lineTo(15,2);
+        ctx.moveTo(2,2);
+        ctx.lineTo(18,2);
+        ctx.moveTo(14,-5);
+        ctx.lineTo(14,9);
       }
-
       ctx.stroke();
+    }else{
+      // クラス別シルエット: 長さと太さで武器種が読めるようにする。
+      const silhouette={
+        dagger:[12,2],sword:[16,2.5],katana:[18,2],greatsword:[20,3.5],
+        spear:[24,2],blunt:[14,3.5],axe:[15,3],special:[16,2.5],
+        shield:[10,5],pistol:[11,3],smg:[14,3],shotgun:[18,3.5],
+        rifle:[19,3],marksman:[21,2.5],sniper:[23,2.5],bolt:[23,2.5],
+        staff:[18,2]
+      }[weaponCls]||[15,3];
+      ctx.strokeStyle="#c5b8a1";
+      ctx.lineWidth=silhouette[1];
+      ctx.beginPath();
+      ctx.moveTo(3,2);
+      ctx.lineTo(3+silhouette[0],2);
+      ctx.stroke();
+      if(weaponCls==="staff"){
+        ctx.fillStyle="#b16be8";
+        ctx.beginPath();
+        ctx.arc(3+silhouette[0],2,3,0,Math.PI*2);
+        ctx.fill();
+      }
     }
 
     ctx.strokeStyle="#2e3536";

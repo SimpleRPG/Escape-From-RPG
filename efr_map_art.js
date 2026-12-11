@@ -567,12 +567,84 @@
     return true;
   }
 
+  // 敵の実武器をアイコンで描く。アイコン未読込時はクラス別
+  // シルエット（長さ・太さ・弓の弧）で代替する。
+  function drawEnemyWeapon(ctx, enemy, angle) {
+    const weapon = enemy.gear?.weapon;
+    if (!weapon) return;
+    const cls = enemy.weaponProfile?.class;
+    const assetKey = window.EFRItemIcons?.assetKey?.(weapon);
+    if (assetKey) {
+      const path = `assets/items/svg/武器/${assetKey}.svg`;
+      const image = ready(path);
+      if (image) {
+        const nw = image.naturalWidth || 16;
+        const nh = image.naturalHeight || 16;
+        const scale = 30 / Math.max(nw, nh);
+        ctx.save();
+        ctx.translate(enemy.x, enemy.y);
+        ctx.rotate(angle);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(image, 2, -(nh * scale) / 2 + 2, nw * scale, nh * scale);
+        ctx.restore();
+        return;
+      }
+    }
+    ctx.save();
+    ctx.translate(enemy.x, enemy.y);
+    ctx.rotate(angle);
+    ctx.strokeStyle = "#c5b8a1";
+    ctx.lineCap = "round";
+    if (cls === "bow") {
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(10, 2, 10, -1.1, 1.1);
+      ctx.stroke();
+    } else if (cls === "crossbow") {
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(2, 2);
+      ctx.lineTo(20, 2);
+      ctx.moveTo(16, -6);
+      ctx.lineTo(16, 10);
+      ctx.stroke();
+    } else {
+      const silhouette = {
+        dagger: [13, 2], sword: [17, 2.5], katana: [19, 2],
+        greatsword: [21, 3.5], spear: [25, 2], blunt: [15, 3.5],
+        axe: [16, 3], special: [17, 2.5], shield: [11, 5],
+        pistol: [12, 3], smg: [15, 3], shotgun: [19, 3.5],
+        rifle: [20, 3], marksman: [22, 2.5], sniper: [24, 2.5],
+        bolt: [24, 2.5], staff: [19, 2]
+      }[cls] || [16, 3];
+      ctx.lineWidth = silhouette[1];
+      ctx.beginPath();
+      ctx.moveTo(3, 2);
+      ctx.lineTo(3 + silhouette[0], 2);
+      ctx.stroke();
+      if (cls === "staff") {
+        ctx.fillStyle = "#b16be8";
+        ctx.beginPath();
+        ctx.arc(3 + silhouette[0], 2, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function enemyIsArcaneVisual(enemy) {
+    // arcane の見た目は杖持ち（または武器なし魔法使い）だけ。
+    const cls = enemy.weaponProfile?.class;
+    if (cls) return cls === "staff";
+    return enemy.role === "caster";
+  }
+
   function drawEnemy(ctx, enemy) {
     const x = enemy.x;
     const y = enemy.y;
     const angle = Math.atan2(enemy.facingY || 0, enemy.facingX || 1);
 
-    drawCharShadow(ctx, x, y, (enemy.visualType === "arcane" ? 24 : 22) * (enemy.boss ? (enemy.bossKind === "nest" ? 3.4 : 2.6) : enemy.elite ? 1.35 : 1));
+    drawCharShadow(ctx, x, y, (enemyIsArcaneVisual(enemy) ? 24 : 22) * (enemy.boss ? (enemy.bossKind === "nest" ? 3.4 : 2.6) : enemy.elite ? 1.35 : 1));
 
     if (enemy.efrPetMarked && !enemy.dead) {
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
@@ -636,7 +708,7 @@
 
       const bw = CHAR_W * bossScale, bh = CHAR_H * bossScale;
       drawImgSized(ctx, path, x - bw / 2, y + 16 - bh, bw, bh);
-    } else if (enemy.visualType === "arcane") {
+    } else if (enemyIsArcaneVisual(enemy)) {
       const glow = 0.5 + 0.5 * Math.sin(performance.now() * 0.005 + x * 0.03);
       ctx.save();
       ctx.fillStyle = `rgba(154,95,235,${0.10 + 0.08 * glow})`;
@@ -648,6 +720,7 @@
       const path = `${CHAR_BASE}arcane_${dir}.svg`;
       if (!ready(path)) return false;
       drawImgSized(ctx, path, x - (enemy.elite ? CHAR_W * 1.35 : CHAR_W) / 2, y + 16 - (enemy.elite ? CHAR_H * 1.35 : CHAR_H), enemy.elite ? CHAR_W * 1.35 : CHAR_W, enemy.elite ? CHAR_H * 1.35 : CHAR_H);
+      drawEnemyWeapon(ctx, enemy, angle);
     } else {
       const role =
         enemy.role === "sniper" || enemy.role === "rifle" || enemy.role === "scout"
@@ -657,9 +730,7 @@
       if (!ready(path)) return false;
       drawImgSized(ctx, path, x - (enemy.elite ? CHAR_W * 1.35 : CHAR_W) / 2, y + 16 - (enemy.elite ? CHAR_H * 1.35 : CHAR_H), enemy.elite ? CHAR_W * 1.35 : CHAR_W, enemy.elite ? CHAR_H * 1.35 : CHAR_H);
 
-      if (enemy.name !== "非武装の略奪者") {
-        drawWeapon(ctx, x, y, angle, role === "scout" || role === "raider" ? "blade" : "gun");
-      }
+      drawEnemyWeapon(ctx, enemy, angle);
     }
 
     if (enemy.alerted) {

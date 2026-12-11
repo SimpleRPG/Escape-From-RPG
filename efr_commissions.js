@@ -318,7 +318,7 @@
     if (!enemy) return null;
     if (enemy.boss) return "boss";
     if (enemy.efrContaminationMutant) return "mutant";
-    if (enemy.visualType === "arcane" || enemy.role === "caster") return "arcane";
+    if (enemy.weaponProfile?.class === "staff" || enemy.role === "caster") return "arcane";
     return "human";
   }
 

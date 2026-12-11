@@ -213,8 +213,12 @@
     const enemies = Array.isArray(game?.enemies) ? game.enemies : [];
     const template = enemies.find(enemy => enemy && !enemy.dead && !enemy.boss);
     if (!template) return null;
-    return {
+    const clone = {
       ...template,
+      // 装備は深くコピーする（参照共有すると残弾・ドロップが連動する）。
+      gear: template.gear
+        ? JSON.parse(JSON.stringify(template.gear))
+        : null,
       x,
       y,
       r: Math.max(12, Number(template.r) || 15),
@@ -240,8 +244,17 @@
       aimTargetY: null,
       dead: false,
       loot: null,
-      revealedLootCount: 0
+      revealedLootCount: 0,
+      burstLeft: 0,
+      reloadTimer: 0,
+      aimLine: false,
+      swingState: null,
+      swingTimer: 0,
+      strafePending: false
     };
+    // クローンも装備付与＋クラス導出を通す（装備が無ければ抽選し直す）。
+    try { game.assignEnemyGear?.(clone, Math.random); } catch (_) {}
+    return clone;
   }
 
   function triggerPod() {

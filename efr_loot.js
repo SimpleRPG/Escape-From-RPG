@@ -245,15 +245,26 @@ const CORPSE_LOOT_PROFILE={food:0,water:0,favorChance:0,favorSegments:[],valuabl
 // 種別不明の呼び出し（パックボーナスの一時オブジェクト等）。
 const GENERIC_LOOT_PROFILE={food:0,water:0,favorChance:0,favorSegments:[],valuable:.28,valuableUpper:0,materialChance:.30,materialAmount2:0,materialPool:[["鉄くず",24],["木材",13],["布",12],["プラスチック",11],["ガラス",10],["ケーブル",8],["アルミ片",8],["ゴム片",7],["樹脂",7]]};
 
-// ===== 敵の装備（2026-12-06） =====
+// ===== 敵の装備（2026-12-06、武器クラス導出は2026-12-11段階2） =====
 // 敵は実カタログの武器・防具・バッグを装備して戦い、倒せば死体から
-// その装備そのものを回収できる（タルコフ式）。付与はロール付与側
-// （efr_expansion の addWorldLoot）が assignEnemyGear を呼ぶ。
-// 武器ダメージはプレイヤー基準の値なので、敵の攻撃力へは単純加算せず
-// 「種別の基礎値と、武器値×0.5 の大きい方」で統合する（序盤の生存性が
-// 崩れない範囲で武器が効く）。防具はプレイヤーと同じく、部位ごとの
-// 軽減の合計を被ダメージから固定値で引く。
-const ENEMY_WEAPON_DAMAGE_SCALE=.5;
+// その装備そのものを回収できる（タルコフ式。ドロップの武器レア度は
+// 装備時レア度-1、下限1）。付与は assignEnemyGear が一括で行い、
+// 通常スポーン（efr_expansion の addWorldLoot）も迂回スポーン
+// （ミッション・眷属・イベント・クローン）もここを通る。
+// 攻撃・AIは装備武器のクラスから導出する（deriveEnemyWeaponProfile）。
+// 武器ダメージはプレイヤー基準の値なので、敵の攻撃力へはクラス係数
+// （通常ティアで近接/銃x0.5、SMG x0.35、杖はスペル威力x0.4）を掛け、
+// 種別の基礎値との大きい方で統合する。防具はプレイヤーと同じく、
+// 部位ごとの軽減の合計を被ダメージから固定値で引く。
+//
+// 難易度ティア（将来のHard/Expert/無限ティア用、選択UIは未実装）:
+// 現在ティアはここが保持し、倍率の式は efr_weapon_class.js の
+// enemyTierParams が単一の定義場所。ティア1=通常バランス。
+let enemyDifficultyTier=1;
+function setEnemyDifficultyTier(tier){
+  enemyDifficultyTier=Math.max(1,Math.floor(Number(tier)||1));
+  return enemyDifficultyTier;
+}
 
 // 拡張プール（EXPANDED_LOOT_POOLS）に無い基本カタログ分の帯域。
 const ENEMY_GEAR_BASE_POOLS={
@@ -307,6 +318,42 @@ function enemyFirearmPools(){
   };
 }
 
+// 種別ごとの武器クラス重み（クラス抽選→クラス内の名前抽選）。
+// ショットガンは武装兵・略奪者、弓/クロスボウは偵察兵・狙撃兵に入る。
+// none は武器なし（素手の振りで戦う）。
+const ENEMY_WEAPON_CLASS_WEIGHTS={
+  unarmed:{none:75,dagger:10,blunt:8,sword:4,katana:2,axe:1},
+  melee:{none:8,dagger:14,sword:16,katana:10,spear:10,blunt:20,axe:6,special:4,shotgun:12},
+  rifle:{none:15,rifle:42,smg:21,shotgun:13,pistol:9},
+  scout:{none:20,pistol:36,smg:20,bow:16,crossbow:8},
+  sniper:{none:10,marksman:50,sniper:18,bolt:14,bow:4,crossbow:4},
+  sniperElite:{none:10,marksman:27,sniper:27,bolt:23,bow:4,crossbow:9},
+  caster:{none:20,staff:80}
+};
+
+// エリア／建物によるクラス重みの補正（出現文脈が分かる場合のみ）。
+const ENEMY_AREA_CLASS_MULTIPLIERS={
+  "工場":{shotgun:1.6,blunt:1.3},
+  "格納庫":{shotgun:1.6,rifle:1.2},
+  "公園":{bow:1.8,crossbow:1.5},
+  "畑":{bow:1.8,spear:1.3},
+  "商店街":{pistol:1.3,smg:1.3},
+  "住宅街":{dagger:1.3,blunt:1.3,shotgun:.6},
+  "研究":{staff:1.5}
+};
+
+function enemyTypeKey(enemy){
+  if(enemy?.key)return enemy.key;
+  if(String(enemy?.name||"").includes("非武装"))return "unarmed";
+  switch(enemy?.role){
+    case "rifle":return "rifle";
+    case "sniper":return "sniper";
+    case "scout":return "scout";
+    case "caster":return "caster";
+    default:return "melee";
+  }
+}
+
 function enemyGearBandPool(poolName,band){
   const merged=[
     ...(EXPANDED_LOOT_POOLS[poolName]||[]),
@@ -356,6 +403,103 @@ function buildEnemyFirearm(name,rand){
   };
 }
 
+// 弓・クロスボウは EFRCombat.weapons に行が無いため、レシピ
+// （efr_base_integration.js）の性能をここに写して組み立てる。
+const ENEMY_BOW_STAT_ROWS={
+  "狩猟弓":{damage:38,range:360,cooldown:.75,magSize:1,ammoType:"矢",weight:1.8,durability:80,slots:2},
+  "コンポジットボウ":{damage:62,range:480,cooldown:.9,magSize:1,ammoType:"矢",weight:2.4,durability:100,slots:3},
+  "クロスボウ":{damage:95,range:460,cooldown:1.5,magSize:1,ammoType:"矢",weight:3.2,durability:100,slots:2},
+  "ヘビークロスボウ":{damage:64,range:300,cooldown:1.1,magSize:1,ammoType:"ボルト",weight:3.4,durability:90,slots:2}
+};
+
+function buildEnemyBow(name,rand){
+  const row=ENEMY_BOW_STAT_ROWS[name];
+  if(!row)return null;
+  return {
+    name,
+    kind:"firearm",
+    isBow:true,
+    damage:row.damage,
+    baseDamage:row.damage,
+    weaponLevel:1,
+    rarity:1,
+    range:row.range,
+    cooldown:row.cooldown,
+    magSize:row.magSize,
+    ammoType:row.ammoType,
+    weight:row.weight,
+    durability:row.durability,
+    maxDurability:row.durability,
+    slots:row.slots,
+    knockback:0,
+    ammo:row.magSize,
+    mods:[]
+  };
+}
+
+// 近接クラス1つ分の武器を帯域から選ぶ。その帯域にそのクラスの
+// 名前が無ければ下の帯域へ下がって探す（無ければ null）。
+function buildEnemyMeleeByClass(cls,band,rand){
+  for(let b=Math.max(1,band);b>=1;b--){
+    const names=enemyGearBandPool("melee",b)
+      .filter(name=>weaponClassOf(name)===cls);
+    if(names.length){
+      const name=enemyGearPick(names,rand);
+      return name?catalogItem(name):null;
+    }
+  }
+  return null;
+}
+
+function buildEnemyWeaponByClass(cls,enemy,rand,bandShift){
+  if(!cls||cls==="none")return null;
+  if(cls==="staff"){
+    return window.EFRMagic?.makeStaff?.()||null;
+  }
+  if(cls==="bow"||cls==="crossbow"){
+    return buildEnemyBow(
+      enemyGearPick(enemyWeaponNamesByClass(cls),rand),rand);
+  }
+  const category=window.EFRWeaponClass
+    ?.WEAPON_CLASS_PROFILES?.[cls]?.category;
+  if(category==="melee"){
+    const typeKey=enemyTypeKey(enemy);
+    const band=pickWeightedEntry(
+      typeKey==="unarmed"?[[1,1]]:[[1,3],[2,1]],
+      rand
+    )+bandShift;
+    return buildEnemyMeleeByClass(cls,band,rand);
+  }
+  return buildEnemyFirearm(
+    enemyGearPick(enemyWeaponNamesByClass(cls),rand),rand);
+}
+
+// 種別・エリア文脈から武器クラスを1つ抽選する。
+function rollEnemyWeaponClass(enemy,rand,meleeOnly=false){
+  const typeKey=enemyTypeKey(enemy);
+  const tableKey=
+    typeKey==="sniper"&&enemy.elite ? "sniperElite" : typeKey;
+  const weights={...(ENEMY_WEAPON_CLASS_WEIGHTS[tableKey]||
+    ENEMY_WEAPON_CLASS_WEIGHTS.melee)};
+  const areaMult=
+    ENEMY_AREA_CLASS_MULTIPLIERS[enemy.spawnAreaKind]||
+    ENEMY_AREA_CLASS_MULTIPLIERS[enemy.spawnBuildingName];
+  if(areaMult){
+    for(const cls of Object.keys(areaMult)){
+      if(weights[cls]!==undefined)weights[cls]*=areaMult[cls];
+    }
+  }
+  let entries=Object.entries(weights).filter(([,w])=>w>0);
+  if(meleeOnly){
+    // ボスの眷属は近接のみ（召喚直後の散弾は理不尽なため）。
+    entries=entries.filter(([cls])=>
+      cls==="none"||
+      window.EFRWeaponClass?.WEAPON_CLASS_PROFILES?.[cls]
+        ?.category==="melee");
+  }
+  return pickWeightedEntry(entries,rand)||"none";
+}
+
 // ロール（＝このゲームでの敵の格）から装備の格を決める。
 function enemyGearTier(enemy){
   switch(enemy?.role){
@@ -369,53 +513,36 @@ function enemyGearTier(enemy){
   }
 }
 
-function rollEnemyGear(enemy,rand){
+function rollEnemyGear(enemy,rand,tierParams,opts={}){
   const tier=enemyGearTier(enemy);
   const elite=!!enemy.elite;
-  const bandShift=elite?1:0;
+  const bandShift=(elite?1:0)+(tierParams?.gearBandBonus||0);
   const gear={
     weapon:null,
     armor:{head:null,chest:null,legs:null},
     backpack:null
   };
 
-  // 武器（種別で持ち方が決まる）
-  const role=enemy.role;
-  if(role==="melee"){
-    const chance=tier===0?.25:.85;
-    if(rand()<chance){
-      const band=pickWeightedEntry(
-        tier===0?[[1,1]]:[[1,3],[2,1]],
-        rand
-      )+bandShift;
-      const name=enemyGearPick(enemyGearBandPool("melee",band),rand);
-      gear.weapon=name?catalogItem(name):null;
-    }
-  }else if(role==="scout"){
-    if(rand()<.8){
-      gear.weapon=buildEnemyFirearm(
-        enemyGearPick(enemyFirearmPools().sidearmLight,rand),
-        rand
+  // 武器: 種別ごとのクラス重みでクラスを決め、クラス内の実武器を持つ。
+  // 帯域にそのクラスの名前が無く組み立てられない場合は引き直す
+  // （例: 帯域1に槍・特殊は無い）。
+  for(let attempt=0;attempt<4&&!gear.weapon;attempt++){
+    const weaponClass=rollEnemyWeaponClass(enemy,rand,!!opts.meleeOnly);
+    if(weaponClass==="none")break;
+    gear.weapon=buildEnemyWeaponByClass(weaponClass,enemy,rand,bandShift);
+  }
+  if(gear.weapon){
+    // ティアのレア度上限内でのみレア度が上がる（通常ティアは1固定）。
+    // 低レア寄りの抽選。ドロップ時はレア度-1になる。
+    const allowance=tierParams?.rarityAllowance||1;
+    if(allowance>1){
+      gear.weapon.rarity=Math.min(
+        allowance,
+        1+Math.floor(rand()*rand()*allowance)
       );
     }
-  }else if(role==="rifle"){
-    if(rand()<.85){
-      const pools=enemyFirearmPools();
-      const pool=rand()<.4 ? pools.sidearm : pools.auto;
-      gear.weapon=buildEnemyFirearm(enemyGearPick(pool,rand),rand);
-    }
-  }else if(role==="caster"){
-    if(rand()<.8){
-      gear.weapon=window.EFRMagic?.makeStaff?.()||null;
-    }
-  }else if(role==="sniper"){
-    if(rand()<.9){
-      const pools=enemyFirearmPools();
-      const pool=(elite&&rand()<.5) ? pools.sniper : pools.marksman;
-      gear.weapon=buildEnemyFirearm(enemyGearPick(pool,rand),rand);
-    }
+    applyWeaponProgression(gear.weapon);
   }
-  if(gear.weapon)applyWeaponProgression(gear.weapon);
 
   // 防具（部位ごとに抽選）
   const armorChance=[.08,.18,.30,.35][tier]+(elite?.18:0);
@@ -454,39 +581,97 @@ function rollEnemyGear(enemy,rand){
   return gear;
 }
 
-// 装備の数値を敵の攻撃力へ反映する。再付与（再開時のロール再適用）でも
-// 二重に乗らないよう、基礎値との max で統合する。
-function applyEnemyGearStats(enemy){
-  const weapon=enemy?.gear?.weapon;
-  if(!weapon)return;
-
-  const contribution=Math.round(
-    (Number(weapon.damage)||0)*ENEMY_WEAPON_DAMAGE_SCALE
-  );
-  if(contribution<=0)return;
-
-  if(weapon.kind==="firearm"||weapon.magicStaff){
-    enemy.damage=Math.max(Number(enemy.damage)||0,contribution);
-  }else{
-    enemy.contactDamage=Math.max(
-      Number(enemy.contactDamage)||0,
-      contribution
-    );
+// 装備武器のクラスから敵の攻撃・AIを導出して反映する。
+// 基礎値（種別ダメージ等）は初回に捕捉して保持するため、再付与
+// （再開時の再適用・ティア変更）でも二重に乗らない。
+function applyEnemyDerivation(enemy,tierParams){
+  if(enemy.baseDamage===undefined){
+    enemy.baseDamage=Number(enemy.damage)||0;
   }
+  if(enemy.baseContactDamage===undefined){
+    enemy.baseContactDamage=Number(enemy.contactDamage)||0;
+  }
+  if(enemy.baseMaxHp===undefined){
+    enemy.baseMaxHp=Number(enemy.maxHp)||Number(enemy.hp)||60;
+  }
+
+  const profile=window.EFRWeaponClass.deriveEnemyWeaponProfile(
+    enemy.gear?.weapon||null,
+    {
+      tier:tierParams.tier,
+      elite:!!enemy.elite,
+      baseDamage:enemy.baseDamage,
+      baseContactDamage:enemy.baseContactDamage
+    }
+  );
+  enemy.weaponProfile=profile;
+  enemy.weaponClass=profile.class;
+
+  if(profile.category==="ranged"){
+    enemy.damage=profile.damage;
+  }else{
+    enemy.damage=enemy.baseDamage;
+  }
+  enemy.contactDamage=profile.contactDamage;
+  enemy.range=profile.range;
+  enemy.aimTime=profile.aimTime;
+  enemy.aimSpread=profile.aimSpread;
+  enemy.rangedCooldown=profile.cycleCooldown;
+  enemy.preferredDistance=profile.preferredDistance;
+  enemy.noRetreat=profile.noRetreat;
+  enemy.strafeDistance=profile.strafeDistance;
+  enemy.strafeCooldown=profile.strafeCooldown;
+  if(profile.swing){
+    enemy.swingWindup=profile.swing.windup;
+    enemy.swingArc=profile.swing.arc;
+    enemy.swingRange=profile.swing.range;
+    enemy.swingCooldown=profile.swing.recover;
+  }
+
+  // ティアHP倍率（通常ティアは恒等）。ティアが変わった時だけ
+  // 現在HPの割合を保って換算する。
+  if(enemy.appliedTier!==tierParams.tier){
+    const ratio=enemy.maxHp>0
+      ? Math.max(0,Math.min(1,(Number(enemy.hp)||0)/enemy.maxHp))
+      : 1;
+    enemy.maxHp=Math.max(
+      1,Math.round(enemy.baseMaxHp*tierParams.hpScale));
+    enemy.hp=enemy.dead
+      ? enemy.hp
+      : Math.max(1,Math.round(enemy.maxHp*ratio));
+    enemy.appliedTier=tierParams.tier;
+  }
+  return profile;
 }
 
-function assignEnemyGear(enemy,rng){
+// 敵への装備付与＋クラス導出の単一入口。通常スポーンも迂回
+// スポーン（ミッション・眷属・イベント・クローン）もここを通る。
+// opts: {tier, areaKind, buildingName}（省略時は現在ティア・文脈なし）。
+function assignEnemyGear(enemy,rng,opts={}){
   if(!enemy||typeof enemy!=="object")return enemy;
   if(enemy.boss||enemy.trainingDummy||enemy.efrContaminationMutant){
     return enemy;
   }
 
   const rand=typeof rng==="function"?rng:Math.random;
+  const tierParams=window.EFRWeaponClass.enemyTierParams(
+    opts.tier??enemyDifficultyTier
+  );
+  if(opts.areaKind)enemy.spawnAreaKind=opts.areaKind;
+  if(opts.buildingName)enemy.spawnBuildingName=opts.buildingName;
+
+  // 種別未設定の迂回スポーンは近接として扱う（基礎値は保持）。
+  if(!enemy.role){
+    enemy.role="melee";
+    if(enemy.damage===undefined)enemy.damage=0;
+    if(enemy.contactDamage===undefined)enemy.contactDamage=10;
+    if(enemy.range===undefined)enemy.range=42;
+  }
 
   if(!enemy.gear){
-    enemy.gear=rollEnemyGear(enemy,rand);
+    enemy.gear=rollEnemyGear(enemy,rand,tierParams,opts);
   }
-  applyEnemyGearStats(enemy);
+  applyEnemyDerivation(enemy,tierParams);
 
   return enemy;
 }
@@ -640,6 +825,17 @@ function enemyGearLootItems(enemy,seedItems){
   // 印はルート先を離れる時に消す（removeLootFromSource 等）。
   if(gear.weapon){
     gear.weapon.enemyGearSlot="weapon";
+    // ドロップは装備時レア度-1（下限1）。通常ティアは装備レア度1
+    // なので従来どおりコモン。二重適用防止の印を付ける。
+    if(!gear.weapon.enemyDropRarityApplied){
+      gear.weapon.enemyDropRarityApplied=true;
+      const droppedRarity=Math.max(
+        1,(Number(gear.weapon.rarity)||1)-1);
+      if(droppedRarity!==(Number(gear.weapon.rarity)||1)){
+        gear.weapon.rarity=droppedRarity;
+        applyWeaponProgression(gear.weapon);
+      }
+    }
     items.push(gear.weapon);
   }
   for(const slot of ["head","chest","legs"]){
