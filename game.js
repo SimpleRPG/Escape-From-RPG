@@ -10639,23 +10639,11 @@ function renderInventory(){
         ? " efrSelected"
         : "";
 
-    let button="";
-
-    // 空きスロットに「使用」は出さない（押すと素手に切り替わるだけ
-    // で、空っぽを装備するように見えて紛らわしい）。使用中の武器は
-    // スロットのハイライト（.active）で示し、文字バッジは出さない。
-    if(item && (key==="weapon1" || key==="weapon2")){
-      const isActive=
-        key==="weapon"+activeWeaponSlot;
-
-      button=
-        isActive
-          ? ""
-          : `<button
-              type="button"
-              data-weapon-slot="${key.slice(-1)}"
-            >使用</button>`;
-    }
+    // 装備スロット列に「使用」ボタンは出さない（2026-12-12 きりあ
+    // 指示で撤去。タイル内ボタン廃止の集約に合わせる）。使用中
+    // 武器の切替は、スロットをタップして情報バーの「使用」
+    // （weaponUse）、探索HUDの武器セル、パッド切替で行う。使用中
+    // の武器はスロットのハイライト（.active）で示す。
 
     const rarity=Number(item?.rarity);
     const rarityClass=
@@ -10676,7 +10664,6 @@ function renderInventory(){
               : ""
           }
         </span>
-        ${button}
       </div>
     `;
   }).join("");
@@ -12190,16 +12177,6 @@ if(raidInspectBackdrop){
 }
 
 if(equipmentSlotsEl){
-  bindTapDelegate(
-    equipmentSlotsEl,
-    "[data-weapon-slot]",
-    btn=>{
-      toggleWeaponSlot(
-        Number(btn.dataset.weaponSlot)
-      );
-    }
-  );
-
   equipmentSlotsEl.addEventListener(
     "click",
     event=>{
