@@ -190,6 +190,47 @@
     return reduction;
   }
 
+  // 被弾部位の防護レベル（段階6）。部位の防具が正本で、盾
+  // （軽減6）は防護3として大きい方を取る。防具なしは0。
+  // protectionLevel が無い旧アイテムは軽減値の帯で補完する
+  // （game.js armorProtectionLevelFromReduction と同じ帯）。
+  function protectionFromReduction(reduction){
+    const r=Math.max(0,Number(reduction)||0);
+    if(r>=11)return 5;
+    if(r>=9)return 4;
+    if(r>=6)return 3;
+    if(r>=5)return 2;
+    return 1;
+  }
+
+  function getArmorProtectionLevel(hitSlot=null){
+    const g=G();
+    if(!g?.save?.equipment)return 0;
+    let level=0;
+    const slots=
+      ARMOR_SLOTS.includes(hitSlot)
+        ? [hitSlot]
+        : ARMOR_SLOTS;
+    for(const slot of slots){
+      const armor=g.save.equipment[slot];
+      if(!armor)continue;
+      normalizeItem(armor);
+      if(!isUsable(armor))continue;
+      const pl=Number(armor.protectionLevel);
+      level=Math.max(
+        level,
+        Number.isFinite(pl)&&pl>0
+          ? Math.floor(pl)
+          : protectionFromReduction(armor.reduction)
+      );
+    }
+    if(hitSlot && ARMOR_SLOTS.includes(hitSlot)){
+      const shield=equippedShieldItem();
+      if(shield)level=Math.max(level,3);
+    }
+    return level;
+  }
+
   function isArmorUsable(slot){
     const g=G();
     const armor=g?.save?.equipment?.[slot];
@@ -212,6 +253,7 @@
       resolveHitLocation,
       damageArmor,
       getArmorReduction,
+      getArmorProtectionLevel,
       damageShield,
       equippedShieldItem,
       isArmorUsable

@@ -2156,6 +2156,7 @@
         radius:isBow?2.2:1.8,
         isBow,
         weaponClass:profile.class,
+        penLevel:profile.penLevel ?? null,
         element:profile.element||null,
         rider:profile.rider||null,
         color:profile.class==="staff"
@@ -2221,6 +2222,9 @@
       return;
     }
 
+    // 遠距離ボスの予告状態（段階6）は game.js が持ち、ここでは
+    // 照準表示を消さない。
+    if(e.boss&&e.bossTelegraph)return;
     if(
       e.boss||
       Number(e.freezeTimer||0)>0||
@@ -2462,7 +2466,22 @@
               projectile.damage*falloffMultiplier(projectile),
               projectile.ownerEntity
             ) ?? projectile.damage*falloffMultiplier(projectile);
-            const baseIncomingDamage=Math.max(1,Number(outgoingDamage||1)-armorReduction);
+            // 敵→プレイヤー貫通（段階6）: 部位抽選（頭20/胴60/脚20）
+            // →その部位の軽減＋防護レベル（盾は防護3で大きい方）
+            // →貫通のすり抜け（0/50/75/100%）＋止められた分の
+            // 8%鈍器・最低1 →魔法（防御バフ/バリア）→食事・
+            // スキル%→オプション%。杖弾は penLevel なしで従来どおり
+            // 軽減を引き、代わりに属性ライダーが付く。
+            const baseIncomingDamage=
+              projectile.penLevel!=null
+                ? window.EFRWeaponClass.penetratedArmorDamage(
+                    Number(outgoingDamage||1),
+                    armorReduction,
+                    projectile.penLevel,
+                    window.EFRDurability
+                      ?.getArmorProtectionLevel?.(hitSlot)||0
+                  ).damage
+                : Math.max(1,Number(outgoingDamage||1)-armorReduction);
             const incomingDamage=window.EFRMagic?.modifyIncomingDamage?.(
               target,
               baseIncomingDamage
@@ -2496,6 +2515,22 @@
                 projectile.ownerEntity
               ) ?? reducedDamage;
             target.hp-=reducedDamage;
+            // 属性ライダー（段階6）: 実際にダメージが通った命中
+            // だけに付く（回避オプションで0なら付かない）。持続は
+            // 重ね掛けせず上限で切る。表示は既存のデバフチップ。
+            if(reducedDamage>0&&projectile.rider?.effect){
+              const appliedRider=
+                window.EFRWeaponClass.applyEnemyRider(
+                  target,projectile.rider);
+              if(appliedRider.knockback>0){
+                const nx=target.x+projectile.vx*appliedRider.knockback;
+                const ny=target.y+projectile.vy*appliedRider.knockback;
+                if(!a.blocked?.({x:nx,y:ny,r:target.r})){
+                  target.x=nx;
+                  target.y=ny;
+                }
+              }
+            }
             {
               const srcEnt=projectile.ownerEntity;
               const srcOk=srcEnt&&Number.isFinite(Number(srcEnt.x))&&Number.isFinite(Number(srcEnt.y));
@@ -2659,7 +2694,7 @@
       if(!Number.isFinite(targetDistance)||targetDistance<=1)continue;
       if(typeof a.blocked!=="function")continue;
 
-      const aimDuration=Math.max(.01,Number(e.aimTime)||.01);
+      const aimDuration=Math.max(.01,Number(e.aimDuration)||Number(e.aimTime)||.01);
       const progress=Math.max(
         0,
         Math.min(1,1-(Number(e.aimTimer)||0)/aimDuration)
@@ -2801,6 +2836,28 @@
         );
         ctx.stroke();
       }
+      ctx.restore();
+    }
+
+    // 遠距離ボスの召喚予告（段階6）: 足元の輪が縮んで召喚が来る。
+    for(const e of a.enemies||[]){
+      if(e.dead||!e.bossSummonTelegraph)continue;
+      const tg=e.bossSummonTelegraph;
+      const progress=Math.max(
+        0,Math.min(1,1-(Number(tg.timer)||0)/
+          Math.max(.01,Number(tg.duration)||.8)));
+      ctx.save();
+      ctx.strokeStyle="#c89aff";
+      ctx.lineWidth=2.5;
+      ctx.globalAlpha=.35+.55*progress;
+      ctx.beginPath();
+      ctx.arc(e.x,e.y,(Number(e.r)||28)+34-22*progress,0,Math.PI*2);
+      ctx.stroke();
+      ctx.globalAlpha=.10+.16*progress;
+      ctx.fillStyle="#9a6be8";
+      ctx.beginPath();
+      ctx.arc(e.x,e.y,(Number(e.r)||28)+12,0,Math.PI*2);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -3144,6 +3201,8 @@
       owner:"enemy",
       radius:Number(opts.radius)>0?Number(opts.radius):1.8,
       isBow:false,
+      penLevel:opts.penLevel ?? null,
+      rider:opts.rider||null,
       color:opts.color||"#f16b5b"
     });
   }

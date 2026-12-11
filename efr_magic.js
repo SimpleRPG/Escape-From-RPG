@@ -553,6 +553,28 @@
     return Math.min(before,amount);
   }
 
+  // 杖の属性補正（段階6）＋装備オプションの集約参照。
+  // 属性はクラス表（スペルから引く）が正本。
+  function staffModifier(){
+    const staff=activeStaff();
+    return staff
+      ? window.EFRWeaponClass?.staffElementModifier?.(staff)
+      : null;
+  }
+  function weaponMods(){
+    return window.EFREquipmentOptions?.activeWeaponMods?.() || null;
+  }
+  // 爆発半径倍率: 波及オプション x 炎の杖x1.25。
+  function aoeMultiplier(){
+    return (weaponMods()?.aoeMult ?? 1)*
+      (staffModifier()?.aoeMult ?? 1);
+  }
+  // 凍結・鈍足時間倍率: 凍結強化オプション x 氷の杖x1.4。
+  function frostMultiplier(){
+    return (weaponMods()?.frostDurationMult ?? 1)*
+      (staffModifier()?.frostDurationMult ?? 1);
+  }
+
   function applySpellEffect(spell,target){
     const g=G();
     if(!target)return;
@@ -642,19 +664,20 @@
     }
 
     if(effect==="burn"){
-      target.burnTimer=5;
-      target.burnDamage=Number(spell.power||10);
+      // 燃焼強化オプション: 時間+1秒・継続ダメージ+50%。
+      const mods=weaponMods();
+      target.burnTimer=5+(mods?.burnDurationAdd||0);
+      target.burnDamage=Math.round(
+        Number(spell.power||10)*(mods?.burnPowerMult ?? 1));
       target.burnTick=.5;
       target.burnSource="spell";
       return;
     }
 
     if(effect==="freeze"){
-      // 装備オプション（凍結強化）: 凍結時間を延ばす
-      const freezeBoost=
-        window.EFREquipmentOptions?.activeWeaponMods?.()
-          ?.freezeBoost || 0;
-      target.freezeTimer=2*(1+freezeBoost);
+      // 凍結強化オプションx1.4・氷の杖x1.4（段階6で接続。
+      // 旧 freezeBoost 参照は存在しないフィールドで死んでいた）。
+      target.freezeTimer=2*frostMultiplier();
       return;
     }
 
@@ -717,8 +740,7 @@
 
         if(
           Math.hypot(enemy.x-target.x,enemy.y-target.y)<=
-          (Number(spell.radius)||55)*
-          (window.EFREquipmentOptions?.activeWeaponMods?.()?.aoeMult ?? 1)
+          (Number(spell.radius)||55)*aoeMultiplier()
         ){
           applyMagicDamage(
             enemy,
@@ -744,8 +766,8 @@
 
         if(
           Math.hypot(enemy.x-target.x,enemy.y-target.y)<=
-          // 装備オプション（範囲拡大）: 爆発範囲を広げる
-          60*(window.EFREquipmentOptions?.activeWeaponMods?.()?.aoeMult ?? 1)
+          // 波及オプション・炎の杖で爆発範囲を広げる
+          60*aoeMultiplier()
         ){
           applyMagicDamage(
             enemy,
@@ -761,12 +783,12 @@
     if(spell.id==="fire"){
       // 弱いバーン（専用のバーン魔法より短く弱い。燃えていれば上書きしない）
       if(!(Number(target.burnTimer||0)>0)){
-        // 装備オプション（燃焼強化）: 継続時間とダメージを伸ばす
-        const burnBoost=
-          window.EFREquipmentOptions?.activeWeaponMods?.()
-            ?.burnBoost || 0;
-        target.burnTimer=2*(1+burnBoost);
-        target.burnDamage=Math.round(4*(1+burnBoost));
+        // 燃焼強化オプション: 時間+1秒・継続ダメージ+50%
+        // （旧 burnBoost 参照は死んでいた。段階6で接続）。
+        const mods=weaponMods();
+        target.burnTimer=2+(mods?.burnDurationAdd||0);
+        target.burnDamage=Math.round(
+          4*(mods?.burnPowerMult ?? 1));
         target.burnTick=.5;
         target.burnSource="weak";
       }
@@ -781,11 +803,8 @@
       }
 
       if(!(Number(target.slowTimer||0)>0)){
-        // 装備オプション（凍結強化）: 鈍足時間を延ばす
-        const freezeBoost=
-          window.EFREquipmentOptions?.activeWeaponMods?.()
-            ?.freezeBoost || 0;
-        target.slowTimer=2*(1+freezeBoost);
+        // 凍結強化オプション・氷の杖で鈍足時間を延ばす。
+        target.slowTimer=2*frostMultiplier();
         target.slowMultiplier=.7;
       }
       return;
@@ -803,10 +822,10 @@
     // 凍っている敵からは広く強く伝播する（氷＝水分のイメージ）
     const frozen=Number(source.freezeTimer||0)>0;
     const reach=frozen ? 170 : 115;
-    // 装備オプション（連鎖増幅）: 跳躍回数を増やす
+    // 連鎖増幅オプション＋雷の杖（段階6）: 跳躍回数を増やす
     const jumps=(frozen ? 3 : 2)+
-      (window.EFREquipmentOptions?.activeWeaponMods?.()
-        ?.chainBonus || 0);
+      (weaponMods()?.chainBonus || 0)+
+      (staffModifier()?.chainBonus || 0);
     const ratio=frozen ? .7 : .4;
     const chainDamage=Math.max(
       1,
@@ -1500,13 +1519,23 @@ function clearProjectiles(){
     // 装備オプション（杖）: MPコストと詠唱時間の補正
     const optMods=
       window.EFREquipmentOptions?.activeWeaponMods?.();
+    // 無属性の杖（arcane）は消費MPx0.9（段階6）。
+    const staffMod=
+      window.EFRWeaponClass?.staffElementModifier?.(staff);
     const cost=Math.max(
       1,
       Math.round(
         constructionCost(nodes)*(optMods?.mpCostMult ?? 1)*
+          (staffMod?.mpCostMult ?? 1)*
           (g.jobWheelEffects?.()?.spellMpCostMultiplier ?? 1)
       )
     );
+    // 集中オプション: 詠唱開始時点で0.3秒以上静止していたら
+    // 威力x1.2（静止時間は updateStatusEffects が追跡）。
+    const stationaryBoost=
+      Number(p._optStillSeconds||0)>=.3
+        ? (optMods?.stationaryMult ?? 1)
+        : 1;
     let cast=constructionCastTime(nodes)*
       (optMods?.cooldownMult ?? 1);
     // メテオの真髄（魔法キーストーン）: 高コスト魔法の詠唱 −30%
@@ -1578,16 +1607,33 @@ function clearProjectiles(){
 
       const shots=compileConstruction(nodes);
 
-      // ホイール: 魔法威力倍率をショットのスペル威力へ反映（ペイロード連鎖も辿る）
-      const spellPowerMult=g.jobWheelEffects?.()?.spellPowerMultiplier||1;
-      if(spellPowerMult!==1){
-        const boostShot=(shot)=>{
-          if(!shot)return;
-          if(shot.spell)shot.spell.power=Math.round((Number(shot.spell.power)||0)*spellPowerMult);
-          boostShot(shot.payload);
-        };
-        for(const shot of shots)boostShot(shot);
-      }
+      // 威力倍率をショットのスペル威力へ反映（ペイロード連鎖も
+      // 辿る）: ホイール x 魔力増幅オプション x 集中（静止詠唱）
+      // x 元素調律（属性スペルのみ）。段階6でオプション側を接続
+      // （従来 spellPowerMult/elementalMult/stationaryMult は
+      // 集計されるだけで消費されていなかった）。回復・支援の
+      // power は対象外（攻撃・弱体のみ）。
+      const wheelPowerMult=
+        g.jobWheelEffects?.()?.spellPowerMultiplier||1;
+      const boostShot=(shot)=>{
+        if(!shot)return;
+        const spell=shot.spell;
+        if(spell&&(spell.kind==="attack"||spell.kind==="debuff")){
+          const elemental=
+            window.EFRWeaponClass?.spellElement?.(spell.id)
+              ? (optMods?.elementalMult ?? 1)
+              : 1;
+          const mult=wheelPowerMult*
+            (optMods?.spellPowerMult ?? 1)*
+            stationaryBoost*elemental;
+          if(mult!==1){
+            spell.power=Math.round(
+              (Number(spell.power)||0)*mult);
+          }
+        }
+        boostShot(shot.payload);
+      };
+      for(const shot of shots)boostShot(shot);
 
       for(const shot of shots){
         spawnShot(

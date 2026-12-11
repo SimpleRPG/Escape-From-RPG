@@ -207,16 +207,24 @@
   // 杖の属性はスペルから引く（固定スペル杖は表の element が先）。
   const SPELL_ELEMENTS={
     fire:"fire",flameBurst:"fire",ember:"fire",fireball:"fire",burn:"fire",
+    inferno:"fire",ignite:"fire",wildfire:"fire",
     ice:"ice",frostLance:"ice",frostBind:"ice",freeze:"ice",
-    lightning:"lightning",thunderBolt:"lightning",
-    earth:"earth",rockBlast:"earth",
-    wind:"wind",galeBlade:"wind",
-    aquaJet:"water",
-    shadowBolt:"shadow",
-    holyLance:"holy",
-    poison:"poison",venom:"poison",
-    meteor:"star",starFall:"star"
+    iceShard:"ice",blizzard:"ice",frostbite:"ice",deepFreeze:"ice",
+    lightning:"lightning",thunderBolt:"lightning",spark:"lightning",
+    thunderStorm:"lightning",plasmaBolt:"lightning",
+    earth:"earth",rockBlast:"earth",stoneSpike:"earth",quake:"earth",
+    wind:"wind",galeBlade:"wind",windCutter:"wind",tempest:"wind",
+    aquaJet:"water",tidalWave:"water",
+    shadowBolt:"shadow",voidBolt:"shadow",drainLife:"shadow",
+    soulDrain:"shadow",
+    holyLance:"holy",divineRay:"holy",
+    poison:"poison",venom:"poison",toxin:"poison",miasma:"poison",
+    meteor:"star",starFall:"star",comet:"star"
   };
+
+  function spellElement(spellId){
+    return SPELL_ELEMENTS[spellId]||null;
+  }
 
   function staffElement(item,entry){
     if(entry?.element)return entry.element;
@@ -373,7 +381,12 @@
       gearBandBonus:Math.floor(steps/2),
       // 装備レア度の上限（通常1=コモン固定、最大5）。
       // ドロップは装備レア度-1（下限1）。
-      rarityAllowance:Math.min(5,1+Math.floor(steps/2))
+      rarityAllowance:Math.min(5,1+Math.floor(steps/2)),
+      // 敵弾の貫通レベル加算（3ティアごとに+1、段階6）。
+      penBonus:Math.floor(steps/3),
+      // 敵の状態異常ライダーの持続倍率（上限x1.5、段階6）。
+      // 適用側の絶対上限（燃焼3秒・凍結0.8秒等）は超えない。
+      statusDurationScale:Math.min(1.5,1+0.1*steps)
     };
   }
 
@@ -421,10 +434,13 @@
       aimSpread:.05,strafeDistance:44,strafeCooldown:2.4,reloadTime:0}
   };
 
-  // 杖の属性ライダー（後段で状態異常として適用するデータ。今は保持のみ）。
+  // 杖の属性ライダー（段階6でプレイヤーへ適用）。
+  // shadow/star/water/holy/arcane はライダーなし: プレイヤーの
+  // 盲目には現行効果が無く、爆発は単体命中では意味を持たないため、
+  // 見た目だけの状態異常は付けない。
   const STAFF_RIDER_EFFECTS={
     fire:"burn",ice:"freeze",lightning:"slow",poison:"poison",
-    earth:"knockback",wind:"knockback",shadow:"blind",star:"blast",
+    earth:"knockback",wind:"knockback",shadow:null,star:null,
     water:null,holy:null,arcane:null
   };
 
@@ -471,6 +487,7 @@
       chargeTelegraph:!!deriv.chargeTelegraph,
       element:info.element||null,
       rider:null,
+      penLevel:null,
       swing:null,
       contactDamage:baseContact
     };
@@ -515,6 +532,8 @@
       ? Math.min(weaponRange,deriv.rangeCap)
       : weaponRange;
 
+    profile.penLevel=enemyPenLevel(cls,tierParams.tier);
+
     if(cls==="staff"){
       // スペル威力（攻撃スペルの最大、上限55）x0.4。メテオ級の
       // スペルで即死級にならないよう上限を置く。
@@ -529,11 +548,8 @@
         baseDamage,
         Math.round(spellPower*coefficient)
       );
-      profile.rider={
-        element:profile.element,
-        effect:STAFF_RIDER_EFFECTS[profile.element]||null,
-        spellPower
-      };
+      profile.rider=enemyRiderParams(
+        profile.element,spellPower,tierParams.tier);
     }else if(profile.pellets>1){
       // 散弾は全ペレット合計が武器値x係数（種別基礎値で底上げしない）。
       const total=Math.max(1,Math.round(weaponDamage*coefficient));
@@ -957,6 +973,195 @@
     };
   }
 
+
+  // ===== 非対称の解消＋杖補正＋遠距離ボス予告（段階6） =====
+  //
+  // 敵→プレイヤー貫通: 敵弾の貫通レベルは武器クラスで決まる
+  // （敵は弾薬レベルを持たない）。プレイヤー側の弾Lv.1=貫通1を
+  // 基準に、口径・威力帯で1段ずつ上げる。杖（魔法）は貫通判定
+  // なし（防具軽減は従来どおり引かれ、代わりに属性ライダーが付く）。
+  // ティアは3ごとに貫通+1（enemyTierParams.penBonus）。
+  const ENEMY_PEN_LEVELS={
+    pistol:1,smg:1,shotgun:1,rifle:2,marksman:3,sniper:4,bolt:4,
+    bow:2,crossbow:3,throwable:2,staff:null
+  };
+
+  function enemyPenLevel(cls,tier){
+    const base=ENEMY_PEN_LEVELS[cls];
+    if(base==null)return null;
+    return Math.min(
+      6,base+enemyTierParams(tier).penBonus);
+  }
+
+  // 貫通レベル vs 防護レベルのすり抜け率（両方向共通の正本）。
+  // 差が 負:0% / 同じ:50% / +1:75% / +2以上:100%。
+  function armorPenetrationRatio(penLevel,armorLevel){
+    const diff=Math.floor(Number(penLevel)||0)-
+      Math.floor(Number(armorLevel)||0);
+    if(diff<0)return 0;
+    if(diff===0)return .5;
+    if(diff===1)return .75;
+    return 1;
+  }
+
+  // 防具軽減へ貫通を適用したダメージ。止められた軽減量の8%は
+  // 鈍器ダメージとして通り、最低1。プレイヤー→敵と敵→プレイヤー
+  // で同じ式を使う（部位の決め方だけが違う）。
+  function penetratedArmorDamage(damage,reduction,penLevel,armorLevel){
+    const dmg=Math.max(0,Number(damage)||0);
+    const red=Math.max(0,Number(reduction)||0);
+    if(penLevel==null||red<=0){
+      return {
+        damage:Math.max(1,dmg-red),ratio:0,blocked:red,blunt:0
+      };
+    }
+    const ratio=armorPenetrationRatio(penLevel,armorLevel);
+    const blocked=red*(1-ratio);
+    const blunt=Math.round(blocked*.08);
+    return {
+      damage:Math.max(1,dmg-blocked+blunt),
+      ratio,blocked,blunt
+    };
+  }
+
+  // 敵近接の防具扱い: 鈍器だけが部位軽減の一部を上限つきで無視
+  // する（プレイヤー鈍器の50%・上限8に対し、敵側は上限4）。
+  // 刃物・槍・素手・ボスのモーション攻撃は軽減をそのまま受ける。
+  const ENEMY_BLUNT_IGNORE={fraction:.5,cap:4};
+  function enemyMeleeArmorIgnore(cls,reduction){
+    if(cls!=="blunt")return 0;
+    return Math.min(
+      ENEMY_BLUNT_IGNORE.cap,
+      Math.max(0,Number(reduction)||0)*ENEMY_BLUNT_IGNORE.fraction
+    );
+  }
+
+  // 敵杖の属性ライダーの数値。持続はティアで伸びるが、適用時の
+  // 絶対上限は applyEnemyRider が守る（重ね掛けで伸び続けない）。
+  function enemyRiderParams(element,spellPower,tier){
+    const effect=STAFF_RIDER_EFFECTS[element]||null;
+    const power=Math.max(0,Number(spellPower)||0);
+    const scale=enemyTierParams(tier).statusDurationScale;
+    const rider={element:element||null,effect,spellPower:power};
+    if(effect==="burn"){
+      // 2秒・0.5秒tick・tick最大2（合計最大8）。プレイヤーの
+      // ファイア弱バーン（2秒・4/tick）より弱い。
+      rider.duration=2*scale;
+      rider.tickDamage=Math.max(
+        1,Math.min(2,Math.round(power*.05)));
+    }else if(effect==="freeze"){
+      // 完全凍結は短く0.5秒（詠唱中断・移動停止）。上限0.8秒。
+      rider.duration=.5*scale;
+    }else if(effect==="slow"){
+      // 雷=感電の鈍足2秒x0.7。
+      rider.duration=2*scale;
+      rider.slowMultiplier=.7;
+    }else if(effect==="poison"){
+      // 4秒・1秒tick・tick最大2（合計最大8）。
+      rider.duration=4*scale;
+      rider.tickDamage=Math.max(
+        1,Math.min(2,Math.round(power*.04)));
+    }else if(effect==="knockback"){
+      rider.knockback=18;
+    }
+    return rider;
+  }
+
+  const RIDER_CAPS={
+    burnTimer:3,burnDamage:3,freezeTimer:.8,
+    slowTimer:3,poisonTimer:6,poisonDamage:2
+  };
+
+  // ライダーを対象（プレイヤー）へ適用する。持続は加算せず
+  // 「残りと新規の大きい方」を上限で切る（スタックしない）。
+  // 戻り値は {effect, knockback}（押し出しは呼び出し側が壁判定）。
+  function applyEnemyRider(target,rider){
+    if(!target||!rider?.effect)return {effect:null,knockback:0};
+    const dur=Math.max(0,Number(rider.duration)||0);
+    switch(rider.effect){
+      case "burn": {
+        const wasBurning=Number(target.burnTimer)>0;
+        target.burnTimer=Math.min(
+          RIDER_CAPS.burnTimer,
+          Math.max(Number(target.burnTimer)||0,dur));
+        target.burnDamage=Math.min(
+          RIDER_CAPS.burnDamage,
+          Math.max(
+            wasBurning
+              ? Number(target.burnDamage)||0 : 0,
+            Number(rider.tickDamage)||1));
+        if(!(Number(target.burnTick)>0))target.burnTick=.5;
+        target.burnSource="enemy";
+        break;
+      }
+      case "freeze":
+        target.freezeTimer=Math.min(
+          RIDER_CAPS.freezeTimer,
+          Math.max(Number(target.freezeTimer)||0,dur));
+        break;
+      case "slow": {
+        const active=Number(target.slowTimer)>0;
+        target.slowTimer=Math.min(
+          RIDER_CAPS.slowTimer,
+          Math.max(Number(target.slowTimer)||0,dur));
+        target.slowMultiplier=Math.min(
+          active?Number(target.slowMultiplier)||1:1,
+          Number(rider.slowMultiplier)||.7);
+        break;
+      }
+      case "poison":
+        target.poisonTimer=Math.min(
+          RIDER_CAPS.poisonTimer,
+          Math.max(Number(target.poisonTimer)||0,dur));
+        target.poisonDamage=Math.min(
+          RIDER_CAPS.poisonDamage,
+          Math.max(
+            Number(target.poisonDamage)||0,
+            Number(rider.tickDamage)||1));
+        if(!(Number(target.poisonTick)>0))target.poisonTick=1;
+        break;
+      case "knockback":
+        return {
+          effect:"knockback",
+          knockback:Math.max(0,Number(rider.knockback)||0)
+        };
+      default:
+        return {effect:null,knockback:0};
+    }
+    return {effect:rider.effect,knockback:0};
+  }
+
+  // プレイヤー杖の属性補正。属性はスペルから引く（クラス表）。
+  // 炎=爆発半径x1.25、氷=凍結・鈍足時間x1.4、雷=連鎖+1、
+  // 無属性（arcane）=消費MPx0.9。他属性は補正なし。
+  const STAFF_ELEMENT_MODIFIERS={
+    fire:{aoeMult:1.25},
+    ice:{frostDurationMult:1.4},
+    lightning:{chainBonus:1},
+    arcane:{mpCostMult:.9}
+  };
+
+  function staffElementModifier(item){
+    const info=weaponClassInfo(item);
+    if(info.class!=="staff")return null;
+    const mod=STAFF_ELEMENT_MODIFIERS[info.element];
+    return mod?{...mod,element:info.element}:null;
+  }
+
+  // 遠距離ボスの予告。照準点は予告開始時点で固定し、扇（fan）で
+  // 通常敵と同じ予告言語を使う。召喚は足元の輪（ring）で予告する。
+  // 近接ボス（brute/shifter）は従来のモーション予告のまま。
+  const BOSS_TELEGRAPHS={
+    nest:{shotWindup:.7,aimSpread:.06,summonWindup:.8},
+    summoner:{shotWindup:.6,aimSpread:.05,summonWindup:.8},
+    commander:{shotWindup:.55,aimSpread:.04,summonWindup:0}
+  };
+
+  function bossTelegraphParams(kind){
+    const params=BOSS_TELEGRAPHS[kind];
+    return params?{...params,kind}:null;
+  }
+
   const api={
     WEAPON_CLASS_TABLE,
     WEAPON_CLASS_PROFILES,
@@ -985,7 +1190,21 @@
     FIRE_PRESS_BUFFER_MS,
     PLAYER_CHARGE_PROFILES,
     playerChargeProfile,
-    chargeShotParams
+    chargeShotParams,
+    spellElement,
+    ENEMY_PEN_LEVELS,
+    enemyPenLevel,
+    armorPenetrationRatio,
+    penetratedArmorDamage,
+    ENEMY_BLUNT_IGNORE,
+    enemyMeleeArmorIgnore,
+    enemyRiderParams,
+    RIDER_CAPS,
+    applyEnemyRider,
+    STAFF_ELEMENT_MODIFIERS,
+    staffElementModifier,
+    BOSS_TELEGRAPHS,
+    bossTelegraphParams
   };
 
   if(typeof window!=="undefined"){

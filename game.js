@@ -443,12 +443,10 @@ function diminishedHitStop(base,killed,clock,lastClock){
 
 // 弾薬の貫通レベル vs 防具の防護レベル（デルタフォース式の比較表）。
 // 差が 負:0% / 同じ:50% / +1:75% / +2以上:100% が軽減をすり抜ける。
+// 式の正本は efr_weapon_class.js（段階6で両方向共通化）。
 function armorPenetrationRatio(penLevel,armorLevel){
-  const diff=Math.floor(Number(penLevel)||0)-Math.floor(Number(armorLevel)||0);
-  if(diff<0)return 0;
-  if(diff===0)return .5;
-  if(diff===1)return .75;
-  return 1;
+  return window.EFRWeaponClass.armorPenetrationRatio(
+    penLevel,armorLevel);
 }
 
 // 軽減値だけから防護レベルを推定する（旧セーブの防具の補完用）。
@@ -498,14 +496,13 @@ function resolveEnemyDamage(target,damage,opts){
     const gearReduction=enemyGearReduction(target);
     if(gearReduction>0){
       if(opts?.penLevel!=null){
-        const ratio=armorPenetrationRatio(
+        // 鈍器ダメージ: 防具に止められた衝撃の8%は体に通る（タルコフ式）。
+        damage=window.EFRWeaponClass.penetratedArmorDamage(
+          Number(damage)||0,
+          gearReduction,
           opts.penLevel,
           enemyArmorProtectionLevel(target)
-        );
-        const blocked=gearReduction*(1-ratio);
-        // 鈍器ダメージ: 防具に止められた衝撃の8%は体に通る（タルコフ式）。
-        const blunt=Math.round(blocked*.08);
-        damage=Math.max(1,(Number(damage)||0)-blocked+blunt);
+        ).damage;
       }else{
         // 鈍器（段階3）: 防具軽減の一部を上限つきで無視する。
         const ignore=opts?.mitigationIgnore
@@ -1425,6 +1422,10 @@ function captureRaidSnapshot(){
         burnTimer:player.burnTimer,
         burnDamage:player.burnDamage,
         burnTick:player.burnTick,
+        poisonTimer:player.poisonTimer,
+        poisonDamage:player.poisonDamage,
+        poisonTick:player.poisonTick,
+        blindTimer:player.blindTimer,
         defenseDownTimer:player.defenseDownTimer,
         defenseDownReduction:player.defenseDownReduction,
         regenTimer:player.regenTimer,
@@ -1496,6 +1497,7 @@ function applyRaidSnapshot(snap){
     "defenseUpTimer","defenseUpReduction",
     "slowTimer","slowMultiplier",
     "freezeTimer","burnTimer","burnDamage","burnTick",
+    "poisonTimer","poisonDamage","poisonTick","blindTimer",
     "defenseDownTimer","defenseDownReduction",
     "regenTimer","regenAmount","regenTick","barrierHp",
     "petStealthTimer","petScentTimer","petFastInspectTimer",
@@ -4580,6 +4582,10 @@ function generateRaid(resume){
   player.burnTimer=0;
   player.burnDamage=10;
   player.burnTick=.5;
+  player.poisonTimer=0;
+  player.poisonDamage=1;
+  player.poisonTick=1;
+  player.blindTimer=0;
   player.undyingUsed=false;
   player.detectionFreezeUntil=0;
   player.meleeChainReady=false;
@@ -15744,10 +15750,17 @@ function applyEnemyAttackToPlayer(enemy,rawDamage){
       enemy
     ) ?? baseDamage;
 
+  // 敵近接の防具扱い（段階6）: 鈍器クラスだけ部位軽減の50%
+  // （上限4）を無視する。刃物・素手・ボスのモーション・遠距離種
+  // の接触は軽減をそのまま受ける。順序は 部位抽選→軽減（鈍器
+  // 無視込み）→魔法（防御バフ/バリア）→食事%→オプション%。
+  const bluntIgnore=
+    window.EFRWeaponClass?.enemyMeleeArmorIgnore?.(
+      enemy.weaponProfile?.class,hitReduction) || 0;
   let incomingDamage=
     Math.max(
       1,
-      outgoingDamage-hitReduction
+      outgoingDamage-hitReduction+bluntIgnore
     );
 
   if(
@@ -16162,9 +16175,87 @@ function updateBossCombat(enemy,dt,d,speed){
   moveEnemyToward(enemy,player.x,player.y,speed,dt,"pursue");
 }
 
-function bossShootAtPlayer(enemy,opts){
-  const angle=Math.atan2(player.y-enemy.y,player.x-enemy.x);
+function bossShootAtAngle(enemy,angle,opts){
   window.EFRCombat?.spawnEnemyShot?.(enemy,angle,opts||{});
+}
+
+// 遠距離ボスの予告（段階6）: 通常敵と同じ予告言語（固定した
+// 狙点への扇＋中心線）で、撃つ前に必ず予告状態を通る。狙点は
+// 予告開始時点で固定され、バーストの残弾も同じ角度へ撃つ
+// （横に避ければ全部外れる）。予告中は移動・ブリンクしない。
+// 召喚は足元の輪（bossSummonTelegraph）で予告してから湧く。
+// 数値は efr_weapon_class.js BOSS_TELEGRAPHS が正本。
+function startBossShotTelegraph(enemy,opts,cycleCd,burstLeft){
+  const params=window.EFRWeaponClass.bossTelegraphParams(
+    enemy.bossKind);
+  const windup=params?.shotWindup||.6;
+  enemy.bossShotCd=cycleCd;
+  enemy.bossTelegraph={
+    timer:windup,duration:windup,
+    angle:Math.atan2(player.y-enemy.y,player.x-enemy.x),
+    targetX:player.x,targetY:player.y,
+    opts,burstLeft:burstLeft||0
+  };
+  // 通常敵の予告描画（efr_expansion）をそのまま使う。
+  enemy.aiming=true;
+  enemy.aimTimer=windup;
+  enemy.aimDuration=windup;
+  enemy.aimTime=windup;
+  enemy.aimTargetX=player.x;
+  enemy.aimTargetY=player.y;
+  enemy.aimSpread=params?.aimSpread||.05;
+  enemy.aimLine=enemy.bossKind==="commander";
+  enemy.chargeTelegraph=enemy.bossKind!=="commander";
+}
+
+function clearBossShotTelegraph(enemy){
+  enemy.bossTelegraph=null;
+  enemy.aiming=false;
+  enemy.aimTimer=0;
+  enemy.aimTargetX=null;
+  enemy.aimTargetY=null;
+  enemy.aimLine=false;
+  enemy.chargeTelegraph=false;
+}
+
+// 予告が進んだら true（このフレームは他の行動をしない）。
+function updateBossShotTelegraph(enemy,dt){
+  const tg=enemy.bossTelegraph;
+  if(!tg)return false;
+  tg.timer-=dt;
+  enemy.aimTimer=Math.max(0,tg.timer);
+  enemy.facingX=Math.cos(tg.angle);
+  enemy.facingY=Math.sin(tg.angle);
+  if(tg.timer>0)return true;
+  const {angle,opts,burstLeft}=tg;
+  clearBossShotTelegraph(enemy);
+  bossShootAtAngle(enemy,angle,opts);
+  if(burstLeft>0){
+    enemy.bossBurstLeft=burstLeft;
+    enemy.bossBurstTimer=enemy.bossKind==="commander"?.13:.18;
+    enemy.bossBurstAngle=angle;
+    enemy.bossShotOpts=opts;
+  }
+  return true;
+}
+
+function startBossSummonTelegraph(enemy,spawnFn){
+  const params=window.EFRWeaponClass.bossTelegraphParams(
+    enemy.bossKind);
+  const windup=params?.summonWindup||.8;
+  enemy.bossSummonTelegraph={
+    timer:windup,duration:windup,spawnFn
+  };
+}
+
+function updateBossSummonTelegraph(enemy,dt){
+  const tg=enemy.bossSummonTelegraph;
+  if(!tg)return;
+  tg.timer-=dt;
+  if(tg.timer>0)return;
+  enemy.bossSummonTelegraph=null;
+  spawnBossFx({kind:"ring",x:enemy.x,y:enemy.y,maxR:64,t:0,life:.4});
+  tg.spawnFn?.();
 }
 
 function spawnBossMinion(x,y,spec){
@@ -16211,29 +16302,46 @@ function updateRangedBossCombat(enemy,dt,d,speed){
   enemy.bossBlinkCd=Math.max(0,Number(enemy.bossBlinkCd||0)-dt);
   const canSee=hasLineOfSight(enemy,player);
 
-  // バーストの残弾
+  updateBossSummonTelegraph(enemy,dt);
+
+  // 予告中は止まって狙う（移動・ブリンク・召喚開始をしない）。
+  if(updateBossShotTelegraph(enemy,dt))return;
+
+  // バーストの残弾（予告で固定した角度へ撃つ）
   if(Number(enemy.bossBurstLeft||0)>0){
     enemy.bossBurstTimer=Number(enemy.bossBurstTimer||0)-dt;
     if(enemy.bossBurstTimer<=0){
       enemy.bossBurstLeft--;
       enemy.bossBurstTimer=kind==="commander"?.13:.18;
-      if(canSee)bossShootAtPlayer(enemy,enemy.bossShotOpts||{});
+      if(canSee){
+        bossShootAtAngle(
+          enemy,
+          Number.isFinite(enemy.bossBurstAngle)
+            ? enemy.bossBurstAngle
+            : Math.atan2(player.y-enemy.y,player.x-enemy.x),
+          enemy.bossShotOpts||{});
+      }
     }
   }
 
   if(kind==="nest"){
-    // 巣型：動かない。毒弾と護衛で迎え撃つ
+    // 巣型：動かない。毒弾（毒ライダー付き）と護衛で迎え撃つ
     if(canSee&&d<=Number(enemy.range||340)&&enemy.bossShotCd<=0){
-      enemy.bossShotCd=2.1;
-      bossShootAtPlayer(enemy,{speed:400,color:"#8ee63a",radius:2.4});
+      startBossShotTelegraph(enemy,{
+        speed:400,color:"#8ee63a",radius:2.4,
+        rider:{element:"poison",effect:"poison",
+          duration:4,tickDamage:1}
+      },2.1,0);
     }
-    if(enemy.bossSpecialCd<=0){
+    if(enemy.bossSpecialCd<=0&&!enemy.bossSummonTelegraph){
       enemy.bossSpecialCd=13;
-      const guards=enemies.filter(e=>!e.dead&&e.bossGuard).length;
-      for(let i=guards;i<3;i++){
-        const g=spawnBossMinion(enemy.x,enemy.y,{hp:70,speed:52,name:"巣の護衛",contactDamage:9,visualType:"human"});
-        if(g)g.bossGuard=true;
-      }
+      startBossSummonTelegraph(enemy,()=>{
+        const guards=enemies.filter(e=>!e.dead&&e.bossGuard).length;
+        for(let i=guards;i<3;i++){
+          const g=spawnBossMinion(enemy.x,enemy.y,{hp:70,speed:52,name:"巣の護衛",contactDamage:9,visualType:"human"});
+          if(g)g.bossGuard=true;
+        }
+      });
     }
     return;
   }
@@ -16255,37 +16363,39 @@ function updateRangedBossCombat(enemy,dt,d,speed){
     }
 
     if(canSee&&d<=Number(enemy.range||330)&&enemy.bossShotCd<=0){
-      enemy.bossShotCd=2.6;
-      enemy.bossShotOpts={speed:560,color:"#b16be8",radius:2.2};
-      bossShootAtPlayer(enemy,enemy.bossShotOpts);
-      enemy.bossBurstLeft=1;
-      enemy.bossBurstTimer=.18;
+      // 魔弾は貫通なし・感電鈍足ライダー（1.5秒x0.75）。
+      startBossShotTelegraph(enemy,{
+        speed:560,color:"#b16be8",radius:2.2,
+        rider:{element:"arcane",effect:"slow",
+          duration:1.5,slowMultiplier:.75}
+      },2.6,1);
     }
 
-    if(enemy.bossSpecialCd<=0){
+    if(enemy.bossSpecialCd<=0&&!enemy.bossSummonTelegraph){
       enemy.bossSpecialCd=14;
-      const minions=enemies.filter(e=>!e.dead&&e.bossMinion&&!e.bossGuard).length;
-      if(minions<4){
-        for(let i=0;i<2&&minions+i<4;i++){
-          spawnBossMinion(enemy.x,enemy.y,{hp:80,speed:56,name:"召喚された眷属",contactDamage:10});
+      startBossSummonTelegraph(enemy,()=>{
+        const minions=enemies.filter(e=>!e.dead&&e.bossMinion&&!e.bossGuard).length;
+        if(minions<4){
+          for(let i=0;i<2&&minions+i<4;i++){
+            spawnBossMinion(enemy.x,enemy.y,{hp:80,speed:56,name:"召喚された眷属",contactDamage:10});
+          }
+          logMessage(enemy.name+"が眷属を召喚した");
         }
-        logMessage(enemy.name+"が眷属を召喚した");
-      }
+      });
     }
     return;
   }
 
   if(kind==="commander"){
-    // 司令官型：距離を保って3点バースト、号令で周囲を強化
+    // 司令官型：距離を保って3点バースト（貫通2=ライフル級）、
+    // 号令で周囲を強化
     if(d>320)moveEnemyToward(enemy,player.x,player.y,speed,dt,"boss-keep");
     else if(d<230)moveEnemyToward(enemy,enemy.x-(player.x-enemy.x),enemy.y-(player.y-enemy.y),speed,dt,"boss-keep");
 
     if(canSee&&d<=Number(enemy.range||380)&&enemy.bossShotCd<=0){
-      enemy.bossShotCd=2.3;
-      enemy.bossShotOpts={speed:950,color:"#ffb46e",radius:1.8};
-      bossShootAtPlayer(enemy,enemy.bossShotOpts);
-      enemy.bossBurstLeft=2;
-      enemy.bossBurstTimer=.13;
+      startBossShotTelegraph(enemy,{
+        speed:950,color:"#ffb46e",radius:1.8,penLevel:2
+      },2.3,2);
     }
 
     if(enemy.bossSpecialCd<=0){
@@ -16575,6 +16685,10 @@ function update(dt){
 
       if(enemy.boss&&enemy.bossState&&enemy.bossState!=="chase"){
         enemy.bossState="chase";
+      }
+      // 見失ったら遠距離ボスの予告は捨てる（再発見で撃ち直し）。
+      if(enemy.boss&&enemy.bossTelegraph){
+        clearBossShotTelegraph(enemy);
       }
 
       if(!swingBusy){
