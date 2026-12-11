@@ -6199,20 +6199,32 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
   min-height:0;
 }
 
-/* 出撃準備（単体表示）: 頭と足を固定し、中だけスクロール */
+/* 出撃準備（単体表示）: 窓全体をスクロールさせる。
+   以前は装備グリッドだけが縮む構造で、プリセット欄に
+   押しつぶされて現在の装備が隠れていた。 */
 #efrLoadoutPanel:not(.efrLoadoutInline) .loadoutWindow{
   display:flex;
   flex-direction:column;
-  overflow:hidden;
-}
-#efrLoadoutPanel:not(.efrLoadoutInline) .loadoutGrid{
-  flex:1 1 auto;
-  min-height:0;
   overflow-y:auto;
 }
-#efrLoadoutPanel:not(.efrLoadoutInline) .loadoutHead,
-#efrLoadoutPanel:not(.efrLoadoutInline) .loadoutFoot{
+#efrLoadoutPanel:not(.efrLoadoutInline) .loadoutWindow>*{
   flex:none;
+}
+#efrLoadoutPanel:not(.efrLoadoutInline) .loadoutGrid{
+  overflow:visible;
+}
+#efrLoadoutPanel:not(.efrLoadoutInline) .loadoutHead{
+  position:sticky;
+  top:0;
+  z-index:2;
+  background:var(--efr-bg-3);
+}
+#efrLoadoutPanel:not(.efrLoadoutInline) .loadoutFoot{
+  position:sticky;
+  bottom:0;
+  z-index:2;
+  background:var(--efr-bg-3);
+  padding:8px 0;
 }
 
 /* 出撃後のロスト仕様の注意書き（ハブ内インライン表示では出さない） */
@@ -6645,6 +6657,31 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 
 .loadoutPresetBox{
   margin-top:10px;
+}
+
+.loadoutPresetHead{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+
+.loadoutPresetHead h3{
+  margin:0;
+}
+
+.loadoutPresetHead button{
+  min-height:34px;
+  padding:6px 10px;
+}
+
+.loadoutPresetBox.presetCollapsed #loadoutPresets,
+.loadoutPresetBox.presetCollapsed #loadoutPresetResult{
+  display:none;
+}
+
+.loadoutPresetBox:not(.presetCollapsed) .loadoutPresetHead{
+  margin-bottom:8px;
 }
 
 .loadoutPresets{

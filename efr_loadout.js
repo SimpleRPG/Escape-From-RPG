@@ -742,6 +742,32 @@
     if(toggle)toggle.textContent=collapsed?"ひらく":"たたむ";
   }
 
+  // 装備プリセットの折りたたみ状態。既定は折りたたみ
+  // （現在の装備と倉庫を先に見せる）。開いた状態だけ保持する。
+  const PRESET_COLLAPSED_KEY="efrLoadoutPresetCollapsed";
+
+  function presetCollapsed(){
+    try{
+      return localStorage.getItem(PRESET_COLLAPSED_KEY)!=="0";
+    }catch(e){
+      return true;
+    }
+  }
+
+  function applyPresetCollapsed(panel){
+    const section=panel?.querySelector(".loadoutPresetBox");
+    if(!section)return;
+
+    const collapsed=presetCollapsed();
+    section.classList.toggle("presetCollapsed",collapsed);
+
+    const toggle=panel.querySelector("#loadoutPresetToggle");
+    if(toggle){
+      toggle.textContent=collapsed?"ひらく":"たたむ";
+      toggle.setAttribute("aria-expanded",String(!collapsed));
+    }
+  }
+
   function ensure(){
     if(document.getElementById("efrLoadoutPanel")) return;
 
@@ -821,8 +847,15 @@
 
         </div>
 
-        <section class="loadoutBox loadoutPresetBox">
-          <h3>装備プリセット</h3>
+        <section class="loadoutBox loadoutPresetBox presetCollapsed">
+          <div class="loadoutPresetHead">
+            <h3>装備プリセット</h3>
+            <button
+              id="loadoutPresetToggle"
+              type="button"
+              aria-expanded="false"
+            >ひらく</button>
+          </div>
           <div id="loadoutPresets" class="loadoutPresets"></div>
           <div id="loadoutPresetResult" class="loadoutPresetResult" hidden></div>
         </section>
@@ -930,6 +963,20 @@
           );
         }catch(e){}
         applyWishlistCollapsed(panel);
+      });
+
+    applyPresetCollapsed(panel);
+
+    panel
+      .querySelector("#loadoutPresetToggle")
+      ?.addEventListener("click",()=>{
+        try{
+          localStorage.setItem(
+            PRESET_COLLAPSED_KEY,
+            presetCollapsed()?"0":"1"
+          );
+        }catch(e){}
+        applyPresetCollapsed(panel);
       });
 
     tap(
