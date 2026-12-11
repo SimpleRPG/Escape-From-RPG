@@ -338,23 +338,13 @@
           id="lootAutoCollectEditor"
           class="lootAutoCollectEditor hidden"
         >
-          <div class="lootAutoCollectPresets">
-            <button type="button" data-autocollect-value="off">OFF</button>
-            <button type="button" data-autocollect-value="10">10G以上</button>
-            <button type="button" data-autocollect-value="30">30G以上</button>
-            <button type="button" data-autocollect-value="50">50G以上</button>
-            <button type="button" data-autocollect-value="100">100G以上</button>
-            <button type="button" data-autocollect-value="300">300G以上</button>
-            <button type="button" data-autocollect-value="1000">1000G以上</button>
-          </div>
-
           <div class="lootAutoCollectCustom">
             <input
               id="lootAutoCollectInput"
               type="number"
-              min="1"
+              min="0"
               step="1"
-              placeholder="金額を入力"
+              placeholder="金額を入力（空・0でOFF）"
             >
             <button
               id="lootAutoCollectSetBtn"

@@ -6388,8 +6388,6 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 
 /* 自動回収の設定（2026-11-17） */
 .lootAutoCollectEditor{padding:8px;background:#141a21;border:1px solid #333d49;border-radius:10px;margin-bottom:8px}
-.lootAutoCollectPresets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
-.lootAutoCollectPresets button{min-height:32px;padding:6px 10px}
 .lootAutoCollectCustom{display:flex;gap:6px;align-items:center}
 .lootAutoCollectCustom input{flex:1;min-width:0;min-height:36px;padding:6px 8px;background:#0d1117;border:1px solid #3a4552;border-radius:7px;color:inherit;font-size:14px}
 
@@ -7128,8 +7126,11 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 .loadoutHead{border-bottom-color:var(--efr-ui-line)}
 .loadoutWarehousePets{border-top-color:var(--efr-ui-line)}
 .loadoutInventoryKeys{border-top-color:var(--efr-ui-line)}
-.loadoutCompare{background:var(--efr-ui-surface-soft);border-color:var(--efr-ui-line)}
-.loadoutDetailBar{background:var(--efr-ui-surface-soft);border-color:var(--efr-ui-line)}
+/* 比較プレビューと詳細バーは背景の上に重なる面（詳細バーは
+   sticky でスクロール内容の上を滑る）。半透明だと下のタブや
+   グリッドが透けて文字と被るため、不透明＋影で分離する。 */
+.loadoutCompare{background-color:#1e241b;border-color:var(--efr-ui-line);box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.loadoutDetailBar{background-color:#1e241b;border-color:var(--efr-ui-line);box-shadow:0 -6px 18px rgba(0,0,0,.5)}
 .loadoutTotals span,
 .efrStatusTotals span{background:var(--efr-ui-surface-soft);border-color:var(--efr-ui-line);color:var(--efr-ui-muted)}
 .loadoutTotals b,
@@ -7501,10 +7502,25 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
    （従来は見出し行＋ボタン行で約204pxあった）。 */
 .efrHubPanel .efrHubWindow .efrHubTabs{
   display:grid;
-  grid-template-columns:30px repeat(3,1fr);
+  /* ボタン領域を12分割し、通常行は3ボタン（各span 4）、
+     物資行だけ4ボタン（各span 3）を同じ行に収める。
+     市場が単独行に落ちてズレるのを防ぐため。タブの増減で
+     行のボタン数が変わったら span の割り当てを見直す。 */
+  grid-template-columns:30px repeat(12,1fr);
   gap:5px;
   margin:6px 0 8px;
   padding-bottom:8px;
+}
+
+.efrHubPanel .efrHubWindow .efrHubTabs button{
+  grid-column:span 4;
+}
+
+.efrHubPanel .efrHubWindow .efrHubTabs button[data-tab="storage"],
+.efrHubPanel .efrHubWindow .efrHubTabs button[data-tab="craft"],
+.efrHubPanel .efrHubWindow .efrHubTabs button[data-tab="shop"],
+.efrHubPanel .efrHubWindow .efrHubTabs button[data-tab="market"]{
+  grid-column:span 3;
 }
 
 .efrHubPanel .efrHubWindow .efrHubTabGroup{

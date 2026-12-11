@@ -20882,39 +20882,43 @@ bindTap(
 bindTap(
   lootAutoCollectBtn,
   ()=>{
-    lootAutoCollectEditor?.classList.toggle("hidden");
+    if(!lootAutoCollectEditor)return;
+
+    const opening=
+      lootAutoCollectEditor.classList.contains("hidden");
+
+    lootAutoCollectEditor.classList.toggle("hidden");
+
+    // 開く時は現在のしきい値を初期表示する（OFFは空欄）。
+    if(opening && lootAutoCollectInput){
+      const threshold=autoCollectThreshold();
+
+      lootAutoCollectInput.value=
+        threshold===null ? "" : String(threshold);
+    }
   }
 );
-
-lootAutoCollectEditor
-  ?.querySelectorAll("[data-autocollect-value]")
-  .forEach(btn=>{
-    btn.addEventListener("click",()=>{
-      const raw=btn.dataset.autocollectValue;
-
-      save.autoCollectMinValue=
-        raw==="off" ? null : Number(raw);
-
-      persist();
-      lootAutoCollectEditor.classList.add("hidden");
-      renderLootPanel();
-      autoCollectRevealedLoot();
-    });
-  });
 
 bindTap(
   document.getElementById("lootAutoCollectSetBtn"),
   ()=>{
-    const value=Math.floor(
-      Number(lootAutoCollectInput?.value)
-    );
+    const raw=
+      String(lootAutoCollectInput?.value??"").trim();
 
-    if(!Number.isFinite(value) || value<1){
-      logMessage("金額は1以上の数字で入力してください");
-      return;
+    // 空・0はOFF（自動回収しない）。保存形式は従来どおり
+    // 数値 or null で、autoCollectThreshold が null をOFFと読む。
+    if(raw==="" || Number(raw)===0){
+      save.autoCollectMinValue=null;
+    }else{
+      const value=Math.floor(Number(raw));
+
+      if(!Number.isFinite(value) || value<1){
+        logMessage("金額は1以上の数字で入力してください（空・0でOFF）");
+        return;
+      }
+
+      save.autoCollectMinValue=value;
     }
-
-    save.autoCollectMinValue=value;
 
     persist();
     lootAutoCollectEditor?.classList.add("hidden");
