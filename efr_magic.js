@@ -2223,7 +2223,7 @@ function clearProjectiles(){
     support:{kind:"staff",spellId:"heal"},
     alchemist:{kind:"recipe",name:"火炎瓶"},
     trainer:{kind:"none"},
-    farmer:{kind:"items",names:["鍬","斧"]},
+    farmer:{kind:"items",names:["スコップ","斧"]},
     fisher:{kind:"recipe",name:"釣り竿"},
     cook:{kind:"recipe",name:"包丁"}
   });
@@ -2788,7 +2788,7 @@ function clearProjectiles(){
     support:"初期装備：ヒールの杖",
     alchemist:"初期装備：火炎瓶",
     trainer:"ペットと一緒に出撃できる",
-    farmer:"初期装備：鍬・斧",
+    farmer:"初期装備：スコップ・斧",
     fisher:"初期装備：釣り竿",
     cook:"初期装備：包丁"
   });

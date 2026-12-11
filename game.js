@@ -713,7 +713,7 @@ const equipmentCatalog=[
   {name:"金槌",kind:"weapon",damage:33,range:42,cooldown:0.55,knockback:16,weight:2.2,durability:85,maxDurability:85,slots:2},
   {name:"鎌",kind:"weapon",damage:30,range:48,cooldown:0.4,knockback:8,weight:1.5,durability:70,maxDurability:70,slots:2},
   {name:"草刈り鎌",kind:"weapon",damage:36,range:50,cooldown:0.45,knockback:10,weight:1.8,durability:75,maxDurability:75,slots:2},
-  {name:"鍬",kind:"weapon",damage:26,range:52,cooldown:0.5,knockback:12,weight:2,durability:80,maxDurability:80,slots:2},
+  {name:"スコップ",kind:"weapon",damage:26,range:52,cooldown:0.5,knockback:12,weight:2,durability:80,maxDurability:80,slots:2},
   {name:"サバイバルナイフ",kind:"weapon",damage:28,range:42,cooldown:0.26,knockback:6,weight:0.8,durability:80,maxDurability:80,slots:1},
   {name:"ボウイナイフ",kind:"weapon",damage:34,range:44,cooldown:0.3,knockback:8,weight:1.1,durability:85,maxDurability:85,slots:1},
   {name:"タントー",kind:"weapon",damage:32,range:42,cooldown:0.27,knockback:6,weight:0.9,durability:85,maxDurability:85,slots:1},
@@ -3754,7 +3754,7 @@ function applyCharacterGrowth(){
 }
 
 // 農具（農家の熟練対象）。誰でも装備できるが、農家だけダメージが伸びる。
-const FARM_TOOL_NAMES=Object.freeze(["鍬","鎌","草刈り鎌","斧"]);
+const FARM_TOOL_NAMES=Object.freeze(["スコップ","鎌","草刈り鎌","斧"]);
 
 function characterWeaponDamage(weapon){
   let multiplier=1;
@@ -3776,7 +3776,7 @@ function characterWeaponDamage(weapon){
     multiplier*=bonus.meleeDamageMultiplier||1;
   }
 
-  // 農家は農具（鍬・鎌・草刈り鎌・斧）で熟練ボーナスを得る。
+  // 農家は農具（スコップ・鎌・草刈り鎌・斧）で熟練ボーナスを得る。
   if(
     currentJobId()==="farmer"&&
     weapon?.kind==="weapon"&&
@@ -4211,49 +4211,49 @@ const saveChance=jobWheelEffects().lockpickChance||0;if(!(saveChance>0&&Math.ran
 // （efr_world.js へ移動: WILD_PLANT_SPECIES / generateWildPlants / wildPlantProduceItem）
 
 // ===== 種の入手率（採取・収穫） =====
-// 基本率は低く、ジョブホイールのスキル（seedChanceBonus）・鍬の格・
+// 基本率は低く、ジョブホイールのスキル（seedChanceBonus）・スコップの格・
 // 株の品質で積み上げる。数値はこの表が正（調整はここだけ触る）。
-// フルビルドの目安: 野生 5% + ホイール 50% + 鍬 30% + 金品質 25% = 110%。
+// フルビルドの目安: 野生 5% + ホイール 50% + スコップ 30% + 金品質 25% = 110%。
 // 100%以上なら1つ確定し、余りの確率でもう1つ抽選する。
 const SEED_CHANCE=Object.freeze({
-  wildBase:.05,   // 野生植物の採取（鍬を装備している時だけ種が出る）
+  wildBase:.05,   // 野生植物の採取（スコップを装備している時だけ種が出る）
   gardenBase:.03, // 温室保護された畑の収穫時の種戻り
-  hoeRarityStep:.05, // 鍬のレアリティ1段ごと（(rarity-1) に掛ける）
-  hoeLevelStep:.01,  // 鍬の武器レベル1ごと
+  shovelRarityStep:.05, // スコップのレアリティ1段ごと（(rarity-1) に掛ける）
+  shovelLevelStep:.01,  // スコップの武器レベル1ごと
   qualityBonus:Object.freeze({normal:0,silver:.10,gold:.25})
 });
 
-// 武器スロット（weapon1/weapon2）に装備中の鍬。無ければ null。
-function equippedHoeItem(){
+// 武器スロット（weapon1/weapon2）に装備中のスコップ。無ければ null。
+function equippedShovelItem(){
   const equipment=save?.equipment||{};
   for(const slot of ["weapon1","weapon2"]){
     const item=equipment[slot];
-    if(item&&item.kind==="weapon"&&item.name==="鍬")return item;
+    if(item&&item.kind==="weapon"&&item.name==="スコップ")return item;
   }
   return null;
 }
 
-function hoeSeedBonus(hoe){
-  if(!hoe)return 0;
+function shovelSeedBonus(shovel){
+  if(!shovel)return 0;
   const rarity=Math.min(
     WEAPON_RARITY_MAX,
-    Math.max(1,Number(hoe.rarity)||1)
+    Math.max(1,Number(shovel.rarity)||1)
   );
   const level=Math.min(
     WEAPON_LEVEL_MAX,
-    Math.max(1,Number(hoe.weaponLevel)||1)
+    Math.max(1,Number(shovel.weaponLevel)||1)
   );
-  return (rarity-1)*SEED_CHANCE.hoeRarityStep
-    +level*SEED_CHANCE.hoeLevelStep;
+  return (rarity-1)*SEED_CHANCE.shovelRarityStep
+    +level*SEED_CHANCE.shovelLevelStep;
 }
 
-// 種の入手率を積み上げで返す。hoe を省略すると装備中の鍬を自動で見る。
-function computeSeedChance({base=0,quality="normal",hoe}={}){
-  const hoeItem=hoe===undefined?equippedHoeItem():hoe;
+// 種の入手率を積み上げで返す。shovel を省略すると装備中のスコップを自動で見る。
+function computeSeedChance({base=0,quality="normal",shovel}={}){
+  const shovelItem=shovel===undefined?equippedShovelItem():shovel;
   return Math.max(0,
     (Number(base)||0)
     +(Number(jobWheelEffects().seedChanceBonus)||0)
-    +hoeSeedBonus(hoeItem)
+    +shovelSeedBonus(shovelItem)
     +(SEED_CHANCE.qualityBonus[quality]||0)
   );
 }
@@ -4288,14 +4288,14 @@ function gatherWildPlant(plant){
     gatheredItems.push(item);
   }
 
-  // 種は鍬を装備している時だけ手に入る（基本率5% + 積み上げ）。
-  const hoe=equippedHoeItem();
+  // 種はスコップを装備している時だけ手に入る（基本率5% + 積み上げ）。
+  const shovel=equippedShovelItem();
   let seedCount=0;
-  if(species.seedName&&hoe){
+  if(species.seedName&&shovel){
     seedCount=rollSeedCount(computeSeedChance({
       base:SEED_CHANCE.wildBase,
       quality:plant.quality||"normal",
-      hoe
+      shovel
     }));
   }
 
@@ -6480,7 +6480,7 @@ const INVENTORY_GRID_SPECS=Object.freeze({
   "金槌":[1,3],
   "鎌":[1,3],
   "草刈り鎌":[1,3],
-  "鍬":[1,3],
+  "スコップ":[1,3],
   "ラズベリーの種":[1,1],"パプリカの種":[1,1],"マクワウリの種":[1,1],
   "トリュフの種":[1,1],"サフランの種":[1,1],"バニラの種":[1,1],"高麗人参の種":[1,1],
   "トリュフ":[1,1],"サフラン":[1,1],"バニラ":[1,1],"高麗人参":[1,1],
@@ -7257,6 +7257,52 @@ function migrateLegacyWeaponParts(){
 }
 
 migrateLegacyWeaponParts();
+
+/* 旧セーブ移行（鍬→スコップ改名）: アイテムは名前で保存されるため、
+ * セーブ内の「鍬」を全て「スコップ」に置き換える（装備・倉庫・
+ * 携行・プリセット・素材数マップのキーまで）。冪等。 */
+function migrateHoeToShovel(){
+  let changed=false;
+  const seen=new WeakSet();
+  const walk=node=>{
+    if(!node||typeof node!=="object"||seen.has(node))return;
+    seen.add(node);
+    if(Array.isArray(node)){
+      node.forEach((value,index)=>{
+        if(value==="鍬"){
+          node[index]="スコップ";
+          changed=true;
+        }else{
+          walk(value);
+        }
+      });
+      return;
+    }
+    for(const key of Object.keys(node)){
+      const value=node[key];
+      if(key==="鍬"){
+        delete node[key];
+        if(typeof value==="number"&&typeof node["スコップ"]==="number"){
+          node["スコップ"]+=value;
+        }else if(!("スコップ" in node)){
+          node["スコップ"]=value;
+        }
+        changed=true;
+        walk(node["スコップ"]);
+      }else if(value==="鍬"){
+        node[key]="スコップ";
+        changed=true;
+      }else{
+        walk(value);
+      }
+    }
+  };
+  walk(save);
+  if(changed)persist();
+  return changed;
+}
+
+migrateHoeToShovel();
 
 /* 旧セーブ移行（バッグ形状マスク化）: 携行品を新しいバッグ形状へ
  * 詰め直す。収まらない品は面積の大きい順に外して倉庫へ逃がす。
@@ -9865,7 +9911,7 @@ function itemIconKey(item){
     "バール":"crowbar",
     "金槌":"hammer",
     "鎌":"sickle",
-    "鍬":"hoe",
+    "スコップ":"shovel",
     "草刈り鎌":"sickle",
     "サバイバルナイフ":"knife",
     "ボウイナイフ":"knife",
@@ -10246,7 +10292,7 @@ function itemIconMarkup(item,revealed=true){
     spear:'<path d="M6 26L24 8"/><path d="M24 8l4-4-1 6-3 3z"/><path d="M6 26l-2 2"/>',
     halberd:'<path d="M5 27L23 9"/><path d="M20 4l7 7c-4 1-7 0-9-3z"/><path d="M23 9l4-5"/>',
     sickle:'<path d="M8 26L18 12"/><path d="M14 6c6-3 12 1 13 7-5-3-9-3-13 0z"/>',
-    hoe:'<path d="M10 4v16"/><path d="M10 6h14l-2 5H10z"/><path d="M7 20h6v7H7z"/>',
+    shovel:'<path d="M12 3h8v7h-8z"/><path d="M16 10v8"/><path d="M8 18h16v6c0 4-4 6-8 6s-8-2-8-6z"/>',
     shears:'<circle cx="8" cy="24" r="3"/><circle cx="15" cy="27" r="3"/><path d="M10 22L26 6M16 24L27 12"/>',
     crowbar:'<path d="M8 26L20 10a5 5 0 0 1 7-3l-3 4a3 3 0 0 0-4 1L11 27z"/>',
     chainsaw:'<path d="M4 20h14l10-6v6H18l-2 6H8z"/><circle cx="10" cy="23" r="1"/><path d="M20 15l2 2m3-3l1 2"/>',
@@ -14756,7 +14802,7 @@ window.EFRGame={
   SEED_CHANCE,
   computeSeedChance,
   rollSeedCount,
-  equippedHoeItem,
+  equippedShovelItem,
   FARM_TOOL_NAMES,
   characterWeaponDamage,
   hitStopForDamage,

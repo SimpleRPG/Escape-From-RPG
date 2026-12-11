@@ -2010,7 +2010,7 @@
     window.EFRCommissions?.noteAction?.("harvest",harvestAmount);
 
     // 温室保護された畑では、収穫時に種が戻ることがある（基本率3% +
-    // ホイール・鍬・品質の積み上げ。100%以上で確定 + 余りで追加抽選）。
+    // ホイール・スコップ・品質の積み上げ。100%以上で確定 + 余りで追加抽選）。
     // 保護されていない畑では戻らない（種の本命ルートは種製造機）。
     let seedReturnCount=0;
     if(definition.seedName&&isFieldGreenhouseProtected(field,g)){

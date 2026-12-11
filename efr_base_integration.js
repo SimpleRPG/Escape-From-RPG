@@ -578,7 +578,7 @@
     {name:"バール",facility:"workbench",level:2,cost:{"木材":3,"鉄くず":2,"鋼材":1},make:()=>({name:"バール",kind:"weapon",damage:31,range:46,cooldown:0.5,knockback:14,weight:2,slots:2,durability:95,maxDurability:95})},
     {name:"金槌",facility:"workbench",level:2,cost:{"木材":3,"鉄くず":2,"檜材":1,"釘":2},make:()=>({name:"金槌",kind:"weapon",damage:33,range:42,cooldown:0.55,knockback:16,weight:2.2,slots:2,durability:85,maxDurability:85})},
     {name:"鎌",facility:"workbench",level:2,cost:{"鉄くず":3,"木製グリップ":1,"杉材":1},make:()=>({name:"鎌",kind:"weapon",damage:30,range:48,cooldown:0.4,knockback:8,weight:1.5,slots:2,durability:70,maxDurability:70})},
-    {name:"鍬",facility:"workbench",level:2,cost:{"木材":3,"鉄くず":2},make:()=>({name:"鍬",kind:"weapon",damage:26,range:52,cooldown:0.5,knockback:12,weight:2,slots:2,durability:80,maxDurability:80})},
+    {name:"スコップ",facility:"workbench",level:2,cost:{"木材":3,"鉄くず":2},make:()=>({name:"スコップ",kind:"weapon",damage:26,range:52,cooldown:0.5,knockback:12,weight:2,slots:2,durability:80,maxDurability:80})},
     {name:"草刈り鎌",facility:"workbench",level:2,cost:{"鉄くず":3,"木製グリップ":1,"麻縄":1},make:()=>({name:"草刈り鎌",kind:"weapon",damage:36,range:50,cooldown:0.45,knockback:10,weight:1.8,slots:2,durability:75,maxDurability:75})},
     {name:"サバイバルナイフ",facility:"workbench",level:2,cost:{"鉄くず":3,"木製グリップ":1,"防水布":1},make:()=>({name:"サバイバルナイフ",kind:"weapon",damage:28,range:42,cooldown:0.26,knockback:6,weight:0.8,slots:1,durability:80,maxDurability:80})},
     {name:"ボウイナイフ",facility:"workbench",level:2,cost:{"鉄くず":3,"木製グリップ":1,"鹿革":1},make:()=>({name:"ボウイナイフ",kind:"weapon",damage:34,range:44,cooldown:0.3,knockback:8,weight:1.1,slots:1,durability:85,maxDurability:85})},
