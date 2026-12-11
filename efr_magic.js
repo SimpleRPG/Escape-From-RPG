@@ -545,7 +545,7 @@
     }
 
     if(typeof g?.applyDamage==="function"){
-      return g.applyDamage(target,amount);
+      return g.applyDamage(target,amount,opts);
     }
 
     const before=Math.max(0,Number(target.hp)||0);
@@ -561,13 +561,19 @@
       const staff=activeStaff();
       const base=modifyOutgoingDamage(spell.power,g?.player);
       // 装備オプション（杖）: 状況補正とクリティカル
+      const hitInfo={};
       const damage=
         window.EFREquipmentOptions?.modifyOutgoingHit?.(
           staff,
           target,
-          base
+          base,
+          hitInfo
         ) ?? base;
-      const applied=applyMagicDamage(target,damage);
+      const applied=applyMagicDamage(
+        target,
+        damage,
+        {crit:!!hitInfo.crit,feedback:"magicHit"}
+      );
       // 装備オプション（杖）: 吸血・MP吸収
       window.EFREquipmentOptions?.afterOutgoingHit?.(
         staff,
@@ -1595,6 +1601,7 @@ function clearProjectiles(){
           true
         );
       }
+      window.EFRCombat?.playHitSound?.("magicCast");
 
       // 職業アクションXP（S2）：詠唱完了時に、現在の職業分だけ加算される。
       if(g.running){

@@ -377,7 +377,9 @@
   /* 与ダメージの状況補正＋クリティカル。kind: "melee"|"gun"|"magic" */
   let comboTarget = null;
   let comboCount = 0;
-  function modifyOutgoingHit(weapon, target, damage){
+  /* info（任意）: クリティカルが成立したら info.crit=true を立てる。
+     戻り値は従来どおりダメージ数値のみで、表示・音の分岐に使う。 */
+  function modifyOutgoingHit(weapon, target, damage, info){
     const m = modsFor(weapon);
     if(!m || !target) return damage;
     const g = G();
@@ -406,6 +408,7 @@
     }
     if(m.critChance > 0 && Math.random() < m.critChance){
       d *= m.critDamageMult;
+      if(info) info.crit = true;
     }
     return d;
   }

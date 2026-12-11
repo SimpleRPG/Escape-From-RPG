@@ -253,6 +253,13 @@ let attackTimer = 0;
 let playerHitDir = { angle: 0, until: 0, strength: 0 };
 
 function notePlayerDamageDirection(sourceX, sourceY, amount) {
+  // 方向のある被弾はここに集約されるので、揺れと被弾音もここで返す。
+  // DoT等の方向のない被弾は呼ばれない（tickごとの連打を避ける）。
+  const hurtAmount = Number(amount) || 0;
+  if (hurtAmount > 0) {
+    addScreenShake(Math.min(6, 2.5 + hurtAmount * .12), .22);
+    playHitSound("playerHurt");
+  }
   const sx = Number(sourceX), sy = Number(sourceY);
   if (!Number.isFinite(sx) || !Number.isFinite(sy)) return;
   const dx = sx - player.x, dy = sy - player.y;
@@ -286,7 +293,63 @@ let noiseStepTimer = 0;
 const noiseEvents = [];
 const damageNumbers = [];
 
-function applyDamage(target,damage){
+/*
+ * 画面シェイク：オーバーレイではなくワールド全体（カメラ変換）に掛ける。
+ * 振幅はワールド単位（画面上はCAMERA_ZOOM倍）。酔い防止に振幅6・
+ * 時間0.35秒で上限を切り、時間とともに線形に減衰する。
+ * 既存の揺れより弱いイベントでは上書きしない。
+ */
+const SCREEN_SHAKE_MAX_AMP = 6;
+const SCREEN_SHAKE_MAX_SECONDS = .35;
+let screenShakeAmp = 0;
+let screenShakeStartAt = 0;
+let screenShakeSeconds = 0;
+
+function addScreenShake(amp, seconds) {
+  const a = Math.min(
+    SCREEN_SHAKE_MAX_AMP,
+    Math.max(0, Number(amp) || 0)
+  );
+  if (a <= 0) return;
+
+  const now = performance.now();
+  const remain =
+    screenShakeSeconds - (now - screenShakeStartAt) / 1000;
+  const current = remain > 0 && screenShakeSeconds > 0
+    ? screenShakeAmp * (remain / screenShakeSeconds)
+    : 0;
+  if (a < current) return;
+
+  screenShakeAmp = a;
+  screenShakeStartAt = now;
+  screenShakeSeconds = Math.min(
+    SCREEN_SHAKE_MAX_SECONDS,
+    Math.max(.05, Number(seconds) || .15)
+  );
+}
+
+function screenShakeOffset() {
+  const remain =
+    screenShakeSeconds -
+    (performance.now() - screenShakeStartAt) / 1000;
+  if (remain <= 0 || screenShakeAmp <= 0) return { x: 0, y: 0 };
+
+  const amp = screenShakeAmp * (remain / screenShakeSeconds);
+  return {
+    x: (Math.random() * 2 - 1) * amp,
+    y: (Math.random() * 2 - 1) * amp
+  };
+}
+
+/* ヒット音は efr_expansion.js のWebAudioシンセ（tone）に集約する。 */
+function playHitSound(kind) {
+  window.EFRCombat?.playHitSound?.(kind);
+}
+
+/* 敵の被弾白フラッシュ（描画側は drawEnemySprite）。 */
+const ENEMY_HIT_FLASH_MS = 80;
+
+function applyDamage(target,damage,opts){
   if(!target)return 0;
 
   let amount=Math.max(0,Math.round(Number(damage)||0));
@@ -325,7 +388,8 @@ function applyDamage(target,damage){
   if(amount<=0)return 0;
 
   if(target.trainingDummy){
-    showDamageNumber(target,amount);
+    target.hitFlashUntil=performance.now()+ENEMY_HIT_FLASH_MS;
+    showDamageNumber(target,amount,opts);
     return amount;
   }
 
@@ -345,12 +409,15 @@ function applyDamage(target,damage){
     player.undyingUsed=true;
     logMessage("不死の霊薬が身を守った");
     target.hp=1;
-    showDamageNumber(target,before-1);
+    showDamageNumber(target,before-1,opts);
     return before-1;
   }
 
   target.hp=before-applied;
-  showDamageNumber(target,applied);
+  if(target!==player){
+    target.hitFlashUntil=performance.now()+ENEMY_HIT_FLASH_MS;
+  }
+  showDamageNumber(target,applied,opts);
 
   return applied;
 }
@@ -449,7 +516,7 @@ function resolveEnemyDamage(target,damage,opts){
   const foodDamageMultiplier=running && target!==player
     ? Math.max(1,Math.min(1.5,Number(player.foodBuff?.damageMultiplier)||1))
     : 1;
-  const applied=applyDamage(target,(Number(damage)||0)*foodDamageMultiplier);
+  const applied=applyDamage(target,(Number(damage)||0)*foodDamageMultiplier,opts);
   if(target.trainingDummy)return {applied,killed:false,trainingDummy:true};
 
   // 手応え：直接の命中では敵が怯み、世界が一瞬止まる。継続ダメージ（dot）は除く
@@ -469,6 +536,10 @@ function resolveEnemyDamage(target,damage,opts){
       addHitStop(stopSeconds);
       lastHitStopClockSeconds=hitStopClockSeconds;
     }
+    // 命中音：クリティカルは専用音で置き換え、それ以外は攻撃種別
+    // （melee/magicHit。銃は発射・着弾音が既にあるので付けない）。
+    if(opts?.crit)playHitSound("crit");
+    else if(opts?.feedback)playHitSound(opts.feedback);
   }
 
   // 命中マーカー：直接の命中だけを返す（DoTのtickでは出さない）。
@@ -506,7 +577,11 @@ function resolveEnemyDamage(target,damage,opts){
   if(Number(target.hp||0)<=0 && !target.dead){
     target.dead=true;
     // 撃破確認：DoTで倒した場合も含め、撃破は必ずマーカーで返す。
-    if(target!==player && running && hpBefore>0)noteOutgoingHit(target,true);
+    if(target!==player && running && hpBefore>0){
+      noteOutgoingHit(target,true);
+      addScreenShake(3.5,.18);
+      playHitSound("kill");
+    }
     if(hpBefore>0)gainPlayerXP(20,"enemy");
 
     // 防具オプション（応急処置）: 敵撃破時にHP回復
@@ -542,22 +617,24 @@ function resolveEnemyDamage(target,damage,opts){
       }
     }
 
-    return {applied,killed:true};
+    return {applied,killed:true,crit:!!opts?.crit};
   }
 
-  return {applied,killed:false};
+  return {applied,killed:false,crit:!!opts?.crit};
 }
 
-function showDamageNumber(target,damage){
+function showDamageNumber(target,damage,opts){
   const value=Math.max(0,Math.round(Number(damage)||0));
   if(!target || value<=0)return;
 
+  const crit=!!opts?.crit;
   damageNumbers.push({
     x:Number(target.x)||0,
     y:(Number(target.y)||0)-(Number(target.r)||(target===player?10:11))-8,
     value,
-    life:.75,
-    maxLife:.75,
+    crit,
+    life:crit?.95:.75,
+    maxLife:crit?.95:.75,
     drift:(Math.random()-.5)*16
   });
 
@@ -584,20 +661,22 @@ function drawDamageNumbers(){
   ctx.save();
   ctx.textAlign="center";
   ctx.textBaseline="middle";
-  ctx.font="900 16px sans-serif";
-  ctx.lineWidth=4;
   ctx.strokeStyle="rgba(0,0,0,.82)";
 
   for(const item of damageNumbers){
     const alpha=Math.min(1,item.life/.18);
     const x=item.x+
       Math.sin((item.maxLife-item.life)*10)*item.drift;
+    // クリティカルは大きく橙色＋「!」で通常命中と一目で分ける。
+    const text="-"+item.value+(item.crit?"!":"");
 
     ctx.globalAlpha=alpha;
-    ctx.strokeText("-"+item.value,x,item.y);
+    ctx.font=item.crit?"900 24px sans-serif":"900 16px sans-serif";
+    ctx.lineWidth=item.crit?5:4;
+    ctx.strokeText(text,x,item.y);
 
-    ctx.fillStyle="#fff4dc";
-    ctx.fillText("-"+item.value,x,item.y);
+    ctx.fillStyle=item.crit?"#ffb020":"#fff4dc";
+    ctx.fillText(text,x,item.y);
   }
 
   ctx.restore();
@@ -8401,6 +8480,9 @@ function updateThrowables(){
       const applied=applyDamage(player,Math.max(1,Math.round(30*falloff)));
       if(applied>0)notePlayerDamageDirection(boom.x,boom.y,applied);
     }
+    // 爆発の揺れは距離で減衰（被弾した場合は被弾側の方が大きい）。
+    const boomShake=Math.max(0,3.5-pd/90);
+    if(boomShake>.4)addScreenShake(boomShake,.3);
     logMessage("手榴弾が爆発した");
   }
   for(let i=explosionFlashes.length-1;i>=0;i--){
@@ -14256,15 +14338,18 @@ function attack(){
     ? jobWheelEffects().unseenDamageMultiplier
     : 1;
   // 装備オプション: 状況補正とクリティカル
+  const hitInfo={};
   const optDamage=
     window.EFREquipmentOptions?.modifyOutgoingHit?.(
       weapon,
       target,
-      baseDamage
+      baseDamage,
+      hitInfo
     ) ?? baseDamage;
   const attackResult=resolveEnemyDamage(
     target,
-    (window.EFRMagic?.modifyOutgoingDamage?.(optDamage,player) ?? optDamage)*unseenMult
+    (window.EFRMagic?.modifyOutgoingDamage?.(optDamage,player) ?? optDamage)*unseenMult,
+    {crit:!!hitInfo.crit,feedback:"melee"}
   );
 
   // 装備オプション: 吸血・状態異常付与・解体屋
@@ -14371,15 +14456,18 @@ function useMeleeSpecial(){
 
   let specialHitAwarded=false;
   const hit=(e,mult,kb)=>{
+    const hitInfo={};
     const optDmg=
       window.EFREquipmentOptions?.modifyOutgoingHit?.(
         weapon,
         e,
-        dmgBase*mult
+        dmgBase*mult,
+        hitInfo
       ) ?? dmgBase*mult;
     const hitResult=resolveEnemyDamage(
       e,
-      window.EFRMagic?.modifyOutgoingDamage?.(optDmg,player) ?? optDmg
+      window.EFRMagic?.modifyOutgoingDamage?.(optDmg,player) ?? optDmg,
+      {crit:!!hitInfo.crit,feedback:"melee"}
     );
     window.EFREquipmentOptions?.afterOutgoingHit?.(
       weapon,
@@ -14514,15 +14602,18 @@ function processMeleeCombo(dt){
   const target=meleeFindTarget(weapon);
   if(target){
     const dmgBase=characterWeaponDamage(weapon);
+    const hitInfo={};
     const optDmg=
       window.EFREquipmentOptions?.modifyOutgoingHit?.(
         weapon,
         target,
-        dmgBase*.8
+        dmgBase*.8,
+        hitInfo
       ) ?? dmgBase*.8;
     const comboResult=resolveEnemyDamage(
       target,
-      window.EFRMagic?.modifyOutgoingDamage?.(optDmg,player) ?? optDmg
+      window.EFRMagic?.modifyOutgoingDamage?.(optDmg,player) ?? optDmg,
+      {crit:!!hitInfo.crit,feedback:"melee"}
     );
     window.EFREquipmentOptions?.afterOutgoingHit?.(
       weapon,
@@ -14780,6 +14871,8 @@ window.EFRGame={
   assignEnemyGear,
   enemyGearReduction,
   addHitStop,
+  addScreenShake,
+  playHitSound,
   useMeleeSpecial,
   meleeSpecialOf,
   meleeFamily,
@@ -15207,6 +15300,311 @@ function moveEnemyToward(enemy,targetX,targetY,speed,dt,goalMode="pursue"){
   return false;
 }
 
+/* ===== 通常敵の行動追加（2026-12-11） =====
+ * 巡回・分離・近接の予告振り・遠距離の横移動。ボスの行動は対象外
+ * （boss フラグで除外）。数値は efr_expansion.js の enemyTypes 側。 */
+
+// 出現点（home）が未設定の敵（召喚・イベント等）は現在地を home にする。
+function ensureEnemyHome(enemy){
+  if(Number.isFinite(enemy.homeX)&&Number.isFinite(enemy.homeY))return;
+  enemy.homeX=enemy.x;
+  enemy.homeY=enemy.y;
+  enemy.patrolTargetX=null;
+  enemy.patrolTargetY=null;
+  enemy.patrolPauseTimer=1+Math.random()*1.5;
+  enemy.patrolMoveTimer=0;
+}
+
+function enemyPatrolRadius(enemy){
+  if(Number(enemy.patrolRadius)>0)return Number(enemy.patrolRadius);
+  return enemy.role&&enemy.role!=="melee"?70:100;
+}
+
+// 未警戒時の巡回: home 周辺をゆっくり徘徊し、時々立ち止まる。
+// 警戒が切れて home から離れている場合はまず home へ戻ってから巡回を再開。
+// 移動は moveEnemyToward（A*）経由なので壁は越えない。巡回先は
+// 建物内スポーンなら同じ建物内、屋外スポーンなら建物外に限る。
+function updateEnemyPatrol(enemy,dt){
+  ensureEnemyHome(enemy);
+  const radius=enemyPatrolRadius(enemy);
+  const baseSpeed=Number(enemy.baseSpeed||enemy.speed)||40;
+  const ratio=Number(enemy.patrolSpeedRatio)>0
+    ? Number(enemy.patrolSpeedRatio)
+    : .5;
+  const patrolSpeed=baseSpeed*ratio;
+  const homeDistance=Math.hypot(
+    enemy.homeX-enemy.x,
+    enemy.homeY-enemy.y
+  );
+
+  const hasTarget=
+    Number.isFinite(enemy.patrolTargetX)&&
+    Number.isFinite(enemy.patrolTargetY);
+
+  if(!hasTarget){
+    // 遠くまで追って警戒が切れた直後は、休止せず home へ帰る。
+    if(homeDistance>radius*1.25){
+      enemy.patrolTargetX=enemy.homeX;
+      enemy.patrolTargetY=enemy.homeY;
+      enemy.patrolMoveTimer=0;
+    }else{
+      enemy.patrolPauseTimer=Math.max(
+        0,
+        (Number(enemy.patrolPauseTimer)||0)-dt
+      );
+      if(enemy.patrolPauseTimer>0)return;
+
+      const building=enemy.buildingId!=null
+        ? world.buildings.find(b=>b.id===enemy.buildingId)
+        : null;
+      let picked=null;
+      for(let attempt=0;attempt<8&&!picked;attempt++){
+        const angle=Math.random()*Math.PI*2;
+        // sqrt で円内に均一に散らす（中心寄りの偏りを避ける）。
+        const dist=radius*(.35+.65*Math.sqrt(Math.random()));
+        const tx=enemy.homeX+Math.cos(angle)*dist;
+        const ty=enemy.homeY+Math.sin(angle)*dist;
+        if(building){
+          const margin=(Number(enemy.r)||15)+18;
+          if(
+            tx<building.x+margin||tx>building.x+building.w-margin||
+            ty<building.y+margin||ty>building.y+building.h-margin
+          )continue;
+        }else if(world.buildings.some(b=>
+          tx>b.x-10&&tx<b.x+b.w+10&&ty>b.y-10&&ty<b.y+b.h+10
+        )){
+          continue;
+        }
+        if(blocked({x:tx,y:ty,r:enemy.r}))continue;
+        picked={x:tx,y:ty};
+      }
+      if(!picked){
+        enemy.patrolPauseTimer=1+Math.random();
+        return;
+      }
+      enemy.patrolTargetX=picked.x;
+      enemy.patrolTargetY=picked.y;
+      enemy.patrolMoveTimer=0;
+    }
+  }
+
+  enemy.patrolMoveTimer=(Number(enemy.patrolMoveTimer)||0)+dt;
+  moveEnemyToward(
+    enemy,
+    enemy.patrolTargetX,
+    enemy.patrolTargetY,
+    patrolSpeed,
+    dt,
+    "patrol"
+  );
+
+  const reached=Math.hypot(
+    enemy.patrolTargetX-enemy.x,
+    enemy.patrolTargetY-enemy.y
+  )<10;
+  // 経路が塞がって進めない場合は諦めて次の巡回先へ（張り付き防止）。
+  if(reached||enemy.patrolMoveTimer>7){
+    enemy.patrolTargetX=null;
+    enemy.patrolTargetY=null;
+    enemy.patrolMoveTimer=0;
+    enemy.patrolPauseTimer=1.2+Math.random()*2;
+  }
+}
+
+// 敵同士の分離: 近すぎるペアを互いに押し離して重なりを防ぐ。
+// 押し出し先が壁なら軸ごとに試し、それでも駄目なら動かさない
+// （壁抜け防止）。ボスは動かさず、相手だけが離れる。
+function applyEnemySeparation(dt){
+  if(window.EFRTraining?.isActive?.())return;
+  const maxStep=70*Math.max(0,Number(dt)||0);
+  if(maxStep<=0)return;
+
+  const tryMove=(enemy,nx,ny)=>{
+    if(!blocked({x:nx,y:ny,r:enemy.r})){
+      enemy.x=nx;
+      enemy.y=ny;
+      return;
+    }
+    if(!blocked({x:nx,y:enemy.y,r:enemy.r})){
+      enemy.x=nx;
+      return;
+    }
+    if(!blocked({x:enemy.x,y:ny,r:enemy.r})){
+      enemy.y=ny;
+    }
+  };
+
+  for(let i=0;i<enemies.length;i++){
+    const a=enemies[i];
+    if(a.dead)continue;
+    for(let j=i+1;j<enemies.length;j++){
+      const b=enemies[j];
+      if(b.dead)continue;
+      if(a.boss&&b.boss)continue;
+      const minDistance=((Number(a.r)||15)+(Number(b.r)||15))*.92;
+      let dx=b.x-a.x;
+      let dy=b.y-a.y;
+      if(Math.abs(dx)>minDistance||Math.abs(dy)>minDistance)continue;
+      let distance=Math.hypot(dx,dy);
+      if(distance>=minDistance)continue;
+      if(distance<.01){
+        // 完全一致時はペアごとに決定的な方向へ散らす。
+        const angle=(i*31+j*17)%360*Math.PI/180;
+        dx=Math.cos(angle);
+        dy=Math.sin(angle);
+        distance=1;
+      }
+      const push=Math.min((minDistance-distance)/2,maxStep);
+      const ux=dx/distance;
+      const uy=dy/distance;
+      if(!a.boss)tryMove(a,a.x-ux*push,a.y-uy*push);
+      if(!b.boss)tryMove(b,b.x+ux*push,b.y+uy*push);
+    }
+  }
+}
+
+// 近接の予告振り: 予告（windup、方向固定・停止）→ 扇判定 → 硬直（recover）。
+// ダメージは従来の接触ダメージ（contactDamage）をそのまま使う。
+// 戻り値 true の間は通常移動を止める。
+function updateEnemySwing(enemy,dt,spottedPlayer,distanceToPlayer){
+  if(enemy.boss||enemy.role!=="melee")return false;
+  const windup=Number(enemy.swingWindup)>0?Number(enemy.swingWindup):.42;
+  const arc=Number(enemy.swingArc)>0?Number(enemy.swingArc):1.45;
+  const range=Number(enemy.swingRange)>0?Number(enemy.swingRange):54;
+  const cooldown=Number(enemy.swingCooldown)>0
+    ? Number(enemy.swingCooldown)
+    : .55;
+
+  if(enemy.swingState==="windup"){
+    enemy.facingX=Math.cos(enemy.swingAngle);
+    enemy.facingY=Math.sin(enemy.swingAngle);
+    enemy.swingTimer=Math.max(0,(Number(enemy.swingTimer)||0)-dt);
+    if(enemy.swingTimer<=0){
+      const dx=player.x-enemy.x;
+      const dy=player.y-enemy.y;
+      const d=Math.hypot(dx,dy);
+      if(
+        d<=range+(Number(player.r)||0)&&
+        angleDifference(enemy.swingAngle,Math.atan2(dy,dx))<=arc/2&&
+        damageTimer<=0&&
+        hasLineOfSight(enemy,player)
+      ){
+        applyEnemyAttackToPlayer(enemy,enemy.contactDamage);
+      }
+      spawnMeleeFx({
+        kind:"arc",
+        x:enemy.x,
+        y:enemy.y,
+        angle:enemy.swingAngle,
+        range:range+4,
+        spread:arc/2,
+        color:"#ffb46e",
+        t:0,
+        ttl:.18
+      });
+      enemy.swingState="recover";
+      enemy.swingTimer=cooldown;
+    }
+    return true;
+  }
+
+  if(enemy.swingState==="recover"){
+    enemy.swingTimer=Math.max(0,(Number(enemy.swingTimer)||0)-dt);
+    if(enemy.swingTimer<=0)enemy.swingState=null;
+    return enemy.swingState==="recover";
+  }
+
+  // 開始条件: 発見済みで、振りが届く少し手前まで近づいたとき。
+  // 予告中にプレイヤー速度185px/sで扇の外へ出られる余地を残す。
+  if(
+    spottedPlayer&&
+    distanceToPlayer<=range*.92&&
+    hasLineOfSight(enemy,player)
+  ){
+    enemy.swingState="windup";
+    enemy.swingTimer=windup;
+    enemy.swingAngle=Math.atan2(player.y-enemy.y,player.x-enemy.x);
+    enemy.facingX=Math.cos(enemy.swingAngle);
+    enemy.facingY=Math.sin(enemy.swingAngle);
+    return true;
+  }
+  return false;
+}
+
+// 遠距離の横移動: 射撃直後（strafePending）と、プレイヤーが近づきすぎた
+// ときに、プレイヤーに対して横方向へ短く位置を変える。照準中は動かない
+// （予告扇の固定を崩さない）。戻り値 true の間は通常の接近/後退を止める。
+function updateEnemyStrafe(enemy,dt,speed,desiredRange,d,dx,dy){
+  enemy.strafeCooldownTimer=Math.max(
+    0,
+    (Number(enemy.strafeCooldownTimer)||0)-dt
+  );
+
+  const hasTarget=
+    Number.isFinite(enemy.strafeTargetX)&&
+    Number.isFinite(enemy.strafeTargetY);
+
+  if(!hasTarget){
+    const wantStrafe=
+      enemy.strafePending||d<desiredRange*.62;
+    if(
+      !wantStrafe||
+      enemy.strafeCooldownTimer>0||
+      enemy.aiming
+    ){
+      return false;
+    }
+    const strafeDistance=Number(enemy.strafeDistance)>0
+      ? Number(enemy.strafeDistance)
+      : 44;
+    const sign=Math.random()<.5?-1:1;
+    // 横方向＋（近すぎる場合のみ）少し後ろへ。
+    const back=d<desiredRange*.62?.45:0;
+    let picked=null;
+    for(const s of [sign,-sign]){
+      const tx=enemy.x+(-dy/d)*s*strafeDistance-(dx/d)*strafeDistance*back;
+      const ty=enemy.y+(dx/d)*s*strafeDistance-(dy/d)*strafeDistance*back;
+      if(blocked({x:tx,y:ty,r:enemy.r}))continue;
+      picked={x:tx,y:ty};
+      break;
+    }
+    enemy.strafePending=false;
+    if(!picked){
+      enemy.strafeCooldownTimer=1;
+      return false;
+    }
+    enemy.strafeTargetX=picked.x;
+    enemy.strafeTargetY=picked.y;
+    enemy.strafeMoveTimer=.6;
+  }
+
+  enemy.strafeMoveTimer=Math.max(
+    0,
+    (Number(enemy.strafeMoveTimer)||0)-dt
+  );
+  moveEnemyToward(
+    enemy,
+    enemy.strafeTargetX,
+    enemy.strafeTargetY,
+    speed*1.15,
+    dt,
+    "strafe"
+  );
+  const reached=Math.hypot(
+    enemy.strafeTargetX-enemy.x,
+    enemy.strafeTargetY-enemy.y
+  )<8;
+  if(reached||enemy.strafeMoveTimer<=0){
+    enemy.strafeTargetX=null;
+    enemy.strafeTargetY=null;
+    enemy.strafePending=false;
+    enemy.strafeCooldownTimer=Number(enemy.strafeCooldown)>0
+      ? Number(enemy.strafeCooldown)
+      : 2.6;
+  }
+  return true;
+}
+
 // 敵からプレイヤーへの攻撃の共通処理（接触・ボスの振り/叩きつけ/突進が使う）
 function applyEnemyAttackToPlayer(enemy,rawDamage){
   const armor=equippedArmor();
@@ -15379,6 +15777,22 @@ function drawMeleeFx(){
       ctx.lineTo(fx.x+Math.cos(fx.angle)*fx.range,fx.y+Math.sin(fx.angle)*fx.range);
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  // attackFlash（近接.14秒／銃.12秒でセットされ減衰するだけだった値）を
+  // プレイヤー前方へ広がる短い弧として描く。判定には使わない。
+  if(attackFlash>0){
+    const k=Math.min(1,attackFlash/.14);
+    const ang=Math.atan2(player.facingY,player.facingX);
+    ctx.save();
+    ctx.globalAlpha=.55*k;
+    ctx.strokeStyle="#fff3d6";
+    ctx.lineCap="round";
+    ctx.lineWidth=3+3*k;
+    ctx.beginPath();
+    ctx.arc(player.x,player.y,20+10*(1-k),ang-.7,ang+.7);
+    ctx.stroke();
     ctx.restore();
   }
 }
@@ -15577,6 +15991,7 @@ function updateBossCombat(enemy,dt,d,speed){
     bossFacePlayer(enemy);
     if(enemy.bossTimer<=0){
       spawnBossFx({kind:"ring",x:enemy.x,y:enemy.y,maxR:104,t:0,life:.35});
+      addScreenShake(3.2,.28);
       if(d<=104+player.r){
         applyEnemyAttackToPlayer(enemy,Number(enemy.slamDamage||34));
       }
@@ -15936,6 +16351,9 @@ function update(dt){
     const spottedPlayer=
       seesPlayer && (enemy.detection||0)>=1;
 
+    // 近接の予告振り（予告〜硬直の間は移動しない）。
+    const swingBusy=updateEnemySwing(enemy,dt,spottedPlayer,d);
+
     if(spottedPlayer){
       enemy.alerted=true;
       enemy.lastSeenX=player.x;
@@ -15960,7 +16378,9 @@ function update(dt){
       enemy.facingX=dx/d;
       enemy.facingY=dy/d;
 
-      if(
+      if(swingBusy){
+        // 振りの予告・硬直中はその場に止まる（方向も固定）。
+      }else if(
         enemy.boss &&
         enemy.bossKind!=="brute" &&
         enemy.bossKind!=="shifter"
@@ -15980,7 +16400,9 @@ function update(dt){
           effectiveRange*.72
         );
 
-        if(d>desiredRange+12){
+        if(updateEnemyStrafe(enemy,dt,speed,desiredRange,d,dx,dy)){
+          // 横移動中は接近/後退しない。
+        }else if(d>desiredRange+12){
           moveEnemyToward(
             enemy,
             player.x,
@@ -16014,7 +16436,10 @@ function update(dt){
         );
       }
 
-      if(!(enemy.boss&&enemy.bossState==="charging")){
+      if(
+        !(enemy.boss&&enemy.bossState==="charging") &&
+        !swingBusy
+      ){
         enemy.facingX=dx/d;
         enemy.facingY=dy/d;
       }
@@ -16032,19 +16457,35 @@ function update(dt){
         enemy.bossState="chase";
       }
 
-      updateAlertedEnemy(
-        enemy,
-        dt,
-        speed
-      );
+      if(!swingBusy){
+        const alertHandled=updateAlertedEnemy(
+          enemy,
+          dt,
+          speed
+        );
+        // 警戒が切れたら home へ戻り、巡回を再開する。気づきかけ
+        // （検知0.3以上で視認中）は立ち止まってこちらを見る。
+        if(
+          !alertHandled &&
+          !enemy.boss &&
+          !enemy.trainingDummy &&
+          !(seesPlayer&&(enemy.detection||0)>=.3)
+        ){
+          updateEnemyPatrol(enemy,dt);
+        }
+      }
     }
 
+    // 近接種のダメージ源は予告振りのみ（接触ダメージは廃止）。
+    // 遠距離種は至近で押し返し代わりの接触ダメージを残す。
+    // role 未設定の敵（変異体等）は従来どおり接触ダメージ。
     const contactDistance=Math.hypot(
       player.x-enemy.x,
       player.y-enemy.y
     );
     if(
       !enemy.boss &&
+      enemy.role!=="melee" &&
       contactDistance<enemy.r+player.r+4 &&
       damageTimer<=0 &&
       hasLineOfSight(enemy,player)
@@ -16052,6 +16493,7 @@ function update(dt){
       applyEnemyAttackToPlayer(enemy);
     }
   }
+  applyEnemySeparation(dt);
   damageTimer=Math.max(
     0,
     damageTimer-dt
@@ -17429,6 +17871,35 @@ function drawItemSprite(item){
 }
 
 function drawEnemySprite(enemy){
+  // 被弾白フラッシュ：ドット絵／従来描画のどちらでも効くよう、
+  // 本体描画全体に明度フィルタを掛け、白い楕円を重ねる。
+  const flashRemain=(Number(enemy.hitFlashUntil)||0)-performance.now();
+  if(flashRemain<=0 || enemy.dead){
+    drawEnemySpriteBody(enemy);
+    return;
+  }
+
+  const k=Math.min(1,flashRemain/ENEMY_HIT_FLASH_MS);
+  ctx.save();
+  ctx.filter=
+    "brightness("+(1+1.6*k).toFixed(2)+") "+
+    "saturate("+(1-.8*k).toFixed(2)+")";
+  drawEnemySpriteBody(enemy);
+  ctx.restore();
+
+  const scale=enemy.boss
+    ? (enemy.bossKind==="nest"?3.4:2.6)
+    : enemy.elite?1.35:1;
+  ctx.save();
+  ctx.globalAlpha=.38*k;
+  ctx.fillStyle="#ffffff";
+  ctx.beginPath();
+  ctx.ellipse(enemy.x,enemy.y-2,15*scale,18*scale,0,0,Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawEnemySpriteBody(enemy){
   // ドット絵（efr_map_art.js）が描けたらそちらを使う
   if(window.EFRMapArt?.drawEnemy(ctx,enemy))return;
 
@@ -18105,6 +18576,12 @@ function draw(){
    */
   ctx.translate(W/2,H/2);
   ctx.scale(CAMERA_ZOOM,CAMERA_ZOOM);
+  // 画面シェイクはワールド全体に掛ける（HUD・被弾方向等の画面座標
+  // フィードバックは揺らさない）。
+  const shakeOffset=screenShakeOffset();
+  if(shakeOffset.x||shakeOffset.y){
+    ctx.translate(shakeOffset.x,shakeOffset.y);
+  }
   ctx.translate(
     -camera.x-CAMERA_VIEW_W/2,
     -camera.y-CAMERA_VIEW_H/2

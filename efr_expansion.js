@@ -3,7 +3,7 @@
   "use strict";
   const A = () => window.EFRGame;
   const C = window.EFRCombat = {
-    particles: [], trails: [], projectiles: [], impacts: [], texts: [], shake: 0,
+    particles: [], trails: [], projectiles: [], impacts: [], texts: [],
     aim: {accuracy:1, moveSpeed:0, moveInput:0, spreadState:0, weaponName:null},
     audio: null, audioReady: false, populatedSeed: null, lastShot: 0,
     reloadState: null,
@@ -603,13 +603,20 @@
       "店舗":["プラスチック","ガラス","布","繊維","接着剤","木材","アルミ片","ゴム片","樹脂","木材接着剤","黒檀材","紫檀材","蛇革","ワニ革","ケブラー繊維","カーボン繊維","迷彩布","断熱布","水晶","アメジスト","琥珀","真珠","翡翠","ルビー","サファイア","エメラルド","ダイヤモンド","プラチナ塊","銀材","金材","プラチナ材","調味塩","胡椒","酵母","だし素材","醤油","味噌","料理酒","みりん","香辛料","干し椎茸","皮革シート","防弾布材","複合繊維材","補強ベルト","断熱シート","防水シート","補強ストラップ","強化木材"],
       "管理棟":["電子部品","ケーブル","バッテリー","プラスチック","ガラス","ボルト","ネジ","銅線","絶縁材","絶縁配線","抵抗器","コンデンサ","リレー","スイッチ","ソケット","アンテナ","スピーカー","マイクロフォン","LEDランプ","基板材","磁石","ディスプレイ","GPSモジュール","通信モジュール","水晶","真珠","制御基板","電源ユニット","記録ユニット"]
     },
+    // 通常敵6種。key は編成の重み付け（pickEnemyType）用。
+    // swing* は近接の予告振り（game.js updateEnemySwing）: windup=予告秒、
+    // arc=扇の全角(rad)、range=届く距離、cooldown=振り後の硬直秒。
+    // patrol* は未警戒時の巡回: radius=出現点からの徘徊半径、
+    // speedRatio=追跡速度に対する巡回速度の比。
+    // strafe* は遠距離の横移動: distance=1回の横移動量(px)、
+    // cooldown=次に横移動できるまでの秒。
     enemyTypes: [
-      {role:"melee",name:"非武装の略奪者",hp:32,speed:30,range:42,damage:0,contactDamage:4,aimTime:0,aimSpread:0},
-      {role:"melee",name:"略奪者",hp:80,speed:48,range:42,damage:10,contactDamage:10,aimTime:0,aimSpread:0},
-      {role:"rifle",name:"武装兵",hp:90,speed:34,range:300,damage:8,contactDamage:10,aimTime:.55,aimSpread:.045},
-      {role:"sniper",name:"狙撃兵",hp:70,speed:24,range:600,damage:24,contactDamage:10,aimTime:1.15,aimSpread:.012},
-      {role:"scout",name:"偵察兵",hp:55,speed:62,range:220,damage:6,contactDamage:10,aimTime:.25,aimSpread:.085},
-      {role:"caster",name:"魔法使い",hp:60,speed:30,range:330,damage:14,contactDamage:6,aimTime:1.1,aimSpread:.03}
+      {key:"unarmed",role:"melee",name:"非武装の略奪者",hp:32,speed:30,range:42,damage:0,contactDamage:4,aimTime:0,aimSpread:0,swingWindup:.45,swingArc:1.40,swingRange:52,swingCooldown:.55,patrolRadius:90,patrolSpeedRatio:.50},
+      {key:"melee",role:"melee",name:"略奪者",hp:80,speed:48,range:42,damage:10,contactDamage:10,aimTime:0,aimSpread:0,swingWindup:.38,swingArc:1.57,swingRange:56,swingCooldown:.50,patrolRadius:110,patrolSpeedRatio:.50},
+      {key:"rifle",role:"rifle",name:"武装兵",hp:90,speed:34,range:300,damage:8,contactDamage:10,aimTime:.55,aimSpread:.045,patrolRadius:70,patrolSpeedRatio:.45,strafeDistance:46,strafeCooldown:2.6},
+      {key:"sniper",role:"sniper",name:"狙撃兵",hp:70,speed:24,range:600,damage:24,contactDamage:10,aimTime:1.15,aimSpread:.012,patrolRadius:55,patrolSpeedRatio:.40,strafeDistance:38,strafeCooldown:3.2},
+      {key:"scout",role:"scout",name:"偵察兵",hp:55,speed:62,range:220,damage:6,contactDamage:10,aimTime:.25,aimSpread:.085,patrolRadius:140,patrolSpeedRatio:.55,strafeDistance:58,strafeCooldown:1.8},
+      {key:"caster",role:"caster",name:"魔法使い",hp:60,speed:30,range:330,damage:14,contactDamage:6,aimTime:1.1,aimSpread:.03,patrolRadius:65,patrolSpeedRatio:.45,strafeDistance:42,strafeCooldown:2.8}
     ]
   };
   const item = (name,kind,extra={}) => ({name,kind,slots:1,weight:1,...extra});
@@ -707,12 +714,38 @@
     return selectWeightedMaterial(common.length?common:all,rng);
   }
   function ensureAudio(){
-    if(C.audioReady)return;
+    if(C.audioReady){
+      if(C.audio?.state==="suspended")C.audio.resume?.().catch(()=>{});
+      return;
+    }
     try{C.audio=new (window.AudioContext||window.webkitAudioContext)();C.audioReady=true;}catch{}
   }
-  function tone(freq,dur=.06,type="square",gain=.025){
+  function tone(freq,dur=.06,type="square",gain=.025,delay=0){
     if(!C.audioReady||!C.audio)return;
-    try{const o=C.audio.createOscillator(),g=C.audio.createGain();o.type=type;o.frequency.value=freq;g.gain.value=gain;o.connect(g);g.connect(C.audio.destination);const t=C.audio.currentTime;o.start(t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.stop(t+dur);}catch{}
+    try{const o=C.audio.createOscillator(),g=C.audio.createGain();o.type=type;o.frequency.value=freq;g.gain.value=gain;o.connect(g);g.connect(C.audio.destination);const t=C.audio.currentTime+Math.max(0,delay);o.start(t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.stop(t+dur);}catch{}
+  }
+  /* ヒットフィードバック音（銃声と同じシンセ）。種類ごとに間引いて
+     連射・範囲攻撃で重なり過ぎないようにする。音量は既存の銃声以下。 */
+  const hitSoundLastAt={};
+  function playHitSound(kind){
+    const now=performance.now();
+    const gap=(kind==="kill"||kind==="crit")?70:55;
+    if(now-(hitSoundLastAt[kind]||0)<gap)return;
+    hitSoundLastAt[kind]=now;
+    ensureAudio();
+    if(kind==="melee"){
+      tone(180,.05,"square",.03);tone(90,.07,"triangle",.035,.01);
+    }else if(kind==="crit"){
+      tone(880,.07,"square",.03);tone(1320,.1,"square",.028,.045);
+    }else if(kind==="magicCast"){
+      tone(520,.12,"sine",.025);tone(780,.14,"sine",.022,.06);
+    }else if(kind==="magicHit"){
+      tone(340,.09,"sine",.03);tone(170,.1,"triangle",.03,.02);
+    }else if(kind==="playerHurt"){
+      tone(140,.12,"sawtooth",.04);tone(95,.14,"sawtooth",.035,.03);
+    }else if(kind==="kill"){
+      tone(220,.08,"triangle",.035);tone(110,.16,"triangle",.04,.05);
+    }
   }
   function addParticle(x,y,vx,vy,life=.3,size=2,kind="dust"){C.particles.push({x,y,vx,vy,life,max:life,size,kind})}
   function burst(x,y,n=8,kind="impact"){for(let i=0;i<n;i++){const a=rand(0,Math.PI*2),s=rand(25,130);addParticle(x,y,Math.cos(a)*s,Math.sin(a)*s,rand(.18,.45),rand(1.5,4),kind)}}
@@ -720,18 +753,6 @@
   function lineClear(from,to){return A().hasLineOfSight(from,to)}
   /* EFR precision/attack-area system v1 */
   /* Weapon-specific spread values are defined directly in aimProfile(). */
-
-  function meleeArc(w){
-    const n=w?.name||"";
-    if(n.includes("ナイフ")) return 0.34;
-    if(n.includes("ショートソード")) return 0.55;
-    if(n.includes("ロングソード")) return 0.62;
-    if(n.includes("マチェット")) return 0.72;
-    if(n.includes("バット")) return 0.62;
-    if(n.includes("ハンマー")) return 0.48;
-    if(n.includes("手斧")) return 0.55;
-    return 0.50;
-  }
 
   function aimProfile(w){
     const n=w?.name||"";
@@ -1485,7 +1506,7 @@
         optHitSet:null
       });
     }
-    C.shake=Math.min(10,C.shake+(w.name.includes("スナイパー")?7:2));
+    a.addScreenShake?.(w.name.includes("スナイパー")?3:1.4,.12);
     burst(p.x+p.facingX*18,p.y+p.facingY*18,w.name.includes("ショットガン")?10:4,"muzzle");
     if(isBow)tone(520,.06,"sine",.015);
     else if(w.name.includes("ショットガン"))tone(95,.1,"sawtooth",.05);
@@ -1724,6 +1745,8 @@
     e.contactDamage=boost(e.contactDamage,1.4);
     const speed=ELITE_SPEED[e.role];
     if(speed){e.speed=speed;e.baseSpeed=speed;}
+    // 強個体の近接振りは予告が短い（下限0.3秒。回避は可能に保つ）。
+    if(Number(e.swingWindup)>0)e.swingWindup=Math.max(.3,e.swingWindup*.8);
     e.r=Math.min(20,(Number(e.r)||15)+3);
     e.name="強個体・"+(e.name||"敵");
     return e;
@@ -1807,6 +1830,72 @@
     };
     a.enemies.push(boss);
     return boss;
+  }
+
+  // 敵編成（2026-12-11）: 旧・出現順の巡回割り当て（全種ほぼ均等）をやめ、
+  // 出現文脈で重み付けして選ぶ。総数は変えない（建物1体・大建物45%で2体・
+  // 徘徊は日状態どおり）。重みは相対値で、文脈ごとに正規化される。
+  //  - 小建物(w<200): 狭いので近接主体。狙撃はほぼ出ない。
+  //  - 中建物(200<=w<300): 近接と武装兵が中心。
+  //  - 大建物(w>=300): 射線が通るので武装兵・狙撃・魔法使いが増える。
+  //  - 屋外（徘徊）: 狙撃・偵察が主体で、魔法使いは稀。
+  // エリア補正（乗算）: 研究は魔法使い、工場は近接、住宅街は非武装、
+  // 公園・畑は偵察（公園は狙撃も）、商店街は偵察・武装兵が多め。
+  // 建物名補正（乗算）: 研究棟は魔法使い、格納庫・工場は武装兵、
+  // 民家・住宅は非武装が多め。
+  const ENEMY_COMPOSITION={
+    small:{unarmed:34,melee:34,rifle:14,sniper:2,scout:10,caster:6},
+    mid:{unarmed:22,melee:26,rifle:24,sniper:6,scout:14,caster:8},
+    large:{unarmed:12,melee:22,rifle:28,sniper:14,scout:14,caster:10},
+    outdoor:{unarmed:10,melee:16,rifle:24,sniper:20,scout:24,caster:6}
+  };
+  const ENEMY_AREA_WEIGHTS={
+    "研究":{caster:2.2,rifle:1.2},
+    "工場":{melee:1.3,unarmed:1.2,caster:.5},
+    "住宅街":{unarmed:1.5,caster:.6,sniper:.6},
+    "商店街":{scout:1.3,rifle:1.2},
+    "公園":{scout:1.4,sniper:1.3,melee:.8},
+    "畑":{scout:1.3,unarmed:1.2,caster:.7}
+  };
+  const ENEMY_BUILDING_WEIGHTS={
+    "研究棟":{caster:1.5},
+    "格納庫":{rifle:1.3},
+    "工場":{rifle:1.3},
+    "民家":{unarmed:1.4},
+    "住宅":{unarmed:1.4}
+  };
+  // context: {building:{w,name,area}|null, areaKind:string|null}
+  // building が null なら屋外。rng は 0..1 を返す関数。
+  function enemyCompositionWeights(context){
+    const building=context?.building||null;
+    const base=!building
+      ? ENEMY_COMPOSITION.outdoor
+      : building.w>=300
+        ? ENEMY_COMPOSITION.large
+        : building.w>=200
+          ? ENEMY_COMPOSITION.mid
+          : ENEMY_COMPOSITION.small;
+    const weights={...base};
+    const apply=table=>{
+      if(!table)return;
+      for(const key of Object.keys(table)){
+        if(weights[key]!==undefined)weights[key]*=table[key];
+      }
+    };
+    apply(ENEMY_AREA_WEIGHTS[context?.areaKind||building?.area]);
+    apply(ENEMY_BUILDING_WEIGHTS[building?.name]);
+    return weights;
+  }
+  function pickEnemyType(context,rng){
+    const weights=enemyCompositionWeights(context);
+    let total=0;
+    for(const t of C.enemyTypes)total+=Math.max(0,weights[t.key]||0);
+    let roll=(typeof rng==="function"?rng():Math.random())*total;
+    for(const t of C.enemyTypes){
+      roll-=Math.max(0,weights[t.key]||0);
+      if(roll<0)return t;
+    }
+    return C.enemyTypes[C.enemyTypes.length-1];
   }
 
   function addWorldLoot(){
@@ -1915,7 +2004,19 @@
     }
 
     // Upgrade existing enemies into roles without replacing their core AI.
-    a.enemies.forEach((e,i)=>{const t=C.enemyTypes[i%C.enemyTypes.length];Object.assign(e,t,{maxHp:t.hp,hp:t.hp,baseSpeed:t.speed,rangedCooldown:rand(1.1,2.4),rangedTimer:rand(.3,1.5),aiming:false,aimTimer:0,aimTargetX:null,aimTargetY:null,lastShotX:null,lastShotY:null});if(!e.efrContaminationMutant&&!e.trainingDummy&&rng()<ELITE_CHANCE)makeElite(e);});
+    // 種別は出現文脈（建物サイズ・建物名・エリア／屋外）で重み付けして選ぶ。
+    const buildingById=new Map((a.world.buildings||[]).map(b=>[b.id,b]));
+    a.enemies.forEach(e=>{
+      const building=e.buildingId!=null?buildingById.get(e.buildingId)||null:null;
+      const areaKind=building
+        ? building.area
+        : (a.world.areas||[]).find(area=>
+            e.x>=area.x&&e.x<area.x+area.w&&e.y>=area.y&&e.y<area.y+area.h
+          )?.kind||null;
+      const t=pickEnemyType({building,areaKind},rng);
+      Object.assign(e,t,{maxHp:t.hp,hp:t.hp,baseSpeed:t.speed,rangedCooldown:rand(1.1,2.4),rangedTimer:rand(.3,1.5),aiming:false,aimTimer:0,aimTargetX:null,aimTargetY:null,lastShotX:null,lastShotY:null,homeX:e.x,homeY:e.y,patrolTargetX:null,patrolTargetY:null,patrolPauseTimer:rand(.5,2),swingState:null,swingTimer:0,swingAngle:0,strafeTimer:0,strafeTargetX:null,strafeTargetY:null,strafePending:false});
+      if(!e.efrContaminationMutant&&!e.trainingDummy&&rng()<ELITE_CHANCE)makeElite(e);
+    });
     // 敵の装備: ロールに沿った実カタログの武器・防具・バッグを付与する
     // （game.js の assignEnemyGear。倒せば死体からそのまま回収できる）。
     a.enemies.forEach(e=>{try{a.assignEnemyGear?.(e,rng)}catch(_){}});
@@ -1999,6 +2100,8 @@
     const muzzleOffset=(Number(e.r)||10)+2;
 
     e.rangedTimer=e.rangedCooldown||1.5;
+    // 撃った直後は横移動して位置を変える（移動自体は game.js 側）。
+    e.strafePending=true;
     e.lastShotX=targetX;
     e.lastShotY=targetY;
     e.aiming=false;
@@ -2034,7 +2137,7 @@
       color:e.role==="sniper"?"#ffb46e":e.role==="scout"?"#e5c66b":e.role==="caster"?"#b16be8":"#f16b5b"
     });
 
-    C.shake=Math.min(6,C.shake+1);
+    a.addScreenShake?.(.7,.08);
     if(e.role==="caster")tone(660,.12,"sine",.02);
     else tone(e.role==="sniper"?95:120,.05,"sawtooth",.018);
   }
@@ -2113,16 +2216,18 @@
               ? (a.jobWheelEffects?.()?.unseenDamageMultiplier||1)
               : 1)*focusMult;
             // 装備オプション: 状況補正とクリティカル
+            const hitInfo={};
             const optDamage=
               window.EFREquipmentOptions?.modifyOutgoingHit?.(
                 projectile.optSource,
                 target,
-                outgoingDamage
+                outgoingDamage,
+                hitInfo
               ) ?? outgoingDamage;
             const result=a.resolveEnemyDamage?.(
               target,
               optDamage,
-              {penLevel:projectile.penLevel,ammoKind:projectile.ammoKind}
+              {penLevel:projectile.penLevel,ammoKind:projectile.ammoKind,crit:!!hitInfo.crit}
             );
 
             // 焼夷弾: 命中に燃焼を付与する（3秒、毎秒4ダメージ相当）。
@@ -2156,7 +2261,8 @@
               burst(target.x,target.y,18,"death");
             }else{
               burst(target.x,target.y,8,"impact");
-              tone(75,.045,"square",.035);
+              // クリティカル時は専用音（resolveEnemyDamage側）に任せる
+              if(!hitInfo.crit)tone(75,.045,"square",.035);
             }
 
             // 装備オプション（衝撃弾）: 固定ノックバック
@@ -2291,14 +2397,13 @@
     for(const e of a.enemies)enemyCombat(e,dt);
     for(const p of C.particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.93;p.vy*=.93;p.life-=dt}
     for(const t of C.trails)t.life-=dt;for(const t of C.texts){t.y-=22*dt;t.life-=dt}
-    C.particles=C.particles.filter(p=>p.life>0);C.trails=C.trails.filter(t=>t.life>0);C.texts=C.texts.filter(t=>t.life>0);C.shake=Math.max(0,C.shake-dt*18);
+    C.particles=C.particles.filter(p=>p.life>0);C.trails=C.trails.filter(t=>t.life>0);C.texts=C.texts.filter(t=>t.life>0);
   }
   function draw(){
-    const a=A();if(!a?.world)return;const ctx=a.ctx, sx=C.shake?rand(-C.shake,C.shake):0,sy=C.shake?rand(-C.shake,C.shake):0;
+    const a=A();if(!a?.world)return;const ctx=a.ctx;
     const p=a.player,w=a.equippedWeapon(),ang=Math.atan2(p.facingY,p.facingX),range=w?.range||42;
 
     ctx.save();
-    ctx.translate(sx,sy);
     // Environmental depth pass.
     for(const b of a.world.buildings){
       ctx.save();ctx.globalAlpha=.18;ctx.fillStyle="#000";ctx.fillRect(b.x+6,b.y+8,b.w,b.h);ctx.restore();
@@ -2458,6 +2563,36 @@
         );
         ctx.stroke();
       }
+      ctx.restore();
+    }
+
+    // 近接の予告振り: 振る方向は予告開始時点で固定（game.js swingAngle）。
+    // 扇は swingRange まで、予告が進むほど濃くなる。振った直後（recover）も
+    // 薄く残して、どこを薙いだか分かるようにする。
+    for(const e of a.enemies||[]){
+      if(e.dead||e.boss)continue;
+      if(e.swingState!=="windup"&&e.swingState!=="recover")continue;
+      const windup=Math.max(.01,Number(e.swingWindup)||.4);
+      const progress=e.swingState==="windup"
+        ? Math.max(0,Math.min(1,1-(Number(e.swingTimer)||0)/windup))
+        : 1;
+      const arc=Math.max(.2,Number(e.swingArc)||1.4);
+      const range=Math.max(10,Number(e.swingRange)||52);
+      const angle=Number(e.swingAngle)||0;
+      ctx.save();
+      ctx.fillStyle="#ff8a3d";
+      ctx.globalAlpha=e.swingState==="windup"?.10+.22*progress:.16;
+      ctx.beginPath();
+      ctx.moveTo(e.x,e.y);
+      ctx.arc(e.x,e.y,range,angle-arc/2,angle+arc/2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle="#ffb46e";
+      ctx.lineWidth=1.6;
+      ctx.globalAlpha=e.swingState==="windup"?.35+.45*progress:.3;
+      ctx.beginPath();
+      ctx.arc(e.x,e.y,range,angle-arc/2,angle+arc/2);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -2770,6 +2905,7 @@
   }
 
   window.EFRCombat.fire=fire;
+  window.EFRCombat.playHitSound=playHitSound;
   window.EFRCombat.reload=reload;
   window.EFRCombat.cancelReload=cancelReload;
   window.EFRCombat.resetAimSpread=resetAimSpread;
@@ -2777,6 +2913,9 @@
   window.EFRCombat.falloffMultiplier=falloffMultiplier;
   window.EFRCombat.gunshotNoiseRadius=gunshotNoiseRadius;
   window.EFRCombat.makeElite=makeElite;
+  window.EFRCombat.pickEnemyType=pickEnemyType;
+  window.EFRCombat.enemyCompositionWeights=enemyCompositionWeights;
+  window.EFRCombat.ENEMY_COMPOSITION=ENEMY_COMPOSITION;
   window.EFRCombat.spawnBoss=spawnBoss;
   window.EFRCombat.selectWeightedMaterial=selectWeightedMaterial;
   window.EFRCombat.spawnEnemyShot=spawnEnemyShot;
