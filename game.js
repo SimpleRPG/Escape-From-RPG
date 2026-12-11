@@ -5920,6 +5920,9 @@ function returnEquipmentToLootSource(slot){
 
 function toggleWeaponSlot(slot){
   if(slot!==1 && slot!==2)return;
+  // 持ち替えで押しエッジ・バースト予約を捨てる（押しっぱなしで
+  // 新武器が撃たない。段階4）。
+  window.EFRCombat?.cancelFireInput?.();
   activeWeaponSlot=slot;
   // 二刀流ペア時はアクティブ枠＝主手。切り替えは主手・副手の入れ替え
   // になり、新しい主手から振り始める。
@@ -16649,7 +16652,9 @@ function update(dt){
    * これにより、攻撃ボタンを押したまま右指を動かしても
    * 照準更新と射撃間隔を独立して維持できる。
    */
-  if(efrFire.active){
+  // タッチ保持に加え、キーボードSpace・パッドR2の保持でも継続する
+  // （入力エッジは EFRCombat 側に集約。セミオート等はゲートが止める）。
+  if(efrFire.active || window.EFRCombat?.attackHeld?.()){
     attack();
   }
 
@@ -19671,6 +19676,7 @@ function recoverRaidStall(){
 
   resetStick();
 
+  window.EFRCombat?.attackReleaseAll?.();
   efrFire.active=false;
   efrFire.pointerId=null;
   efrFire.suppressClick=false;
@@ -20625,8 +20631,20 @@ window.addEventListener(
       event.preventDefault();
     }
 
-    if(event.key===" "){
+    if(event.key===" " && !event.repeat){
+      // キーリピートは無視し、押下エッジとして1回だけ送る（段階4）。
+      // 保持中の継続は更新ループが attackHeld を見て行う。
+      window.EFRCombat?.attackPress?.("keyboard");
       attack();
+    }
+  }
+);
+
+window.addEventListener(
+  "keyup",
+  event=>{
+    if(event.key===" "){
+      window.EFRCombat?.attackRelease?.("keyboard");
     }
   }
 );
@@ -20839,6 +20857,7 @@ document.addEventListener("keydown",event=>{
       event.pointerId !== efrFire.pointerId
     )return;
 
+    window.EFRCombat?.attackRelease?.("touch");
     efrFire.active = false;
     efrFire.pointerId = null;
     efrFire.aimOriginX = 0;
@@ -20888,6 +20907,9 @@ document.addEventListener("keydown",event=>{
       efrAim.active = true;
       efrAim.pointerId = event.pointerId;
 
+      // セミオートは押した瞬間に現在の照準へ1発。ドラッグ照準は
+      // そのまま続けられ、次のタップ／保持連射に効く（段階4）。
+      window.EFRCombat?.attackPress?.("touch");
       attack();
     },
     {passive:false}
@@ -20958,6 +20980,7 @@ document.addEventListener("keydown",event=>{
   window.addEventListener(
     "blur",
     ()=>{
+      window.EFRCombat?.attackReleaseAll?.();
       efrFire.active = false;
       efrFire.pointerId = null;
       resetAim();

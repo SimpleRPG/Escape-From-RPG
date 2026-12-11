@@ -7,6 +7,12 @@
     aim: {accuracy:1, moveSpeed:0, moveInput:0, spreadState:0, weaponName:null},
     audio: null, audioReady: false, populatedSeed: null, lastShot: 0,
     reloadState: null,
+    // 段階4: 攻撃入力エッジと射撃ゲート（efr_weapon_class.js の純粋部品）。
+    // タッチ/パッド/キーボードは attackPress/attackRelease に集約する。
+    attackInput: null,
+    fireGate: null,
+    pumpRemaining: 0,
+    pumpSoundStage: 0,
     weapons: [
       ["ハンドガン",28,250,.32,12,"9mm",1.4,70,2,0],
       ["SMG",18,260,.11,30,"9mm",2.8,90,3,0],
@@ -749,6 +755,43 @@
       tone(220,.08,"triangle",.035);tone(110,.16,"triangle",.04,.05);
     }
   }
+  /* 攻撃入力の統一入口（段階4）。タッチ（game.js）・パッドR2
+     （efr_gamepad.js）・キーボードSpace（game.js）はここへ
+     press/release を送るだけにし、エッジ判定は
+     efr_weapon_class.js のトラッカーが持つ。近接・杖・投擲の
+     保持リピートは従来どおり game.js の更新ループが担う。 */
+  function attackInput(){
+    if(!C.attackInput){
+      C.attackInput=window.EFRWeaponClass.createAttackInput();
+      C.fireGate=window.EFRWeaponClass.createFireGate();
+    }
+    return C.attackInput;
+  }
+  function fireGate(){
+    attackInput();
+    return C.fireGate;
+  }
+  function attackPress(source){
+    return attackInput().press(source,performance.now());
+  }
+  function attackRelease(source){
+    return attackInput().release(source,performance.now());
+  }
+  function attackReleaseAll(){
+    return attackInput().releaseAll(performance.now());
+  }
+  function attackInputState(){
+    return attackInput().state(performance.now());
+  }
+  function attackHeld(){
+    return attackInputState().held;
+  }
+  // 武器切替・リロード開始で現在の押し／バースト予約を無効化する。
+  function cancelFireInput(){
+    fireGate().invalidate(attackInputState());
+    C.pumpRemaining=0;
+    C.pumpSoundStage=0;
+  }
   function addParticle(x,y,vx,vy,life=.3,size=2,kind="dust"){C.particles.push({x,y,vx,vy,life,max:life,size,kind})}
   function burst(x,y,n=8,kind="impact"){for(let i=0;i<n;i++){const a=rand(0,Math.PI*2),s=rand(25,130);addParticle(x,y,Math.cos(a)*s,Math.sin(a)*s,rand(.18,.45),rand(1.5,4),kind)}}
   function text(x,y,t){C.texts.push({x,y,t,life:.7})}
@@ -857,6 +900,8 @@
     if(C.aim.weaponName!==name){
       C.aim.weaponName=name;
       C.aim.spreadState=0;
+      // 持ち替えでバースト予約・押しエッジを捨てる（段階4）。
+      cancelFireInput();
     }
 
     const partSpread=
@@ -888,12 +933,17 @@
     const targetFloor=
       floorState*input;
 
-    const rate=
+    let rate=
       profile.restRecovery+
       (
         profile.fullInputRecovery-
         profile.restRecovery
       )*input;
+
+    // マークスマン: 静止していると照準が速く収まる（段階4）。
+    const settleMult=
+      window.EFRWeaponClass?.playerFireMode?.(w)?.settleMult;
+    if(settleMult&&input<.1)rate*=settleMult;
 
     C.aim.spreadState +=
       (targetFloor-C.aim.spreadState)*
@@ -980,9 +1030,9 @@
     return bestAngle===null?center:bestAngle;
   }
 
-  function randomShotAngle(w){
+  function randomShotAngle(w,spreadOverride){
     // 装備オプション（精密加工・大口径化）: 拡散倍率
-    const spread=currentSpread(w)*
+    const spread=(spreadOverride??currentSpread(w))*
       (window.EFREquipmentOptions?.modsFor?.(w)?.spreadMult ?? 1);
 
     return assistedAimCenter(w)+
@@ -1229,6 +1279,16 @@
     if(C.reloadState)return false;
     if(w.kind!=="firearm")return a.attack();
 
+    // 射撃モード（段階4）: semi/pump は1押し1発、burst は1押し
+    // 3点、auto は保持連射。保持中の繰り返し呼び出しはゲートが
+    // 静かに弾く（弾切れログの連打も止まる）。
+    const modeInfo=window.EFRWeaponClass?.playerFireMode?.(w);
+    const inputState=attackInputState();
+    if(C.pumpRemaining>0)return false;
+    if(!fireGate().begin(modeInfo,inputState,performance.now())){
+      return false;
+    }
+
     const maxDurability=Number(
       savedWeapon?.maxDurability ??
       savedWeapon?.durability ??
@@ -1255,6 +1315,7 @@
     ){
       a.logMessage?.("武器が壊れています");
       tone(110,.08,"sawtooth");
+      fireGate().shotFailed(inputState);
       return false;
     }
 
@@ -1262,6 +1323,7 @@
       !window.EFRTraining?.isActive?.() &&
       ammo<=0
     ){
+      fireGate().shotFailed(inputState);
       if(tryAutoReload())return false;
 
       a.logMessage?.("弾切れ。リロードしてください");
@@ -1290,9 +1352,13 @@
       window.EFREquipmentOptions?.modsFor?.(w);
 
     if(!window.EFRTraining?.isActive?.()){
-      // 装備オプション（節弾）: 確率で弾を消費しない
+      // 装備オプション（節弾）: 確率で弾を消費しない。
+      // modsFor のフィールド名は ammoSaveChance（旧 ammoSave 参照は
+      // 常に undefined で節弾が死んでいた。段階4で接続）。
+      const ammoSaveChance=
+        optMods?.ammoSaveChance ?? optMods?.ammoSave ?? 0;
       const ammoSaved=
-        !!(optMods?.ammoSave && Math.random()<optMods.ammoSave);
+        !!(ammoSaveChance && Math.random()<ammoSaveChance);
 
       if(savedWeapon){
         if(!ammoSaved)savedWeapon.ammo=Math.max(0,ammo-1);
@@ -1315,9 +1381,26 @@
       tryAutoReload();
     }
 
-    a.attackTimer=w.cooldown||.3;
+    // バースト間隔・最終発後のロックアウトはゲートが返す。
+    // ポンプ式はクールダウン内にポンプ回復（音と再発射不可）を置く。
+    const intervalOverride=
+      fireGate().shotFired(modeInfo,inputState);
+    a.attackTimer=intervalOverride ?? (w.cooldown||.3);
+    if(modeInfo?.mode==="pump"){
+      C.pumpRemaining=modeInfo.pumpTime||.38;
+      C.pumpSoundStage=0;
+    }
     a.attackFlash=.12;
-    const shotAngle=randomShotAngle(w);
+    // ピストル初弾は散布が最小帯に寄る（セミオートの狙い撃ち）。
+    const spreadOverride=modeInfo?.firstShotSpreadCapMult
+      ? window.EFRWeaponClass.firstShotSpread(
+          aimProfile(w),
+          currentMoveInput(a),
+          currentSpread(w),
+          modeInfo.firstShotSpreadCapMult
+        )
+      : undefined;
+    const shotAngle=randomShotAngle(w,spreadOverride);
 
     {
       const profile=aimProfile(w);
@@ -1343,8 +1426,14 @@
     const weaponCls=window.EFRWeaponClass?.weaponClassOf?.(w);
     const isBow=weaponCls==="bow"||weaponCls==="crossbow";
     const falloff=falloffProfile(w);
+    // 職補正（gunPower・銃士x1.08・スキルホイール firearm 倍率）は
+    // characterWeaponDamage が正本。従来 fire() は w.damage 素の値
+    // で撃っており補正が死んでいた（段階4で接続。近接と同じ経路）。
+    const baseDamage=a.characterWeaponDamage
+      ? a.characterWeaponDamage(w)
+      : Number(w.damage||0);
     const fullDamage=Math.round(
-      Number(w.damage||0)*
+      Number(baseDamage||0)*
       Number(AMMO_LEVEL_DAMAGE_MULTIPLIERS[shotAmmoLevel]||1)*
       Number(AMMO_KIND_STATS[shotAmmoKind]?.flesh||1)
     );
@@ -1361,6 +1450,21 @@
     );
     // ペレットは照準の基準線（この射撃の中心角）を軸に、拡散範囲内へ散る
     const pelletSpread=.13;
+    // 貫通（段階4）: クロスボウは常時、スラッグ弾は単発貫通。
+    // 装備オプション貫通とは回数の大きい方を取る。
+    const classPierce=
+      modeInfo?.pierce ||
+      (weaponCls==="shotgun"&&
+        (shotAmmoKind==="SLUG"||pelletCount===1)
+        ? window.EFRWeaponClass.SLUG_PIERCE
+        : null);
+    const pierce=
+      (optMods?.pierce?.count||0)>=(classPierce?.count||0)
+        ? (optMods?.pierce?{...optMods.pierce}:null)
+        : {...classPierce};
+    // ノックバックはペレットで割って全弾命中時に武器値どおりにする。
+    const pelletKnockback=
+      Math.max(0,Number(w.knockback)||0)/pelletCount;
 
     for(let i=0;i<pelletCount;i++){
       const angle=
@@ -1393,11 +1497,10 @@
         radius:isBow?2.2:1.5,
         isBow,
         color:isBow?"#e2dfc8":"#ffe49a",
+        knockback:pelletKnockback,
         // 装備オプション（貫通・衝撃弾・吸血・状態異常）の伝播用
         optSource:w,
-        optPierce:optMods?.pierce
-          ? {...optMods.pierce}
-          : null,
+        optPierce:pierce,
         optHitSet:null
       });
     }
@@ -1610,6 +1713,8 @@
 
     const duration=reloadDuration(w)*(a.jobWheelEffects?.()?.reloadMultiplier||1)*(window.EFREquipmentOptions?.modsFor?.(w)?.reloadMult ?? 1);
 
+    // リロード開始でバースト予約・押しエッジを捨てる（段階4）。
+    cancelFireInput();
     C.reloadState={
       slot,
       duration,
@@ -2254,18 +2359,22 @@
               if(!hitInfo.crit)tone(75,.045,"square",.035);
             }
 
-            // 装備オプション（衝撃弾）: 固定ノックバック
+            // ノックバック: 武器値（ショットガン等、段階4で接続）と
+            // 装備オプション（衝撃弾）の固定値を合算して押し出す。
             const optModsHit=
               window.EFREquipmentOptions?.modsFor?.(
                 projectile.optSource
               );
+            const knockbackTotal=
+              Math.max(0,Number(projectile.knockback)||0)+
+              Math.max(0,Number(optModsHit?.knockbackFlat)||0);
             if(
               !target.dead &&
-              optModsHit?.knockbackFlat &&
-              !a.blocked?.({x:target.x+projectile.vx*optModsHit.knockbackFlat,y:target.y+projectile.vy*optModsHit.knockbackFlat,r:target.r})
+              knockbackTotal>0 &&
+              !a.blocked?.({x:target.x+projectile.vx*knockbackTotal,y:target.y+projectile.vy*knockbackTotal,r:target.r})
             ){
-              target.x+=projectile.vx*optModsHit.knockbackFlat;
-              target.y+=projectile.vy*optModsHit.knockbackFlat;
+              target.x+=projectile.vx*knockbackTotal;
+              target.y+=projectile.vy*knockbackTotal;
             }
 
             // 装備オプション（貫通）: 残り貫通回数があれば弾を消さない
@@ -2380,7 +2489,31 @@
       }
     }
 
+    // ポンプ回復（段階4）: 中間で「カチャ」、終わりで「コン」。
+    if(C.pumpRemaining>0){
+      const before=C.pumpRemaining;
+      C.pumpRemaining=Math.max(0,C.pumpRemaining-(Number(dt)||0));
+      if(C.pumpSoundStage===0&&before>.19&&C.pumpRemaining<=.19){
+        C.pumpSoundStage=1;
+        tone(320,.04,"square",.02);
+      }
+      if(C.pumpRemaining<=0&&C.pumpSoundStage===1){
+        C.pumpSoundStage=2;
+        tone(210,.05,"square",.025);
+      }
+    }
+
     updateAimStability(dt);
+
+    // 先行入力（クールダウン中の押し）とバーストの撃ち切りは
+    // 保持が終わっていてもここで進める（段階4）。
+    if(
+      fireGate().hasPending(attackInputState(),performance.now()) &&
+      a.equippedWeapon?.()?.kind==="firearm"
+    ){
+      fire();
+    }
+
     updateCombatProjectiles(dt);
     addWorldLoot();
     for(const e of a.enemies)enemyCombat(e,dt);
@@ -2803,11 +2936,12 @@
     if(btn.dataset.efrV3)return;
     btn.dataset.efrV3="1";
 
-    let active=false,lastX=0,lastY=0;
-    btn.addEventListener("pointerdown",e=>{e.preventDefault();e.stopImmediatePropagation();ensureAudio();active=true;lastX=e.clientX;lastY=e.clientY;btn.setPointerCapture?.(e.pointerId);fire();},{capture:true,passive:false});
-    btn.addEventListener("pointermove",e=>{if(!active)return;e.preventDefault();const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;const a=A(),p=a?.player;if(p){const ang=Math.atan2(p.facingY,p.facingX)+dx*.012;const y=clamp(Math.sin(ang)-dy*.012,-1,1);a.setAim?.(Math.cos(ang),y)}fire();},{passive:false});
-    const up=e=>{active=false;try{btn.releasePointerCapture?.(e.pointerId)}catch{}};btn.addEventListener("pointerup",up,{capture:true});btn.addEventListener("pointercancel",up,{capture:true});
-    btn.addEventListener("click",e=>{e.preventDefault();e.stopImmediatePropagation();fire()},{capture:true});
+    /* 攻撃ボタンの入力は game.js のモバイル操作（押下で attack、
+       同じ指の相対ドラッグで照準、保持は更新ループ）が正本。
+       ここにあった重複ハンドラ（pointerdown/move/click で直接
+       fire()）は段階4で撤去し、入力エッジを一本化した。
+       セミオートのタップは押した瞬間に現在の照準へ撃ち、
+       ドラッグ照準は次のタップ／保持連射に効く。 */
 
     if(reloadBtn){
       reloadBtn.addEventListener("click",e=>{
@@ -2826,7 +2960,9 @@
       });
     }
 
-    document.addEventListener("keydown",e=>{if(e.key.toLowerCase()==="r"){e.preventDefault();reload()}else if(e.code==="Space"){e.preventDefault();e.stopImmediatePropagation();fire()}},{capture:true});
+    // Space は game.js 側が press/release エッジで扱う（段階4）。
+    // ここはリロードキーだけを持つ。
+    document.addEventListener("keydown",e=>{if(e.key.toLowerCase()==="r"&&!e.repeat){e.preventDefault();reload()}},{capture:true});
     document.addEventListener("pointerdown",ensureAudio,{once:false,capture:true});
   }
   window.EFRHooks={update,draw};
@@ -2903,6 +3039,12 @@
   }
 
   window.EFRCombat.fire=fire;
+  window.EFRCombat.attackPress=attackPress;
+  window.EFRCombat.attackRelease=attackRelease;
+  window.EFRCombat.attackReleaseAll=attackReleaseAll;
+  window.EFRCombat.attackHeld=attackHeld;
+  window.EFRCombat.attackInputState=attackInputState;
+  window.EFRCombat.cancelFireInput=cancelFireInput;
   window.EFRCombat.playHitSound=playHitSound;
   window.EFRCombat.reload=reload;
   window.EFRCombat.cancelReload=cancelReload;

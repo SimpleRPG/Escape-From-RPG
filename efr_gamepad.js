@@ -440,6 +440,7 @@
       fire.active = false;
       fire.pointerId = null;
     }
+    if (padFiring) window.EFRCombat?.attackRelease?.("pad");
     padFiring = false;
 
     const aim = gameAim();
@@ -664,9 +665,12 @@
           aim.pointerId = PAD_POINTER_ID;
           padAimLock = true;
         }
+        // 入力エッジは EFRCombat に集約（セミ/バースト/チャージ用）。
+        window.EFRCombat?.attackPress?.("pad");
         g.attack?.();
       } else if (!r2Down && padFiring) {
         padFiring = false;
+        window.EFRCombat?.attackRelease?.("pad");
         if (fire.pointerId === PAD_POINTER_ID) {
           fire.active = false;
           fire.pointerId = null;

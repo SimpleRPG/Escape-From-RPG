@@ -167,7 +167,9 @@
       aimProfile:{minSpread:0.01275,maxSpread:0.09375,moveFloorSpread:0.0255,restRecovery:5.0,fullInputRecovery:1.6,fireKick:.20}},
     smg:{category:"ranged",iconKey:"smg",noise:260,projectileSpeed:1350,
       falloff:{start:.5,floor:.4},
-      aimProfile:{minSpread:0.0221,maxSpread:0.1755,moveFloorSpread:0.078,restRecovery:4.6,fullInputRecovery:1.0,fireKick:.09}},
+      // 段階4: 移動中の散布下限を下げて走り撃ち（run-and-gun）を
+      // クラス個性にする（moveFloor 0.078→0.058、移動中収縮も速く）。
+      aimProfile:{minSpread:0.0221,maxSpread:0.1755,moveFloorSpread:0.058,restRecovery:4.6,fullInputRecovery:1.4,fireKick:.09}},
     shotgun:{category:"ranged",iconKey:"shotgun",noise:330,projectileSpeed:900,
       falloff:{start:.35,floor:.25},
       aimProfile:{minSpread:0.034,maxSpread:0.25,moveFloorSpread:0.156,restRecovery:5.2,fullInputRecovery:1.2,fireKick:.26}},
@@ -691,6 +693,196 @@
   }
 
 
+  // ===== プレイヤーの射撃モード＋入力エッジ（段階4） =====
+  //
+  // モード: auto=保持で連射 / semi=1押し1発 / burst=1押し3点 /
+  // pump=1押し1発＋ポンプ回復 / charge=保持で溜めて離して発射
+  // （charge の中身は段階5、ここではモード解決だけ先に置く）。
+  // 近接・杖・投擲は従来どおり保持リピートで、モード表の対象外
+  // （playerFireMode は null を返す）。
+  const PLAYER_FIRE_MODES={
+    // ピストルはセミオート（きりあ決定）。初弾は散布が最小帯に寄る。
+    pistol:{mode:"semi",firstShotSpreadCapMult:1.5},
+    smg:{mode:"auto"},
+    shotgun:{mode:"semi"},
+    rifle:{mode:"auto"},
+    // マークスマンはセミ＋静止時の照準収縮が速い（settleMult）。
+    marksman:{mode:"semi",settleMult:2.2},
+    sniper:{mode:"charge"},
+    bolt:{mode:"charge"},
+    bow:{mode:"charge"},
+    crossbow:{mode:"semi",pierce:{count:3,ratio:.9}}
+  };
+
+  // 名前固有の例外。バーストは M16 のみ（現行ライフル8種のうち
+  // 実物が3点バーストなのは M16 だけ。M4A1 はフルオート）。
+  // ポンプ式ショットガンは汎用/モスバーグ500/M870系/SPAS-12/
+  // ベネリM3スラッグ。Saiga-12・ベネリM4 はセミ、AA-12 はフルオート。
+  const FIRE_MODE_NAME_EXCEPTIONS={
+    "Glock 18":{mode:"auto"},
+    "M16":{mode:"burst",burstCount:3,burstInterval:.075,burstLockout:.28},
+    "ショットガン":{mode:"pump",pumpTime:.38},
+    "モスバーグ 500":{mode:"pump",pumpTime:.38},
+    "M870":{mode:"pump",pumpTime:.38},
+    "M870 バックショット":{mode:"pump",pumpTime:.38},
+    "SPAS-12":{mode:"pump",pumpTime:.38},
+    "ベネリ M3 スラッグ":{mode:"pump",pumpTime:.38},
+    "AA-12":{mode:"auto"}
+  };
+
+  // スラッグ弾（単発ペレット）の貫通。オプション貫通とは大きい方を取る。
+  const SLUG_PIERCE={count:2,ratio:.85};
+
+  function playerFireMode(weapon){
+    const info=weaponClassInfo(weapon);
+    const base=PLAYER_FIRE_MODES[info.class];
+    if(!base)return null;
+    const name=String(
+      (typeof weapon==="string"?weapon:weapon?.name)||""
+    );
+    const exception=FIRE_MODE_NAME_EXCEPTIONS[name];
+    return {...base,...(exception||{}),class:info.class,name};
+  }
+
+  // ピストル初弾の散布上限。移動中は移動下限の半分までは許す
+  // （走りながらの初弾が完全無散布にならない）。
+  function firstShotSpread(profile,moveInput,currentSpread,capMult){
+    const cap=Math.max(
+      (profile?.minSpread||0)*(capMult||1.5),
+      (profile?.moveFloorSpread||0)*
+        Math.max(0,Math.min(1,Number(moveInput)||0))*.5
+    );
+    return Math.min(Number(currentSpread)||0,cap);
+  }
+
+  // 攻撃入力の統一トラッカー（タッチ/パッド/キーボード）。
+  // ソースごとに押下を数え、最初のソースで press エッジ、最後の
+  // ソースが離れた時点で release エッジを出す。時刻は呼び出し側が
+  // 渡す（performance.now() 互換のミリ秒）ので純粋にテストできる。
+  function createAttackInput(){
+    const sources=new Set();
+    let pressSeq=0;
+    let pressAt=0;
+    let releaseSeq=0;
+    let lastReleaseAt=0;
+    let lastHeldMs=0;
+    return {
+      press(source,now){
+        if(sources.has(source))return false;
+        const wasHeld=sources.size>0;
+        sources.add(source);
+        if(wasHeld)return false;
+        pressSeq++;
+        pressAt=Number(now)||0;
+        return true;
+      },
+      release(source,now){
+        if(!sources.delete(source))return false;
+        if(sources.size>0)return false;
+        releaseSeq++;
+        lastReleaseAt=Number(now)||0;
+        lastHeldMs=Math.max(0,lastReleaseAt-pressAt);
+        return true;
+      },
+      releaseAll(now){
+        if(!sources.size)return false;
+        sources.clear();
+        releaseSeq++;
+        lastReleaseAt=Number(now)||0;
+        lastHeldMs=Math.max(0,lastReleaseAt-pressAt);
+        return true;
+      },
+      state(now){
+        const held=sources.size>0;
+        return {
+          held,
+          sources:[...sources],
+          pressSeq,
+          pressAt,
+          releaseSeq,
+          lastReleaseAt,
+          lastHeldMs,
+          heldMs:held?Math.max(0,(Number(now)||0)-pressAt):0
+        };
+      }
+    };
+  }
+
+  // 射撃ゲート: モードと入力エッジから「今この発射試行を通すか」を
+  // 決める状態機械。クールダウン自体は呼び出し側（attackTimer）が
+  // 持ち、ここはエッジ消費とバースト残数だけを持つ。
+  //  - auto: 常に通す（保持リピートはクールダウン任せ）。
+  //  - semi/pump/charge開始: 未消費の press エッジが bufferMs 以内
+  //    のときだけ通す。クールダウン中に押しても 250ms は先行入力
+  //    として残り、離した後でもその窓内なら1発出る。
+  //  - burst: press で burstCount 発を予約し、離しても撃ち切る。
+  // shotFired() は次発までの間隔上書き（バースト間隔/ポンプ等、
+  // 無ければ null=武器クールダウン）を返し、shotFailed() は
+  // 予約とエッジを捨てる（弾切れ・破損で撃てなかったとき）。
+  const FIRE_PRESS_BUFFER_MS=250;
+
+  function createFireGate(){
+    let consumedPressSeq=0;
+    let burstLeft=0;
+    let burstPressSeq=0;
+    return {
+      begin(modeInfo,inputState,now){
+        if(!modeInfo)return true;
+        if(modeInfo.mode==="auto")return true;
+        if(modeInfo.mode==="burst"&&burstLeft>0)return true;
+        const seq=inputState?.pressSeq||0;
+        if(seq<=consumedPressSeq)return false;
+        if((Number(now)||0)-(inputState?.pressAt||0)>FIRE_PRESS_BUFFER_MS){
+          // 窓を過ぎた古い押しは捨てる（保持し続けても撃たない）。
+          consumedPressSeq=seq;
+          return false;
+        }
+        if(modeInfo.mode==="burst"){
+          burstLeft=Math.max(1,modeInfo.burstCount||3);
+          burstPressSeq=seq;
+        }
+        return true;
+      },
+      shotFired(modeInfo,inputState){
+        if(modeInfo?.mode==="burst"&&burstLeft>0){
+          burstLeft--;
+          if(burstLeft>0)return modeInfo.burstInterval||.075;
+          consumedPressSeq=Math.max(consumedPressSeq,burstPressSeq);
+          return modeInfo.burstLockout||.28;
+        }
+        consumedPressSeq=Math.max(
+          consumedPressSeq,
+          inputState?.pressSeq||0
+        );
+        return null;
+      },
+      shotFailed(inputState){
+        burstLeft=0;
+        consumedPressSeq=Math.max(
+          consumedPressSeq,
+          inputState?.pressSeq||0
+        );
+      },
+      // 武器切替・リロード開始などで現在の押しを無効化する。
+      // 押しっぱなしのまま持ち替えても新武器が撃たない。
+      invalidate(inputState){
+        burstLeft=0;
+        consumedPressSeq=Math.max(
+          consumedPressSeq,
+          inputState?.pressSeq||0
+        );
+      },
+      hasPending(inputState,now){
+        if(burstLeft>0)return true;
+        const seq=inputState?.pressSeq||0;
+        return seq>consumedPressSeq&&
+          (Number(now)||0)-(inputState?.pressAt||0)<=FIRE_PRESS_BUFFER_MS;
+      },
+      get burstLeft(){return burstLeft},
+      get consumedPressSeq(){return consumedPressSeq}
+    };
+  }
+
   const api={
     WEAPON_CLASS_TABLE,
     WEAPON_CLASS_PROFILES,
@@ -708,7 +900,15 @@
     selectPlayerMeleeTargets,
     bluntMitigationIgnore,
     sicklePullDistance,
-    chainsawTickMult
+    chainsawTickMult,
+    PLAYER_FIRE_MODES,
+    FIRE_MODE_NAME_EXCEPTIONS,
+    SLUG_PIERCE,
+    playerFireMode,
+    firstShotSpread,
+    createAttackInput,
+    createFireGate,
+    FIRE_PRESS_BUFFER_MS
   };
 
   if(typeof window!=="undefined"){
