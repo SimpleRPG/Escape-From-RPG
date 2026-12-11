@@ -883,6 +883,80 @@
     };
   }
 
+  // ===== チャージ武器（段階5） =====
+  //
+  // 弓=引き絞り（威力/弾速/精度が伸びる）、スナイパー/ボルト=
+  // 照準収束（散布→ほぼ0＋貫通）。どちらも保持で溜めて離して
+  // 発射し、最小溜め時間未満の解放はキャンセル（誤射防止。
+  // 弾は消費しない）。溜め中は移動が遅くなる。最大溜めで保持
+  // でき、弓だけ長く保持すると少しぶれる（sway）。武器切替と
+  // リロード開始でキャンセル、被ダメージではキャンセルしない。
+  // クロスボウはチャージなし（セミ＋貫通3＋長いリロードが個性）。
+  const PLAYER_CHARGE_PROFILES={
+    bow:{
+      minChargeMs:180,fullChargeMs:900,
+      maxPowerMult:1.5,maxSpeedMult:1.35,
+      spreadMultAtFull:.35,moveMult:.45,
+      swayAfterMs:1200,swaySpreadMult:.8
+    },
+    sniper:{
+      minChargeMs:200,fullChargeMs:1100,
+      maxPowerMult:1.3,maxSpeedMult:1.1,
+      spreadMultAtFull:0,moveMult:.4,
+      pierceAtHalf:{count:2,ratio:.85},
+      pierceAtFull:{count:3,ratio:.9}
+    },
+    bolt:{
+      minChargeMs:200,fullChargeMs:1100,
+      maxPowerMult:1.3,maxSpeedMult:1.1,
+      spreadMultAtFull:0,moveMult:.4,
+      pierceAtHalf:{count:2,ratio:.85},
+      pierceAtFull:{count:3,ratio:.9}
+    }
+  };
+
+  function playerChargeProfile(weapon){
+    const info=weaponClassInfo(weapon);
+    const profile=PLAYER_CHARGE_PROFILES[info.class];
+    return profile?{...profile,class:info.class}:null;
+  }
+
+  // 保持時間→射撃パラメータ。最小溜め未満は null（キャンセル）。
+  // ratio は 0..1（最小溜め時点でも ratio は保持/最大で数える）。
+  function chargeShotParams(profile,heldMs){
+    if(!profile)return null;
+    const held=Math.max(0,Number(heldMs)||0);
+    if(held<profile.minChargeMs)return null;
+    const ratio=Math.min(1,held/profile.fullChargeMs);
+    let spreadMult=
+      1-(1-profile.spreadMultAtFull)*ratio;
+    // 弓の長保持ぶれ: 最大溜め後 swayAfterMs を超えると散布が
+    // swaySpreadMult まで戻っていく（1秒かけて）。
+    if(profile.swayAfterMs){
+      const over=held-profile.fullChargeMs-profile.swayAfterMs;
+      if(over>0){
+        const sway=Math.min(1,over/1000);
+        spreadMult=spreadMult+
+          (profile.swaySpreadMult-spreadMult)*sway;
+      }
+    }
+    const pierce=
+      ratio>=.999&&profile.pierceAtFull
+        ? {...profile.pierceAtFull}
+        : ratio>=.5&&profile.pierceAtHalf
+          ? {...profile.pierceAtHalf}
+          : null;
+    return {
+      ratio,
+      heldMs:held,
+      full:ratio>=.999,
+      powerMult:1+(profile.maxPowerMult-1)*ratio,
+      speedMult:1+(profile.maxSpeedMult-1)*ratio,
+      spreadMult,
+      pierce
+    };
+  }
+
   const api={
     WEAPON_CLASS_TABLE,
     WEAPON_CLASS_PROFILES,
@@ -908,7 +982,10 @@
     firstShotSpread,
     createAttackInput,
     createFireGate,
-    FIRE_PRESS_BUFFER_MS
+    FIRE_PRESS_BUFFER_MS,
+    PLAYER_CHARGE_PROFILES,
+    playerChargeProfile,
+    chargeShotParams
   };
 
   if(typeof window!=="undefined"){

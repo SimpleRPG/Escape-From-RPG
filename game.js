@@ -16349,7 +16349,7 @@ function update(dt){
     movePlayer(
       dx/Math.max(1,length)*scale,
       dy/Math.max(1,length)*scale,
-      player.speed*(Number(player.meleeSlowTimer||0)>0?(player.meleeSlowMult||1):1)*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*terrainSlowMultiplierAt(player.x,player.y)*dt
+      player.speed*(Number(player.meleeSlowTimer||0)>0?(player.meleeSlowMult||1):1)*(window.EFRCombat?.chargeMoveMult?.()??1)*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*terrainSlowMultiplierAt(player.x,player.y)*dt
     );
 
     noiseStepTimer-=dt;

@@ -13,6 +13,9 @@
     fireGate: null,
     pumpRemaining: 0,
     pumpSoundStage: 0,
+    // 段階5: チャージ状態と、クールダウン待ちの解放済み射撃。
+    charge: null,
+    chargePending: null,
     weapons: [
       ["ハンドガン",28,250,.32,12,"9mm",1.4,70,2,0],
       ["SMG",18,260,.11,30,"9mm",2.8,90,3,0],
@@ -786,11 +789,27 @@
   function attackHeld(){
     return attackInputState().held;
   }
-  // 武器切替・リロード開始で現在の押し／バースト予約を無効化する。
+  // 武器切替・リロード開始で現在の押し／バースト予約／チャージを
+  // 無効化する（被ダメージではキャンセルしない。段階5）。
   function cancelFireInput(){
     fireGate().invalidate(attackInputState());
     C.pumpRemaining=0;
     C.pumpSoundStage=0;
+    C.charge=null;
+    C.chargePending=null;
+  }
+  // 溜め中の移動倍率（game.js の移動速度計算が参照する）。
+  function chargeMoveMult(){
+    return C.charge?C.charge.profile.moveMult:1;
+  }
+  // 現在の溜め割合 0..1（HUD・収束インジケータ用）。
+  function chargeRatio(){
+    if(!C.charge)return 0;
+    return Math.min(
+      1,
+      (performance.now()-C.charge.startedAt)/
+        C.charge.profile.fullChargeMs
+    );
   }
   function addParticle(x,y,vx,vy,life=.3,size=2,kind="dust"){C.particles.push({x,y,vx,vy,life,max:life,size,kind})}
   function burst(x,y,n=8,kind="impact"){for(let i=0;i<n;i++){const a=rand(0,Math.PI*2),s=rand(25,130);addParticle(x,y,Math.cos(a)*s,Math.sin(a)*s,rand(.18,.45),rand(1.5,4),kind)}}
@@ -1268,7 +1287,9 @@
     return bestIndex;
   }
 
-  function fire(){
+  // opts.chargeParams: チャージ解放で確定した射撃（段階5）。
+  // ゲートとチャージ開始を飛ばしてそのまま撃つ内部経路。
+  function fire(opts={}){
     const a=A();if(!a||(!a.running&&!window.EFRTraining?.isActive?.()))return false;ensureAudio();
 
     const slot="weapon"+(a.activeWeaponSlot||1);
@@ -1284,9 +1305,14 @@
     // 静かに弾く（弾切れログの連打も止まる）。
     const modeInfo=window.EFRWeaponClass?.playerFireMode?.(w);
     const inputState=attackInputState();
-    if(C.pumpRemaining>0)return false;
-    if(!fireGate().begin(modeInfo,inputState,performance.now())){
-      return false;
+    const chargeParams=opts.chargeParams||null;
+    if(!chargeParams){
+      if(C.pumpRemaining>0)return false;
+      // チャージ中・解放待ち中の保持リピートは無効。
+      if(C.charge||C.chargePending)return false;
+      if(!fireGate().begin(modeInfo,inputState,performance.now())){
+        return false;
+      }
     }
 
     const maxDurability=Number(
@@ -1329,6 +1355,26 @@
       a.logMessage?.("弾切れ。リロードしてください");
       tone(90,.08,"square");
       return false;
+    }
+
+    // チャージ開始（段階5）: クールダウン中でも溜め始められる
+    // （解放がクールダウン中なら明けてから撃つ）。弾・耐久の
+    // チェックは上で済んでいるので、溜めてから撃てない事態はない。
+    if(!chargeParams&&modeInfo?.mode==="charge"){
+      const profile=
+        window.EFRWeaponClass.playerChargeProfile(w);
+      fireGate().shotFired(modeInfo,inputState);
+      C.charge={
+        profile,
+        weaponName:w.name,
+        startedAt:performance.now(),
+        releaseSeqAtStart:inputState.releaseSeq
+      };
+      tone(
+        profile.class==="bow"?300:180,
+        .08,"sine",.015
+      );
+      return true;
     }
 
     if(a.attackTimer>0)return false;
@@ -1383,8 +1429,9 @@
 
     // バースト間隔・最終発後のロックアウトはゲートが返す。
     // ポンプ式はクールダウン内にポンプ回復（音と再発射不可）を置く。
-    const intervalOverride=
-      fireGate().shotFired(modeInfo,inputState);
+    const intervalOverride=chargeParams
+      ? null
+      : fireGate().shotFired(modeInfo,inputState);
     a.attackTimer=intervalOverride ?? (w.cooldown||.3);
     if(modeInfo?.mode==="pump"){
       C.pumpRemaining=modeInfo.pumpTime||.38;
@@ -1392,14 +1439,20 @@
     }
     a.attackFlash=.12;
     // ピストル初弾は散布が最小帯に寄る（セミオートの狙い撃ち）。
-    const spreadOverride=modeInfo?.firstShotSpreadCapMult
-      ? window.EFRWeaponClass.firstShotSpread(
-          aimProfile(w),
-          currentMoveInput(a),
-          currentSpread(w),
-          modeInfo.firstShotSpreadCapMult
+    // チャージは溜め割合で散布が締まる（スナイパーはほぼ0）。
+    const spreadOverride=chargeParams
+      ? Math.max(
+          .0015,
+          currentSpread(w)*chargeParams.spreadMult
         )
-      : undefined;
+      : modeInfo?.firstShotSpreadCapMult
+        ? window.EFRWeaponClass.firstShotSpread(
+            aimProfile(w),
+            currentMoveInput(a),
+            currentSpread(w),
+            modeInfo.firstShotSpreadCapMult
+          )
+        : undefined;
     const shotAngle=randomShotAngle(w,spreadOverride);
 
     {
@@ -1435,7 +1488,9 @@
     const fullDamage=Math.round(
       Number(baseDamage||0)*
       Number(AMMO_LEVEL_DAMAGE_MULTIPLIERS[shotAmmoLevel]||1)*
-      Number(AMMO_KIND_STATS[shotAmmoKind]?.flesh||1)
+      Number(AMMO_KIND_STATS[shotAmmoKind]?.flesh||1)*
+      // チャージ威力（弓最大x1.5、スナイパー/ボルト最大x1.3）。
+      (chargeParams?.powerMult||1)
     );
     const pelletCount=Math.max(
       1,
@@ -1453,6 +1508,7 @@
     // 貫通（段階4）: クロスボウは常時、スラッグ弾は単発貫通。
     // 装備オプション貫通とは回数の大きい方を取る。
     const classPierce=
+      chargeParams?.pierce ||
       modeInfo?.pierce ||
       (weaponCls==="shotgun"&&
         (shotAmmoKind==="SLUG"||pelletCount===1)
@@ -1478,7 +1534,8 @@
         y:p.y+vy*muzzleOffset,
         vx,
         vy,
-        speed:weaponProjectileSpeed(w),
+        speed:weaponProjectileSpeed(w)*
+          (chargeParams?.speedMult||1),
         range:Math.max(0,(Number(w.range)||0)-muzzleOffset),
         traveled:0,
         damage:pelletDamage,
@@ -2505,6 +2562,36 @@
 
     updateAimStability(dt);
 
+    // チャージ解放（段階5）: 最後のソースが離れたら確定する。
+    // 最小溜め未満はキャンセル（弾を消費しない）。クールダウン中
+    // の解放は明けてから撃つ（溜め割合は解放時点で固定）。
+    if(C.charge){
+      const state=attackInputState();
+      if(!state.held&&state.releaseSeq>C.charge.releaseSeqAtStart){
+        const heldMs=Math.max(
+          0,
+          state.lastReleaseAt-C.charge.startedAt
+        );
+        const params=window.EFRWeaponClass.chargeShotParams(
+          C.charge.profile,
+          heldMs
+        );
+        C.charge=null;
+        if(!params){
+          tone(160,.05,"sine",.012);
+        }else if((a.attackTimer||0)>0){
+          C.chargePending=params;
+        }else{
+          fire({chargeParams:params});
+        }
+      }
+    }
+    if(C.chargePending&&(a.attackTimer||0)<=0){
+      const params=C.chargePending;
+      C.chargePending=null;
+      fire({chargeParams:params});
+    }
+
     // 先行入力（クールダウン中の押し）とバーストの撃ち切りは
     // 保持が終わっていてもここで進める（段階4）。
     if(
@@ -2536,6 +2623,26 @@
     const r=44;
 
     ctx.strokeStyle="rgba(255,255,255,.45)";ctx.beginPath();ctx.arc(p.x+p.facingX*48,p.y+p.facingY*48,8,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(p.x+p.facingX*35,p.y+p.facingY*35);ctx.lineTo(p.x+p.facingX*62,p.y+p.facingY*62);ctx.stroke();
+
+    // チャージ収束インジケータ（段階5）: 照準点の輪が溜め割合で
+    // 縮み、最大溜めで色が変わる。弓=緑、スナイパー/ボルト=水色。
+    if(C.charge){
+      const ratio=chargeRatio();
+      const cx=p.x+p.facingX*48;
+      const cy=p.y+p.facingY*48;
+      const ringR=26-18*ratio;
+      const full=ratio>=.999;
+      ctx.strokeStyle=full
+        ? "rgba(255,220,120,.95)"
+        : C.charge.profile.class==="bow"
+          ? "rgba(140,230,160,.85)"
+          : "rgba(140,220,255,.85)";
+      ctx.lineWidth=full?3:2;
+      ctx.beginPath();
+      ctx.arc(cx,cy,ringR,-Math.PI/2,-Math.PI/2+Math.PI*2*ratio);
+      ctx.stroke();
+      ctx.lineWidth=1;
+    }
     // Telegraph the locked aim point before an enemy projectile is fired.
     for(const e of a.enemies||[]){
       if(
@@ -2913,7 +3020,10 @@
           ? " ["+mixGroups.map(g=>g.kind+"×"+g.count).join(" ")+"]"
           : "";
         const nextKind=mixGroups.length?" 次:"+mixGroups[0].kind:"";
-        const label=loaded+"/"+magSize+"（残"+reserve+"）"+mixLabel+nextKind;
+        const chargeLabel=C.charge
+          ? " 溜め"+Math.round(chargeRatio()*100)+"%"
+          : "";
+        const label=loaded+"/"+magSize+"（残"+reserve+"）"+mixLabel+nextKind+chargeLabel;
         if(ammoValue.textContent!==label){
           ammoValue.textContent=label;
         }
@@ -3045,6 +3155,8 @@
   window.EFRCombat.attackHeld=attackHeld;
   window.EFRCombat.attackInputState=attackInputState;
   window.EFRCombat.cancelFireInput=cancelFireInput;
+  window.EFRCombat.chargeMoveMult=chargeMoveMult;
+  window.EFRCombat.chargeRatio=chargeRatio;
   window.EFRCombat.playHitSound=playHitSound;
   window.EFRCombat.reload=reload;
   window.EFRCombat.cancelReload=cancelReload;
