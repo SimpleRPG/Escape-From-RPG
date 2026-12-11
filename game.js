@@ -3600,6 +3600,45 @@ function buildJobWheelGraph(classId,def){
       if(near2)link(near2.id,id);
     }
   });
+  /* --- 配置の均等化（見た目だけ。接続・コスト・IDは不変） ---
+     子の角度はランダムウォークで決まるため、同じレベルのノードが
+     角度方向に固まったり空いたりして輪郭が歪む。生成後に、セクター×
+     レベルごとに現在の角度順を保ったまま扇形内へ等間隔で再配置し、
+     同心円の綺麗な円にする。乱数は消費しないので生成結果の他の部分
+     （効果・接続）は一切変わらない。扇形の半幅はレベルが深いほど
+     広げ、最外周で境界（±60°）の手前58°まで使う。 */
+  for(const sector of ["a","b","c"]){
+    const center=WHEEL_SECTOR_ANGLES[sector];
+    for(let lv=1;lv<=TREE_LEVELS;lv++){
+      const descs=treeDescs[sector].filter(n=>n.level===lv)
+        .sort((p,q)=>((p.angle-center+540)%360)-((q.angle-center+540)%360));
+      if(!descs.length)continue;
+      const half=Math.min(58,14+lv*2.2);
+      descs.forEach((n,i)=>{
+        const angle=descs.length===1?center
+          :center-half+(2*half)*i/(descs.length-1);
+        const p=wheelPolar(angle,radiusAtLevel(lv));
+        n.angle=angle;n.x=p.x;n.y=p.y;
+        const node=byId.get(n.id);
+        if(node){node.x=p.x;node.y=p.y;}
+      });
+    }
+  }
+  /* ウェッジ・経済・橋は境界方向へ真っ直ぐ放射させる（角度の乱数
+     ぶれを座標だけ取り除く。半径は生成時のまま）。 */
+  const straighten=(id,angle,radius)=>{
+    const node=byId.get(id);
+    if(!node)return;
+    const p=wheelPolar(angle,radius);
+    node.x=p.x;node.y=p.y;
+  };
+  [-30,210].forEach((wedge,wi)=>{
+    for(let i=0;i<10;i++)straighten("gen"+wi+"_"+i,wedge,200+i*40);
+  });
+  for(let i=0;i<ecoSpecs.length;i++)straighten("eco_"+i,90,radiusAtDepth(6+i));
+  [[-30,0],[90,1],[210,2]].forEach(([bisector,bi])=>{
+    for(const lv of [7,15])straighten("br"+bi+"_"+(lv+4),bisector,radiusAtLevel(lv));
+  });
 }
 for(const classId of Object.keys(JOB_WHEELS)){
   buildJobWheelGraph(classId,JOB_WHEELS[classId]);

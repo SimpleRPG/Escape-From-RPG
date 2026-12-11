@@ -857,6 +857,52 @@ for (const win of candidates) {
 check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.length} violations)`,
   unboundedModalWindows.length === 0, unboundedModalWindows.slice(0, 6).join(" | "));
 
+/* ---------- 7. スロットグリッドのセル実寸・均一性 ----------
+ * 2026-12-12 の戦利品画面バッググリッドズレで発覚した穴:
+ * 従来の検証は高さ方向（crush/unreachable）だけを見ており、
+ * 横方向の溢れ・見切れ、セル寸法の均一性、JS生成セル
+ * （${cells} はテンプレート除去で消える）の実寸を見ていなかった。
+ * 固定セル寸法（--efr-cell-size）×最大列数が表示領域幅を超えると、
+ * 右列・下行が見切れて「セルが不揃い」に見える。
+ * ここでは戦利品画面のバッググリッドについて、最終スタイルの
+ * 列寸法が固定か可変かを判定し、固定なら必要幅と表示幅を比べる。
+ * あわせて列と行の寸法指定が同じ形か（セルが正方形に保たれるか）
+ * を見る。 */
+{
+  const gameSrc = read("game.js");
+  const maxCols = Math.max(...[...gameSrc.matchAll(/\{cols:(\d+),caps:/g)].map(m => +m[1]));
+  const cellVar = [...read("style.css").matchAll(/--efr-cell-size:\s*(\d+)px/g)].map(m => +m[1]);
+  const cellPx = Math.min(...cellVar); // スマホ幅の値
+  // 戦利品画面の表示幅（S25 360px）: 窓inset・装備帯・詳細パネルを引く
+  const vw = 360;
+  const stripEl = all.find(e => e.classes.includes("raidInspectGrid"));
+  const stripCols = stripEl ? (styleOf(stripEl, vw)["grid-template-columns"] || "") : "";
+  const stripPx = parseFloat((stripCols.match(/^(\d+(?:\.\d+)?)px/) || [])[1]) || 0;
+  const detailEl = all.find(e => e.classes.includes("raidInspectDetail"));
+  const detailFlex = detailEl ? (styleOf(detailEl, vw)["flex"] || "") : "";
+  const detailPx = parseFloat((detailFlex.match(/(\d+(?:\.\d+)?)px\s*$/) || [])[1]) || 0;
+  const areaW = vw - 10 - stripPx - detailPx - 24; // inset・gap・padding分
+  // バッググリッド要素を合成して最終スタイルを取る
+  const areaEl = all.find(e => e.id === "inventoryContents");
+  const gridEl = { tag: "div", id: "", classes: ["efrSlotGrid", "efrBagGrid"],
+    children: [], parent: areaEl || null, text: "", hiddenAttr: false, source: "synthetic" };
+  const gst = styleOf(gridEl, vw);
+  const colTpl = gst["grid-template-columns"] || "";
+  const rowTpl = gst["grid-template-rows"] || "";
+  const fixedCell = /var\(--efr-cell-size\)|\d+px/.test(colTpl) && !/minmax\(0,\s*1fr\)/.test(colTpl);
+  const needW = maxCols * cellPx;
+  const fits = !fixedCell || needW <= areaW;
+  check(`slot grid cells fit display area (bag grid: ${fixedCell ? `fixed ${cellPx}px x max ${maxCols} cols = ${needW}px vs area ~${areaW}px at ${vw}px viewport` : "fluid columns capped by max-width"})`,
+    fits,
+    fixedCell ? `grid overflows by ${needW - areaW}px; right columns clipped (colTpl=${colTpl})` : "");
+  const colKind = /minmax\(0,\s*1fr\)/.test(colTpl) ? "fluid" : "fixed";
+  const rowKind = /minmax\(0,\s*1fr\)/.test(rowTpl) ? "fluid" : "fixed";
+  const square = colKind === rowKind && (colKind === "fixed" || /var\(--efr-grid-cols\)\s*\/\s*var\(--efr-grid-rows\)/.test(gst["aspect-ratio"] || ""));
+  check(`slot grid cells stay square/uniform (cols=${colKind}, rows=${rowKind}, aspect-ratio=${gst["aspect-ratio"] || "none"})`,
+    square,
+    "column and row sizing differ or fluid grid lacks aspect-ratio; cells become rectangles");
+}
+
 console.log(`(skipped unsupported selectors: ${skippedSelectors})`);
 console.log(`\nlayout_smoke: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

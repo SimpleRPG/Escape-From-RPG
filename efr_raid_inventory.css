@@ -1389,17 +1389,24 @@ button:active{
   --raid-loot-cell-size:var(--efr-cell-size);
 }
 
+/* 2026-12-12: バッググリッドだけエリア幅駆動に戻す。
+   装備帯92px＋詳細パネル118pxを引いた表示幅（スマホで約124px）に
+   固定セル26px×最大8列=208pxが収まらず、右列・下行が見切れて
+   セル不揃いに見えていた。列は minmax(0,1fr) でエリアに収め、
+   max-width で統一寸法（--efr-cell-size）を上限にし、
+   aspect-ratio でセルを正方形・均一に保つ。収まる幅では従来どおり
+   統一寸法ちょうどになる。 */
 #inventoryPanel.efrRaidInventoryModal
 .raidInventoryGridArea .efrSlotGrid{
   grid-template-columns:
-    repeat(var(--efr-grid-cols),var(--efr-cell-size));
+    repeat(var(--efr-grid-cols),minmax(0,1fr));
   grid-template-rows:
-    repeat(var(--efr-grid-rows),var(--efr-cell-size));
-  grid-auto-rows:var(--efr-cell-size);
-  width:max-content;
-  max-width:100%;
+    repeat(var(--efr-grid-rows),minmax(0,1fr));
+  grid-auto-rows:minmax(0,1fr);
+  width:100%;
+  max-width:calc(var(--efr-grid-cols) * var(--efr-cell-size));
   margin:0 auto;
-  aspect-ratio:auto;
+  aspect-ratio:var(--efr-grid-cols) / var(--efr-grid-rows);
 }
 
 /* INSPECT SECTION COLLAPSE 2026-12-07:
