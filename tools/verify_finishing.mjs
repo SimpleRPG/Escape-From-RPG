@@ -11,6 +11,10 @@
  *  5. 近接・防具の最終名に接頭辞（語彙バンク）が残っていないこと（銃器は対象外）
  *  6. 全装備名に『銘』・「・銘」が残っていないこと（v3: 銘の全面撤去）。
  *     銘の語彙は tools/gen_rename_map.mjs の MEI_* バンクから読み取る。
+ *  7. レイアウト構造（tools/layout_smoke.mjs）: セクションが押しつぶされて
+ *     隠れる型・ゼロ高さ・見出し付き非表示・プリセット折りたたみ。
+ *     2026-12-11、出撃準備で現在の装備がプリセットに潰されて隠れたバグを
+ *     1〜6が一切検出できなかったため追加（CSS/DOMを見ていなかった）。
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -135,6 +139,15 @@ for (const m of genSrc.matchAll(/const MEI_\w+ = \[([^\]]*)\]/g)) {
 const meiLeft = allEquipment.filter(n =>
   [...MEI_BANK].some(mei => n.includes("『" + mei + "』") || n.includes("・" + mei)));
 check(`no mei remains in equipment names (bank: ${MEI_BANK.size} words)`, MEI_BANK.size > 0 && meiLeft.length === 0, meiLeft.slice(0, 5).join(","));
+
+// 7. レイアウト構造検証
+try {
+  const out = execFileSync("node", [join(ROOT, "tools/layout_smoke.mjs")], { encoding: "utf8" });
+  const m = out.match(/layout_smoke: (\d+) passed, (\d+) failed/);
+  check(`layout structure (${m ? m[1] : "?"} checks)`, !!m && m[2] === "0");
+} catch (e) {
+  check("layout structure", false, String(e.stdout || e.message).split("\n").filter(l => l.startsWith("FAIL")).join(" | "));
+}
 
 console.log(`\nverify_finishing: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
