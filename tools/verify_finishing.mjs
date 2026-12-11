@@ -149,5 +149,32 @@ try {
   check("layout structure", false, String(e.stdout || e.message).split("\n").filter(l => l.startsWith("FAIL")).join(" | "));
 }
 
+// 8. 全レシピ素材が定義済みか（実行時の Undefined recipe material を事前に捕捉）
+// 既知集合は実行時 KNOWN_RECIPE_INGREDIENTS と同じ構成:
+// catalog.materials + intermediateMaterials + 収穫物名 + EXTERNAL（飲料水）。
+// 2026-12-11、釣り魚種9種が materials 未登録で拠点描画が落ちたため追加。
+{
+  const block = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b, s.indexOf(a)));
+  const quoted = (s) => [...s.matchAll(/"([^"]+)"/g)].map(m => m[1]);
+  const known = new Set([
+    ...quoted(block(expansion, "materials: [", "materialRarities:")),
+    ...quoted(block(expansion, "intermediateMaterials: Object.freeze([", "materialLootPool")),
+    ...[...garden.matchAll(/(?:harvestName|fruitName):"([^"]+)"/g)].map(m => m[1]),
+    ...[...garden.matchAll(/make(?:Cash)?Crop\("([^"]+)"/g)].map(m => m[1]),
+    ...quoted(block(integration, "EXTERNAL_RECIPE_INGREDIENTS=Object.freeze([", "]);")),
+  ]);
+  const undef = new Map();
+  let recipeCount = 0;
+  for (const m of integration.matchAll(/\{name:"([^"]+)",facility:"[a-z]+",level:\d+,(?:researchable:(?:true|false),)?cost:(\{[^{}]*\})/g)) {
+    recipeCount++;
+    for (const k of m[2].matchAll(/"([^"]+)"\s*:/g)) {
+      if (!known.has(k[1])) undef.set(k[1], m[1]);
+    }
+  }
+  check(`all recipe materials defined (${recipeCount} recipes, ${known.size} known)`,
+    recipeCount > 0 && undef.size === 0,
+    [...undef.entries()].map(([k, v]) => `${v} -> ${k}`).slice(0, 8).join(", "));
+}
+
 console.log(`\nverify_finishing: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
