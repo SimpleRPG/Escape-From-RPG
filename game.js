@@ -564,6 +564,10 @@ function resolveEnemyDamage(target,damage,opts){
     target.alertTimer=ALERT_DURATION;
     target.alertRole="investigate";
     target.alertSource=target;
+    target.searchPhase="approach";
+    target.searchPoints=null;
+    target.searchIndex=0;
+    target.searchScanElapsed=0;
     target.lastSeenX=player.x;
     target.lastSeenY=player.y;
   }
@@ -3998,6 +4002,17 @@ function angleDifference(a,b){
 }
 
 function hasLineOfSight(from,to){
+  // 遮蔽判定の実体は efr_stealth.js の segmentBlocked（検証対象）。
+  // 壁・建物・木・障害物・フェンス・バリケードが視線を切る。
+  const stealth=window.EFRStealth;
+  if(stealth?.segmentBlocked){
+    return !stealth.segmentBlocked(
+      from,
+      to,
+      point=>blocked({x:point.x,y:point.y,r:0})
+    );
+  }
+
   const dx=to.x-from.x;
   const dy=to.y-from.y;
   const distance=Math.hypot(dx,dy);
@@ -15135,6 +15150,20 @@ function receiveEnemyAlert(enemy,source,x,y,confidence,role){
 
   if(confidence<current*.75)return;
 
+  // 警戒地点が大きく動いたら探索をやり直す（同じ地点への
+  // 繰り返しの音で探索が無限にリセットされないよう距離で判定）。
+  const alertMoved=
+    !enemy.alerted ||
+    enemy.alertX===null ||
+    enemy.alertY===null ||
+    Math.hypot(x-enemy.alertX,y-enemy.alertY)>48;
+  if(alertMoved){
+    enemy.searchPhase="approach";
+    enemy.searchPoints=null;
+    enemy.searchIndex=0;
+    enemy.searchScanElapsed=0;
+  }
+
   enemy.alerted=true;
   enemy.alertX=x;
   enemy.alertY=y;
@@ -15293,24 +15322,134 @@ function updateAlertedEnemy(enemy,dt,speed){
     enemy.alertRole=null;
     enemy.alertSource=null;
     enemy.searchTimer=0;
+    enemy.searchPhase=null;
+    enemy.searchPoints=null;
+    enemy.searchIndex=0;
+    enemy.searchScanElapsed=0;
     return false;
   }
 
+  const stealth=window.EFRStealth;
+
+  // リロード中は遮蔽裏に留まる（最後の位置へ突っ込まない）。
+  // 警戒地点の方向を見回しながらリロードを終える。
+  if(
+    Number(enemy.reloadTimer||0)>0 &&
+    enemy.weaponProfile?.category==="ranged"
+  ){
+    const baseAngle=Math.atan2(
+      enemy.alertY-enemy.y,
+      enemy.alertX-enemy.x
+    );
+    enemy.searchScanElapsed=
+      (Number(enemy.searchScanElapsed)||0)+dt;
+    const angle=stealth
+      ? stealth.scanFacingAngle(
+          baseAngle,
+          enemy.searchScanElapsed,
+          stealth.GUARD_SCAN_ARC,
+          stealth.GUARD_SCAN_PERIOD_SECONDS
+        )
+      : baseAngle;
+    enemy.facingX=Math.cos(angle);
+    enemy.facingY=Math.sin(angle);
+    return true;
+  }
+
   if(enemy.alertRole==="guard"){
+    // 警戒地点を見回す。視線が振れるので、背後を横切る
+    // タイミングが生まれる（固定で睨み続けない）。
     const dx=enemy.alertX-enemy.x;
     const dy=enemy.alertY-enemy.y;
-    const distance=Math.hypot(dx,dy)||1;
-
-    enemy.facingX=dx/distance;
-    enemy.facingY=dy/distance;
-
+    const distance=Math.hypot(dx,dy);
+    const baseAngle=distance>4
+      ? Math.atan2(dy,dx)
+      : (Number.isFinite(enemy.searchBaseAngle)
+          ? enemy.searchBaseAngle
+          : Math.atan2(enemy.facingY,enemy.facingX));
+    enemy.searchScanElapsed=
+      (Number(enemy.searchScanElapsed)||0)+dt;
+    const angle=stealth
+      ? stealth.scanFacingAngle(
+          baseAngle,
+          enemy.searchScanElapsed,
+          stealth.GUARD_SCAN_ARC,
+          stealth.GUARD_SCAN_PERIOD_SECONDS
+        )
+      : baseAngle;
+    enemy.facingX=Math.cos(angle);
+    enemy.facingY=Math.sin(angle);
     return true;
   }
 
   const dx=enemy.alertX-enemy.x;
   const dy=enemy.alertY-enemy.y;
   const distance=Math.hypot(dx,dy)||1;
+  const phase=enemy.searchPhase||"approach";
 
+  if(phase==="search" && Array.isArray(enemy.searchPoints)){
+    const point=enemy.searchPoints[enemy.searchIndex||0];
+    if(!point){
+      enemy.searchPhase="guard";
+      enemy.alertRole="guard";
+      enemy.searchBaseAngle=
+        Math.atan2(enemy.facingY,enemy.facingX);
+      enemy.searchScanElapsed=0;
+      return true;
+    }
+    const pointDistance=Math.hypot(
+      point.x-enemy.x,
+      point.y-enemy.y
+    );
+    if(pointDistance>14){
+      moveEnemyToward(
+        enemy,
+        point.x,
+        point.y,
+        speed*1.05,
+        dt,
+        "search"
+      );
+    }else{
+      // 角に着いたら外側を見回す。
+      enemy.searchScanElapsed=
+        (Number(enemy.searchScanElapsed)||0)+dt;
+      enemy.searchTimer=Math.max(
+        0,
+        (stealth?.SEARCH_SCAN_SECONDS||1.2)-
+          enemy.searchScanElapsed
+      );
+      const baseAngle=Math.atan2(
+        point.y-enemy.alertY,
+        point.x-enemy.alertX
+      );
+      const angle=stealth
+        ? stealth.scanFacingAngle(
+            baseAngle,
+            enemy.searchScanElapsed,
+            stealth.SEARCH_SCAN_ARC,
+            stealth.SEARCH_SCAN_SECONDS*2
+          )
+        : baseAngle;
+      enemy.facingX=Math.cos(angle);
+      enemy.facingY=Math.sin(angle);
+      if(
+        enemy.searchScanElapsed>=
+          (stealth?.SEARCH_SCAN_SECONDS||1.2)
+      ){
+        enemy.searchIndex=(enemy.searchIndex||0)+1;
+        enemy.searchScanElapsed=0;
+        if(enemy.searchIndex>=enemy.searchPoints.length){
+          enemy.searchPhase="guard";
+          enemy.alertRole="guard";
+          enemy.searchBaseAngle=angle;
+        }
+      }
+    }
+    return true;
+  }
+
+  // approach: 最後に見た／聞いた位置へ向かう。
   if(distance>18){
     moveEnemyToward(
       enemy,
@@ -15320,14 +15459,31 @@ function updateAlertedEnemy(enemy,dt,speed){
       dt
     );
   }else{
-    enemy.searchTimer=Math.max(
-      0,
-      enemy.searchTimer-dt
-    );
-
-    if(enemy.searchTimer<=0){
-      enemy.searchTimer=2.5;
+    // 着いたら左右の角を覗く探索へ。覗く場所が無ければ警戒へ。
+    // 既に地点の上にいる場合は今の向きを接近方向とみなす。
+    const approachAngle=distance>4
+      ? Math.atan2(dy,dx)
+      : Math.atan2(enemy.facingY,enemy.facingX);
+    const points=stealth
+      ? stealth.searchPointsAround(
+          enemy.alertX,
+          enemy.alertY,
+          approachAngle,
+          point=>blocked({x:point.x,y:point.y,r:enemy.r})
+        )
+      : [];
+    if(points.length){
+      enemy.searchPhase="search";
+      enemy.searchPoints=points;
+      enemy.searchIndex=0;
+      enemy.searchScanElapsed=0;
+      enemy.searchTimer=stealth.SEARCH_SCAN_SECONDS;
+    }else{
+      enemy.searchPhase="guard";
       enemy.alertRole="guard";
+      enemy.searchBaseAngle=approachAngle;
+      enemy.searchScanElapsed=0;
+      enemy.searchTimer=2.5;
     }
   }
 
@@ -15726,14 +15882,26 @@ function updateEnemyStrafe(enemy,dt,speed,desiredRange,d,dx,dy){
     const sign=Math.random()<.5?-1:1;
     // 横方向＋（近すぎる場合のみ）少し後ろへ。
     const back=!enemy.noRetreat&&d<desiredRange*.62?.45:0;
-    let picked=null;
+    // 候補は左右×2距離。リロード中はプレイヤーへの視線が
+    // 切れる位置（遮蔽の陰）を優先し、遮蔽裏でリロードする。
+    const candidates=[];
     for(const s of [sign,-sign]){
-      const tx=enemy.x+(-dy/d)*s*strafeDistance-(dx/d)*strafeDistance*back;
-      const ty=enemy.y+(dx/d)*s*strafeDistance-(dy/d)*strafeDistance*back;
-      if(blocked({x:tx,y:ty,r:enemy.r}))continue;
-      picked={x:tx,y:ty};
-      break;
+      for(const distScale of [1,1.7]){
+        const dist=strafeDistance*distScale;
+        const tx=enemy.x+(-dy/d)*s*dist-(dx/d)*dist*back;
+        const ty=enemy.y+(dx/d)*s*dist-(dy/d)*dist*back;
+        if(blocked({x:tx,y:ty,r:enemy.r}))continue;
+        candidates.push({
+          x:tx,
+          y:ty,
+          cover:!hasLineOfSight({x:tx,y:ty},player)
+        });
+      }
     }
+    const preferCover=Number(enemy.reloadTimer||0)>0;
+    const picked=window.EFRStealth
+      ? window.EFRStealth.pickCoverStrafe(candidates,preferCover)
+      : (candidates[0]||null);
     enemy.strafePending=false;
     if(!picked){
       enemy.strafeCooldownTimer=1;
@@ -16514,10 +16682,19 @@ function update(dt){
     noiseStepTimer-=dt;
 
     if(noiseStepTimer<=0){
+      // 移動音はスティックの倒し量に連動する。軽く倒して
+      // ゆっくり歩けば静かに近づける（全開では従来どおり70）。
+      const armorNoiseMult=
+        window.EFREquipmentOptions?.armorNoiseMult?.()??1;
       emitNoise(
         player.x,
         player.y,
-        70*(window.EFREquipmentOptions?.armorNoiseMult?.()??1),
+        window.EFRStealth
+          ? window.EFRStealth.movementNoiseRadius(
+              scale,
+              armorNoiseMult
+            )
+          : 70*armorNoiseMult,
         "movement"
       );
       noiseStepTimer=.55;
@@ -16602,10 +16779,20 @@ function update(dt){
         );
       }
     }else{
-      enemy.detection=Math.max(
-        0,
-        (enemy.detection||0)-.4*dt
-      );
+      // 視線が切れれば検知は下がるが、警戒中は確信度に応じた
+      // 床までしか下がらない。遮蔽に一瞬隠れても完全には
+      // 忘れず、再び顔を出すとすぐ気づかれる。
+      const stealth=window.EFRStealth;
+      enemy.detection=stealth
+        ? stealth.decayDetection(
+            enemy.detection||0,
+            dt,
+            stealth.detectionFloor(
+              enemy.alerted,
+              enemy.alertConfidence
+            )
+          )
+        : Math.max(0,(enemy.detection||0)-.4*dt);
     }
 
     const spottedPlayer=
@@ -16624,6 +16811,11 @@ function update(dt){
       enemy.alertTimer=ALERT_DURATION;
       enemy.alertRole="investigate";
       enemy.alertSource=enemy;
+      // 見失ったら最後の位置への接近から探索をやり直す。
+      enemy.searchPhase="approach";
+      enemy.searchPoints=null;
+      enemy.searchIndex=0;
+      enemy.searchScanElapsed=0;
 
       enemy.alertShareTimer=Math.max(
         0,

@@ -87,6 +87,14 @@ const durabilityItemForState = state => ({
   durability: { normal: 100, warn: 40, danger: 10, broken: 0 }[state]
 });
 
+// 遮蔽・位置取りの仕様表（警戒探索フェーズ）も列挙対象にする。
+// 新しいフェーズを足して game.js 側の処理や意味チェックを
+// 決め忘れると、生成チェックがFAILになる。
+const stealthSandbox = { window: {}, module: { exports: {} }, console };
+vm.createContext(stealthSandbox);
+vm.runInContext(read("efr_stealth.js"), stealthSandbox);
+const STEALTH = stealthSandbox.module.exports;
+
 const table = WC.WEAPON_CLASS_TABLE;
 const weaponNames = Object.keys(table);
 const classNames = Object.keys(WC.WEAPON_CLASS_PROFILES);
@@ -396,6 +404,17 @@ const axes = [
             : warnings.length === 1 ||
               `${s} durability must show exactly one warning icon`;
         } },
+      { name: "semanticVerification", check: hasSemanticCheck },
+    ],
+  },
+  {
+    name: "stealthPhase",
+    keys: [...STEALTH.ALERT_SEARCH_PHASES],
+    facets: [
+      { name: "handledInGame",
+        check: p => game.includes(`searchPhase="${p}"`) ||
+          game.includes(`phase==="${p}"`) ||
+          `alert search phase "${p}" is declared but game.js never enters/handles it` },
       { name: "semanticVerification", check: hasSemanticCheck },
     ],
   },
