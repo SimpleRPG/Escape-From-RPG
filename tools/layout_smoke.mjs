@@ -1026,6 +1026,99 @@ check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.len
     "gamepad fade wiring missing");
 }
 
+/* ---------- 9. ルート／バッググリッド右端の半端列 ----------
+ * 2026-12-12 きりあ指摘: 空グリッド右端に細い列が微妙に出る。
+ * 原因は lootContents の padding がグリッド自身に残り、背景格子が
+ * padding 帯へ繰り返されていたことと、グループグリッドが
+ * max-width:100% で親幅に潰され固定トラックがはみ出すこと。
+ * 外形は列数×セル寸法＋border ちょうど、padding は0、背景格子は
+ * content-box 内だけに描く。代表ビューポートのセル寸法で実寸も
+ * 計算し、右端の余りが0であることを見る。 */
+{
+  const lootEl = all.find(e => e.id === "lootContents");
+  const groupGridEl = { tag: "div", id: "", classes: ["efrLootGroupGrid", "efrLootGrid"],
+    children: [], parent: lootEl || null, text: "", hiddenAttr: false, source: "synthetic" };
+  const bagHostEl = { tag: "div", id: "", classes: ["efrLootGroupGrid", "efrLootBagGridHost"],
+    children: [], parent: lootEl || null, text: "", hiddenAttr: false, source: "synthetic" };
+  const enemyBagGridEl = { tag: "div", id: "", classes: ["efrSlotGrid", "efrBagGrid"],
+    children: [], parent: bagHostEl, text: "", hiddenAttr: false, source: "synthetic" };
+  const norm = (v) => String(v || "").replace(/\s+/g, "");
+  const exactWidth = "calc(var(--raid-loot-cell-size)*6+2px)";
+  const styleCss = read("style.css");
+  const cellAt = (vw) => {
+    const base = parseFloat((styleCss.match(/--efr-cell-size:\s*([0-9.]+)px/) || [])[1]);
+    const steps = [...styleCss.matchAll(
+      /@media\(min-width:(\d+)px\)\{\s*:root\{\s*--efr-cell-size:\s*([0-9.]+)px/g)]
+      .map(m => [+m[1], +m[2]]).sort((a, b) => a[0] - b[0]);
+    return steps.reduce((cell, [min, px]) => vw >= min ? px : cell, base);
+  };
+  const failures = [];
+  for (const vw of [320, 360, 384, 412, 480, 700, 768, 1024, 1280]) {
+    const cell = cellAt(vw);
+    const borderBox = cell * 6 + 2;
+    const content = borderBox - 2; // padding 0 + border 1px×2
+    if (!cell || content % cell !== 0)
+      failures.push(`${vw}px: cell=${cell} content=${content} remainder=${content % cell}`);
+    for (const [name, el, minRows] of [
+      ["loot", lootEl, 2],
+      ["loot-group", groupGridEl, 1],
+    ]) {
+      const st = styleOf(el, vw);
+      // 実DOMの lootContents は efrLootGrid クラスがJSで付くため、
+      // 合成側と同じ条件で評価できるよう一時的に付ける。
+      if (name === "loot" && !el.classes.includes("efrLootGrid")) {
+        el.classes.push("efrLootGrid");
+        delete el._style; el._simStyles?.clear();
+      }
+      const s = styleOf(el, vw);
+      if (norm(s.padding) !== "0" && norm(s.padding) !== "0px")
+        failures.push(`${name} ${vw}px: padding=${s.padding}`);
+      if (norm(s.width) !== exactWidth || norm(s["min-width"]) !== exactWidth)
+        failures.push(`${name} ${vw}px: width=${s.width} min-width=${s["min-width"]}`);
+      if (s["max-width"] !== "none")
+        failures.push(`${name} ${vw}px: max-width=${s["max-width"]} can cap grid inside parent`);
+      const expectedMinHeight = minRows === 1
+        ? "calc(var(--raid-loot-cell-size)+2px)"
+        : `calc(var(--raid-loot-cell-size)*${minRows}+2px)`;
+      if (norm(s["min-height"]) !== expectedMinHeight)
+        failures.push(`${name} ${vw}px: min-height=${s["min-height"]}`);
+      if (norm(s["background-clip"]) !== "content-box,content-box,border-box")
+        failures.push(`${name} ${vw}px: background-clip=${s["background-clip"]}`);
+      if (name === "loot" && el.classes.includes("efrLootGrid")) {
+        el.classes = el.classes.filter(c => c !== "efrLootGrid");
+        delete el._style; el._simStyles?.clear();
+      }
+      void st;
+    }
+  }
+  check("loot grid edge: width is exactly 6 cells + border, no partial right column " +
+    "(320/360/384/412/480/700/768/1024/1280px viewports)",
+    failures.length === 0, failures.slice(0, 6).join(" | "));
+
+  const bagAreaEl = all.find(e => e.id === "inventoryContents");
+  const bagGridEl = { tag: "div", id: "", classes: ["efrSlotGrid", "efrBagGrid"],
+    children: [], parent: bagAreaEl || null, text: "", hiddenAttr: false, source: "synthetic" };
+  const bagStyle = styleOf(bagGridEl, 360);
+  check("bag grid edge: fluid columns fill the area exactly (no fixed-track remainder)",
+    bagStyle.width === "100%" &&
+    norm(bagStyle["grid-template-columns"]) ===
+      "repeat(var(--efr-grid-cols),minmax(0,1fr))" &&
+    norm(bagStyle["max-width"]) === "calc(var(--efr-grid-cols)*var(--efr-cell-size))" &&
+    norm(bagStyle["aspect-ratio"]) === "var(--efr-grid-cols)/var(--efr-grid-rows)",
+    `width=${bagStyle.width} cols=${bagStyle["grid-template-columns"]} ` +
+    `max-width=${bagStyle["max-width"]} aspect=${bagStyle["aspect-ratio"]}`);
+  check("enemy bag grid edge: host scrolls instead of capping the grid into a partial column",
+    styleOf(bagHostEl, 360)["overflow-x"] === "auto" &&
+    styleOf(enemyBagGridEl, 360)["max-width"] === "none",
+    `host overflow-x=${styleOf(bagHostEl, 360)["overflow-x"]} ` +
+    `grid max-width=${styleOf(enemyBagGridEl, 360)["max-width"]}`);
+  const version = (read("index.html").match(
+    /efr_raid_inventory\.css\?v=(\d{8})-(\d+)/) || []);
+  check("loot grid edge: raid inventory CSS cache version bumped for the fix",
+    version[1] > "20261212" || (version[1] === "20261212" && +version[2] >= 2),
+    version[0] || "no version");
+}
+
 console.log(`(skipped unsupported selectors: ${skippedSelectors})`);
 console.log(`\nlayout_smoke: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

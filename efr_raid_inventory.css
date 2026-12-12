@@ -2775,3 +2775,38 @@ button:active{
 .efrLootGroupGrid.efrLootGrid{
   background-origin:content-box;
 }
+
+/* GRID EDGE 2026-12-12:
+   ルートグリッドの外形は「6列×セル寸法＋左右border」ちょうどにする。
+   以前は lootContents の padding 5px がグリッド自身にも残り、
+   背景格子が右・下の padding 帯へ繰り返されて、最後の列／行の
+   外側に半端な細い列／行が見えていた。グループ表示側も
+   max-width:100% で親幅に潰されると、固定トラックがはみ出して
+   同じ半端列が出るため、幅は内容ちょうどに固定し、狭い親では
+   親側スクロールで吸収する。敵バッグのスロットグリッドも同じ。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidContainerGridArea.efrLootGrid{
+  padding:0;
+  width:calc(var(--raid-loot-cell-size) * 6 + 2px);
+  min-width:calc(var(--raid-loot-cell-size) * 6 + 2px);
+  max-width:none;
+  min-height:calc(var(--raid-loot-cell-size) * 2 + 2px);
+  background-clip:content-box,content-box,border-box;
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrLootGroupGrid.efrLootGrid{
+  padding:0;
+  width:calc(var(--raid-loot-cell-size) * 6 + 2px);
+  min-width:calc(var(--raid-loot-cell-size) * 6 + 2px);
+  max-width:none;
+  min-height:calc(var(--raid-loot-cell-size) + 2px);
+  background-clip:content-box,content-box,border-box;
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrLootBagGridHost{
+  overflow-x:auto;
+}
+#inventoryPanel.efrRaidInventoryModal
+.efrLootBagGridHost .efrSlotGrid{
+  max-width:none;
+}
