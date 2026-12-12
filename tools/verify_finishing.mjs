@@ -16,6 +16,13 @@
  *     幅×フォント拡大×文字幅の決定的シミュレーション（描画なし）。
  *     2026-12-11、出撃準備で現在の装備がプリセットに潰されて隠れたバグを
  *     1〜6が一切検出できなかったため追加（CSS/DOMを見ていなかった）。
+ *  8. 全レシピ素材が定義済みか。
+ *  9. 仕様カバレッジ（tools/spec_coverage_smoke.mjs）: 仕様表の列挙
+ *     （武器・クラス・family・モーション・パターン）から検証項目を
+ *     スクリプトが自動生成し、判定・モーション・必殺技・意味チェックの
+ *     対応が欠けていたらFAIL。2026-12-12、武器モーションが3種類に
+ *     潰れていたのにチェック項目自体が無くて見逃したため追加。
+ *     チェックを人が足すのではなく、仕様が増えればチェックも増える。
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -175,6 +182,15 @@ try {
   check(`all recipe materials defined (${recipeCount} recipes, ${known.size} known)`,
     recipeCount > 0 && undef.size === 0,
     [...undef.entries()].map(([k, v]) => `${v} -> ${k}`).slice(0, 8).join(", "));
+}
+
+// 9. 仕様カバレッジ（チェック項目の自動生成）
+try {
+  const out = execFileSync("node", [join(ROOT, "tools/spec_coverage_smoke.mjs")], { encoding: "utf8" });
+  const m = out.match(/\((\d+) checks generated from spec\)/);
+  check(`spec coverage (${m ? m[1] : "?"} generated checks)`, !!m);
+} catch (e) {
+  check("spec coverage", false, String(e.stdout || e.message).split("\n").filter(l => l.startsWith("FAIL")).join(" | "));
 }
 
 console.log(`\nverify_finishing: ${pass} passed, ${fail} failed`);
