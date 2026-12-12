@@ -517,6 +517,27 @@
     if(bagCount){
       bagCount.textContent=
         `${used}/${capacity}`;
+
+      const breakdown=
+        g?.backpackCapacityBreakdown?.(
+          g.save?.equipment?.backpack || null
+        );
+
+      if(breakdown){
+        const label=
+          `容量内訳: 基礎${breakdown.base}`+
+          ` + バッグ${breakdown.backpack}`+
+          (breakdown.bonus>0
+            ? ` + ボーナス${breakdown.bonus}`
+            : "")+
+          (breakdown.shapeAdjustment!==0
+            ? ` + 形状${breakdown.shapeAdjustment}`
+            : "")+
+          ` = ${breakdown.total}`;
+
+        bagCount.title=label;
+        bagCount.setAttribute("aria-label",label);
+      }
     }
   }
 

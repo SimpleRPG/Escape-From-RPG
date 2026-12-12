@@ -5092,7 +5092,10 @@ function equippedBackpack(){
   return backpack;
 }
 
-function backpackCapacityForItem(item){
+/* 携行容量の内訳。バッグ表示の「容量20」とバッグ画面の総容量
+ * （例: 29）が食い違って見えるのは、ポケット基礎9マスにバッグ容量を
+ * 足すため。表示と計算で同じ内訳を使うよう、ここを正本にする。 */
+function backpackCapacityParts(item){
   const backpack=item
     ? cloneItem(item)
     : {
@@ -5108,26 +5111,62 @@ function backpackCapacityForItem(item){
   ensureBackpackProgression(backpack);
   applyBackpackProgression(backpack);
 
-  const skillBonus=Math.max(
-    0,
-    Number(save.player?.skills?.exploration||0)
-  );
   const classState={};
   window.EFRMagic?.applyClassPlayerBonuses?.(classState,save);
-  const classCapacityBonus=Math.max(
-    0,
-    Number(classState.classBonus?.backpackCapacityBonus||0)
-  );
+
+  return {
+    base:9,
+    backpack:Math.max(0,Number(backpack.capacity||0)),
+    skillBonus:Math.max(
+      0,
+      Number(save.player?.skills?.exploration||0)
+    ),
+    classBonus:Math.max(
+      0,
+      Number(classState.classBonus?.backpackCapacityBonus||0)
+    ),
+    wheelBonus:Math.max(
+      0,
+      Number(jobWheelEffects().backpackCapacityBonus||0)
+    ),
+    petBonus:Math.max(0,Number(player.petCarryBonus||0)),
+    armorBonus:currentBagBonusCells()
+  };
+}
+
+function backpackCapacityForItem(item){
+  const parts=backpackCapacityParts(item);
 
   return Math.max(
-    9,
-    9+
-    Number(backpack.capacity||0)+
-    skillBonus+
-    classCapacityBonus+
-    (jobWheelEffects().backpackCapacityBonus||0)+
-    Math.max(0,Number(player.petCarryBonus||0))
+    parts.base,
+    parts.base+
+    parts.backpack+
+    parts.skillBonus+
+    parts.classBonus+
+    parts.wheelBonus+
+    parts.petBonus
   );
+}
+
+function backpackCapacityBreakdown(item){
+  const parts=backpackCapacityParts(item);
+  const bonus=
+    parts.skillBonus+
+    parts.classBonus+
+    parts.wheelBonus+
+    parts.petBonus+
+    parts.armorBonus;
+  const target=backpackCapacityForItem(item)+parts.armorBonus;
+  const total=backpackCarryShape(item).count;
+
+  return {
+    ...parts,
+    bonus,
+    target,
+    // 形状の区画ルールで目標より増えた分（通常は0）。
+    shapeAdjustment:total-target,
+    total
+  };
 }
 
 function refreshBackpackCapacity(){
@@ -11148,9 +11187,17 @@ function itemStripStatParts(item){
   }
 
   if(item.kind==="backpack"){
+    const breakdown=backpackCapacityBreakdown(item);
     parts.push(
-      "容量 "+
-      Number(item.capacity ?? item.baseCapacity ?? 0)
+      "容量 "+breakdown.backpack+
+      "・携行"+breakdown.total+
+      "（基礎"+breakdown.base+
+      "+バッグ"+breakdown.backpack+
+      (breakdown.bonus>0 ? "+ボーナス"+breakdown.bonus : "")+
+      (breakdown.shapeAdjustment!==0
+        ? "+形状"+breakdown.shapeAdjustment
+        : "")+
+      "）"
     );
   }
 
@@ -11796,6 +11843,13 @@ function itemDragTargetAt(clientX,clientY,source){
     if(source.surface==="loot"){
       return {
         type:"bagCollect",
+        cell:
+          cellEl
+            ? {
+                x:Number(cellEl.dataset.gridCellX),
+                y:Number(cellEl.dataset.gridCellY)
+              }
+            : null,
         element:cellEl || bagArea
       };
     }
@@ -15060,6 +15114,7 @@ window.EFRGame={
   backpackCanFit,
   refreshBackpackCapacity,
   backpackCapacityForItem,
+  backpackCapacityBreakdown,
   backpackGridColumnsForItem:(item,items)=>carryGridColumnsFor(item || null,items),
   backpackGridMasks:BACKPACK_GRID_MASKS,
   backpackMaskShape,
