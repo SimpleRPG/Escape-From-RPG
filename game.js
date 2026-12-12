@@ -5897,8 +5897,11 @@ function swapBagWithLootSource(bagItem){
  * ルート1件の回収。従来はルート行のクリックハンドラ内にあった処理を
  * 関数化したもの（情報バーの「回収」とドラッグの落下処理が共用する）。
  * バッグに入らない時は理由をログに出して false を返す。
+ * cell はドラッグで落としたマス。指定時はそのマスへ置き、
+ * 置けないマスでは回収せず品をルート側に残す（バッグ内移動・
+ * 装備解除と同じ作法。ドラッグ中は置けるマスが明るく出る）。
  */
-function collectLootItemFromSource(item){
+function collectLootItemFromSource(item,cell){
   if(
     !openContainer ||
     !Array.isArray(openContainer.loot)
@@ -5931,7 +5934,7 @@ function collectLootItemFromSource(item){
   // enemyWornBag と同じ作法）。
   delete item.enemyGearSlot;
 
-  if(!addToBackpack(item)){
+  if(!addToBackpack(item,cell)){
     return false;
   }
 
@@ -8270,7 +8273,79 @@ function backpackCanFit(item){
   )??false;
 }
 
-function addToBackpack(item){
+/*
+ * 取得プラン（マージ＋新規占有）の確定。
+ * cell はドラッグで落としたマス。新規占有が1件の時だけ
+ * そのマスへ直接置く（全マージや分割スタックでは位置指定に
+ * 意味が無いため従来の自動配置）。置けないマスではマージも
+ * 実行せず失敗し、品は元の場所に残る。
+ */
+function commitBackpackPlan(plan,cell,applyMerge){
+  const additions=plan.additions||[];
+  const merges=plan.merges||[];
+
+  if(
+    cell &&
+    additions.length===1 &&
+    typeof window.EFRItemOps?.placeIntoGrid==="function"
+  ){
+    const addition=additions[0];
+
+    // 元のグリッド座標を持ち込むと、落としたマスと一致した時に
+    // EFRGrid.move が「移動不要」と誤判定して黙って失敗する
+    // （装備解除・コンテナ跨ぎ移動と同じ理由）。
+    addition.gridX=undefined;
+    addition.gridY=undefined;
+
+    const placed=!!window.EFRItemOps.placeIntoGrid(
+      player.loot,
+      player.backpackCapacity,
+      addition,
+      Number(cell.x),
+      Number(cell.y),
+      carryGridColumns(),
+      carryGridShape()
+    );
+
+    if(!placed){
+      window.EFRGrid?.flash?.();
+      return false;
+    }
+
+    merges.forEach(applyMerge);
+    renderInventory();
+    return true;
+  }
+
+  if(
+    !(window.EFRGrid?.canFit?.(
+      [...player.loot,...additions],
+      player.backpackCapacity,
+      carryGridColumns(),
+      carryGridShape()
+    )??false)
+  ){
+    window.EFRGrid?.flash?.();
+    return false;
+  }
+
+  merges.forEach(applyMerge);
+
+  for(const addition of additions){
+    player.loot.push(addition);
+  }
+
+  window.EFRGrid?.layout?.(
+    player.loot,
+    player.backpackCapacity,
+    carryGridColumns(),
+    carryGridShape()
+  );
+  renderInventory();
+  return true;
+}
+
+function addToBackpack(item,cell){
   if(!item)return false;
 
   refreshBackpackCapacity();
@@ -8286,55 +8361,18 @@ function addToBackpack(item){
   const potionPlan=backpackPotionPlan(item);
 
   if(potionPlan){
-    if(
-      !(window.EFRGrid?.canFit?.(
-        [...player.loot,...potionPlan.additions],
-        player.backpackCapacity,
-        carryGridColumns(),
-        carryGridShape()
-      )??false)
-    ){
-      window.EFRGrid?.flash?.();
-      return false;
-    }
-
-    for(const merge of potionPlan.merges){
+    return commitBackpackPlan(potionPlan,cell,merge=>{
       const before=Math.max(1,Math.floor(Number(merge.item.amount)||1));
       merge.item.amount=before+merge.amount;
       if(merge.unitWeight>0){
         merge.item.weight=Math.round(merge.unitWeight*merge.item.amount*100)/100;
       }
-    }
-
-    for(const addition of potionPlan.additions){
-      player.loot.push(addition);
-    }
-
-    window.EFRGrid?.layout?.(
-      player.loot,
-      player.backpackCapacity,
-      carryGridColumns(),
-      carryGridShape()
-    );
-    renderInventory();
-    return true;
+    });
   }
 
   const plan=backpackMaterialPlan(item) ?? backpackAmmoPlan(item);
 
-  if(
-    !(window.EFRGrid?.canFit?.(
-      [...player.loot,...plan.additions],
-      player.backpackCapacity,
-      carryGridColumns(),
-      carryGridShape()
-    )??false)
-  ){
-    window.EFRGrid?.flash?.();
-    return false;
-  }
-
-  for(const merge of plan.merges){
+  return commitBackpackPlan(plan,cell,merge=>{
     merge.item.amount=
       normalizeAmmoAmount(merge.item)+
       merge.amount;
@@ -8346,20 +8384,7 @@ function addToBackpack(item){
         )/100;
     }
     ensureItemWeight(merge.item);
-  }
-
-  for(const addition of plan.additions){
-    player.loot.push(addition);
-  }
-
-  window.EFRGrid?.layout?.(
-    player.loot,
-    player.backpackCapacity,
-    carryGridColumns(),
-    carryGridShape()
-  );
-  renderInventory();
-  return true;
+  });
 }
 
 function inventoryItemName(item){
@@ -11901,7 +11926,10 @@ function performItemDrop(source,target){
   }
 
   if(target.type==="bagCollect"){
-    return collectLootItemFromSource(source.item);
+    return collectLootItemFromSource(
+      source.item,
+      target.cell
+    );
   }
 
   if(target.type==="bagFromEquip"){
