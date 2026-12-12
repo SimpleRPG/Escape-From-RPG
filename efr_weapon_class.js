@@ -708,6 +708,196 @@
     return Math.min(1,(pattern?.tickInterval||.15)/cd);
   }
 
+  // ===== 近接モーション（見た目のみ） =====
+  //
+  // 判定・ダメージ・耐久・クールダウンには一切使わない。
+  // family（必殺技の系統）と名前固有パターンから姿勢の種類を決め、
+  // 正規化した進行度 p（0..1）に対する回転オフセット rot（rad）と
+  // 前方への突き出し poke（px）を返す純粋関数。描画側（game.js /
+  // efr_map_art.js）はこの姿勢をそのまま使う。判定形状が同じでも
+  // family が違えば動きが違うこと（例: スコップの振り下ろしと
+  // 斧の回転）を、tools/melee_pattern_smoke.mjs が軌跡の差で検証する。
+  const MELEE_MOTION_MODES=[
+    "fist","dash","thrust","swing","spin","triple","slam",
+    "cleave","pull","farmSingle","chainsaw"
+  ];
+
+  function playerMeleeMotionMode(weapon){
+    const info=weaponClassInfo(weapon);
+    if(info.category!=="melee")return null;
+    const name=String(
+      (typeof weapon==="string"?weapon:weapon?.name)||""
+    );
+    if(name==="素手" || info.class==="unarmed")return "fist";
+    // 名前固有パターンは family より優先（鎌・スコップ・チェーンソーは
+    // family=swing だが、動きは引き寄せ／振り下ろし／保持削り）。
+    if(info.pattern==="pull" || info.pattern==="farmSingle" ||
+       info.pattern==="chainsaw"){
+      return info.pattern;
+    }
+    // family の動きは判定形状より優先（薙刀は直線判定でも薙ぎ払う）。
+    if(info.family==="dash" || info.family==="spin" ||
+       info.family==="triple" || info.family==="slam" ||
+       info.family==="cleave"){
+      return info.family;
+    }
+    const pattern=playerMeleePattern(weapon);
+    if(info.family==="thrust" || pattern?.shape==="line")return "thrust";
+    return "swing";
+  }
+
+  // 姿勢の表示時間。クールダウン自体は変えず、見た目だけを
+  // 動きが読み取れる長さまで伸ばす（次攻撃が来たら上書きされる）。
+  function playerMeleeMotionDuration(mode,cooldown){
+    const cd=Math.max(.05,Number(cooldown)||.35);
+    const base=Math.min(.32,Math.max(.12,cd*.55));
+    const floor={
+      spin:.40,triple:.42,slam:.40,cleave:.45,pull:.36,farmSingle:.34
+    }[mode]||0;
+    return Math.max(base,floor);
+  }
+
+  function meleeMotionArcOffset(p,amp){
+    // 溜め（逆側へ引く）→振り抜き→戻り、の3相。
+    if(p<.22){
+      const q=p/.22;
+      return -amp*(1-(1-q)*(1-q));
+    }
+    if(p<.55){
+      const q=(p-.22)/.33;
+      return amp*(-1+2*(q<.5 ? 2*q*q : 1-Math.pow(-2*q+2,2)/2));
+    }
+    const q=(p-.55)/.45;
+    return amp*(1-q)*(1-q);
+  }
+
+  function playerMeleeMotionPose(mode,progress,dir,amp){
+    const p=Math.min(1,Math.max(0,Number(progress)||0));
+    const d=(Number(dir)||1)<0 ? -1 : 1;
+    const a=Math.max(.3,Number(amp)||1);
+    const lerp=(from,to,q)=>from+(to-from)*q;
+    const easeOut=q=>1-(1-q)*(1-q);
+    const easeIn=q=>q*q;
+    const easeInOut=q=>q<.5 ? 2*q*q : 1-Math.pow(-2*q+2,2)/2;
+    // 区間 [from,to] 内の進行度（区間外は端に張り付く）。
+    const seg=(from,to)=>Math.min(1,Math.max(0,(p-from)/(to-from)));
+    let rot=0,poke=0;
+
+    switch(mode){
+      case "spin":
+        // 体の周りを1回転。少し引いた位置から回り切って戻る。
+        rot=d*(-.6+p*Math.PI*2);
+        poke=5*Math.sin(p*Math.PI);
+        break;
+      case "triple": {
+        // 左右交互に3回振る。各振りは溜め→振り抜き→戻り。
+        const index=Math.min(2,Math.floor(p*3));
+        const local=p*3-index;
+        rot=d*(index%2 ? -1 : 1)*meleeMotionArcOffset(local,a*.78);
+        poke=3*Math.sin(p*Math.PI);
+        break;
+      }
+      case "slam":
+        // 大きく振りかぶって叩きつけ、着地で一瞬止める。
+        if(p<.38){
+          rot=d*lerp(0,-2.15,easeOut(seg(0,.38)));
+          poke=lerp(0,-4,seg(0,.38));
+        }else if(p<.58){
+          rot=d*lerp(-2.15,.18,easeIn(seg(.38,.58)));
+          poke=lerp(-4,10,seg(.38,.58));
+        }else if(p<.78){
+          rot=d*.18;
+          poke=10;
+        }else{
+          rot=d*lerp(.18,0,easeOut(seg(.78,1)));
+          poke=lerp(10,0,seg(.78,1));
+        }
+        break;
+      case "farmSingle":
+        // スコップの振り下ろし。slam より狭く速く、止めも短い。
+        if(p<.30){
+          rot=d*lerp(0,-1.55,easeOut(seg(0,.30)));
+          poke=lerp(0,-2,seg(0,.30));
+        }else if(p<.52){
+          rot=d*lerp(-1.55,.05,easeIn(seg(.30,.52)));
+          poke=lerp(-2,8,seg(.30,.52));
+        }else if(p<.68){
+          rot=d*.05;
+          poke=8;
+        }else{
+          rot=d*lerp(.05,0,easeOut(seg(.68,1)));
+          poke=lerp(8,0,seg(.68,1));
+        }
+        break;
+      case "cleave":
+        // 大きく溜めて、判定より広く薙ぎ抜ける。
+        if(p<.30){
+          rot=d*lerp(0,-1.85,easeOut(seg(0,.30)));
+          poke=lerp(0,-3,seg(0,.30));
+        }else if(p<.68){
+          rot=d*lerp(-1.85,1.85,easeInOut(seg(.30,.68)));
+          poke=6*Math.sin(seg(.30,.68)*Math.PI);
+        }else{
+          rot=d*lerp(1.85,0,easeOut(seg(.68,1)));
+          poke=0;
+        }
+        break;
+      case "dash":
+        // 踏み込みは判定側（stepIn）。武器は速く深く突き出す。
+        if(p<.18){
+          rot=d*lerp(0,-.30,seg(0,.18));
+          poke=lerp(0,-4,seg(0,.18));
+        }else if(p<.42){
+          rot=d*lerp(-.30,.12,easeOut(seg(.18,.42)));
+          poke=lerp(-4,18,seg(.18,.42));
+        }else{
+          rot=d*lerp(.12,0,easeOut(seg(.42,1)));
+          poke=lerp(18,0,easeOut(seg(.42,1)));
+        }
+        break;
+      case "pull":
+        // 外へ掛けて、手前へ引き寄せる（poke が負まで戻る）。
+        if(p<.30){
+          rot=d*lerp(0,1.15,easeOut(seg(0,.30)));
+          poke=lerp(0,14,seg(0,.30));
+        }else if(p<.65){
+          rot=d*lerp(1.15,-.55,easeInOut(seg(.30,.65)));
+          poke=lerp(14,-8,seg(.30,.65));
+        }else{
+          rot=d*lerp(-.55,0,easeOut(seg(.65,1)));
+          poke=lerp(-8,0,seg(.65,1));
+        }
+        break;
+      case "chainsaw": {
+        // 保持中は前へ押し付けたまま細かく震える。
+        const envelope=p<.85 ? 1 : 1-seg(.85,1);
+        rot=d*.12*Math.sin(p*Math.PI*10)*envelope;
+        poke=(9+2*Math.sin(p*Math.PI*10+1.3))*envelope;
+        break;
+      }
+      case "thrust":
+      case "fist": {
+        // 回さず前へ突き出して戻す。素手は短く、槍は長く。
+        const maxPoke=mode==="fist" ? 9 : 12;
+        if(p<.2){
+          poke=-3*(p/.2);
+        }else if(p<.45){
+          poke=lerp(-3,maxPoke,easeOut(seg(.2,.45)));
+        }else{
+          poke=maxPoke*(1-seg(.45,1))*(1-seg(.45,1));
+        }
+        rot=mode==="fist" ? 0 : d*.06*Math.sin(p*Math.PI);
+        break;
+      }
+      case "swing":
+      default:
+        rot=d*meleeMotionArcOffset(p,a);
+        poke=0;
+        break;
+    }
+    return {rot,poke,mode:MELEE_MOTION_MODES.includes(mode)?mode:"swing"};
+  }
+
 
   // ===== プレイヤーの射撃モード＋入力エッジ（段階4） =====
   //
@@ -1180,6 +1370,11 @@
     bluntMitigationIgnore,
     sicklePullDistance,
     chainsawTickMult,
+    MELEE_MOTION_MODES,
+    playerMeleeMotionMode,
+    playerMeleeMotionDuration,
+    meleeMotionArcOffset,
+    playerMeleeMotionPose,
     PLAYER_FIRE_MODES,
     FIRE_MODE_NAME_EXCEPTIONS,
     SLUG_PIERCE,

@@ -138,6 +138,123 @@ check("dual-wield hands resolve patterns independently",
   patternOf("ロングソード").shape === "fan" &&
   patternOf("槍").shape === "line");
 
+// --- motion: family / named pattern must not collapse to one swing ---
+// Regression guard for 2026-12-12: shovel and axe had different hit
+// shapes but the same arc motion, and no script checked the motion side.
+const motionOf = name =>
+  WC.playerMeleeMotionMode({ name, kind: "weapon" });
+const motionReps = {
+  "素手": "fist", "ダガー": "dash", "槍": "thrust",
+  "ロングソード": "swing", "斧": "spin", "日本刀": "triple",
+  "ハンマー": "slam", "大剣": "cleave", "薙刀": "cleave",
+  "鎌": "pull", "スコップ": "farmSingle", "チェーンソー": "chainsaw"
+};
+const wrongMotion = Object.entries(motionReps)
+  .filter(([name, mode]) => motionOf(name) !== mode)
+  .map(([name, mode]) => `${name}:${motionOf(name)}!=${mode}`);
+check("representative weapons resolve to their family motion",
+  wrongMotion.length === 0, wrongMotion.join(","));
+check("shovel (farmSingle chop) and axe (spin) motions differ",
+  motionOf("スコップ") === "farmSingle" && motionOf("斧") === "spin");
+
+// Every catalog weapon: known family, known motion, and the motion
+// follows the named pattern first, then the family. A new family
+// without a motion decision fails here instead of silently swinging.
+const knownFamilies = new Set([
+  "dash", "swing", "thrust", "slam", "spin", "triple", "cleave"
+]);
+const motionProblems = [];
+for (const name of catalog.keys()) {
+  const info = WC.weaponClassInfo({ name, kind: "weapon" });
+  const mode = motionOf(name);
+  if (!knownFamilies.has(info.family))
+    motionProblems.push(`${name}:unknown family ${info.family}`);
+  if (!WC.MELEE_MOTION_MODES.includes(mode))
+    motionProblems.push(`${name}:unknown motion ${mode}`);
+  const expected =
+    ["pull", "farmSingle", "chainsaw"].includes(info.pattern)
+      ? info.pattern
+      : ["dash", "spin", "triple", "slam", "cleave"].includes(info.family)
+        ? info.family
+        : info.family === "thrust" || patternOf(name)?.shape === "line"
+          ? "thrust"
+          : "swing";
+  if (mode !== expected)
+    motionProblems.push(`${name}:${mode}!=${expected}`);
+}
+check("all 57 melee weapons map family/pattern to a distinct motion rule",
+  motionProblems.length === 0, motionProblems.join(","));
+
+// Trajectory signatures: sample rot/poke over normalized progress and
+// require every pair of modes to be visibly apart somewhere. If a mode
+// is ever folded back into the plain swing, this fails.
+const trajectory = mode =>
+  Array.from({ length: 101 }, (_, i) =>
+    WC.playerMeleeMotionPose(mode, i / 100, 1, 1));
+const trajectories = new Map(
+  WC.MELEE_MOTION_MODES.map(mode => [mode, trajectory(mode)])
+);
+const collapsed = [];
+for (let i = 0; i < WC.MELEE_MOTION_MODES.length; i++) {
+  for (let j = i + 1; j < WC.MELEE_MOTION_MODES.length; j++) {
+    const a = trajectories.get(WC.MELEE_MOTION_MODES[i]);
+    const b = trajectories.get(WC.MELEE_MOTION_MODES[j]);
+    const apart = Math.max(...a.map((pose, k) =>
+      Math.abs(pose.rot - b[k].rot) +
+      Math.abs(pose.poke - b[k].poke) / 20));
+    if (apart <= .15)
+      collapsed.push(
+        `${WC.MELEE_MOTION_MODES[i]}~${WC.MELEE_MOTION_MODES[j]}:${apart.toFixed(3)}`);
+  }
+}
+check("every motion mode has a distinct rot/poke trajectory",
+  collapsed.length === 0, collapsed.join(","));
+
+const rotRange = mode => {
+  const rots = trajectories.get(mode).map(pose => pose.rot);
+  return [Math.min(...rots), Math.max(...rots)];
+};
+const pokeRange = mode => {
+  const pokes = trajectories.get(mode).map(pose => pose.poke);
+  return [Math.min(...pokes), Math.max(...pokes)];
+};
+check("spin rotates a full turn",
+  rotRange("spin")[1] - rotRange("spin")[0] > Math.PI * 2 - .01);
+const tripleRots = trajectories.get("triple").map(pose => pose.rot);
+let tripleTurns = 0;
+for (let i = 1; i < tripleRots.length - 1; i++) {
+  if ((tripleRots[i] - tripleRots[i - 1]) *
+      (tripleRots[i + 1] - tripleRots[i]) < 0) tripleTurns++;
+}
+check("triple swings back and forth three times", tripleTurns >= 5,
+  `turns=${tripleTurns}`);
+check("slam winds up overhead and lands with poke",
+  rotRange("slam")[0] < -1.9 && pokeRange("slam")[1] >= 9);
+check("farmSingle chops narrower than slam",
+  rotRange("farmSingle")[0] > rotRange("slam")[0] &&
+  rotRange("farmSingle")[0] < -1.3);
+check("cleave sweeps wider than a plain swing",
+  rotRange("cleave")[1] - rotRange("cleave")[0] >
+  rotRange("swing")[1] - rotRange("swing")[0] + 1);
+check("dash lunges deeper than thrust",
+  pokeRange("dash")[1] >= 17 &&
+  pokeRange("dash")[1] > pokeRange("thrust")[1]);
+check("pull hooks out then drags back past the hand",
+  pokeRange("pull")[1] >= 12 && pokeRange("pull")[0] <= -6);
+check("motion duration stretches only the visual, per mode",
+  WC.playerMeleeMotionDuration("triple", .45) >= .42 &&
+  WC.playerMeleeMotionDuration("spin", .55) >= .40 &&
+  WC.playerMeleeMotionDuration("swing", .5) ===
+    Math.min(.32, Math.max(.12, .5 * .55)));
+
+// game.js must actually use the family motion (mode, pose, trail),
+// not keep a private arc/thrust/fist switch beside it.
+check("game.js wires family motion into swing, pose and trail",
+  game.includes("playerMeleeMotionMode?.(weapon)") &&
+  game.includes("playerMeleeMotionPose?.(") &&
+  game.includes("mode:swingMode") &&
+  !game.includes('player.swing.mode==="arc"'));
+
 // --- single-target DPS anchors unchanged (damage/cooldown as catalog) ---
 const dps = name => {
   const w = catalog.get(name);

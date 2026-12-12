@@ -14205,11 +14205,20 @@ function attack(){
     }
     const aimA=Math.atan2(player.facingY,player.facingX);
     const range=Number(weapon.range)||42;
-    // arc系の振りでは、エフェクトの帯を振りの進行に同期させる。
-    const swingFx=(player.swing&&player.swing.mode==="arc")
-      ? {dir:player.swing.dir,amp:player.swing.amp,dur:player.swing.dur}
+    // 振り系のモーションでは、エフェクトの帯を姿勢の進行に同期させる
+    // （回転・三連・薙ぎ払い・引き寄せ・振り下ろしも軌跡がそのまま出る）。
+    const swingMode=player.swing?.mode;
+    const sweepModes=[
+      "swing","spin","triple","cleave","pull","farmSingle","chainsaw"
+    ];
+    const swingFx=(player.swing&&sweepModes.includes(swingMode))
+      ? {
+          dir:player.swing.dir,amp:player.swing.amp,
+          dur:player.swing.dur,mode:swingMode
+        }
       : null;
-    if(pattern?.shape==="line"){
+    if(swingMode==="dash" ||
+       (pattern?.shape==="line" && swingMode==="thrust")){
       spawnMeleeFx({
         kind:"line",x:player.x,y:player.y,angle:aimA,
         range:range+8,color:"#e8eef4",t:0,ttl:.16
@@ -14229,7 +14238,7 @@ function attack(){
         y:player.y,
         angle:aimA,
         range:range+8,
-        spread:pattern?.halfAngle??.62,
+        spread:swingMode==="cleave" ? 1.25 : pattern?.halfAngle??.62,
         color:(fam==="slam" || fam==="swing" || pattern?.class==="blunt")
           ? "#f0a35e" : "#e8eef4",
         t:0,
@@ -15874,13 +15883,21 @@ function drawMeleeFx(){
       ctx.lineCap="round";
       ctx.lineWidth=lw;
       if(fx.sweep){
-        // 通常近接攻撃：帯が振りの進行に合わせて掃引される（残像2段つき）。
+        // 通常近接攻撃：帯が姿勢（family別モーション）の進行に合わせて
+        // 掃引される（残像2段つき）。帯の半幅も動きごとに変える。
+        const bandHalf={
+          swing:.48,spin:.34,triple:.42,cleave:.55,
+          pull:.42,farmSingle:.30,chainsaw:.36
+        }[fx.sweep.mode]??.48;
         for(let s=0;s<3;s++){
           const sp=Math.min(1,Math.max(0,(fx.t-s*.03)/fx.sweep.dur));
-          const off=meleeSwingArcOffset(sp,fx.sweep.amp)*fx.sweep.dir;
+          const off=meleeSwingPose({
+            t:sp*fx.sweep.dur,dur:fx.sweep.dur,
+            dir:fx.sweep.dir,amp:fx.sweep.amp,mode:fx.sweep.mode
+          })?.rot||0;
           ctx.globalAlpha=.7*k*(s===0 ? 1 : s===1 ? .38 : .16);
           ctx.beginPath();
-          ctx.arc(fx.x,fx.y,r,fx.angle+off-.48,fx.angle+off+.48);
+          ctx.arc(fx.x,fx.y,r,fx.angle+off-bandHalf,fx.angle+off+bandHalf);
           ctx.stroke();
         }
       }else{
@@ -15937,20 +15954,21 @@ function drawMeleeFx(){
 let meleeSwingDir=1;
 
 function startMeleeSwing(weapon){
-  const fam=meleeFamily(weapon);
   const pattern=playerMeleePattern(weapon);
-  const fist=String(weapon?.name||"")==="素手";
-  // 槍（直線）は突き出し、他は判定の半角ぶん振る（見た目=判定形状）。
-  const mode=fist ? "fist"
-    : pattern?.shape==="line" || fam==="thrust" ? "thrust" : "arc";
+  // 動きは family／名前固有パターンで決まる（efr_weapon_class.js が正本）。
+  // 判定形状が同じでも、斧は回転、スコップは振り下ろし、刀は三連になる。
+  const mode=window.EFRWeaponClass?.playerMeleeMotionMode?.(weapon)
+    || "swing";
   const cd=pattern?.tickInterval
     || Math.min(Number(weapon?.cooldown)||.35,pattern?.cooldownCap||Infinity);
 
-  // 連射時に振りが途切れて見えないよう、長さはクールダウン連動で上限を設ける。
+  // 連射時に振りが途切れて見えないよう、長さはクールダウン連動。
+  // 回転・三連などは読み取れる長さまで見た目だけ伸ばす（CDは不変）。
   meleeSwingDir=-meleeSwingDir;
   player.swing={
     t:0,
-    dur:Math.min(.32,Math.max(.12,cd*.55)),
+    dur:window.EFRWeaponClass?.playerMeleeMotionDuration?.(mode,cd)
+      || Math.min(.32,Math.max(.12,cd*.55)),
     dir:meleeSwingDir,
     mode,
     amp:pattern?.shape==="circle"
@@ -15966,46 +15984,25 @@ function updateMeleeSwing(dt){
   if(swing.t>=swing.dur)player.swing=null;
 }
 
-// arc系の振りの角度オフセット（dir抜き）。溜め（逆側へ引く）→
-// 振り抜き（反対側まで一気に）→ 戻り、の3相。武器描画と
-// 攻撃エフェクトの帯の掃引で共有する。
-function meleeSwingArcOffset(p,amp){
-  if(p<.22){
-    const q=p/.22;
-    return -amp*(1-(1-q)*(1-q));
-  }
-  if(p<.55){
-    const q=(p-.22)/.33;
-    return amp*(-1+2*(q<.5 ? 2*q*q : 1-Math.pow(-2*q+2,2)/2));
-  }
-  const q=(p-.55)/.45;
-  return amp*(1-q)*(1-q);
-}
-
+// 姿勢の算出は efr_weapon_class.js の純粋関数が正本
+// （familyごとに軌跡が違うことを smoke で検証するため）。
+// 読み込めていない場合だけ、従来の単純な振りに落とす。
 function meleeSwingPose(swing){
   if(!swing)return null;
 
   const p=Math.min(1,swing.t/swing.dur);
+  const pose=window.EFRWeaponClass?.playerMeleeMotionPose?.(
+    swing.mode,p,swing.dir,swing.amp
+  );
+  if(pose)return pose;
 
-  if(swing.mode==="arc"){
-    return {rot:meleeSwingArcOffset(p,swing.amp)*swing.dir,poke:0,mode:swing.mode};
-  }
-
-  // thrust（鉄パイプ・槍）と fist（素手）は回さず、前へ突き出して戻す。
-  const maxPoke=swing.mode==="fist" ? 9 : 12;
-  let poke;
-  if(p<.2){
-    poke=-3*(p/.2);
-  }else if(p<.45){
-    const q=(p-.2)/.25;
-    poke=-3+(maxPoke+3)*(1-(1-q)*(1-q));
-  }else{
-    const q=(p-.45)/.55;
-    poke=maxPoke*(1-q)*(1-q);
-  }
   return {
-    rot:swing.mode==="fist" ? 0 : .06*Math.sin(p*Math.PI),
-    poke,
+    rot:swing.mode==="thrust" || swing.mode==="fist"
+      ? 0
+      : Math.sin(p*Math.PI)*(swing.amp||1)*swing.dir,
+    poke:swing.mode==="thrust" || swing.mode==="fist"
+      ? 12*Math.sin(p*Math.PI)
+      : 0,
     mode:swing.mode
   };
 }
