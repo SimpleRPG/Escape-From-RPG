@@ -2375,24 +2375,22 @@ function clearProjectiles(){
     const ammo=recipe.make();
     if(!ammo || ammo.kind!=="ammo")return null;
 
-    ammo.amount=Math.max(
-      1,
-      Math.round(
-        Number(item.magSize||0)*2
-      )
+    // 初期弾は4スタック分（2026-12-12、きりあ指示）。
+    // 銃士は9mm 60×4=240発、盗賊は矢30×4=120本。
+    // バッグ・倉庫のどちらへ入っても上限ごとに分割されるので、
+    // 占有は4マス。ポケット基礎9マスだけでも収まる。
+    const stackLimit=Number(
+      G().ammoStackLimit?.(ammo)||0
     );
 
-    // 盗賊の初期装備（狩猟弓）は装弾数1のため、magSize 基準では
-    // 予備が2本しかなく実用にならない。矢は2スタック分を渡す。
-    if(item.ammoType==="矢"){
-      const stackLimit=Number(
-        G().ammoStackLimit?.(ammo)||0
-      );
-
-      if(stackLimit>0){
-        ammo.amount=stackLimit*2;
-      }
-    }
+    ammo.amount=stackLimit>0
+      ? stackLimit*4
+      : Math.max(
+          1,
+          Math.round(
+            Number(item.magSize||0)*2
+          )
+        );
 
     return ammo;
   }
