@@ -2810,3 +2810,43 @@ button:active{
 .efrLootBagGridHost .efrSlotGrid{
   max-width:none;
 }
+
+/* ENEMY GEAR FIT 2026-12-12 (Kiria: 敵装備見切れてない？):
+   敵装備6枚（51px×6+gap=335px）が下段行に収まらず、区画が
+   align-self:start で行より小さく縮んで2〜3枚しか見えなかった
+   （412×915実測: 区画212px、表示3枚）。自分の装備帯と同型に
+   する: 見出し行（タイトル空＋折りたたみだけ）を消し、区画は
+   行いっぱいに伸ばし、カードは区画高さに合わせて縮む
+   （上限は従来の50.86px、大きい画面では従来寸法のまま）。
+   折りたたみは自分の装備帯にも無いので敵側も無しにし、
+   既存の collapsed 状態でも中身は常に出す。 */
+#inventoryPanel.efrRaidInventoryModal .raidInspectLootGear{
+  align-self:stretch;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectLootGear .raidInspectSectionHead{
+  display:none;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectLootGear.efrCollapsed>:not(.raidInspectSectionHead){
+  display:flex;
+}
+#inventoryPanel.efrRaidInventoryModal #lootGearContents{
+  display:flex;
+  flex-direction:column;
+}
+#inventoryPanel.efrRaidInventoryModal .efrGearSlotList{
+  flex:1 1 auto;
+  min-height:0;
+}
+#inventoryPanel.efrRaidInventoryModal .efrGearSlotRow{
+  flex:1 1 0;
+  min-height:0;
+  height:auto;
+  max-height:50.86px;
+}
+#inventoryPanel.efrRaidInventoryModal .raidLootGearGridArea{
+  /* 分割スクロール追補（2026-12-10）の max-height:20dvh が
+     見切れの主因だった。区画いっぱいまで伸ばす。 */
+  max-height:none;
+}
