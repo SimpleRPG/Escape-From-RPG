@@ -2669,7 +2669,7 @@
         .some(crop=>crop.harvestName===name);
     if(item.produceQuality||cropProduce){
       item.produceQuality=
-        ["normal","silver","gold"].includes(item.produceQuality)
+        window.EFRSpecTables.PRODUCE_QUALITIES.includes(item.produceQuality)
           ? item.produceQuality
           : "normal";
       item.amount=Math.max(1,Math.floor(Number(item.amount)||1));

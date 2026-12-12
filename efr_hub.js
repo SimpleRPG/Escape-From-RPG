@@ -377,7 +377,7 @@
         !Number.isInteger(i) ||
         i<0 ||
         !keyType ||
-        !["military","research","factory","storage","security","special"].includes(keyType)
+        !window.EFRSpecTables.KEY_TYPES.includes(keyType)
       ){
         a.logMessage?.("保護対象の鍵が見つかりません");
         render();
@@ -824,9 +824,7 @@
   }
 
   function isRarityDetailItem(x){
-    return x?.kind==="armor" ||
-      x?.kind==="backpack" ||
-      x?.kind==="weaponPart";
+    return window.EFRSpecTables.DETAIL_GEAR_KIND_SET.has(x?.kind);
   }
 
   function isMaterialDetailItem(x){

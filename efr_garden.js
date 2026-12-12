@@ -594,7 +594,7 @@
         crop.produceQuality="normal";
       }else if(
         crop.produceQuality&&
-        !["normal","silver","gold"].includes(crop.produceQuality)
+        !window.EFRSpecTables.PRODUCE_QUALITIES.includes(crop.produceQuality)
       ){
         crop.produceQuality="normal";
       }
@@ -619,7 +619,7 @@
       if(!Array.isArray(fruitTree.fruits))fruitTree.fruits=[];
       for(const fruit of fruitTree.fruits){
         if(!fruit||typeof fruit!=="object")continue;
-        if(!["normal","silver","gold"].includes(fruit.produceQuality)){
+        if(!window.EFRSpecTables.PRODUCE_QUALITIES.includes(fruit.produceQuality)){
           fruit.produceQuality="normal";
         }
       }
@@ -1281,7 +1281,7 @@
 
     const inputQuality=
       typeof inputItem==="object"&&
-      ["normal","silver","gold"].includes(inputItem.produceQuality)
+      window.EFRSpecTables.PRODUCE_QUALITIES.includes(inputItem.produceQuality)
         ? inputItem.produceQuality
         : "normal";
     // 品種は収穫物の varietyId をそのまま機械へ渡す（種製造機が品種を保つ）。
@@ -1327,7 +1327,7 @@
       definition.harvestName===process.inputName
     );
     const inputQuality=
-      ["normal","silver","gold"].includes(process.inputQuality)
+      window.EFRSpecTables.PRODUCE_QUALITIES.includes(process.inputQuality)
         ? process.inputQuality
         : "normal";
 
@@ -2111,7 +2111,7 @@
     let collected=0;
     while(tree.fruits.length){
       const buffered=tree.fruits[0];
-      const quality=["normal","silver","gold"].includes(buffered?.produceQuality)
+      const quality=window.EFRSpecTables.PRODUCE_QUALITIES.includes(buffered?.produceQuality)
         ? buffered.produceQuality
         : "normal";
       const item={

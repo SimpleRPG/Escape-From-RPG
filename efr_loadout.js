@@ -655,9 +655,7 @@
       item.kind==="weapon" ||
       item.kind==="firearm" ||
       !!item.magicStaff ||
-      item.kind==="armor" ||
-      item.kind==="backpack" ||
-      item.kind==="weaponPart";
+      window.EFRSpecTables.DETAIL_GEAR_KIND_SET.has(item.kind);
 
     if(sel.surface!=="case" && hasDetail){
       actions.push(
@@ -1894,9 +1892,7 @@
       }
 
       if(
-        item.kind==="armor" ||
-        item.kind==="backpack" ||
-        item.kind==="weaponPart"
+        window.EFRSpecTables.DETAIL_GEAR_KIND_SET.has(item.kind)
       ){
         window.EFRHub?.openItemDetail?.(item,source);
       }
@@ -2559,9 +2555,7 @@
       if(
         !item ||
         !(
-          item.kind==="armor" ||
-          item.kind==="backpack" ||
-          item.kind==="weaponPart"
+          window.EFRSpecTables.DETAIL_GEAR_KIND_SET.has(item.kind)
         )
       ){
         return null;

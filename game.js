@@ -1069,12 +1069,12 @@ try{
   save.keys=Array.isArray(raw.keys)
     ? raw.keys
         .map(x=>typeof x==="string" ? {keyType:x,usesLeft:3} : x)
-        .filter(x=>x && ["military","research","factory","storage","security","special"].includes(x.keyType))
+        .filter(x=>x && window.EFRSpecTables.KEY_TYPES.includes(x.keyType))
         .map(x=>({keyType:x.keyType,usesLeft:Math.max(1,Math.min(3,Math.floor(Number(x.usesLeft))||3))}))
         .slice(0,3)
     : [];
   save.protectedKeyTypes=Array.isArray(raw.protectedKeyTypes)
-    ? [...new Set(raw.protectedKeyTypes.filter(x=>["military","research","factory","storage","security","special"].includes(x)))]
+    ? [...new Set(raw.protectedKeyTypes.filter(x=>window.EFRSpecTables.KEY_TYPES.includes(x)))]
     : [];
   save.equipment=Object.assign({},defaultSave.equipment,raw.equipment || {});
 
@@ -11347,9 +11347,7 @@ function renderItemStrip(){
     item.kind==="weapon" ||
     item.kind==="firearm" ||
     item.magicStaff ||
-    item.kind==="armor" ||
-    item.kind==="backpack" ||
-    item.kind==="weaponPart"
+    window.EFRSpecTables.DETAIL_GEAR_KIND_SET.has(item.kind)
   ){
     actions.push(["detail","詳細"]);
   }
