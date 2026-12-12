@@ -3657,7 +3657,7 @@
                   }
                 </div>
               `;
-            }).join("")||`<p>倉庫は空です。</p>`}
+            }).join("")||""}
           </div>
         </div>
       `;
@@ -3854,7 +3854,7 @@
               return `
               <div class="efrStatusEquipCard">
                 <span>${label}</span>
-                <strong>装備なし</strong>
+                <strong></strong>
               </div>
               `;
             }
@@ -5605,7 +5605,7 @@
           <div class="efrWishlistAddRow">
             <div>
               <strong>${label}</strong>
-              <small>装備なし</small>
+              <small></small>
             </div>
           </div>
         `;
@@ -6095,7 +6095,7 @@
               return `
                 <div class="hubUpgrade">
                   <strong>${label}</strong>
-                  <span>装備なし</span>
+                  <span></span>
                 </div>
               `;
             }

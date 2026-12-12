@@ -6431,10 +6431,16 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 .efrSlotItem.efrLootTappable{cursor:pointer}
 .efrSlotItem.efrLootTappable:active{filter:brightness(1.25)}
 
-/* 自動回収の設定（2026-11-17） */
+/* 自動回収の設定（2026-11-17、2026-12-12 金額を直観的に） */
 .lootAutoCollectEditor{padding:8px;background:#141a21;border:1px solid #333d49;border-radius:10px;margin-bottom:8px}
 .lootAutoCollectCustom{display:flex;gap:6px;align-items:center}
-.lootAutoCollectCustom input{flex:1;min-width:0;min-height:36px;padding:6px 8px;background:#0d1117;border:1px solid #3a4552;border-radius:7px;color:inherit;font-size:14px}
+.lootAutoCollectCustom button{min-height:40px;padding:6px 10px}
+.lootAutoCollectAmount{flex:1;min-width:0;display:flex;align-items:center;gap:4px}
+.lootAutoCollectAmount input{flex:1;min-width:0;min-height:40px;padding:6px 8px;background:#0d1117;border:1px solid #3a4552;border-radius:7px;color:inherit;font-size:16px;text-align:right}
+.lootAutoCollectAmount span{white-space:nowrap;font-size:13px;opacity:.85}
+.lootAutoCollectRange{width:100%;min-height:36px;margin:2px 0;accent-color:#8fd18a}
+.lootAutoCollectActions{display:flex;gap:6px}
+.lootAutoCollectActions button{flex:1;min-height:40px}
 
 /* 杖エディタ内の魔法アイコン（2026-11-21） */
 #efrStaffEditor .efrItemIcon{vertical-align:-5px;margin-right:5px}

@@ -1226,6 +1226,20 @@
         return;
       }
 
+      // 持込への素材も既存スタックへ寄せる（倉庫側と対称）。
+      if(
+        dest.type==="carry" &&
+        !fromEquipment &&
+        window.EFRMaterialStack?.mergeInto(dest.items,candidate)
+      ){
+        source.items.splice(sourceIndex,1);
+        save();
+        G().renderInventory?.();
+        selSet(null);
+        render();
+        return;
+      }
+
       const moved=window.EFRItemOps?.placeIntoGrid?.(
         dest.items,
         dest.capacity,
@@ -1539,6 +1553,22 @@
           window.EFRGrid?.flash?.();
           return;
         }
+        sourceItems.splice(sourceIndex,1);
+        save();
+        G().renderInventory?.();
+        selSet(null);
+        render();
+        return;
+      }
+
+      // 持込への素材も既存スタックへ寄せる（倉庫側と対称）。
+      if(
+        destination==="carry" &&
+        window.EFRMaterialStack?.mergeInto(
+          destinationItems,
+          candidate
+        )
+      ){
         sourceItems.splice(sourceIndex,1);
         save();
         G().renderInventory?.();
@@ -3690,7 +3720,7 @@
       if(!entry){
         return `
           <div class="loadoutPresetRow loadoutPresetEmpty">
-            <span class="loadoutPresetName">プリセット${index+1}（空き）</span>
+            <span class="loadoutPresetName">プリセット${index+1}</span>
             <span class="loadoutPresetButtons">
               <button type="button" data-preset-action="save" data-preset-index="${index}">現在の装備を保存</button>
             </span>
@@ -3704,7 +3734,7 @@
       return `
         <div class="loadoutPresetRow">
           <span class="loadoutPresetName">${presetEsc(entry.name)}</span>
-          <span class="loadoutPresetSummary">${presetEsc(summary||"装備なし")}</span>
+          <span class="loadoutPresetSummary">${presetEsc(summary||"")}</span>
           <span class="loadoutPresetButtons">
             <button type="button" data-preset-action="apply" data-preset-index="${index}">適用</button>
             <button type="button" data-preset-action="save" data-preset-index="${index}">上書き</button>
@@ -4758,7 +4788,6 @@
           sections.push(`
             <div class="loadoutCase loadoutCaseEmpty" data-case-slot="${caseSlot}">
               <h4>ケース枠 ${caseSlot+1}</h4>
-              <p class="loadoutEmptyNote">空き（倉庫にあるケースの「装着」で使えます）</p>
             </div>
           `);
           continue;

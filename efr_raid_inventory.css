@@ -2753,3 +2753,25 @@ button:active{
     max-height:calc(100dvh - 28px);
   }
 }
+
+/* GRID LINE ALIGNMENT 2026-12-12:
+   空マスの背景格子がアイテム枠とずれて見えた原因は2つ。
+   1) コンテナ面の装飾格子（v4）は面の左上原点で、中央寄せ・
+      幅駆動の実グリッドとは原点も寸法も合わない。二重線に
+      なるだけなので面の格子は消し、マスは実セル／実グリッド
+      の線だけにする。
+   2) ルートグリッド自身の背景格子は既定の padding-box 原点で、
+      padding 5px＋border 1px 分だけトラック境界からずれていた。
+      content-box 原点にしてトラック境界と一致させる。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryGridArea,
+#inventoryPanel.efrRaidInventoryModal
+.raidContainerGridArea{
+  background-image:none;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidContainerGridArea.efrLootGrid,
+#inventoryPanel.efrRaidInventoryModal
+.efrLootGroupGrid.efrLootGrid{
+  background-origin:content-box;
+}

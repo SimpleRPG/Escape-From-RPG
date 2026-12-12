@@ -8173,6 +8173,33 @@ function backpackAmmoPlan(item){
   return {merges,additions};
 }
 
+/* 素材の取得時マージ（2026-12-12）。弾薬・薬と同じ作法で、
+ * 同じ素材は上限なしに既存スタックへ積み上げる。マージ先が
+ * あれば新規占有は生じないので、バッグが満杯でも取得できる。
+ * 同一判定・重量合計は efr_material_stack.js が正本。 */
+function backpackMaterialPlan(item){
+  if(!window.EFRMaterialStack?.isMaterial(item))return null;
+
+  const existing=
+    window.EFRMaterialStack.findStack(player.loot,item);
+
+  if(!existing){
+    const addition=cloneItem(item);
+    delete addition.gridX;
+    delete addition.gridY;
+    return {merges:[],additions:[addition]};
+  }
+
+  return {
+    merges:[{
+      item:existing,
+      amount:window.EFRMaterialStack.amountOf(item),
+      weight:window.EFRMaterialStack.weightOf(item)
+    }],
+    additions:[]
+  };
+}
+
 function backpackCanFit(item){
   if(!item)return false;
 
@@ -8186,7 +8213,10 @@ function backpackCanFit(item){
     return false;
   }
 
-  const plan=backpackPotionPlan(item) ?? backpackAmmoPlan(item);
+  const plan=
+    backpackPotionPlan(item) ??
+    backpackMaterialPlan(item) ??
+    backpackAmmoPlan(item);
   const candidate=[
     ...player.loot,
     ...plan.additions
@@ -8251,7 +8281,7 @@ function addToBackpack(item){
     return true;
   }
 
-  const plan=backpackAmmoPlan(item);
+  const plan=backpackMaterialPlan(item) ?? backpackAmmoPlan(item);
 
   if(
     !(window.EFRGrid?.canFit?.(
@@ -8269,6 +8299,13 @@ function addToBackpack(item){
     merge.item.amount=
       normalizeAmmoAmount(merge.item)+
       merge.amount;
+    if(Number.isFinite(merge.weight)){
+      // 素材マージは総重量を保存する（既存＋取得分）。
+      merge.item.weight=
+        Math.round(
+          ((Number(merge.item.weight)||0)+merge.weight)*100
+        )/100;
+    }
     ensureItemWeight(merge.item);
   }
 
@@ -10647,9 +10684,9 @@ window.EFRItemIcons={
 
 /*
  * 自分のバッグの自動整理: 既存の梱包ロジック
- * （inventoryGridLayout）で全品を詰め直す。品そのものは
- * 一切変えず位置だけを書き換えるため無損失。詰め直しに
- * 失敗したら元の配置のまま何もしない。
+ * （inventoryGridLayout）で全品を詰め直す。分かれている
+ * 同一素材スタックは1つに寄せる（個数・総重量は保存され
+ * 占有マスだけが減る）。詰め直しに失敗したら元のまま。
  */
 function repackPlayerBag(){
   const items=player.loot;
@@ -10665,6 +10702,8 @@ function repackPlayerBag(){
     delete clone.gridY;
   });
 
+  window.EFRMaterialStack?.mergeSplitStacks(clones);
+
   try{
     inventoryGridLayout(
       clones,
@@ -10677,10 +10716,9 @@ function repackPlayerBag(){
     return;
   }
 
-  items.forEach((item,index)=>{
-    item.gridX=clones[index].gridX;
-    item.gridY=clones[index].gridY;
-  });
+  // マージで件数が変わり得るため、成功した詰め直し結果を
+  // そのままバッグの中身として確定する。
+  items.splice(0,items.length,...clones);
 
   persist();
   renderInventory();
@@ -10814,7 +10852,7 @@ function renderInventory(){
               </div>
             `;
           }).join("")
-        : `<div class="inventoryEmpty">バッグは空です</div>`;
+        : "";
   }
 
 
@@ -12963,9 +13001,10 @@ function renderLootPanel(){
       )
     : total;
 
+  // 空の時は文字を出さず、何も無いグリッドだけを見せる。
   lootStatus.textContent=
     total<=0
-      ? "空です"
+      ? ""
       : progressiveSource
         ? (
             revealedCount>=total
@@ -13039,7 +13078,7 @@ function renderLootPanel(){
   }
 
   if(!openLoot.length){
-    lootContents.innerHTML="<div class='lootItem'><span>空です</span></div>";
+    lootContents.innerHTML="";
     return;
   }
 
@@ -14363,8 +14402,9 @@ function attack(){
         value:0
       };
 
+      // 素材マージを通すため取得は addToBackpack に一本化する。
       // 収納できない場合は木を残し、耐久も消費しない。
-      if(!inventoryGridAdd(player.loot,wood,player.backpackCapacity,undefined,undefined,carryGridColumns(),carryGridShape())){
+      if(!addToBackpack(wood)){
         logMessage("インベントリに空きがありません。木材を回収できません");
         return;
       }
@@ -20501,27 +20541,27 @@ function renderBase(){
 
   if(baseWeaponSlot2El){
     baseWeaponSlot2El.textContent=
-      weapon2?.name || "空き";
+      weapon2?.name || "";
   }
 
   if(baseHeadEl){
     baseHeadEl.textContent=
-      save.equipment.head?.name || "なし";
+      save.equipment.head?.name || "";
   }
 
   if(baseChestEl){
     baseChestEl.textContent=
-      save.equipment.chest?.name || "なし";
+      save.equipment.chest?.name || "";
   }
 
   if(baseLegsEl){
     baseLegsEl.textContent=
-      save.equipment.legs?.name || "なし";
+      save.equipment.legs?.name || "";
   }
 
   if(baseBackpackEl){
     baseBackpackEl.textContent=
-      save.equipment.backpack?.name || "なし";
+      save.equipment.backpack?.name || "";
   }
 
   /*
@@ -21221,6 +21261,53 @@ bindTap(
   }
 );
 
+/* 自動回収の金額設定（2026-12-12）。数字入力だけでなく
+ * スライダーと±10ボタンで直観的に動かせる形にする。
+ * 空・0でOFFという保存仕様（数値 or null）は従来どおり。 */
+const lootAutoCollectRange=
+  document.getElementById("lootAutoCollectRange");
+const lootAutoCollectSetBtn=
+  document.getElementById("lootAutoCollectSetBtn");
+
+function lootAutoCollectEditorValue(){
+  const value=
+    Math.floor(Number(lootAutoCollectInput?.value)||0);
+  return Number.isFinite(value) && value>0 ? value : 0;
+}
+
+function lootAutoCollectSyncEditor(value){
+  const amount=Math.max(0,Math.floor(Number(value)||0));
+
+  if(lootAutoCollectInput){
+    lootAutoCollectInput.value=
+      amount>0 ? String(amount) : "";
+    lootAutoCollectInput.placeholder="OFF";
+  }
+
+  if(lootAutoCollectRange){
+    lootAutoCollectRange.value=
+      String(Math.min(
+        Number(lootAutoCollectRange.max)||1000,
+        amount
+      ));
+  }
+
+  if(lootAutoCollectSetBtn){
+    lootAutoCollectSetBtn.textContent=
+      amount>0 ? "この額以上にする" : "OFFにする";
+  }
+}
+
+function lootAutoCollectApply(value){
+  // 空・0はOFF（自動回収しない）。保存形式は従来どおり
+  // 数値 or null で、autoCollectThreshold が null をOFFと読む。
+  save.autoCollectMinValue=value>0 ? value : null;
+  persist();
+  lootAutoCollectEditor?.classList.add("hidden");
+  renderLootPanel();
+  autoCollectRevealedLoot();
+}
+
 bindTap(
   lootAutoCollectBtn,
   ()=>{
@@ -21232,40 +21319,57 @@ bindTap(
     lootAutoCollectEditor.classList.toggle("hidden");
 
     // 開く時は現在のしきい値を初期表示する（OFFは空欄）。
-    if(opening && lootAutoCollectInput){
-      const threshold=autoCollectThreshold();
-
-      lootAutoCollectInput.value=
-        threshold===null ? "" : String(threshold);
+    if(opening){
+      lootAutoCollectSyncEditor(
+        autoCollectThreshold() ?? 0
+      );
     }
   }
 );
 
+lootAutoCollectInput?.addEventListener("input",()=>{
+  lootAutoCollectSyncEditor(
+    lootAutoCollectEditorValue()
+  );
+});
+
+lootAutoCollectRange?.addEventListener("input",()=>{
+  lootAutoCollectSyncEditor(
+    Number(lootAutoCollectRange.value)||0
+  );
+});
+
 bindTap(
-  document.getElementById("lootAutoCollectSetBtn"),
+  document.getElementById("lootAutoCollectMinusBtn"),
+  ()=>lootAutoCollectSyncEditor(
+    lootAutoCollectEditorValue()-10
+  )
+);
+
+bindTap(
+  document.getElementById("lootAutoCollectPlusBtn"),
+  ()=>lootAutoCollectSyncEditor(
+    lootAutoCollectEditorValue()+10
+  )
+);
+
+bindTap(
+  document.getElementById("lootAutoCollectOffBtn"),
+  ()=>lootAutoCollectApply(0)
+);
+
+bindTap(
+  lootAutoCollectSetBtn,
   ()=>{
     const raw=
       String(lootAutoCollectInput?.value??"").trim();
 
-    // 空・0はOFF（自動回収しない）。保存形式は従来どおり
-    // 数値 or null で、autoCollectThreshold が null をOFFと読む。
-    if(raw==="" || Number(raw)===0){
-      save.autoCollectMinValue=null;
-    }else{
-      const value=Math.floor(Number(raw));
-
-      if(!Number.isFinite(value) || value<1){
-        logMessage("金額は1以上の数字で入力してください（空・0でOFF）");
-        return;
-      }
-
-      save.autoCollectMinValue=value;
+    if(raw!=="" && !(Number(raw)>=0)){
+      logMessage("金額は0以上の数字で入力してください");
+      return;
     }
 
-    persist();
-    lootAutoCollectEditor?.classList.add("hidden");
-    renderLootPanel();
-    autoCollectRevealedLoot();
+    lootAutoCollectApply(lootAutoCollectEditorValue());
   }
 );
 
@@ -21275,7 +21379,6 @@ bindTap(
     lootAutoCollectEditor?.classList.add("hidden");
   }
 );
-
 document.addEventListener("keydown",event=>{
   if(
     event.key==="Escape" &&
