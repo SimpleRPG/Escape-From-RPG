@@ -12663,7 +12663,9 @@ function showLootPanel(title){
   openRaidInspectModal();
   lootPanel.classList.remove("hidden");
 
-  lootTitle.textContent=title+"の中身";
+  // 見出しは名前だけ（「車」「部品棚」で通じる。「○○の中身」の
+  // 接尾は付けない。2026-12-12 きりあ）。
+  lootTitle.textContent=title;
   renderInventory();
   renderLootPanel();
   autoCollectRevealedLoot();
@@ -13053,10 +13055,10 @@ function renderLootPanel(){
   }
 
   // 相手の名前は中身の見出しへ寄せる（境目バーは廃止）。
-  // 名前を持つルート先（死体・命名コンテナ）は「○○の中身」、
+  // 名前を持つルート先（死体・命名コンテナ）は名前だけ、
   // 無い場合は showLootPanel が入れた種別名の見出しのまま。
   if(lootTitle && openContainer && openContainer.name){
-    lootTitle.textContent=String(openContainer.name)+"の中身";
+    lootTitle.textContent=String(openContainer.name);
   }
 
   syncInspectLayoutClasses();

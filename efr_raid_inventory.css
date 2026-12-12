@@ -2811,6 +2811,57 @@ button:active{
   max-width:none;
 }
 
+/* HEAD ONE ROW 2026-12-12:
+   見出しを短縮した（自分のバッグ→バッグ、車の中身→車）ので、
+   折りたたみボタンまで見出し行1列に収める。バッグ見出しは
+   v4追補の flex-wrap:wrap（ピルを2行目へ回す）をやめて nowrap
+   にし、ピル・整理・折りたたみを詰めて1列にする。コンテナ
+   見出しはタイトル側が縮んで省略され、折りたたみが2行目へ
+   落ちないようにする（アクション群の専用行は従来どおり）。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectBag .raidInspectSectionHead{
+  flex-wrap:nowrap;
+  gap:4px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectBag .efrInspectHeadTitle{
+  flex:0 1 auto;
+  min-width:0;
+  overflow:hidden;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectBag .raidInventoryCount{
+  padding:3px 5px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectBag .efrInspectSortBtn{
+  padding:3px 7px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInspectBag .efrInspectCollapseBtn{
+  min-width:28px;
+  padding:3px 5px;
+}
+#inventoryPanel.efrRaidInventoryModal
+#lootPanel .efrInspectHeadTitle{
+  flex:1 1 auto;
+  min-width:0;
+  overflow:hidden;
+}
+#inventoryPanel.efrRaidInventoryModal
+#lootTitle{
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+/* 狭い幅では見込み額ピルを落として1列を守る（実測: 384px以下では
+   タイトルが潰れる。見込み額は詳細側でも確認できる）。 */
+@media(max-width:400px){
+  #inventoryPanel.efrRaidInventoryModal
+  #raidInventoryBagValue{
+    display:none;
+  }
+}
+
 /* ENEMY GEAR FIT 2026-12-12 (Kiria: 敵装備見切れてない？):
    敵装備6枚（51px×6+gap=335px）が下段行に収まらず、区画が
    align-self:start で行より小さく縮んで2〜3枚しか見えなかった

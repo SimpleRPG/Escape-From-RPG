@@ -1119,6 +1119,54 @@ check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.len
     version[0] || "no version");
 }
 
+
+/* ---------- 8. 見出し短縮＋1列（2026-12-12） ----------
+ * 「自分のバッグ」→「バッグ」、「車の中身」→「車」のように見出しを
+ * 名前だけにし、折りたたみボタンまで見出し行1列に収める。
+ * 実測（headless Chrome、320/360/384/412/480px）: バッグ見出しは
+ * 全幅で1列・溢れなし（400px以下は見込み額ピルを落とす）。
+ * ここでは文言と実効スタイルが戻らないことを固定する。 */
+{
+  const indexHtml = read("index.html");
+  const gameJs = read("game.js");
+  const eventsJs = read("efr_events.js");
+  check("head shorten: bag heading is just バッグ (no 自分のバッグ)",
+    indexHtml.includes("<strong>バッグ</strong>") &&
+    !indexHtml.includes("自分のバッグ"),
+    "index.html heading");
+  check("head shorten: container heading is the name only (no ○○の中身 suffix)",
+    !/lootTitle\.textContent=[^;]*の中身/.test(gameJs) &&
+    gameJs.includes("lootTitle.textContent=title;") &&
+    gameJs.includes("lootTitle.textContent=String(openContainer.name);"),
+    "game.js lootTitle assignments");
+  check("head shorten: merchant headings are 売る（バッグ）/買う（行商人）",
+    eventsJs.includes("売る（バッグ）") &&
+    eventsJs.includes("買う（行商人）") &&
+    !eventsJs.includes("バッグの中身") &&
+    !eventsJs.includes("行商人の品"),
+    "efr_events.js merchant headings");
+
+  const bagSection = all.find(e => e.classes.includes("raidInspectBag"));
+  const bagHead = bagSection?.children.find(
+    e => e.classes.includes("raidInspectSectionHead"));
+  const bagValue = all.find(e => e.id === "raidInventoryBagValue");
+  const lootTitleEl = all.find(e => e.id === "lootTitle");
+  const headFailures = [];
+  for (const vw of [320, 360, 384, 412, 480]) {
+    if (!bagHead || styleOf(bagHead, vw)["flex-wrap"] !== "nowrap")
+      headFailures.push(`bag head ${vw}px flex-wrap=${bagHead && styleOf(bagHead, vw)["flex-wrap"]}`);
+    const valueDisplay = bagValue && styleOf(bagValue, vw)["display"];
+    if (vw <= 400 && valueDisplay !== "none")
+      headFailures.push(`bag value pill ${vw}px display=${valueDisplay} (must drop to keep one row)`);
+    if (vw > 400 && valueDisplay === "none")
+      headFailures.push(`bag value pill ${vw}px display=none (must show when it fits)`);
+  }
+  if (!lootTitleEl || styleOf(lootTitleEl, 412)["text-overflow"] !== "ellipsis")
+    headFailures.push("loot title does not ellipsize inside the head row");
+  check("head one row: bag head nowrap at 320/360/384/412/480px, value pill drops only <=400px",
+    headFailures.length === 0, headFailures.join(" | "));
+}
+
 console.log(`(skipped unsupported selectors: ${skippedSelectors})`);
 console.log(`\nlayout_smoke: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

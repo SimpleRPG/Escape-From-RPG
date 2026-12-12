@@ -737,9 +737,9 @@
       body.innerHTML = `
         <p class="efrMissionDescription">戦利品を拠点より高く買い取る（売却レート45%）。取引はクレジットで行い、脱出時に確定する。</p>
         <div class="efrMissionReward"><span>クレジット</span><strong>${credits}</strong></div>
-        <h3 class="efrEventShopHead">売る（バッグの中身）</h3>
+        <h3 class="efrEventShopHead">売る（バッグ）</h3>
         ${sellRows || "<p class=\"efrMissionNote\">売れる物がありません。</p>"}
-        <h3 class="efrEventShopHead">買う（行商人の品）</h3>
+        <h3 class="efrEventShopHead">買う（行商人）</h3>
         ${buyRows}
         <div class="efrMissionActions">
           <button class="efrMissionButton" type="button" data-event-action="close">立ち去る</button>
