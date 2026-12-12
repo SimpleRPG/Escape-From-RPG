@@ -1515,6 +1515,11 @@ function clearProjectiles(){
 
     ensureStaff(staff);
 
+    /* 耐久0%でも詠唱できる。威力は消費前の耐久で判定し、
+       0%の時だけ攻撃・弱体が6割（最後の1を消費した詠唱は通常威力）。 */
+    const durabilityDamageMult=
+      window.EFRDurability?.weaponDamageMultiplier?.(staff) ?? 1;
+
     const nodes=normalizeConstruction(construction);
     // 装備オプション（杖）: MPコストと詠唱時間の補正
     const optMods=
@@ -1625,7 +1630,7 @@ function clearProjectiles(){
               : 1;
           const mult=wheelPowerMult*
             (optMods?.spellPowerMult ?? 1)*
-            stationaryBoost*elemental;
+            stationaryBoost*elemental*durabilityDamageMult;
           if(mult!==1){
             spell.power=Math.round(
               (Number(spell.power)||0)*mult);
@@ -1681,17 +1686,6 @@ function clearProjectiles(){
 
     if(!staff){
       g.logMessage("魔法の杖を装備してください");
-      return;
-    }
-
-    const staffMax=Number(staff.maxDurability||90);
-    const staffDurability=Number(staff.durability??staffMax);
-
-    if(
-      !window.EFRTraining?.isActive?.() &&
-      staffDurability<=0
-    ){
-      g.logMessage("杖が壊れています。整備台で修理してください");
       return;
     }
 

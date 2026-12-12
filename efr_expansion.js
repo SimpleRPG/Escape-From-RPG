@@ -1339,15 +1339,12 @@
       0
     );
 
-    if(
-      !window.EFRTraining?.isActive?.() &&
-      durability<=0
-    ){
-      a.logMessage?.("武器が壊れています");
-      tone(110,.08,"sawtooth");
-      fireGate().shotFailed(inputState);
-      return false;
-    }
+    /* 耐久0%でも撃てる。ダメージは消費前の耐久で判定し、
+       0%の時だけ6割（最後の1を消費した射撃は通常ダメージ）。 */
+    const durabilityDamageMult=
+      window.EFRDurability?.weaponDamageMultiplier?.(
+        savedWeapon || w
+      ) ?? 1;
 
     if(
       !window.EFRTraining?.isActive?.() &&
@@ -1491,6 +1488,7 @@
       : Number(w.damage||0);
     const fullDamage=Math.round(
       Number(baseDamage||0)*
+      durabilityDamageMult*
       Number(AMMO_LEVEL_DAMAGE_MULTIPLIERS[shotAmmoLevel]||1)*
       Number(AMMO_KIND_STATS[shotAmmoKind]?.flesh||1)*
       // チャージ威力（弓最大x1.5、スナイパー/ボルト最大x1.3）。

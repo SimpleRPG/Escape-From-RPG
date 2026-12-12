@@ -25,6 +25,7 @@ const drinkBuffEl = document.getElementById("drinkBuffValue");
 const weaponEl = document.getElementById("weapon");
 const weaponSlotLabelEl = document.getElementById("weaponSlotLabel");
 const weaponSlotCellEl = document.querySelector("#raidPanel .weaponSlot");
+const durabilityWarningsEl = document.getElementById("durabilityWarnings");
 
 const interactBtn = document.getElementById("interactBtn");
 const lootPanel = document.getElementById("lootPanel");
@@ -1310,12 +1311,25 @@ function raidPhaseInfo(){
   return {key:"dawn",label:"夜明け",remain:raidCycleSeconds()-t};
 }
 
+function headArmorEffectActive(){
+  const head=save.equipment?.head;
+  if(!head)return false;
+  // 防具は耐久0%で効果なし（ヘッドライト・夜視も含む）。
+  if(window.EFRDurability?.armorEffectMultiplier){
+    return window.EFRDurability.armorEffectMultiplier(head)>0;
+  }
+  return !(Number(head.maxDurability||0)>0 &&
+    Number(head.durability??head.maxDurability)<=0);
+}
+
 function playerHasHeadlamp(){
-  return save.equipment?.head?.headlamp===true;
+  return headArmorEffectActive() &&
+    save.equipment?.head?.headlamp===true;
 }
 
 function playerHasNightVision(){
-  return save.equipment?.head?.nightVision===true ||
+  return (headArmorEffectActive() &&
+    save.equipment?.head?.nightVision===true) ||
     player.foodBuff?.nightVision===true ||
     player.drinkBuff?.nightVision===true;
 }
@@ -14350,6 +14364,11 @@ function attack(){
   const savedWeapon=
     save.equipment["weapon"+swingSlot];
 
+  /* 耐久0%でも振れる。ダメージは消費前の耐久で判定し、0%の時だけ6割。
+     最後の1を消費した一振りは通常ダメージで、次の振りから6割になる。 */
+  const durabilityDamageMult=
+    window.EFRDurability?.weaponDamageMultiplier?.(savedWeapon) ?? 1;
+
   if(
     !window.EFRTraining?.isActive?.() &&
     savedWeapon &&
@@ -14367,11 +14386,6 @@ function attack(){
     const durability=Number(
       savedWeapon.durability??maxDurability
     );
-
-    if(durability<=0){
-      logMessage("武器が壊れています。整備台で修理してください");
-      return;
-    }
 
     /* チェーンソーはtickごとに耐久を削らず、従来の1振り分
        （クールダウン換算）ごとに1削る。 */
@@ -14396,10 +14410,7 @@ function attack(){
     }
   }
 
-  /*
-   * ペット「完全潜伏」は実際の攻撃成立時に解除する。
-   * 武器破損時は上のreturnで攻撃自体が成立しないため解除しない。
-   */
+  /* ペット「完全潜伏」は実際の攻撃成立時に解除する。 */
   if((player.petStealthTimer||0)>0){
     player.petStealthTimer=0;
   }
@@ -14409,7 +14420,8 @@ function attack(){
   const tickMult=pattern?.tickInterval
     ? window.EFRWeaponClass.chainsawTickMult(pattern,baseCooldown)
     : 1;
-  const baseDamage=characterWeaponDamage(weapon)*handFactor*tickMult;
+  const baseDamage=characterWeaponDamage(weapon)*
+    handFactor*tickMult*durabilityDamageMult;
 
   for(const hit of hits){
     const target=hit.target;
@@ -14560,7 +14572,10 @@ function useMeleeSpecial(){
   const weapon=equippedWeapon();
   const spec=meleeSpecialOf(weapon);
   if((player.meleeSpecialCds?.[spec.kind]||0) > 0)return;
-  const dmgBase=characterWeaponDamage(weapon);
+  const dmgBase=characterWeaponDamage(weapon)*
+    (window.EFRDurability?.weaponDamageMultiplier?.(
+      save.equipment["weapon"+activeWeaponSlot]
+    ) ?? 1);
   const aimA=Math.atan2(player.facingY,player.facingX);
   const range=Number(weapon.range)||42;
 
@@ -14711,7 +14726,10 @@ function processMeleeCombo(dt){
   }
   const target=meleeFindTarget(weapon);
   if(target){
-    const dmgBase=characterWeaponDamage(weapon);
+    const dmgBase=characterWeaponDamage(weapon)*
+      (window.EFRDurability?.weaponDamageMultiplier?.(
+        save.equipment["weapon"+activeWeaponSlot]
+      ) ?? 1);
     const hitInfo={};
     const optDmg=
       window.EFREquipmentOptions?.modifyOutgoingHit?.(
@@ -18725,6 +18743,27 @@ function setHudText(el,value){
   el.textContent=value;
 }
 
+/* 装備耐久の警告アイコン: 装備中で40%以下のものだけ画面右上に出す。
+   通常時（40%超）は何も出さない。内容が変わった時だけDOMを書く。 */
+let durabilityWarningsMarkupCache=null;
+function updateDurabilityWarnings(){
+  if(!durabilityWarningsEl)return;
+  const durability=window.EFRDurability;
+  const warnings=
+    durability?.equippedWarnings?.(save.equipment) || [];
+  const markup=warnings.map(warning=>
+    durability.iconMarkup(warning.item,{
+      slot:warning.slot,
+      category:warning.category,
+      label:warning.label
+    })
+  ).join("");
+  if(markup===durabilityWarningsMarkupCache)return;
+  durabilityWarningsMarkupCache=markup;
+  durabilityWarningsEl.innerHTML=markup;
+  durabilityWarningsEl.hidden=!markup;
+}
+
 // 新地形の描画（視界内のみ）。地面・塹壕の直後に呼ぶ。
 function drawTerrain(ctx){
   if(!world)return;
@@ -19546,6 +19585,8 @@ function draw(){
       weaponSlotCellEl.dataset.weaponSlot=nextSlot;
     }
   }
+
+  updateDurabilityWarnings();
 
   const darkness=raidDarkness();
   if(darkness>0){

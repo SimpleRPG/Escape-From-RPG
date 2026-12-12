@@ -4551,15 +4551,15 @@
               )
             : 0;
 
+        const durabilityState=
+          window.EFRDurability?.durabilityState?.(item) || "none";
         const lowDurability=
-          item &&
-          Number(item.maxDurability||0)>0 &&
-          Number(item.durability||0)<=
-            Number(item.maxDurability)*0.25;
+          durabilityState!=="normal" &&
+          durabilityState!=="none";
 
         return `
           <div
-            class="loadoutSlot${item?.magicStaff ? " loadoutMagicStaff" : ""}${rarity ? ` loadoutRarity${rarity}` : ""}${lowDurability ? " loadoutLowDurability" : ""}"
+            class="loadoutSlot${item?.magicStaff ? " loadoutMagicStaff" : ""}${rarity ? ` loadoutRarity${rarity}` : ""}${lowDurability ? ` loadoutLowDurability loadoutDurability-${durabilityState}` : ""}"
             data-equipment-slot="${key}"
             title="${label}: ${itemName}"
             aria-label="${label}: ${itemName}"

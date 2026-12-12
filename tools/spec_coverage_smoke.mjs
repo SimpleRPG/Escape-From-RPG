@@ -64,6 +64,28 @@ vm.createContext(sandbox);
 vm.runInContext(read("efr_weapon_class.js"), sandbox);
 const WC = sandbox.module.exports;
 const game = read("game.js");
+const style = read("style.css");
+
+// 耐久の仕様表（カテゴリ・状態）も列挙対象にする。
+// 新しいカテゴリ/状態を足してアイコン・色・倍率・意味チェックを
+// 決め忘れると、生成チェックがFAILになる。
+const durabilitySandbox = {
+  window: {
+    EFRGame: { save: { equipment: {
+      weapon1: null, weapon2: null, head: null, chest: null, legs: null
+    } } }
+  },
+  module: { exports: {} },
+  console,
+  setTimeout
+};
+vm.createContext(durabilitySandbox);
+vm.runInContext(read("efr_durability.js"), durabilitySandbox);
+const DUR = durabilitySandbox.module.exports;
+const durabilityItemForState = state => ({
+  name: "probe", kind: "weapon", maxDurability: 100,
+  durability: { normal: 100, warn: 40, danger: 10, broken: 0 }[state]
+});
 
 const table = WC.WEAPON_CLASS_TABLE;
 const weaponNames = Object.keys(table);
@@ -324,6 +346,56 @@ const axes = [
       { name: "motionDefined",
         check: p => motionModes.includes(p) ||
           "named pattern has no motion mode of its own" },
+      { name: "semanticVerification", check: hasSemanticCheck },
+    ],
+  },
+  {
+    name: "durabilityCategory",
+    keys: [...DUR.DURABILITY_CATEGORIES],
+    facets: [
+      { name: "iconDefined",
+        check: c => DUR.iconMarkup(
+          { name: "probe", kind: "weapon", durability: 40, maxDurability: 100 },
+          { category: c, label: "probe" }
+        ).includes(`data-durability-category="${c}"`) ||
+          "durability category without an icon" },
+      { name: "semanticVerification", check: hasSemanticCheck },
+    ],
+  },
+  {
+    name: "durabilityState",
+    keys: [...DUR.DURABILITY_STATES],
+    facets: [
+      { name: "stateResolves",
+        check: s => DUR.durabilityState(durabilityItemForState(s)) === s ||
+          "durability state does not resolve from its boundary value" },
+      { name: "colorDefined",
+        check: s => style.includes(`.efrDurabilityIcon-${s}`) ||
+          "durability state without a color class" },
+      { name: "performanceRule",
+        check: s => {
+          const item = durabilityItemForState(s);
+          const weapon = DUR.weaponDamageMultiplier(item);
+          const armor = DUR.armorEffectMultiplier(
+            { ...item, kind: "armor" });
+          return s === "broken"
+            ? (weapon === .6 && armor === 0) ||
+              `broken must be weapon x0.6 / armor none (got ${weapon}/${armor})`
+            : (weapon === 1 && armor === 1) ||
+              `${s} is warning only and must not change performance`;
+        } },
+      { name: "warningVisibility",
+        check: s => {
+          const warnings = DUR.equippedWarnings({
+            weapon1: durabilityItemForState(s),
+            weapon2: null, head: null, chest: null, legs: null
+          });
+          return s === "normal"
+            ? warnings.length === 0 ||
+              "normal durability must not show a warning icon"
+            : warnings.length === 1 ||
+              `${s} durability must show exactly one warning icon`;
+        } },
       { name: "semanticVerification", check: hasSemanticCheck },
     ],
   },
