@@ -14206,7 +14206,7 @@ function attack(){
     const aimA=Math.atan2(player.facingY,player.facingX);
     const range=Number(weapon.range)||42;
     // 振り系のモーションでは、エフェクトの帯を姿勢の進行に同期させる
-    // （回転・三連・薙ぎ払い・引き寄せ・振り下ろしも軌跡がそのまま出る）。
+    // （回転・速い一振り・薙ぎ払い・引き寄せ・振り下ろしも軌跡がそのまま出る）。
     const swingMode=player.swing?.mode;
     const sweepModes=[
       "swing","spin","triple","cleave","pull","farmSingle","chainsaw"
@@ -15886,7 +15886,7 @@ function drawMeleeFx(){
         // 通常近接攻撃：帯が姿勢（family別モーション）の進行に合わせて
         // 掃引される（残像2段つき）。帯の半幅も動きごとに変える。
         const bandHalf={
-          swing:.48,spin:.34,triple:.42,cleave:.55,
+          swing:.48,spin:.34,triple:.34,cleave:.55,
           pull:.42,farmSingle:.30,chainsaw:.36
         }[fx.sweep.mode]??.48;
         for(let s=0;s<3;s++){
@@ -15956,14 +15956,14 @@ let meleeSwingDir=1;
 function startMeleeSwing(weapon){
   const pattern=playerMeleePattern(weapon);
   // 動きは family／名前固有パターンで決まる（efr_weapon_class.js が正本）。
-  // 判定形状が同じでも、斧は回転、スコップは振り下ろし、刀は三連になる。
+  // 判定形状が同じでも、斧は回転、スコップは振り下ろし、刀は速い一振りになる。
   const mode=window.EFRWeaponClass?.playerMeleeMotionMode?.(weapon)
     || "swing";
   const cd=pattern?.tickInterval
     || Math.min(Number(weapon?.cooldown)||.35,pattern?.cooldownCap||Infinity);
 
   // 連射時に振りが途切れて見えないよう、長さはクールダウン連動。
-  // 回転・三連などは読み取れる長さまで見た目だけ伸ばす（CDは不変）。
+  // 回転・薙ぎ払いなどは読み取れる長さまで見た目だけ伸ばす（CDは不変）。
   meleeSwingDir=-meleeSwingDir;
   player.swing={
     t:0,

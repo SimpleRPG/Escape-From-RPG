@@ -220,14 +220,39 @@ const pokeRange = mode => {
 };
 check("spin rotates a full turn",
   rotRange("spin")[1] - rotRange("spin")[0] > Math.PI * 2 - .01);
-const tripleRots = trajectories.get("triple").map(pose => pose.rot);
-let tripleTurns = 0;
-for (let i = 1; i < tripleRots.length - 1; i++) {
-  if ((tripleRots[i] - tripleRots[i - 1]) *
-      (tripleRots[i + 1] - tripleRots[i]) < 0) tripleTurns++;
-}
-check("triple swings back and forth three times", tripleTurns >= 5,
-  `turns=${tripleTurns}`);
+// Every normal attack is one swing (2026-12-12: 「攻撃は全部1回の
+// 攻撃にして」). A single swing turns rot at most twice (windup
+// bottom, follow-through top); three back-and-forth swings turned
+// it 5+ times. Chainsaw is exempt: its judgment is a held tick
+// every 0.15s, so the visual is vibration while held, not swings.
+const rotTurns = mode => {
+  const rots = trajectories.get(mode).map(pose => pose.rot);
+  let turns = 0;
+  for (let i = 1; i < rots.length - 1; i++) {
+    if ((rots[i] - rots[i - 1]) * (rots[i + 1] - rots[i]) < 0) turns++;
+  }
+  return turns;
+};
+const multiSwing = WC.MELEE_MOTION_MODES
+  .filter(mode => mode !== "chainsaw" && rotTurns(mode) > 2)
+  .map(mode => `${mode}:${rotTurns(mode)}`);
+check("every motion mode is a single attack (chainsaw held-tick exempt)",
+  multiSwing.length === 0, multiSwing.join(","));
+// triple family (katana/machete/tonfa) is one fast slash, distinct
+// from swing by timing and shape: shallow short windup, peak
+// earlier than swing, forward poke swing does not have.
+const peakAt = mode => {
+  const rots = trajectories.get(mode).map(pose => pose.rot);
+  return rots.indexOf(Math.max(...rots)) / (rots.length - 1);
+};
+check("triple is one fast slash, not three swings",
+  rotTurns("triple") <= 2 &&
+  rotRange("triple")[0] < -.7 && rotRange("triple")[0] > -1 &&
+  rotRange("triple")[1] > 1);
+check("triple peaks earlier and pokes where swing does not",
+  peakAt("triple") < peakAt("swing") - .1 &&
+  pokeRange("triple")[1] >= 5 && pokeRange("swing")[1] === 0,
+  `peak triple=${peakAt("triple")} swing=${peakAt("swing")}`);
 check("slam winds up overhead and lands with poke",
   rotRange("slam")[0] < -1.9 && pokeRange("slam")[1] >= 9);
 check("farmSingle chops narrower than slam",
@@ -242,7 +267,7 @@ check("dash lunges deeper than thrust",
 check("pull hooks out then drags back past the hand",
   pokeRange("pull")[1] >= 12 && pokeRange("pull")[0] <= -6);
 check("motion duration stretches only the visual, per mode",
-  WC.playerMeleeMotionDuration("triple", .45) >= .42 &&
+  near(WC.playerMeleeMotionDuration("triple", .45), .32) &&
   WC.playerMeleeMotionDuration("spin", .55) >= .40 &&
   WC.playerMeleeMotionDuration("swing", .5) ===
     Math.min(.32, Math.max(.12, .5 * .55)));

@@ -752,7 +752,7 @@
     const cd=Math.max(.05,Number(cooldown)||.35);
     const base=Math.min(.32,Math.max(.12,cd*.55));
     const floor={
-      spin:.40,triple:.42,slam:.40,cleave:.45,pull:.36,farmSingle:.34
+      spin:.40,triple:.32,slam:.40,cleave:.45,pull:.36,farmSingle:.34
     }[mode]||0;
     return Math.max(base,floor);
   }
@@ -789,14 +789,28 @@
         rot=d*(-.6+p*Math.PI*2);
         poke=5*Math.sin(p*Math.PI);
         break;
-      case "triple": {
-        // 左右交互に3回振る。各振りは溜め→振り抜き→戻り。
-        const index=Math.min(2,Math.floor(p*3));
-        const local=p*3-index;
-        rot=d*(index%2 ? -1 : 1)*meleeMotionArcOffset(local,a*.78);
-        poke=3*Math.sin(p*Math.PI);
+      case "triple":
+        // 刀・マチェット等の系統だが、通常攻撃は1回だけ振る
+        // （2026-12-12 きりあ指示「攻撃は全部1回の攻撃にして」。
+        // 三連は必殺技「三連斬り」側のもので、通常モーションでは
+        // やらない）。swing との差は速さと形: 溜めは短く浅く、
+        // 一気に振り抜いて前方へ少し踏み込み、振り終わりで
+        // 一瞬止めてから戻す。swing は溜めが長く、振り抜きの
+        // 山が遅く、poke が無い。
+        if(p<.14){
+          rot=d*lerp(0,-.85*a,easeOut(seg(0,.14)));
+          poke=lerp(0,-2,seg(0,.14));
+        }else if(p<.38){
+          rot=d*lerp(-.85*a,1.15*a,easeInOut(seg(.14,.38)));
+          poke=lerp(-2,6,seg(.14,.38));
+        }else if(p<.62){
+          rot=d*lerp(1.15*a,.95*a,easeOut(seg(.38,.62)));
+          poke=lerp(6,4,seg(.38,.62));
+        }else{
+          rot=d*lerp(.95*a,0,easeOut(seg(.62,1)));
+          poke=lerp(4,0,seg(.62,1));
+        }
         break;
-      }
       case "slam":
         // 大きく振りかぶって叩きつけ、着地で一瞬止める。
         if(p<.38){
