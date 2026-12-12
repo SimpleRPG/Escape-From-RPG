@@ -1148,7 +1148,7 @@ function spawnShot(shot,x,y,angle,preventCasterSpawnHit=false){
       const nextX=p.x+p.vx*step;
       const nextY=p.y+p.vy*step;
 
-      if(g.blocked?.({x:nextX,y:nextY,r:5})){
+      if(g.blocked?.({x:nextX,y:nextY,r:5,cover:true})){
         if(p.behaviors.includes("bounce")){
           p.angle+=Math.PI;
           p.vx=Math.cos(p.angle);

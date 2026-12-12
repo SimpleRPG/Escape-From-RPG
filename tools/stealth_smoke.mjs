@@ -134,6 +134,74 @@ check("reloading ranged enemy holds instead of investigating",
   /Number\(enemy\.reloadTimer\|\|0\)>0 &&\s*\n\s*enemy\.weaponProfile\?\.category==="ranged"/
     .test(game));
 
+// --- 木の遮蔽: 視線・弾だけ少し広く、移動は幹のまま ---
+// 幹 tree.r=14 はプレイヤー半径14と同じで盾としては細い。
+// 遮蔽半径20（blocked の余白+2込みで視線の点判定22）なら、
+// 真後ろ（中心間30）に立ったプレイヤーの体の幅より影が広い。
+// 移動まで広げると木立（中心間46以上）が壁になるので分ける。
+const magic = read("efr_magic.js");
+const expansion = read("efr_expansion.js");
+check("tree cover radius widens the trunk a little",
+  S.treeCoverRadius({ r: 14 }) === 20 &&
+  S.TREE_COVER_RADIUS_BONUS === 6);
+check("tree cover radius falls back to the standard trunk",
+  S.treeCoverRadius({}) === 20 && S.treeCoverRadius(null) === 20);
+check("tree cover is wider than the player but not leaf-wide",
+  S.treeCoverRadius({ r: 14 }) > 14 &&
+  S.treeCoverRadius({ r: 14 }) <= 22);
+// blocked() の木判定を写した述語: 半径+2の余白込み。
+const treeHit = (px, py, r, cover) => {
+  const rr = r + 2 + (cover ? S.treeCoverRadius({ r: 14 }) : 14);
+  return px * px + py * py < rr * rr;
+};
+check("sight point beside the trunk is covered only with cover",
+  treeHit(0, 20, 0, true) === true &&
+  treeHit(0, 20, 0, false) === false);
+check("sight point clear of the widened cover stays clear",
+  treeHit(0, 24, 0, true) === false);
+check("bullet beside the trunk stops only with cover",
+  treeHit(0, 25, 5, true) === true &&
+  treeHit(0, 25, 5, false) === false);
+check("bullet clear of the widened cover passes",
+  treeHit(0, 29, 5, true) === false);
+// 敵(-200,0)から木(0,0)の後ろのプレイヤーへの視線。
+// 横ずれ24では幹だけなら通るが、広げた遮蔽では切れる。
+const coverCircle = p =>
+  Math.hypot(p.x, p.y) < S.treeCoverRadius({ r: 14 }) + 2;
+const trunkCircle = p => Math.hypot(p.x, p.y) < 14 + 2;
+check("player offset behind a tree is hidden by the wider cover",
+  S.segmentBlocked({ x: -200, y: 0 }, { x: 30, y: 24 },
+    coverCircle) === true &&
+  S.segmentBlocked({ x: -200, y: 0 }, { x: 30, y: 24 },
+    trunkCircle) === false);
+check("player stepped out from behind the tree is visible",
+  S.segmentBlocked({ x: -200, y: 0 }, { x: 30, y: 30 },
+    coverCircle) === false);
+// 移動は幹のまま: 中心間46の2本の間を、少し迂回すれば通れる。
+// 遮蔽半径で移動まで塞ぐとこの点も塞がって木立が壁になる。
+const groveMoveBlocked = (px, py, cover) =>
+  [[0, 0], [46, 0]].some(([tx, ty]) => {
+    const rr = 14 + 2 + (cover ? S.treeCoverRadius({ r: 14 }) : 14);
+    return (px - tx) ** 2 + (py - ty) ** 2 < rr * rr;
+  });
+check("grove stays passable because movement keeps the trunk radius",
+  groveMoveBlocked(23, 20, false) === false &&
+  groveMoveBlocked(23, 20, true) === true);
+check("player can stand right behind the trunk",
+  treeHit(30, 0, 14, false) === false);
+check("game.js blocked widens trees only for cover checks",
+  game.includes("window.EFRStealth?.TREE_COVER_RADIUS_BONUS") &&
+  game.includes("const rr=radius+tree.r+treeCoverBonus;"));
+check("line of sight and vision cone use cover checks",
+  game.includes("blocked({x:point.x,y:point.y,r:0,cover:true})") &&
+  (game.match(/cover:true/g) || []).length >= 4);
+check("magic and gun projectiles use cover checks",
+  magic.includes("g.blocked?.({x:nextX,y:nextY,r:5,cover:true})") &&
+  expansion.includes(
+    "a.blocked?.({x:nextX,y:nextY,r:radius,cover:true})"));
+check("aim telegraph rays match the bullet cover",
+  (expansion.match(/cover:true/g) || []).length >= 3);
+
 // --- 読み込み順: game.js より前に規則が入る ---
 check("index.html loads efr_stealth.js before game.js",
   index.indexOf("efr_stealth.js") >= 0 &&

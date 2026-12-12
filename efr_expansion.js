@@ -2330,7 +2330,7 @@
         const radius=Math.max(.5,Number(projectile.radius)||1.5);
 
         // Resolve the wall first at each substep, so a target behind cover is never hit.
-        if(a.blocked?.({x:nextX,y:nextY,r:radius})){
+        if(a.blocked?.({x:nextX,y:nextY,r:radius,cover:true})){
           burst(nextX,nextY,projectile.owner==="enemy"?2:4,"wall");
           remove=true;
           break;
@@ -2736,7 +2736,8 @@
           const testPoint={
             x:e.x+rayX*testDistance,
             y:e.y+rayY*testDistance,
-            r:0
+            r:0,
+            cover:true
           };
 
           if(a.blocked(testPoint)){
@@ -2748,7 +2749,8 @@
               const middlePoint={
                 x:e.x+rayX*middle,
                 y:e.y+rayY*middle,
-                r:0
+                r:0,
+                cover:true
               };
 
               if(a.blocked(middlePoint)){

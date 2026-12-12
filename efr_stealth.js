@@ -17,7 +17,11 @@
        覗いて見回す。見回しの間は視線が振れるので、タイミングを
        見て背後を横切る余地が生まれる。
      - 遠距離敵の横移動: リロード中は遮蔽の陰になる位置を優先し、
-       遮蔽裏でリロードを終える。 */
+       遮蔽裏でリロードを終える。
+     - 木の遮蔽: 幹の半径（tree.r=14）はプレイヤー半径14と同じで
+       盾としては細いため、視線・弾に対してだけ少し広げる
+       （treeCoverRadius）。移動の衝突は幹のままにして、木立
+       （20〜30本、中心間46以上）が壁にならないように分ける。 */
 
   const ALERT_SEARCH_PHASES=Object.freeze([
     "approach","search","guard"
@@ -32,6 +36,11 @@
   const SEARCH_SCAN_ARC=1.9;
   const GUARD_SCAN_ARC=1.5;
   const GUARD_SCAN_PERIOD_SECONDS=4.4;
+  /* 木の遮蔽半径の上乗せ。幹14+6=20（blocked の余白+2込みで
+     視線の点判定では22）。プレイヤー半径14より広く、真後ろ
+     （中心間30）に立てば体の幅より影が広い。葉の見た目
+     （半径17前後）を大きくは超えない「少し広げる」幅。 */
+  const TREE_COVER_RADIUS_BONUS=6;
 
   const clamp01=value=>{
     const n=Number(value);
@@ -58,6 +67,14 @@
       }
     }
     return false;
+  }
+
+  /* 木が視線・弾を遮る半径。移動・伐採は tree.r のまま
+     （game.js blocked() が cover 指定のときだけこれを使う）。 */
+  function treeCoverRadius(tree){
+    const trunk=Number(tree?.r);
+    return (Number.isFinite(trunk)&&trunk>0 ? trunk : 14)+
+      TREE_COVER_RADIUS_BONUS;
   }
 
   /* 警戒中の検知の床。音だけの弱い警戒（確信度が低い）では
@@ -146,6 +163,8 @@
     SEARCH_SCAN_ARC,
     GUARD_SCAN_ARC,
     GUARD_SCAN_PERIOD_SECONDS,
+    TREE_COVER_RADIUS_BONUS,
+    treeCoverRadius,
     segmentBlocked,
     detectionFloor,
     decayDetection,

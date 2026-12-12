@@ -4009,7 +4009,7 @@ function hasLineOfSight(from,to){
     return !stealth.segmentBlocked(
       from,
       to,
-      point=>blocked({x:point.x,y:point.y,r:0})
+      point=>blocked({x:point.x,y:point.y,r:0,cover:true})
     );
   }
 
@@ -4030,7 +4030,8 @@ function hasLineOfSight(from,to){
     if(blocked({
       x,
       y,
-      r:0
+      r:0,
+      cover:true
     })){
       return false;
     }
@@ -4211,7 +4212,8 @@ function drawVisionCone(actor,range,angle,rgb,alpha){
         const testPoint={
           x:actor.x+Math.cos(rayAngle)*testDistance,
           y:actor.y+Math.sin(rayAngle)*testDistance,
-          r:0
+          r:0,
+          cover:true
         };
 
         if(blocked(testPoint)){
@@ -4223,7 +4225,8 @@ function drawVisionCone(actor,range,angle,rgb,alpha){
             const point={
               x:actor.x+Math.cos(rayAngle)*mid,
               y:actor.y+Math.sin(rayAngle)*mid,
-              r:0
+              r:0,
+              cover:true
             };
 
             if(blocked(point)){
@@ -6102,9 +6105,15 @@ function blocked(c){
     }
   }
 
+  // 木は移動・配置では幹の半径、視線・弾（cover指定）では
+  // 少し広い遮蔽半径で当たる。移動まで広げると木立が壁になる。
+  const treeCoverBonus=c.cover
+    ? (window.EFRStealth?.TREE_COVER_RADIUS_BONUS ?? 6)
+    : 0;
   if((world.trees||[]).some(tree=>{
     if(tree.cut)return false;
-    const dx=c.x-tree.x, dy=c.y-tree.y, rr=radius+tree.r;
+    const dx=c.x-tree.x, dy=c.y-tree.y;
+    const rr=radius+tree.r+treeCoverBonus;
     return dx*dx+dy*dy<rr*rr;
   })){
     return true;
