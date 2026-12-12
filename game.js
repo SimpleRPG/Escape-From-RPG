@@ -14795,10 +14795,27 @@ function refreshMeleeSpecialBtn(){
 }
 
 let lastAttackBtnLabel="";
+
+// 攻撃ボタンは文字ではなく線画アイコン（耐久アイコンと同じ作法）。
+// 通常攻撃は交差した剣、投擲物装備中は投擲軌道に切り替える。
+// 意味は aria-label / title に残し、判定や入力経路は変えない。
+const ATTACK_BUTTON_ICONS=Object.freeze({
+  "攻撃":
+    '<svg class="attackButtonIcon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+    '<path d="M4 20l2-5L17.5 3.5l3 3L9 18l-5 2z"/>' +
+    '<path d="M20 20l-2-5L6.5 3.5l-3 3L15 18l5 2z"/>' +
+    '<path d="M3.5 20.5l3-3M20.5 20.5l-3-3"/></svg>',
+  "投げる":
+    '<svg class="attackButtonIcon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+    '<path d="M3 19c5-9 10-13 17-14"/>' +
+    '<path d="M15 3.5L20.5 5 19 10.5"/>' +
+    '<circle cx="5" cy="18" r="2.4"/></svg>'
+});
+
 function refreshAttackBtnLabel(){
   const btn=document.getElementById("attackBtn");
   if(!btn)return;
-  // アクティブ武器枠が投擲物の間、攻撃ボタンは「投げる」と出す。
+  // アクティブ武器枠が投擲物の間、攻撃ボタンは投擲アイコンを出す。
   // リロードボタンは銃器のときだけ出る既存条件で隠れたまま。
   const label=
     running &&
@@ -14806,7 +14823,10 @@ function refreshAttackBtnLabel(){
       ? "投げる"
       : "攻撃";
   if(label!==lastAttackBtnLabel){
-    btn.textContent=label;
+    btn.innerHTML=ATTACK_BUTTON_ICONS[label];
+    btn.setAttribute("aria-label",label);
+    btn.title=label;
+    btn.dataset.attackMode=label==="投げる" ? "throw" : "attack";
     lastAttackBtnLabel=label;
   }
 }
@@ -20496,6 +20516,8 @@ function beginEFRLook(event){
     event.target.closest("button") ||
     event.target.closest("#stickArea") ||
     event.target.closest(".weaponSlot") ||
+    event.target.closest(".efrPetHud") ||
+    event.target.closest("#inventoryPanel") ||
     event.target.closest(".efrMissionModal")
   ){
     return;
@@ -20511,7 +20533,7 @@ function beginEFRLook(event){
     event.clientY>=wrapRect.top && event.clientY<=wrapRect.bottom;
 
   if(!inWrap){
-    // 操作バー側は従来どおり右半分だけ（左半分は移動スティック）
+    // 全画面オーバーレイの外側では開始しない（左下は移動スティック）
     if(!efrControls)return;
     const rect=efrControls.getBoundingClientRect();
     const inBar=
@@ -21062,7 +21084,7 @@ document.addEventListener("keydown",event=>{
       efrFire.suppressClick = true;
 
       /*
-       * 攻撃ボタンはCanvas外の操作エリアにある。
+       * 攻撃ボタンはCanvas上のオーバーレイにある。
        * その画面座標を直接Canvas座標へ変換すると、
        * ボタン上で上へ指を動かしたときに
        * 「画面上の位置」を照準として誤解釈してしまう。
@@ -21096,7 +21118,7 @@ document.addEventListener("keydown",event=>{
       event.preventDefault();
 
       /*
-       * 攻撃中の右指は、下側の操作エリア内で
+       * 攻撃中の右指は、押した地点から
        * 動かした方向そのものを照準方向として扱う。
        *
        * 重要:

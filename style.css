@@ -7641,3 +7641,361 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
   min-height:0;
   overflow-y:auto;
 }
+
+/* ============================================================
+   FULLSCREEN RAID 2026-12-12
+   探索画面は画面全体。Canvasを全面に敷き、HUD・移動スティック・
+   ボタンは半透明オーバーレイとして重ねる。操作エリアの下も
+   探索エリアが見える。判定・座標系・セーブ形式は変えない。
+   - 左下64%はフローティング移動スティック（触れた場所に出る）
+   - それ以外の空き地ドラッグは照準（beginEFRLook）
+   - HUDは操作できる部品だけ pointer-events:auto
+   ============================================================ */
+body:has(#raidPanel:not(.hidden)) #app{
+  position:relative;
+  width:100%;
+  max-width:none;
+  height:100vh;
+  height:100dvh;
+  margin:0;
+  padding:0;
+  overflow:hidden;
+}
+body:has(#raidPanel:not(.hidden)) .topbar{
+  position:absolute;
+  top:calc(env(safe-area-inset-top,0px) + 6px);
+  left:calc(env(safe-area-inset-left,0px) + 6px);
+  right:auto;
+  z-index:30;
+  width:auto;
+  max-width:calc(100% - 12px);
+  margin:0;
+  padding:0;
+  border:0;
+  pointer-events:none;
+}
+body:has(#raidPanel:not(.hidden)) .topbar p#status{
+  display:block;
+  max-width:calc(100vw - 24px);
+  margin:0;
+  padding:3px 9px;
+  border:1px solid rgba(216,207,174,.22);
+  border-radius:999px;
+  background:rgba(13,17,14,.58);
+  color:#e8ece7;
+  font-size:11px;
+  line-height:1.35;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  text-shadow:0 1px 2px rgba(0,0,0,.7);
+  backdrop-filter:blur(3px);
+}
+body:has(#raidPanel:not(.hidden)) #raidPanel{
+  position:relative;
+  flex:1 1 auto;
+  width:100%;
+  height:100%;
+  min-height:0;
+  margin:0;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:#20251f;
+  overflow:hidden;
+}
+#raidPanel{
+  --efr-attack-size:92px;
+  --efr-special-size:72px;
+  --efr-control-right:18px;
+  --efr-control-bottom:34px;
+}
+#raidPanel .efrGameWrap{
+  position:absolute;
+  inset:0;
+  z-index:0;
+  min-height:0;
+  overflow:hidden;
+  touch-action:none;
+}
+body:has(#raidPanel:not(.hidden)) #raidPanel #game{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  max-width:none;
+  max-height:none;
+  margin:0;
+  border:0;
+  border-radius:0;
+}
+#raidPanel .hud{
+  position:absolute;
+  top:calc(env(safe-area-inset-top,0px) + 36px);
+  left:calc(env(safe-area-inset-left,0px) + 6px);
+  right:calc(env(safe-area-inset-right,0px) + 6px);
+  z-index:20;
+  margin:0;
+  pointer-events:none;
+}
+#raidPanel .hud > span,
+#raidPanel .hud .vitalSeg,
+#raidPanel .hud .hudMissions,
+#raidPanel .hud button.inventoryButton,
+#raidPanel .hud .quickUseBtn{
+  background:rgba(13,17,14,.58);
+  text-shadow:0 1px 2px rgba(0,0,0,.72);
+  backdrop-filter:blur(3px);
+}
+#raidPanel .hud .hudMissions{
+  border:1px solid rgba(216,207,174,.16);
+  border-radius:7px;
+  padding:2px 7px;
+}
+#raidPanel .hud button,
+#raidPanel .hud .weaponSlot{
+  pointer-events:auto;
+}
+#raidPanel .hud span.weaponSlot.weaponActive{
+  background:rgba(42,33,19,.72);
+}
+/* 耐久警告はHUD直下の右端。HUDの高さが変わっても重ならない。 */
+#raidPanel .hud .durabilityWarnings{
+  position:absolute;
+  top:calc(100% + 6px);
+  right:0;
+  z-index:21;
+  display:flex;
+  gap:4px;
+  pointer-events:none;
+}
+#raidPanel .controls{
+  position:absolute;
+  inset:0;
+  z-index:15;
+  height:auto;
+  min-height:0;
+  margin:0;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:none;
+  box-shadow:none;
+  overflow:visible;
+  pointer-events:none;
+  touch-action:none;
+}
+#raidPanel .controls::before{
+  display:none;
+}
+#raidPanel .controls .stickArea{
+  position:absolute;
+  left:0;
+  bottom:0;
+  width:50%;
+  height:64%;
+  pointer-events:auto;
+  touch-action:none;
+}
+#raidPanel .stickBase{
+  background:
+    radial-gradient(
+      circle at 38% 32%,
+      rgba(255,255,255,.14),
+      rgba(255,255,255,.03) 38%,
+      rgba(0,0,0,.18) 100%
+    ),
+    rgba(41,46,55,.42);
+  border-color:rgba(190,202,216,.55);
+  box-shadow:
+    inset 0 4px 12px rgba(255,255,255,.06),
+    inset 0 -12px 22px rgba(0,0,0,.28),
+    0 3px 12px rgba(0,0,0,.28);
+  backdrop-filter:blur(2px);
+}
+#raidPanel .stickKnob{
+  background:
+    radial-gradient(
+      circle at 35% 28%,
+      rgba(255,255,255,.34),
+      rgba(255,255,255,.06) 34%,
+      transparent 55%
+    ),
+    linear-gradient(145deg,rgba(230,184,79,.78),rgba(189,132,38,.78));
+  border-color:rgba(245,212,123,.82);
+}
+#raidPanel > .lookStick{
+  z-index:14;
+}
+#raidPanel .controls > button{
+  position:absolute;
+  pointer-events:auto;
+  touch-action:none;
+  backdrop-filter:blur(2px);
+}
+#raidPanel .controls > #attackBtn{
+  right:calc(env(safe-area-inset-right,0px) + var(--efr-control-right));
+  bottom:calc(env(safe-area-inset-bottom,0px) + var(--efr-control-bottom));
+  width:var(--efr-attack-size);
+  height:var(--efr-attack-size);
+  min-width:var(--efr-attack-size);
+  min-height:var(--efr-attack-size);
+  margin:0;
+  padding:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:50%;
+  background:
+    radial-gradient(circle at 35% 28%,rgba(255,255,255,.22),transparent 34%),
+    rgba(127,146,90,.62);
+  color:#fff8e8;
+}
+#raidPanel .controls > #attackBtn .attackButtonIcon{
+  width:46px;
+  height:46px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.9;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.65));
+  pointer-events:none;
+}
+#raidPanel .controls > #meleeSpecialBtn{
+  right:calc(env(safe-area-inset-right,0px) + var(--efr-control-right) + var(--efr-attack-size) + 10px);
+  bottom:calc(env(safe-area-inset-bottom,0px) + var(--efr-control-bottom) - 4px);
+  width:var(--efr-special-size);
+  height:var(--efr-special-size);
+  min-width:var(--efr-special-size);
+  min-height:var(--efr-special-size);
+  margin:0;
+  padding:4px;
+  border-radius:50%;
+  background:rgba(35,42,34,.62);
+  font-size:12px;
+  line-height:1.2;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+#raidPanel .controls > .reload{
+  top:auto;
+  right:calc(env(safe-area-inset-right,0px) + var(--efr-control-right));
+  bottom:calc(env(safe-area-inset-bottom,0px) + var(--efr-control-bottom) + var(--efr-attack-size) + 14px);
+  min-width:104px;
+  height:42px;
+  margin:0;
+  background:rgba(35,42,34,.62);
+}
+#raidPanel .controls > #reloadBtn:not([hidden]) ~ #fishBtn{
+  bottom:calc(env(safe-area-inset-bottom,0px) + var(--efr-control-bottom) + var(--efr-attack-size) + 64px);
+}
+#raidPanel .controls > .interactBtnSmall{
+  top:auto;
+  right:calc(env(safe-area-inset-right,0px) + var(--efr-control-right));
+  bottom:calc(env(safe-area-inset-bottom,0px) + var(--efr-control-bottom) + var(--efr-attack-size) + 14px);
+  min-width:92px;
+  height:42px;
+  background:rgba(216,207,174,.78);
+}
+#raidPanel .controls > #reloadBtn:not([hidden]) ~ .interactBtnSmall,
+#raidPanel .controls > #fishBtn:not([hidden]) ~ .interactBtnSmall{
+  top:auto;
+  right:calc(env(safe-area-inset-right,0px) + var(--efr-control-right));
+  bottom:calc(env(safe-area-inset-bottom,0px) + var(--efr-control-bottom) + var(--efr-attack-size) + 64px);
+}
+#raidPanel .controls > #reloadBtn:not([hidden]) ~ #fishBtn:not([hidden]) ~ .interactBtnSmall{
+  bottom:calc(env(safe-area-inset-bottom,0px) + var(--efr-control-bottom) + var(--efr-attack-size) + 114px);
+}
+#raidPanel .efrPetHud{
+  position:absolute;
+  left:calc(env(safe-area-inset-left,0px) + 6px);
+  bottom:calc(env(safe-area-inset-bottom,0px) + 178px);
+  z-index:20;
+  width:min(430px,calc(100% - 12px));
+  max-height:30dvh;
+  overflow:auto;
+  margin:0;
+  background:rgba(10,12,16,.58);
+  backdrop-filter:blur(3px);
+}
+#raidPanel #raidStallRecoveryBtn{
+  position:absolute;
+  left:50%;
+  bottom:calc(env(safe-area-inset-bottom,0px) + 196px);
+  z-index:26;
+  width:auto;
+  max-width:calc(100% - 24px);
+  margin:0;
+  transform:translateX(-50%);
+  background:rgba(35,42,34,.78);
+}
+#raidPanel #mapInfo{
+  position:absolute;
+  left:calc(env(safe-area-inset-left,0px) + 6px);
+  bottom:calc(env(safe-area-inset-bottom,0px) + 150px);
+  z-index:20;
+  margin:0;
+  pointer-events:none;
+}
+/* パッド接続中はタッチ操作群を薄くして視界を優先する。
+   触れた時・フォーカス時は戻るのでタッチ併用もできる。 */
+body.efr-gamepad-connected #raidPanel .controls{
+  opacity:.30;
+  transition:opacity .18s ease;
+}
+body.efr-gamepad-connected #raidPanel .controls:active,
+body.efr-gamepad-connected #raidPanel .controls:focus-within{
+  opacity:.92;
+}
+@media(max-width:360px){
+  #raidPanel{
+    --efr-attack-size:84px;
+    --efr-special-size:66px;
+    --efr-control-right:12px;
+    --efr-control-bottom:26px;
+  }
+  #raidPanel .controls > #attackBtn .attackButtonIcon{
+    width:42px;
+    height:42px;
+  }
+}
+@media(orientation:landscape) and (max-height:500px){
+  #raidPanel{
+    --efr-attack-size:78px;
+    --efr-special-size:62px;
+    --efr-control-right:14px;
+    --efr-control-bottom:20px;
+  }
+  #raidPanel .hud{
+    top:calc(env(safe-area-inset-top,0px) + 34px);
+  }
+  #raidPanel .controls .stickArea{
+    height:72%;
+  }
+  #raidPanel .efrPetHud{
+    bottom:calc(env(safe-area-inset-bottom,0px) + 118px);
+    max-height:34dvh;
+  }
+  #raidPanel #raidStallRecoveryBtn{
+    bottom:calc(env(safe-area-inset-bottom,0px) + 132px);
+  }
+}
+
+#raidPanel .controls > #attackBtn::after{
+  display:none;
+}
+body:has(#raidPanel:not(.hidden)) #fpsChip{
+  min-height:0;
+  height:28px;
+  opacity:.72;
+}
+body:has(#raidPanel:not(.hidden)) #fpsOverlay{
+  top:auto !important;
+  right:auto !important;
+  left:calc(env(safe-area-inset-left,0px) + 6px);
+  bottom:calc(env(safe-area-inset-bottom,0px) + 150px);
+}
+#raidPanel .controls > #meleeSpecialBtn::after{
+  display:none;
+}

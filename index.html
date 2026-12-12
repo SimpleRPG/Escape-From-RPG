@@ -22,7 +22,7 @@
   }catch(e){}
 })();
 </script>
-<link rel="stylesheet" href="style.css?v=20261212-1">
+<link rel="stylesheet" href="style.css?v=20261212-2">
 <link rel="stylesheet" href="efr_expansion.css?v=20261002-1">
 <link rel="stylesheet" href="efr_pet.css?v=20261206-2">
 <link rel="stylesheet" href="efr_garden.css?v=20261206-1">
@@ -108,12 +108,12 @@
     <button type="button" id="quickUseBtn1" class="quickUseBtn" hidden></button>
     <button type="button" id="quickUseBtn2" class="quickUseBtn" hidden></button>
     <button id="inventoryBtn" class="inventoryButton">装備/バッグ</button>
+    <div id="durabilityWarnings" class="durabilityWarnings" aria-label="装備耐久の警告" hidden></div>
 
   </div>
 
   <div class="efrGameWrap">
     <canvas id="game" width="960" height="540"></canvas>
-    <div id="durabilityWarnings" class="durabilityWarnings" aria-label="装備耐久の警告" hidden></div>
   </div>
 
   <div class="controls">
@@ -123,7 +123,7 @@
       </div>
     </div>
 
-    <button id="attackBtn" class="attack">攻撃</button>
+    <button id="attackBtn" class="attack" type="button" aria-label="攻撃" title="攻撃"><svg class="attackButtonIcon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20l2-5L17.5 3.5l3 3L9 18l-5 2z"/><path d="M20 20l-2-5L6.5 3.5l-3 3L15 18l5 2z"/><path d="M3.5 20.5l3-3M20.5 20.5l-3-3"/></svg></button>
     <button id="meleeSpecialBtn" class="attack meleeSpecial hidden" type="button">技</button>
     <button id="reloadBtn" class="reload" type="button" hidden>リロード</button>
     <button id="fishBtn" class="reload" type="button" hidden>🎣 釣りをする</button>
@@ -413,7 +413,7 @@
 <script src="efr_item_ui.js?v=20261210-1"></script>
 <script src="efr_world.js?v=20261210-1"></script>
 <script src="efr_loot.js?v=20261210-1"></script>
-<script src="game.js?v=20261212-1"></script>
+<script src="game.js?v=20261212-2"></script>
 <script src="efr_options.js?v=20261129-1"></script>
 <script src="efr_material_uses.js?v=20261129-1"></script>
 <script src="efr_expansion.js?v=20261212-1"></script>
@@ -434,6 +434,6 @@
 <script src="efr_base_unification.js?v=20261206-1"></script>
 <script src="efr_weapon_storage.js?v=20261011-2"></script>
 <script src="efr_raid_inventory.js?v=20261208-1"></script>
-<script src="efr_gamepad.js?v=20261206-2"></script>
+<script src="efr_gamepad.js?v=20261212-1"></script>
 </body>
 </html>

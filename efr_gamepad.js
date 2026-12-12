@@ -1910,12 +1910,14 @@
     debug.connected = false;
     debug.id = "";
     debug.mapping = "";
+    document.body.classList.remove("efr-gamepad-connected");
   }
 
   window.addEventListener("gamepadconnected", event => {
     debug.connected = true;
     debug.id = event.gamepad?.id || "";
     debug.mapping = event.gamepad?.mapping || "";
+    document.body.classList.add("efr-gamepad-connected");
   });
   window.addEventListener("gamepaddisconnected", onPadGone);
 
@@ -1938,6 +1940,9 @@
     debug.connected = true;
     debug.id = pad.id || "";
     debug.mapping = pad.mapping || "";
+    if (!document.body.classList.contains("efr-gamepad-connected")) {
+      document.body.classList.add("efr-gamepad-connected");
+    }
 
     const pressed = [];
     for (let i = 0; i < 16; i++) {

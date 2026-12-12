@@ -903,6 +903,129 @@ check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.len
     "column and row sizing differ or fluid grid lacks aspect-ratio; cells become rectangles");
 }
 
+
+/* ---------- 8. 探索画面の全画面オーバーレイ ----------
+ * 2026-12-12 きりあ指示: 画面全部が探索画面で、操作エリアの下も
+ * 探索エリアが見える。Canvas全面＋HUD/スティック/ボタンの
+ * 半透明オーバーレイであること、ボタンが画面内に収まり重ならない
+ * こと、入力配線（移動/照準/攻撃）が残っていることを見る。
+ * 実機の見た目・操作感はこの静的検証では分からない。 */
+{
+  const raidEl = all.find(e => e.id === "raidPanel");
+  const hudEl = all.find(e => e.classes.includes("hud") && e.parent === raidEl);
+  const wrapEl = all.find(e => e.classes.includes("efrGameWrap"));
+  const controlsEl = all.find(e => e.classes.includes("controls") && e.parent === raidEl);
+  const stickEl = all.find(e => e.id === "stickArea");
+  const attackEl = all.find(e => e.id === "attackBtn");
+  const durabilityEl = all.find(e => e.id === "durabilityWarnings");
+  const petEl = { tag: "div", id: "efrPetHud", classes: ["efrPetHud"],
+    children: [], parent: raidEl || null, text: "", hiddenAttr: false, source: "synthetic" };
+  const st = (el) => el ? styleOf(el) : {};
+  const alphaOf = (value) => {
+    const alphas = [...String(value || "").matchAll(/rgba\([^)]*?,\s*([0-9.]+)\)/g)]
+      .map(m => parseFloat(m[1]));
+    return alphas.length ? Math.max(...alphas) : null;
+  };
+  const semi = (el, prop = "background") => {
+    const a = alphaOf(st(el)[prop]);
+    return a !== null && a < 0.85;
+  };
+
+  check("fullscreen raid: canvas wrap covers the whole raid panel",
+    st(wrapEl).position === "absolute" && st(wrapEl).inset === "0",
+    `wrap position=${st(wrapEl).position} inset=${st(wrapEl).inset}`);
+  check("fullscreen raid: HUD overlays canvas and lets look-drag pass through",
+    st(hudEl).position === "absolute" && st(hudEl)["pointer-events"] === "none" &&
+    semi(hudEl?.children.find(e => e.tag === "span")),
+    `hud position=${st(hudEl).position} pointer=${st(hudEl)["pointer-events"]}`);
+  check("fullscreen raid: controls overlay whole screen without a deck background",
+    st(controlsEl).position === "absolute" && st(controlsEl).inset === "0" &&
+    st(controlsEl)["pointer-events"] === "none" &&
+    ["none", "transparent"].includes(st(controlsEl).background),
+    `controls position=${st(controlsEl).position} inset=${st(controlsEl).inset} bg=${st(controlsEl).background}`);
+  check("fullscreen raid: floating stick area is left-bottom and touchable",
+    st(stickEl).position === "absolute" && st(stickEl).left === "0" &&
+    st(stickEl).bottom === "0" && st(stickEl).width === "50%" &&
+    parseFloat(st(stickEl).height) >= 50 &&
+    st(stickEl)["pointer-events"] === "auto",
+    `stick ${JSON.stringify({position:st(stickEl).position,left:st(stickEl).left,bottom:st(stickEl).bottom,width:st(stickEl).width,height:st(stickEl).height,pointer:st(stickEl)["pointer-events"]})}`);
+  check("fullscreen raid: attack button is a semi-transparent overlay button",
+    st(attackEl).position === "absolute" &&
+    st(attackEl)["pointer-events"] === "auto" && semi(attackEl),
+    `attack position=${st(attackEl).position} bg=${st(attackEl).background}`);
+  check("fullscreen raid: durability warnings sit below HUD, not on top of it",
+    durabilityEl?.parent === hudEl &&
+    st(durabilityEl).position === "absolute" &&
+    /100%\s*\+\s*6px/.test(st(durabilityEl).top || "") &&
+    st(durabilityEl)["pointer-events"] === "none",
+    `parent=${label(durabilityEl?.parent || {})} top=${st(durabilityEl).top}`);
+  check("fullscreen raid: pet HUD overlays instead of taking a layout strip",
+    st(petEl).position === "absolute" && semi(petEl),
+    `pet position=${st(petEl).position} bg=${st(petEl).background}`);
+
+  // ボタン配置の幾何: CSS変数の基準値で代表ビューポートを評価する。
+  const css = read("style.css");
+  const varPx = (name) => parseFloat(
+    (css.match(new RegExp(name + ":\\s*([0-9.]+)px")) || [])[1]);
+  const attackSize = varPx("--efr-attack-size");
+  const specialSize = varPx("--efr-special-size");
+  const right = varPx("--efr-control-right");
+  const bottom = varPx("--efr-control-bottom");
+  const rectsFor = (vw, vh) => ({
+    attack: { x: vw - right - attackSize, y: vh - bottom - attackSize,
+      w: attackSize, h: attackSize },
+    special: { x: vw - right - attackSize - 10 - specialSize,
+      y: vh - bottom + 4 - specialSize, w: specialSize, h: specialSize },
+    reload: { x: vw - right - 104, y: vh - bottom - attackSize - 14 - 42,
+      w: 104, h: 42 },
+    interact: { x: vw - right - 92, y: vh - bottom - attackSize - 64 - 42,
+      w: 92, h: 42 },
+    stick: { x: 0, y: vh * 0.36, w: vw / 2, h: vh * 0.64 },
+  });
+  const overlaps = (a, b) =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const geometryFailures = [];
+  for (const [vw, vh] of [[320, 640], [360, 740], [412, 915], [800, 360]]) {
+    const r = rectsFor(vw, vh);
+    for (const [name, rect] of Object.entries(r))
+      if (rect.x < 0 || rect.y < 0 || rect.x + rect.w > vw || rect.y + rect.h > vh)
+        geometryFailures.push(`${name} outside ${vw}x${vh}`);
+    if (overlaps(r.attack, r.special)) geometryFailures.push(`attack/special overlap ${vw}x${vh}`);
+    if (overlaps(r.attack, r.reload)) geometryFailures.push(`attack/reload overlap ${vw}x${vh}`);
+    if (overlaps(r.reload, r.interact)) geometryFailures.push(`reload/interact overlap ${vw}x${vh}`);
+    if (overlaps(r.attack, r.stick)) geometryFailures.push(`attack/stick-area overlap ${vw}x${vh}`);
+  }
+  check("fullscreen raid: overlay buttons fit viewports without overlapping",
+    geometryFailures.length === 0, geometryFailures.join(" | "));
+
+  const index = read("index.html");
+  const game = read("game.js");
+  const gamepad = read("efr_gamepad.js");
+  check("fullscreen raid: attack button uses an icon, not the attack text",
+    /id="attackBtn"[^>]*aria-label="攻撃"[^>]*>\s*<svg class="attackButtonIcon"/.test(index) &&
+    !/id="attackBtn"[^>]*>\s*攻撃\s*<\/button>/.test(index) &&
+    game.includes("ATTACK_BUTTON_ICONS") &&
+    game.includes('btn.setAttribute("aria-label",label)'),
+    "attack button icon / aria-label wiring missing");
+  check("fullscreen raid: throwable state swaps to a throw icon",
+    game.includes('"投げる":') && game.includes('btn.dataset.attackMode'),
+    "throw icon wiring missing");
+  check("fullscreen raid: movement, look and attack input wiring remains",
+    game.includes('stickArea.addEventListener(\n  "pointerdown"') &&
+    game.includes('stickArea.addEventListener(\n  "pointermove"') &&
+    game.includes("placeStickBase(event.clientX,event.clientY)") &&
+    game.includes('event.target.closest("#stickArea")') &&
+    game.includes('event.target.closest(".efrPetHud")') &&
+    game.includes('event.target.closest("#inventoryPanel")') &&
+    game.includes("attackButton.addEventListener(\n    \"pointerdown\""),
+    "input wiring missing");
+  check("fullscreen raid: gamepad connection fades touch controls",
+    gamepad.includes('classList.add("efr-gamepad-connected")') &&
+    gamepad.includes('classList.remove("efr-gamepad-connected")') &&
+    css.includes("body.efr-gamepad-connected #raidPanel .controls"),
+    "gamepad fade wiring missing");
+}
+
 console.log(`(skipped unsupported selectors: ${skippedSelectors})`);
 console.log(`\nlayout_smoke: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
