@@ -10,6 +10,8 @@
 // - 警戒した敵は最後の位置へ行き、左右の角を覗いて見回す
 //   （探索フェーズ "approach" -> "search" -> "guard"）
 // - 遠距離敵はリロード中に遮蔽の陰を優先する
+// - 茂みに入ると見つかりにくい（視界・検知の溜まりが下がる）が、
+//   至近まで近づかれる・攻撃する、では見つかる
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -201,6 +203,66 @@ check("magic and gun projectiles use cover checks",
     "a.blocked?.({x:nextX,y:nextY,r:radius,cover:true})"));
 check("aim telegraph rays match the bullet cover",
   (expansion.match(/cover:true/g) || []).length >= 3);
+
+// --- 茂み: 入ると見つかりにくいが、至近・攻撃では見つかる ---
+const world = read("efr_world.js");
+check("bush vision range multiplier matches the trench factor",
+  near(S.bushVisionRangeMultiplier(true), 0.75) &&
+  S.bushVisionRangeMultiplier(false) === 1);
+check("bush detection gain is slowest when far",
+  near(S.bushDetectionGainMultiplier(200, true), 0.3) &&
+  near(S.bushDetectionGainMultiplier(S.BUSH_FULL_CONCEAL_DISTANCE, true), 0.3));
+check("bush concealment fades out at close range",
+  S.bushDetectionGainMultiplier(S.BUSH_CLOSE_DISTANCE, true) === 1 &&
+  S.bushDetectionGainMultiplier(20, true) === 1);
+const bushMidGain = S.bushDetectionGainMultiplier(
+  (S.BUSH_CLOSE_DISTANCE + S.BUSH_FULL_CONCEAL_DISTANCE) / 2, true);
+check("bush concealment interpolates between close and far",
+  bushMidGain > 0.3 && bushMidGain < 1 && near(bushMidGain, 0.65));
+check("outside a bush there is no concealment bonus",
+  S.bushDetectionGainMultiplier(200, false) === 1);
+// 検知の溜まり実測: 視野中ほど（ratio .5）で1秒見られても、
+// 茂みの中なら満タンにならず、外なら満タンを超える。
+const openRate = S.detectionGainRate(0.5, 1);
+const bushRate = S.detectionGainRate(
+  0.5, S.bushDetectionGainMultiplier(150, true));
+check("detection fills much slower inside a bush",
+  openRate > 1 && bushRate < 0.5 && bushRate < openRate * 0.35,
+  `open=${openRate} bush=${bushRate}`);
+// 至近（48px、茂みで縮んだ視界210pxの ratio 約.23）では
+// 茂みの効きが消え、0.5秒で気づかれる速さに戻る。
+const closeRate = S.detectionGainRate(
+  S.BUSH_CLOSE_DISTANCE / (280 * S.BUSH_VISION_RANGE_MULTIPLIER),
+  S.bushDetectionGainMultiplier(S.BUSH_CLOSE_DISTANCE, true));
+check("close approach still gets spotted quickly in a bush",
+  closeRate > 2 && 1 / closeRate < 0.5, `rate=${closeRate}`);
+check("efr_world knows whether the player is in a bush",
+  world.includes("function bushAt(x,y)") &&
+  world.includes("function playerInBush()") &&
+  world.includes("world.bushes"));
+check("bushes stay passable slow terrain, not walls",
+  world.includes("if(bushAt(x,y))mult=Math.min(mult,.8);") &&
+  !/blocked\(\)[^\n]*bush/.test(game));
+check("enemy vision range shrinks while the player is in a bush",
+  game.includes("bushVisionRangeMultiplier(playerInBush())"));
+check("detection gain uses the bush multiplier with distance",
+  game.includes(
+    "stealthRules.bushDetectionGainMultiplier(d,playerInBush())") &&
+  game.includes("stealthRules.detectionGainRate("));
+// 攻撃したら見つかる: 命中した敵は検知満タン＋警戒、
+// 空振りでも近接・銃の音が警戒に繋がる（従来経路の確認）。
+check("hitting an enemy still fully alerts it from a bush",
+  game.includes("target.detection=1;") &&
+  game.includes("target.alerted=true;"));
+check("attack noise still alerts nearby enemies",
+  game.includes('pattern?.noise||90') &&
+  game.includes('"melee"') &&
+  read("efr_expansion.js").includes('"gunshot"'));
+check("being in a bush is visible to the player",
+  game.includes("function drawBushConcealment()") &&
+  game.includes("drawBushConcealment();") &&
+  game.includes("茂み・隠密") &&
+  game.includes("bushAt(player.x,player.y)===b"));
 
 // --- 読み込み順: game.js より前に規則が入る ---
 check("index.html loads efr_stealth.js before game.js",

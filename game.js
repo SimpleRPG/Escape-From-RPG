@@ -4141,6 +4141,12 @@ function enemyVisionRange(enemy){
     range*=.75;
   }
 
+  /* 茂みの中でも身を隠せる（塹壕と同型。検知の溜まり側は
+     bushDetectionGainMultiplier がさらに下げる）。 */
+  range*=window.EFRStealth
+    ? window.EFRStealth.bushVisionRangeMultiplier(playerInBush())
+    : (playerInBush() ? .75 : 1);
+
   /* 夜は敵からも見つかりにくい。ただしヘッドライトを点けていると逆に目立つ。 */
   if(raidIsNight()){
     range*=playerHasHeadlamp()
@@ -16778,7 +16784,19 @@ function update(dt){
       const distanceRatio=Math.min(1,d/visionRange);
       // 至近で約0.4秒、視野の端で約2秒かけて気づく
       // ホイール: 検知の溜まり倍率＋残影中は加算停止
-      const detectionRate=(2.6-2.1*distanceRatio)*jobWheelEffects().detectionGainMultiplier;
+      // 茂みの中では視線が通っていても溜まりが遅くなるが、
+      // 至近まで近づかれると効きは消える（efr_stealth.js）。
+      const stealthRules=window.EFRStealth;
+      const bushGain=stealthRules
+        ? stealthRules.bushDetectionGainMultiplier(d,playerInBush())
+        : 1;
+      const detectionRate=stealthRules
+        ? stealthRules.detectionGainRate(
+            distanceRatio,
+            jobWheelEffects().detectionGainMultiplier*bushGain
+          )
+        : (2.6-2.1*distanceRatio)*
+          jobWheelEffects().detectionGainMultiplier*bushGain;
       const detectionFrozen=performance.now()<(Number(player.detectionFreezeUntil)||0);
 
       if(!detectionFrozen){
@@ -18609,6 +18627,46 @@ function drawEnemySpriteBody(enemy){
   ctx.restore();
 }
 
+/* 茂みの中にいる表示。プレイヤーの上に半透明の葉を重ねて
+   体が隠れているように見せ、頭上に状態表示を出す。
+   判定には介入しない（見つかりにくさは efr_stealth.js の規則）。 */
+function drawBushConcealment(){
+  if(!playerInBush())return;
+  ctx.save();
+  ctx.fillStyle="rgba(74,122,61,.55)";
+  for(const [ox,oy,r] of [
+    [-11,7,10],[0,11,12],[11,7,10],[-6,1,8],[7,0,8]
+  ]){
+    ctx.beginPath();
+    ctx.arc(player.x+ox,player.y+oy,r,0,Math.PI*2);
+    ctx.fill();
+  }
+  ctx.fillStyle="rgba(93,145,72,.65)";
+  for(const [ox,oy,r] of [[-7,4,6],[5,6,7],[0,-2,5]]){
+    ctx.beginPath();
+    ctx.arc(player.x+ox,player.y+oy,r,0,Math.PI*2);
+    ctx.fill();
+  }
+  const label="茂み・隠密";
+  ctx.font="10px sans-serif";
+  const labelW=ctx.measureText(label).width+12;
+  ctx.fillStyle="rgba(24,38,22,.82)";
+  ctx.beginPath();
+  ctx.roundRect(
+    player.x-labelW/2,
+    player.y-38,
+    labelW,
+    15,
+    7
+  );
+  ctx.fill();
+  ctx.fillStyle="#cdeeb4";
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+  ctx.fillText(label,player.x,player.y-30);
+  ctx.restore();
+}
+
 function drawPlayerSprite(){
   // ドット絵（efr_map_art.js）が描けたらそちらを使う。
   // 武器種別の判定は従来描画と同じ条件。
@@ -19034,6 +19092,14 @@ function drawTerrain(ctx){
     ctx.beginPath();
     ctx.arc(b.x-b.r*.25,b.y-b.r*.2,b.r*.55,0,Math.PI*2);
     ctx.fill();
+    // 入っている茂みは明るく縁取りして、隠れている場所だと分かる。
+    if(bushAt(player.x,player.y)===b){
+      ctx.strokeStyle="rgba(190,235,160,.9)";
+      ctx.lineWidth=2;
+      ctx.beginPath();
+      ctx.arc(b.x,b.y,b.r+2,0,Math.PI*2);
+      ctx.stroke();
+    }
   }
   for(const m of (world.mud||[])){
     if(!inViewCircle(m.x,m.y,m.r))continue;
@@ -19569,6 +19635,7 @@ function draw(){
   window.EFRPet?.draw?.();
 
   drawPlayerSprite();
+  drawBushConcealment();
 
   drawMeleeFx();
 

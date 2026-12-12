@@ -21,7 +21,11 @@
      - 木の遮蔽: 幹の半径（tree.r=14）はプレイヤー半径14と同じで
        盾としては細いため、視線・弾に対してだけ少し広げる
        （treeCoverRadius）。移動の衝突は幹のままにして、木立
-       （20〜30本、中心間46以上）が壁にならないように分ける。 */
+       （20〜30本、中心間46以上）が壁にならないように分ける。
+     - 茂み: 通れる地形のまま、中にいる間は敵の視界距離と
+       検知の溜まりを下げる（塹壕の視界0.75倍と同型＋検知側）。
+       至近まで近づかれると葉の揺れで分かるため効きは消え、
+       攻撃の音・命中は従来どおり警戒に繋がる。 */
 
   const ALERT_SEARCH_PHASES=Object.freeze([
     "approach","search","guard"
@@ -41,6 +45,14 @@
      （中心間30）に立てば体の幅より影が広い。葉の見た目
      （半径17前後）を大きくは超えない「少し広げる」幅。 */
   const TREE_COVER_RADIUS_BONUS=6;
+  /* 茂みの隠密。視界距離は塹壕と同じ0.75倍、検知の溜まりは
+     十分離れていれば0.3倍。敵が48px以内まで近づくと効きは
+     消え（至近では約0.5秒で気づく）、96px以上で最大になる。
+     間は線形に補間して、境界で急に切り替わらないようにする。 */
+  const BUSH_VISION_RANGE_MULTIPLIER=.75;
+  const BUSH_DETECTION_GAIN_MULTIPLIER=.3;
+  const BUSH_CLOSE_DISTANCE=48;
+  const BUSH_FULL_CONCEAL_DISTANCE=96;
 
   const clamp01=value=>{
     const n=Number(value);
@@ -95,6 +107,36 @@
       limit,
       value-DETECTION_DECAY_PER_SECOND*step
     );
+  }
+
+  /* 茂みの中での敵視界距離の倍率。塹壕（0.75倍）と同型で、
+     視線が通っていても遠くからは見つかりにくくなる。 */
+  function bushVisionRangeMultiplier(inBush){
+    return inBush ? BUSH_VISION_RANGE_MULTIPLIER : 1;
+  }
+
+  /* 茂みの中での検知の溜まり倍率。距離が近いほど葉の揺れや
+     気配で分かりやすくなり、至近では茂みの効きが消える。 */
+  function bushDetectionGainMultiplier(distance,inBush){
+    if(!inBush)return 1;
+    const d=Number(distance);
+    if(!Number.isFinite(d)||d<=BUSH_CLOSE_DISTANCE)return 1;
+    if(d>=BUSH_FULL_CONCEAL_DISTANCE){
+      return BUSH_DETECTION_GAIN_MULTIPLIER;
+    }
+    const t=(d-BUSH_CLOSE_DISTANCE)/
+      (BUSH_FULL_CONCEAL_DISTANCE-BUSH_CLOSE_DISTANCE);
+    return 1+(BUSH_DETECTION_GAIN_MULTIPLIER-1)*t;
+  }
+
+  /* 検知の溜まり速度（毎秒）。視野の端（distanceRatio=1）で
+     約2秒、至近（0）で約0.4秒かけて気づく従来式に、茂みや
+     スキル等の倍率を掛ける。 */
+  function detectionGainRate(distanceRatio,multiplier){
+    const ratio=clamp01(distanceRatio);
+    const mult=Number(multiplier);
+    const gain=Number.isFinite(mult)&&mult>=0 ? mult : 1;
+    return (2.6-2.1*ratio)*gain;
   }
 
   /* 移動音の半径。inputScale はスティックの倒し量（0..1）。
@@ -164,10 +206,17 @@
     GUARD_SCAN_ARC,
     GUARD_SCAN_PERIOD_SECONDS,
     TREE_COVER_RADIUS_BONUS,
+    BUSH_VISION_RANGE_MULTIPLIER,
+    BUSH_DETECTION_GAIN_MULTIPLIER,
+    BUSH_CLOSE_DISTANCE,
+    BUSH_FULL_CONCEAL_DISTANCE,
     treeCoverRadius,
     segmentBlocked,
     detectionFloor,
     decayDetection,
+    bushVisionRangeMultiplier,
+    bushDetectionGainMultiplier,
+    detectionGainRate,
     movementNoiseRadius,
     searchPointsAround,
     scanFacingAngle,

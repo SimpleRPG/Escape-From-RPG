@@ -14,6 +14,21 @@ function playerInTrench(){
   );
 }
 
+// 指定地点を含む茂み。茂みは通れる地形のまま（blocked()には
+// 入れない）で、中にいる間だけ敵から見つかりにくくなる。
+// 効き方の数値は efr_stealth.js の bush* 規則が正本。
+function bushAt(x,y){
+  if(!world||!Array.isArray(world.bushes))return null;
+  return world.bushes.find(b=>{
+    const dx=x-b.x, dy=y-b.y;
+    return dx*dx+dy*dy<b.r*b.r;
+  })||null;
+}
+
+function playerInBush(){
+  return !!bushAt(player.x,player.y);
+}
+
 // 地形による移動速度倍率。橋の上は通常速度、川・池の中は0.6倍、
 // 茂み0.8倍、ぬかるみ0.7倍。川・池は通れる（blocked()には入れない）。
 // 複数の地形が重なる場合は最も遅い倍率を使う。
@@ -30,10 +45,7 @@ function terrainSlowMultiplierAt(x,y){
     const dx=x-p.x, dy=y-p.y;
     if(dx*dx+dy*dy<p.r*p.r)mult=Math.min(mult,.6);
   }
-  for(const b of (world.bushes||[])){
-    const dx=x-b.x, dy=y-b.y;
-    if(dx*dx+dy*dy<b.r*b.r)mult=Math.min(mult,.8);
-  }
+  if(bushAt(x,y))mult=Math.min(mult,.8);
   for(const m of (world.mud||[])){
     const dx=x-m.x, dy=y-m.y;
     if(dx*dx+dy*dy<m.r*m.r)mult=Math.min(mult,.7);
@@ -365,7 +377,8 @@ function generateWorld(seedOverride){
       break;
     }
   }
-  // 茂み 8〜14個・ぬかるみ 3〜5個（円形の減速地形。建物・開始地点・脱出口を避ける）
+  // 茂み 8〜14個・ぬかるみ 3〜5個（円形の減速地形。茂みは中に入ると
+  // 見つかりにくい隠れ場所。建物・開始地点・脱出口を避ける）
   const scatterCircles=(count,rMin,rSpan)=>{
     const out=[];
     for(let i=0;i<count;i++){
