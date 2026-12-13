@@ -485,6 +485,53 @@
     );
   }
 
+  /* ---------------- 茂み・ぬかるみ ----------------
+     判定円（bush.r / mud.r）は変えず、直径に合わせて
+     ドット絵スプライトを拡縮するだけ。バリアントは座標
+     ハッシュで決まるので、同じ茂みは毎フレーム同じ絵になる。
+     茶色の丸はぬかるみ（減速地形）で、濡れた土として描く。 */
+
+  const BUSH = [0, 1, 2].map(i => `${BASE}terrain/bush_${i}.svg`);
+  const MUD = [0, 1].map(i => `${BASE}terrain/mud_${i}.svg`);
+
+  function drawTerrainSprite(ctx, variants, x, y, r, aspect, salt, alpha) {
+    const idx =
+      Math.floor(hash2(Math.round(x), Math.round(y), salt) * variants.length) %
+      variants.length;
+    const path = variants[idx];
+    if (!ready(path)) return false;
+
+    const wDots = Math.max(12, Math.round((r * 2) / DOT));
+    const hDots = Math.max(8, Math.round(wDots * aspect));
+    ctx.save();
+    if (alpha != null) ctx.globalAlpha = alpha;
+    const ok = drawImg(
+      ctx, path,
+      x - (wDots * DOT) / 2,
+      y - (hDots * DOT) / 2,
+      wDots, hDots
+    );
+    ctx.restore();
+    return ok;
+  }
+
+  function drawBush(ctx, bush) {
+    if (!bush) return false;
+    ctx.fillStyle = "rgba(0,0,0,.22)";
+    ctx.fillRect(bush.x - bush.r + 3, bush.y + bush.r * 0.45, bush.r * 2 - 6, 5);
+    return drawTerrainSprite(ctx, BUSH, bush.x, bush.y, bush.r, 20 / 30, 31);
+  }
+
+  // 隠れている表示用: プレイヤーの下半身に半透明の茂みを重ねる
+  function drawBushAt(ctx, x, y, r, alpha) {
+    return drawTerrainSprite(ctx, BUSH, x, y, r, 20 / 30, 31, alpha);
+  }
+
+  function drawMud(ctx, mud) {
+    if (!mud) return false;
+    return drawTerrainSprite(ctx, MUD, mud.x, mud.y, mud.r, 16 / 30, 41);
+  }
+
   /* ---------------- キャラクター ---------------- */
 
   // キャラは動物と同じ見下ろし4方向スプライト。
@@ -784,7 +831,8 @@
       `${BASE}wall/perimeter_h.svg`, `${BASE}wall/perimeter_v.svg`,
       `${BASE}wall/perimeter_corner.svg`, `${BASE}wall/decal_moss.svg`,
       `${BASE}ui/lock.svg`,
-      `${BASE}tree/tree_leafy.svg`, `${BASE}tree/tree_pine.svg`
+      `${BASE}tree/tree_leafy.svg`, `${BASE}tree/tree_pine.svg`,
+      ...BUSH, ...MUD
     ];
 
     for (const key of Object.keys(CONTAINER_FILE)) {
@@ -863,6 +911,9 @@
     drawBuilding,
     drawContainer,
     drawTree,
+    drawBush,
+    drawBushAt,
+    drawMud,
     drawPlayer,
     drawEnemy,
     drawGroundItem

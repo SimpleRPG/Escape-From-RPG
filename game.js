@@ -18775,6 +18775,10 @@ function drawEnemySpriteBody(enemy){
 function drawBushConcealment(){
   if(!playerInBush())return;
   ctx.save();
+  // 下半身に半透明の茂みドット絵を重ねる（読み込み前は円で代用）。
+  if(window.EFRMapArt?.drawBushAt(ctx,player.x,player.y+7,18,.85)){
+    // ドット絵で描けたので円の代用は描かない
+  }else{
   ctx.fillStyle="rgba(74,122,61,.55)";
   for(const [ox,oy,r] of [
     [-11,7,10],[0,11,12],[11,7,10],[-6,1,8],[7,0,8]
@@ -18788,6 +18792,7 @@ function drawBushConcealment(){
     ctx.beginPath();
     ctx.arc(player.x+ox,player.y+oy,r,0,Math.PI*2);
     ctx.fill();
+  }
   }
   const label="茂み・隠密";
   ctx.font="10px sans-serif";
@@ -19226,14 +19231,17 @@ function drawTerrain(ctx){
   }
   for(const b of (world.bushes||[])){
     if(!inViewCircle(b.x,b.y,b.r))continue;
-    ctx.fillStyle="#4a7a3d";
-    ctx.beginPath();
-    ctx.arc(b.x,b.y,b.r,0,Math.PI*2);
-    ctx.fill();
-    ctx.fillStyle="#5d9148";
-    ctx.beginPath();
-    ctx.arc(b.x-b.r*.25,b.y-b.r*.2,b.r*.55,0,Math.PI*2);
-    ctx.fill();
+    // 茂みはドット絵（efr_map_art.js）。読み込み前だけ従来の円。
+    if(!window.EFRMapArt?.drawBush(ctx,b)){
+      ctx.fillStyle="#4a7a3d";
+      ctx.beginPath();
+      ctx.arc(b.x,b.y,b.r,0,Math.PI*2);
+      ctx.fill();
+      ctx.fillStyle="#5d9148";
+      ctx.beginPath();
+      ctx.arc(b.x-b.r*.25,b.y-b.r*.2,b.r*.55,0,Math.PI*2);
+      ctx.fill();
+    }
     // 入っている茂みは明るく縁取りして、隠れている場所だと分かる。
     if(bushAt(player.x,player.y)===b){
       ctx.strokeStyle="rgba(190,235,160,.9)";
@@ -19245,10 +19253,14 @@ function drawTerrain(ctx){
   }
   for(const m of (world.mud||[])){
     if(!inViewCircle(m.x,m.y,m.r))continue;
-    ctx.fillStyle="rgba(93,74,51,.85)";
-    ctx.beginPath();
-    ctx.arc(m.x,m.y,m.r,0,Math.PI*2);
-    ctx.fill();
+    // 茶色の丸はぬかるみ（減速地形）。濡れた土のドット絵で描き、
+    // 読み込み前だけ従来の茶色い円にフォールバックする。
+    if(!window.EFRMapArt?.drawMud(ctx,m)){
+      ctx.fillStyle="rgba(93,74,51,.85)";
+      ctx.beginPath();
+      ctx.arc(m.x,m.y,m.r,0,Math.PI*2);
+      ctx.fill();
+    }
   }
   for(const f of (world.fences||[])){
     if(!inViewRect(f.x,f.y,f.w,f.h))continue;
