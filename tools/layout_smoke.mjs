@@ -1121,7 +1121,7 @@ check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.len
   const maskShapes = [...read("game.js").matchAll(/\{cols:(\d+),caps:\[([\d,]+)\]/g)]
     .flatMap(m => m[2].split(",").map(cap => ({
       cols: +m[1],
-      // 容量目標はポケット9+バッグ容量。拡張の空行1行分を足して多めに見る。
+      // 容量目標はバッグ容量＋ボーナス。ボーナス分として9と空行1行分を足して多めに見る。
       rows: Math.ceil((+cap + 9) / +m[1]) + 1,
     })));
   if (!maskShapes.length) heightFailures.push("no backpack masks enumerated");

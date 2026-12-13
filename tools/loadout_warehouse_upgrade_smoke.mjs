@@ -10,8 +10,8 @@
 // 2) 「20マスじゃなくない？あとなんか変では？」: the carry grid is an
 //    exact-capacity rectangle of uniform square cells (shape itself is
 //    enumerated in backpack_capacity_smoke.mjs), and the inventory
-//    heading shows used/capacity so bag-only capacity (20) vs total
-//    carry capacity (基礎9+20=29) does not look like a mismatch.
+//    heading shows used/capacity (基礎ポケットは装備時無効なので
+//    小型バッグの携行容量は20ちょうど)。
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

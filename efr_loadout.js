@@ -4872,9 +4872,9 @@
 
     const loot=G().player.loot || [];
 
-    // マス数は容量（基礎9＋バッグ容量＋ボーナス）ちょうどで出す。
-    // 見出しにも使用/容量を出し、バッグ単体の容量と食い違って
-    // 見えないようにする（2026-12-13、きりあ指摘）。
+    // マス数は容量（バッグ装備時はバッグ容量＋ボーナス、未装備時は
+    // 基礎ポケット9＋ボーナス）ちょうどで出す。見出しにも使用/容量を
+    // 出す（2026-12-13、きりあ指摘・訂正）。
     const carryCount=document.getElementById("loadoutCarryCount");
     if(carryCount){
       const used=window.EFRGrid?.used?.(loot) ?? loot.length;

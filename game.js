@@ -5092,11 +5092,16 @@ function equippedBackpack(){
   return backpack;
 }
 
-/* 携行容量の内訳。バッグ表示の「容量20」とバッグ画面の総容量
- * （例: 29）が食い違って見えるのは、ポケット基礎9マスにバッグ容量を
- * 足すため。表示と計算で同じ内訳を使うよう、ここを正本にする。 */
+/* 携行容量の内訳。基礎ポケット9マスはバッグ未装備時だけ有効で、
+ * バッグを付けたら無効（2026-12-13、きりあ訂正）。装備中はバッグ
+ * 容量＋各種ボーナスだけが携行容量になる（小型なら20マス）。
+ * 表示と計算で同じ内訳を使うよう、ここを正本にする。 */
 function backpackCapacityParts(item){
-  const backpack=item
+  // equippedBackpack() は未装備時に「バックパックなし」のダミーを
+  // 返すため、実バッグかどうかは名前でも判定する。
+  const hasBackpack=
+    !!item && item.name!=="バックパックなし";
+  const backpack=hasBackpack
     ? cloneItem(item)
     : {
         name:"バックパックなし",
@@ -5115,7 +5120,7 @@ function backpackCapacityParts(item){
   window.EFRMagic?.applyClassPlayerBonuses?.(classState,save);
 
   return {
-    base:9,
+    base:hasBackpack ? 0 : 9,
     backpack:Math.max(0,Number(backpack.capacity||0)),
     skillBonus:Math.max(
       0,
@@ -5137,8 +5142,7 @@ function backpackCapacityParts(item){
 function backpackCapacityForItem(item){
   const parts=backpackCapacityParts(item);
 
-  return Math.max(
-    parts.base,
+  return (
     parts.base+
     parts.backpack+
     parts.skillBonus+
@@ -6381,7 +6385,8 @@ function currentBagBonusCells(){
 
 /* 携行グリッドの形状。列数はバッグ定義（マスク登録済みはその列数、
  * 未登録は gridCols、バッグなしはポケット3列）、マス数は容量の目標値
- * （ポケット基礎+バッグ容量+各種ボーナス）ちょうど。 */
+ * （バッグ装備時はバッグ容量、未装備時はポケット基礎9。いずれも
+ * ＋各種ボーナス）ちょうど。 */
 function backpackCarryShape(item){
   const target=
     backpackCapacityForItem(item)+currentBagBonusCells();
@@ -6389,7 +6394,7 @@ function backpackCarryShape(item){
   // 携行グリッドは容量どおりのマス数を、隙間の無い矩形で出す
   // （2026-12-13、きりあ指摘「20マスじゃなくない？あとなんか変では？」）。
   // 旧形はバッグ本体の下に生地1行を挟んで底ポケット帯を足していたため、
-  // 小型20+基礎9=29マスが「5列×4行＋空行＋2行」に見え、区画枠も
+  // 当時の小型29マスが「5列×4行＋空行＋2行」に見え、区画枠も
   // 2/1/2列と不均一だった。列数はバッグ定義のまま、行は容量から導き、
   // 最終行だけ容量の端数ぶんになる（倉庫グリッドと同じ形）。
   return rectGridShape(cols,target);
@@ -7457,10 +7462,12 @@ function migrateHoeToShovel(){
 
 migrateHoeToShovel();
 
-/* 旧セーブ移行（バッグ形状マスク化）: 携行品を新しいバッグ形状へ
- * 詰め直す。収まらない品は面積の大きい順に外して倉庫へ逃がす。
- * 倉庫にも入らない品だけは元の配置のまま携行に残す（品を消失
- * させることは絶対にしない）。 */
+/* 旧セーブ移行（バッグ形状マスク化／基礎ポケット無効化）: 携行品を
+ * 新しいバッグ形状へ詰め直す。v6（2026-12-13）でバッグ装備時の
+ * 基礎ポケット9マスが無効になり容量が9減るため、既存セーブでも
+ * 一度だけ再実行する。収まらない品は面積の大きい順に外して倉庫へ
+ * 逃がす。倉庫にも入らない品だけは元の配置のまま携行に残す
+ * （gridOverflow、品を消失させることは絶対にしない）。 */
 function repackLootIntoCarryShape(items){
   const shape=carryGridShape();
   const clones=(Array.isArray(items)?items:[]).map(item=>cloneItem(item));
@@ -7493,7 +7500,7 @@ function repackLootIntoCarryShape(items){
 }
 
 function migrateBagGridMasks(){
-  if(!save||Number(save.bagGridMaskVersion||0)>=5)return false;
+  if(!save||Number(save.bagGridMaskVersion||0)>=6)return false;
 
   const lootSets=[];
   if(Array.isArray(save.stagedLoot)&&save.stagedLoot.length){
@@ -7510,7 +7517,7 @@ function migrateBagGridMasks(){
     });
   }
   if(!lootSets.length){
-    save.bagGridMaskVersion=5;
+    save.bagGridMaskVersion=6;
     return false;
   }
 
@@ -7551,7 +7558,7 @@ function migrateBagGridMasks(){
     }
   }
 
-  save.bagGridMaskVersion=5;
+  save.bagGridMaskVersion=6;
   if(changed){
     console.info(
       "[EFR] bag mask migration: staged loot repacked into mask shape"
@@ -11161,8 +11168,9 @@ function itemStripStatParts(item){
     parts.push(
       "容量 "+breakdown.backpack+
       "・携行"+breakdown.total+
-      "（基礎"+breakdown.base+
-      "+バッグ"+breakdown.backpack+
+      "（"+
+      (breakdown.base>0 ? "基礎"+breakdown.base+"+" : "")+
+      "バッグ"+breakdown.backpack+
       (breakdown.bonus>0 ? "+ボーナス"+breakdown.bonus : "")+
       (breakdown.shapeAdjustment!==0
         ? "+形状"+breakdown.shapeAdjustment

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Backpack capacity smoke: total carry cells are pocket base + backpack
-// capacity + bonuses. A common small backpack therefore shows 29 total
-// cells (9 + 20), even though the backpack item itself says capacity 20.
+// Backpack capacity smoke: the pocket base (9) is valid only with no
+// backpack equipped (2026-12-13, Kiria correction). With a backpack,
+// total carry cells are backpack capacity + bonuses only, so a common
+// small backpack shows exactly its stated 20 cells.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -122,15 +123,16 @@ setBonuses({});
   const breakdown = C.backpackCapacityBreakdown(item);
   check("small common backpack capacity is 20",
     breakdown.backpack === 20, JSON.stringify(breakdown));
-  check("pocket base is 9", breakdown.base === 9);
+  check("pocket base is disabled while a backpack is equipped",
+    breakdown.base === 0, JSON.stringify(breakdown));
   check("no bonuses in screenshot case", breakdown.bonus === 0);
-  check("total carry capacity is 9 + 20 = 29",
-    breakdown.target === 29 && breakdown.total === 29,
+  check("total carry capacity is backpack-only 20",
+    breakdown.target === 20 && breakdown.total === 20,
     JSON.stringify(breakdown));
   check("shape cell count matches displayed total",
     C.backpackCarryShape(item).count === breakdown.total);
   check("capacity-for-item matches pre-armor target",
-    C.backpackCapacityForItem(item) === 29);
+    C.backpackCapacityForItem(item) === 20);
 }
 
 // No backpack: pocket only.
@@ -142,6 +144,29 @@ setBonuses({});
     breakdown.total === 9,
     JSON.stringify(breakdown));
 }
+
+// equippedBackpack() dummy ("バックパックなし") counts as no backpack:
+// pocket 9 stays, and is not treated as an equipped bag.
+{
+  const dummy = {
+    name: "バックパックなし", baseCapacity: 0, capacity: 0,
+    kind: "backpack", slotType: "backpack", slots: 0, rarity: 1,
+  };
+  const breakdown = C.backpackCapacityBreakdown(dummy);
+  check("no-backpack dummy keeps pocket 9",
+    breakdown.base === 9 && breakdown.total === 9,
+    JSON.stringify(breakdown));
+  check("no-backpack dummy shape is pocket 3x3 = 9",
+    C.backpackCarryShape(dummy).count === 9);
+}
+
+// Existing saves: capacity drops by 9, so the one-time repack migration
+// must re-run (v6) and spill overflow to the stash instead of deleting.
+check("save migration re-runs for pocket-base removal (v6)",
+  game.includes("bagGridMaskVersion||0)>=6") &&
+  game.includes("save.bagGridMaskVersion=6;") &&
+  game.includes("倉庫へ") &&
+  game.includes("gridOverflow=true"));
 
 // Every bonus source is included once.
 setBonuses({
@@ -161,23 +186,23 @@ setBonuses({
     breakdown.armorBonus === 2 &&
     breakdown.bonus === 7,
     JSON.stringify(breakdown));
-  check("bonus target is 9 + 20 + 7 = 36",
-    breakdown.target === 36, JSON.stringify(breakdown));
+  check("bonus target is 20 + 7 = 27 (no pocket base)",
+    breakdown.target === 27, JSON.stringify(breakdown));
   check("breakdown sums to shape total",
     breakdown.base + breakdown.backpack + breakdown.bonus +
       breakdown.shapeAdjustment === breakdown.total,
     JSON.stringify(breakdown));
 }
 
-// Armor storage alone: target 31, shape is exactly 31 cells
+// Armor storage alone: target 22, shape is exactly 22 cells
 // (2026-12-13: no gap row / bottom-pocket band / shape rounding).
 setBonuses({ armorBonus: 2 });
 {
   const breakdown = C.backpackCapacityBreakdown(smallCommon());
   check("armor storage bonus enters shape target",
-    breakdown.target === 31, JSON.stringify(breakdown));
+    breakdown.target === 22, JSON.stringify(breakdown));
   check("shape count equals capacity exactly, no adjustment",
-    breakdown.total === 31 && breakdown.shapeAdjustment === 0,
+    breakdown.total === 22 && breakdown.shapeAdjustment === 0,
     JSON.stringify(breakdown));
 }
 
@@ -203,7 +228,7 @@ setBonuses({ armorBonus: 2 });
           rarity, slots: 4,
         };
         const shape = C.backpackCarryShape(item);
-        const want = 9 + mask.caps[rarity - 1] + armorBonus;
+        const want = mask.caps[rarity - 1] + armorBonus;
         if (!uniform(shape, mask.cols, want))
           bad.push(`${name} r${rarity} +${armorBonus}: ` +
             `${shape.cols}x${shape.rows}=${shape.count} want ${want}`);
@@ -222,14 +247,14 @@ setBonuses({ armorBonus: 2 });
     baseCapacity: 10, capacity: 10, rarity: 1, gridCols: 4, slots: 4,
   });
   check("unregistered bag shape is exact rectangle at its columns",
-    uniform(unregistered, 4, 19),
+    uniform(unregistered, 4, 10),
     JSON.stringify({ ...unregistered, cells: [...unregistered.cells] }));
-  // Screenshot case shape: small bag = 5 cols, 29 cells, 6 rows,
-  // last row 4 cells (not 4 rows + gap + 2 rows).
+  // Screenshot case shape: small bag = 5 cols, 20 cells, 4 rows
+  // (pocket base disabled, so not 29 cells / 6 rows).
   const small = C.backpackCarryShape(smallCommon());
-  check("small backpack grid is 5 cols x 6 rows, 29 cells",
-    small.cols === 5 && small.rows === 6 && small.count === 29 &&
-    uniform(small, 5, 29));
+  check("small backpack grid is 5 cols x 4 rows, 20 cells",
+    small.cols === 5 && small.rows === 4 && small.count === 20 &&
+    uniform(small, 5, 20));
 }
 
 // No pocket frames: uneven 2/1/2-column frames over the cells are gone
@@ -239,12 +264,14 @@ check("renderer emits no pocket frames",
   !style.includes("efrSlotPocketFrame"));
 
 // Display wiring: detail chip and bag header expose the same breakdown.
-check("backpack detail shows carry breakdown",
+check("backpack detail shows carry breakdown without zero base",
   game.includes('"・携行"+breakdown.total') &&
-  game.includes('"+バッグ"+breakdown.backpack'));
-check("bag header title/aria shows capacity breakdown",
+  game.includes('breakdown.base>0 ? "基礎"+breakdown.base+"+" : ""') &&
+  game.includes('"バッグ"+breakdown.backpack'));
+check("bag header title/aria shows capacity breakdown without zero base",
   raidInventory.includes("backpackCapacityBreakdown") &&
-  raidInventory.includes("容量内訳: 基礎") &&
+  raidInventory.includes("容量内訳: ") &&
+  raidInventory.includes("breakdown.base>0") &&
   raidInventory.includes('bagCount.setAttribute("aria-label",label)'));
 check("breakdown is exported through EFRGame",
   game.includes("backpackCapacityBreakdown,"));

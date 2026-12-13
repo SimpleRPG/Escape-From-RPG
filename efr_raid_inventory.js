@@ -524,9 +524,11 @@
         );
 
       if(breakdown){
+        // 基礎ポケットはバッグ未装備時だけ（装備時は基礎0で出さない）。
         const label=
-          `容量内訳: 基礎${breakdown.base}`+
-          ` + バッグ${breakdown.backpack}`+
+          "容量内訳: "+
+          (breakdown.base>0 ? `基礎${breakdown.base} + ` : "")+
+          `バッグ${breakdown.backpack}`+
           (breakdown.bonus>0
             ? ` + ボーナス${breakdown.bonus}`
             : "")+

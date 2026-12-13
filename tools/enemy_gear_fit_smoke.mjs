@@ -6,8 +6,8 @@
 //    合わせて縮む（上限は従来寸法）。実測はヘッドレスChromeで
 //    412x915/412x800/360x740/360x640 全て6枚表示を確認済みで、
 //    ここでは規則の存在と順序を固定する。
-// 2) バックパック変更時の容量は基礎9（ポケット、未装備時）＋
-//    新バッグ容量で計算され、旧バッグ分は二重計上されないこと。
+// 2) バックパック変更時の容量は新バッグ容量のみで計算され
+//    （基礎ポケット9は装備時無効）、旧バッグ分は二重計上されないこと。
 //    あふれる場合は変更を止めて理由を出す経路があること。
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -39,13 +39,15 @@ check("collapsed gear still shows contents",
   /\.raidInspectLootGear\.efrCollapsed>:not\(\.raidInspectSectionHead\)\{\s*display:flex;/.test(fit));
 
 /* ---- 2) バックパック変更時の容量 ---- */
-// 容量の正本: 基礎9 + 装備中バッグ容量 + ボーナス。変更後は
-// 新バッグで同じ式を評価するので旧バッグ分は残らない。
-check("capacity parts base is pocket 9", /return \{\s*base:9,/.test(game));
+// 容量の正本: 装備中はバッグ容量 + ボーナス（基礎ポケット9は
+// 未装備時だけ）。変更後は新バッグで同じ式を評価するので
+// 旧バッグ分は残らない。
+check("capacity parts base is pocket 9 only without a backpack",
+  /base:hasBackpack \? 0 : 9,/.test(game));
 check("capacity for item = base + backpack + bonuses",
   /parts\.base\+\s*parts\.backpack\+/.test(game));
 
-// 敵装備バッグとの入れ替え: 新中身が新グリッド（基礎9+新容量）に
+// 敵装備バッグとの入れ替え: 新中身が新グリッド（新容量のみ）に
 // 収まるかクローンで事前確認し、収まらなければ何も変えずに断る。
 const swapStart = game.indexOf("function swapBagWithLootSource");
 const swapEnd = game.indexOf("function collectLootItemFromSource", swapStart);
