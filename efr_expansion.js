@@ -1673,7 +1673,12 @@
 
       loaded+=count;
       remaining-=count;
-      loadedLabels.push("Lv."+level+"・"+kind+"×"+count);
+      // 矢には弾種が無いので装填ログにもkindを出さない。
+      loadedLabels.push(
+        ammoFamily(am)==="矢"
+          ? "Lv."+level+"×"+count
+          : "Lv."+level+"・"+kind+"×"+count
+      );
     }
 
     if(loaded<=0){
@@ -3077,10 +3082,14 @@
             mixGroups.push({kind,level,count});
           }
         }
-        const mixLabel=mixGroups.length
+        // 矢には弾種（FMJ等）が無い。内部の既定kind（中立値）を
+        // そのまま出すと「矢なのにFMJ」になるため、矢の時は
+        // 混ざり具合と次弾種の表示自体を出さない（2026-12-13）。
+        const showKind=family!=="矢";
+        const mixLabel=showKind&&mixGroups.length
           ? " ["+mixGroups.map(g=>g.kind+"×"+g.count).join(" ")+"]"
           : "";
-        const nextKind=mixGroups.length?" 次:"+mixGroups[0].kind:"";
+        const nextKind=showKind&&mixGroups.length?" 次:"+mixGroups[0].kind:"";
         const chargeLabel=C.charge
           ? " 溜め"+Math.round(chargeRatio()*100)+"%"
           : "";

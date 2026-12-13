@@ -2901,3 +2901,37 @@ button:active{
      見切れの主因だった。区画いっぱいまで伸ばす。 */
   max-height:none;
 }
+
+/* ENEMY GEAR SQUASH FIX 2026-12-13 (Kiria: 潰れてる):
+   実DOMは #lootGearContents > .efrLootGroup > .efrGearSlotList
+   の3段で、間のグループが flex-grow:0 のままだったため、
+   カード（flex-basis:0）の内在高さでグループが56pxに縮み、
+   カードが8pxに潰れて区画の下が空いていた（412x915実測）。
+   グループ自体を区画いっぱいに伸ばして初めてリストと
+   カードが伸びる。バッググリッドのセルは同実測で26x26の
+   正方形（潰れは敵装備側だった）。 */
+#inventoryPanel.efrRaidInventoryModal
+#lootGearContents .efrLootGroup{
+  flex:1 1 auto;
+  min-height:0;
+}
+
+/* LOOT AMOUNT BADGE 2026-12-13 (Kiria: ルートの弾の数でてない):
+   ルートタイルの個数バッジはバッグ側（.efrSlotGrid、z-index:6）
+   と違って重なり順の指定が無く、全面アイコンアートの上に
+   出る保証が無かった。バッグ側と同型に前面へ出し、隅に寄せ、
+   明るいアートの上でも読めるよう影を強める（箱なしは維持）。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidContainerGridArea .efrLootCell .efrSlotAmount{
+  z-index:6;
+  right:1px;
+  bottom:1px;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidContainerGridArea .efrLootCell .efrSlotAmount.efrSlotNum{
+  text-shadow:
+    0 0 3px rgba(0,0,0,.95),
+    0 1px 2px rgba(0,0,0,.95),
+    1px 0 2px rgba(0,0,0,.95),
+    -1px 0 2px rgba(0,0,0,.95);
+}
