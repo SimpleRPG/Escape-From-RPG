@@ -20,7 +20,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
-import { generateChecks, runGeneratedChecks } from "./spec_coverage.mjs";
+import { generateChecks, runGeneratedChecks, coverageMatrix } from "./spec_coverage.mjs";
 
 const args = process.argv.slice(2).filter(a => a !== "--list");
 const listOnly = process.argv.includes("--list");
@@ -56,6 +56,52 @@ const check = (name, ok, detail = "") => {
     !r.problems.some(p => p.includes("gamma")));
   check("engine fails a stale exemption (key no longer in spec)",
     r.problems.some(p => p.includes("delta") && p.includes("stale")));
+  // 面カタログ: 面そのものを省略したら欠けが生成チェックになる。
+  const catalog = { spec: ["definition", "behavior", "display", "semantic"] };
+  const missing = runGeneratedChecks(generateChecks([{
+    name: "widthOnly", domain: "spec", keys: ["grid"],
+    facets: [{ name: "widthFit", covers: ["definition"], check: () => true }],
+  }], { facetCatalog: catalog }));
+  check("engine catches an omitted facet (height/display/semantic missing)",
+    ["behavior", "display", "semantic"].every(m =>
+      missing.problems.some(p => p.includes(`missing-facet:${m}`))),
+    missing.problems.join(" | "));
+  const declared = runGeneratedChecks(generateChecks([{
+    name: "declared", domain: "spec", keys: ["grid"],
+    facets: [
+      { name: "widthFit", covers: ["definition", "behavior"], check: () => true },
+      { name: "heightFit", covers: ["display"], check: () => true },
+    ],
+    facetExemptions: { semantic: "declared: no meaning to verify" },
+  }], { facetCatalog: catalog }));
+  check("engine accepts covered facets + reasoned facet exemption",
+    declared.failed === 0, declared.problems.join(" | "));
+  const stale = runGeneratedChecks(generateChecks([{
+    name: "staleFacet", domain: "spec", keys: ["grid"],
+    facets: [{ name: "all", covers: ["definition", "behavior", "display", "semantic"],
+      check: () => true }],
+    facetExemptions: { semantic: "already covered", bogus: "not required" },
+  }], { facetCatalog: catalog }));
+  check("engine fails stale/unknown facet exemptions",
+    stale.problems.filter(p => p.includes("stale-facet-exemption")).length === 2,
+    stale.problems.join(" | "));
+  const shapeBad = runGeneratedChecks(generateChecks([
+    { name: "dup", domain: "spec", keys: ["a", "a"],
+      facets: [{ name: "x", check: () => true }] },
+    { name: "empty", domain: "nope", keys: [], facets: [] },
+  ], { facetCatalog: catalog }));
+  check("engine fails duplicate keys / empty axis / unknown domain / no covers",
+    ["duplicate-keys", "empty-axis", "unknown-domain", "facet-without-covers"]
+      .every(t => shapeBad.problems.some(p => p.includes(t))),
+    shapeBad.problems.join(" | "));
+  const matrix = coverageMatrix([{
+    name: "widthOnly", domain: "spec", keys: ["grid"],
+    facets: [{ name: "widthFit", covers: ["definition"], check: () => true }],
+    facetExemptions: { semantic: "declared" },
+  }], catalog);
+  check("coverage matrix shows covered/exempt/missing for every facet",
+    matrix.map(r => r.status).join(",") === "covered,missing,missing,exempt",
+    JSON.stringify(matrix));
 }
 
 // --- 仕様の列挙（正本は efr_weapon_class.js / game.js） ---
@@ -80,6 +126,7 @@ const durabilitySandbox = {
   setTimeout
 };
 vm.createContext(durabilitySandbox);
+vm.runInContext(read("efr_spec_tables.js"), durabilitySandbox);
 vm.runInContext(read("efr_durability.js"), durabilitySandbox);
 const DUR = durabilitySandbox.module.exports;
 const durabilityItemForState = state => ({
@@ -255,6 +302,7 @@ const axes = [
       // 生成される行動プローブ: 近接は正面の敵に当たって背後の敵に
       // 当たらないこと、チャージ武器は最小溜め未満で撃てず最大溜めで
       // 撃てること。クラスが増えればプローブも自動で増える。
+      { name: "semanticVerification", check: hasSemanticCheck },
       { name: "behaviorProbe",
         check: c => {
           const rep = repByClass.get(c);
@@ -361,6 +409,18 @@ const axes = [
     name: "durabilityCategory",
     keys: [...DUR.DURABILITY_CATEGORIES],
     facets: [
+      { name: "categoryResolves",
+        check: c => {
+          const probe = {
+            melee: { name: "probe", kind: "weapon" },
+            magic: { name: "probe", kind: "weapon", magicStaff: true },
+            gun: { name: "probe", kind: "firearm" },
+            armor: { name: "probe", kind: "armor" },
+          }[c];
+          return (probe && DUR.durabilityCategory(probe) === c) ||
+            `no probe item resolves to durability category "${c}" ` +
+            `(category declared but unreachable from real items)`;
+        } },
       { name: "iconDefined",
         check: c => DUR.iconMarkup(
           { name: "probe", kind: "weapon", durability: 40, maxDurability: 100 },
@@ -427,8 +487,103 @@ const axes = [
   },
 ];
 
-const checks = generateChecks(axes);
+// 面カタログ: 全軸が定義・挙動・表示・意味・逆向きの5面を持つか、
+// 理由つきで免除するか。面の省略は missing-facet でFAILになる。
+const FACET_CATALOG = {
+  spec: ["definition", "behavior", "display", "semantic", "reverse"],
+};
+const AXIS_META = {
+  weapon: {
+    covers: {
+      classResolves: ["definition"], profileDefined: ["definition"],
+      familyDefined: ["definition"], judgmentDefined: ["behavior"],
+      motionDefined: ["display"], namedPatternDefined: ["definition"],
+    },
+    facetExemptions: {
+      semantic: "武器ごとの意味は family/class の意味チェックと生成プローブで見る（個別名の意味チェックは表データの言及にしかならない）",
+      reverse: "定義側の孤児は definition 軸と verify_finishing のアイコン/名前解決で見る",
+    },
+  },
+  class: {
+    covers: {
+      enemyDerivationDefined: ["definition", "reverse"],
+      judgmentDefined: ["behavior"], chargeConsistent: ["behavior"],
+      defaultFamilyDefined: ["definition"],
+      representativeResolves: ["reverse"], behaviorProbe: ["behavior"],
+      semanticVerification: ["semantic"],
+    },
+    facetExemptions: {
+      display: "表示は family/motionMode 軸のモーション面で見る（クラス単体に表示は無い）",
+    },
+  },
+  family: {
+    covers: {
+      representativeWeapon: ["definition", "reverse"],
+      specialDefined: ["behavior"], motionDefined: ["display"],
+      motionNotCollapsed: ["display"], singleAttack: ["behavior"],
+      semanticVerification: ["semantic"],
+    },
+  },
+  motionMode: {
+    covers: {
+      reachableFromWeapon: ["reverse"], poseDefined: ["definition", "display"],
+      distinctFromOthers: ["display", "behavior"],
+      durationPositive: ["behavior"], semanticVerification: ["semantic"],
+    },
+  },
+  namedPattern: {
+    covers: {
+      defined: ["definition"], usedByWeapon: ["reverse"],
+      motionDefined: ["display"], semanticVerification: ["semantic"],
+    },
+    facetExemptions: {
+      behavior: "判定は family/class の判定面で見る（名前パターンはモーション差分が本体）",
+    },
+  },
+  durabilityCategory: {
+    covers: {
+      categoryResolves: ["definition", "behavior", "reverse"],
+      iconDefined: ["display"], semanticVerification: ["semantic"],
+    },
+  },
+  durabilityState: {
+    covers: {
+      stateResolves: ["definition", "reverse"], colorDefined: ["display"],
+      performanceRule: ["behavior"], warningVisibility: ["display", "behavior"],
+      semanticVerification: ["semantic"],
+    },
+  },
+  stealthPhase: {
+    covers: {
+      handledInGame: ["definition", "behavior", "reverse"],
+      semanticVerification: ["semantic"],
+    },
+    facetExemptions: {
+      display: "警戒フェーズ自体に表示は無い（敵の動きとして現れる。意味チェック側で見る）",
+    },
+  },
+  definition: {
+    covers: { hasSpec: ["definition", "reverse"] },
+    facetExemptions: {
+      behavior: "定義表の孤児検出が本体。挙動は各軸の behavior 面で見る",
+      display: "定義表の孤児検出が本体。表示は各軸の display 面で見る",
+      semantic: "定義表の孤児検出が本体。意味は各軸の semantic 面で見る",
+    },
+  },
+};
+for (const axis of axes) {
+  axis.domain = "spec";
+  const meta = AXIS_META[axis.name] || {};
+  axis.facetExemptions = meta.facetExemptions || {};
+  for (const facet of axis.facets)
+    facet.covers = meta.covers?.[facet.name] || [];
+}
+const checks = generateChecks(axes, { facetCatalog: FACET_CATALOG });
 if (listOnly) {
+  for (const row of coverageMatrix(axes, FACET_CATALOG))
+    console.log(`matrix ${row.axis} ${row.facet}: ${row.status}` +
+      (row.covering.length ? ` (${row.covering.join(",")})` : "") +
+      (row.exemption ? ` — ${row.exemption}` : ""));
   for (const c of checks) console.log(c.id);
 }
 const result = runGeneratedChecks(checks);

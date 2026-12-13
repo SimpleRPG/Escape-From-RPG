@@ -19,7 +19,7 @@
 
 .efrGardenStatus{
   display:grid;
-  grid-template-columns:repeat(3,1fr);
+  grid-template-columns:repeat(3,minmax(0,1fr));
   gap:8px;
   margin-bottom:12px;
 }
@@ -131,7 +131,7 @@
 
 .gardenGrid{
   display:grid;
-  grid-template-columns:repeat(6,1fr);
+  grid-template-columns:repeat(6,minmax(0,1fr));
   width:max-content;
   min-width:100%;
   gap:7px;
@@ -378,7 +378,7 @@
   }
 
   .efrGardenStatus{
-    grid-template-columns:1fr;
+    grid-template-columns:minmax(0,1fr);
   }
 }
 
@@ -626,7 +626,7 @@
 
 /* ステータス行を4枚に圧縮し、収穫・完成がある時は緑で示す */
 .efrGardenStatus{
-  grid-template-columns:repeat(4,1fr);
+  grid-template-columns:repeat(4,minmax(0,1fr));
 }
 
 .efrGardenStatus>div{

@@ -42,10 +42,18 @@ const ORACLE = {
   PRODUCE_QUALITIES: ["normal", "silver", "gold"],
   KEY_TYPES: ["military", "research", "factory", "storage", "security", "special"],
   DETAIL_GEAR_KINDS: ["armor", "backpack", "weaponPart"],
+  WEAPON_SLOTS: ["weapon1", "weapon2"],
+  ARMOR_SLOTS: ["head", "chest", "legs"],
+  ITEM_KINDS: ["weapon", "firearm", "armor", "backpack", "material",
+    "heal", "mpRestore", "ammo", "throwable", "placeable",
+    "spellPart", "behaviorPart", "weaponPart", "key", "blueprint",
+    "loot", "pet", "tool", "storageCase", "repair"],
 };
 const PROBES = [undefined, null, "", 0, 1, true, {}, [], "normal", "silver",
   "gold", "platinum", "military", "special", "unknown", "armor", "backpack",
-  "weaponPart", "material", "weapon", "NORMAL", " armor"];
+  "weaponPart", "material", "weapon", "NORMAL", " armor",
+  "weapon1", "weapon2", "weapon3", "head", "chest", "legs", "backpack",
+  "behaviorPart", "spellPart", "attack", "arc", "grid"];
 for (const [name, oracle] of Object.entries(ORACLE)) {
   const table = tables[name];
   check(`table ${name} exists`, Array.isArray(table));
@@ -154,7 +162,32 @@ for (const [name, oracle] of Object.entries(ORACLE)) {
       ],
     })),
   ];
-  const result = runGeneratedChecks(generateChecks(axes));
+  // 面カタログ: 表の軸も定義・挙動・表示・意味・逆向きを持つか免除する。
+  const catalog = { spec: ["definition", "behavior", "display",
+    "semantic", "reverse"] };
+  for (const axis of axes) {
+    axis.domain = "spec";
+    if (axis.name === "specTable") {
+      const covers = {
+        frozen: ["definition"], nonEmptyUnique: ["definition"],
+        usedInGame: ["behavior", "reverse"],
+        equivalenceOracleExists: ["semantic"],
+      };
+      for (const f of axis.facets) f.covers = covers[f.name] || [];
+      axis.facetExemptions = {
+        display: "仕様表自体に表示は無い（使う側の表示面で見る）",
+      };
+    } else {
+      for (const f of axis.facets)
+        f.covers = ["definition", "behavior", "reverse"];
+      axis.facetExemptions = {
+        display: "表要素の表示は使う側の表示面で見る",
+        semantic: "表要素の意味は等価性オラクルと使う側の意味チェックで見る",
+      };
+    }
+  }
+  const result = runGeneratedChecks(
+    generateChecks(axes, { facetCatalog: catalog }));
   for (const [axis, stat] of result.byAxis)
     console.log(`generated[${axis}]: ${stat.generated} checks, ${stat.failed} failed`);
   check(`spec table coverage: ${result.generated} generated checks all pass`,

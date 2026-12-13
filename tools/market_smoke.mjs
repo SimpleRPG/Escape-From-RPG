@@ -8,6 +8,9 @@ import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(join(here, "..", "efr_market.js"), "utf8");
+// 実読み込み順どおり spec_tables を先に評価する（ITEM_KINDS 正本）。
+const specTablesSource =
+  readFileSync(join(here, "..", "efr_spec_tables.js"), "utf8");
 
 let failures = 0;
 function check(name, condition) {
@@ -90,6 +93,7 @@ function makeWorld(saveOverrides = {}) {
         .reduce((sum, i) => sum + (i.amount || 1), 0)
     }
   };
+  eval(specTablesSource);
   eval(source);
   return { save, game, market: globalThis.window.EFRMarket };
 }

@@ -2,6 +2,13 @@
 //
 // Usage: node tools/ui_spec_coverage_smoke.mjs [rootDir] [--list]
 //
+// 2026-12-13「形全部見れるようにして」で拡張: 面カタログ
+// （幅だけ見て高さの面が無い、を missing-facet でFAILにする）、
+// 全CSSファイルの display:grid / スクロール面の列挙、item kind の
+// 表化（efr_spec_tables ITEM_KINDS）と足跡・重量・アイコン・
+// スタック面、全ソースファイルの分類。新しい grid 面・kind・
+// ファイルが増えればチェックも増え、分類/面の省略が名指しでFAIL。
+//
 // 2026-12-12、UI・配置系の欠けは全部きりあの実機指摘で発覚した:
 // バッググリッドのセル幅オーバーフロー、空マス背景格子の原点ずれ、
 // グリッド右端の半端な列、素材マージの欠け、ドラッグが落とした
@@ -16,7 +23,9 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { generateChecks, runGeneratedChecks } from "./spec_coverage.mjs";
+import { generateChecks, runGeneratedChecks, coverageMatrix }
+  from "./spec_coverage.mjs";
+import vm from "node:vm";
 
 const args = process.argv.slice(2).filter(a => a !== "--list");
 const listOnly = process.argv.includes("--list");
@@ -141,8 +150,13 @@ const performBranch = type => {
 // カスケード（同一セレクタは後勝ちで統合）でトラック幅・
 // 背景格子の原点と範囲・padding帯を突き合わせる。セル幅
 // オーバーフロー／背景格子ずれ／右端の半端列の型。
+const cssFiles = readdirSync(ROOT).filter(f => f.endsWith(".css")).sort();
+const cssLoadOrder = [...indexHtml.matchAll(/href="([^"?]+\.css)/g)]
+  .map(m => m[1]).filter(f => cssFiles.includes(f));
 const cssMerged = new Map();
-for (const f of ["efr_raid_inventory.css", "style.css"]) {
+const cssRules = []; // {selector, decls} ルール単位（後勝ちマージで隠れる宣言も見る）
+for (const f of [...cssLoadOrder,
+  ...cssFiles.filter(f => !cssLoadOrder.includes(f))]) {
   const css = read(f).replace(/\/\*[\s\S]*?\*\//g, "");
   for (const [, sel, decl] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     for (let s of sel.split(",")) {
@@ -154,13 +168,37 @@ for (const f of ["efr_raid_inventory.css", "style.css"]) {
         if (i > 0) merged[d.slice(0, i).trim()] = d.slice(i + 1).trim();
       }
       cssMerged.set(s, merged);
+      const decls = {};
+      for (const d of decl.split(";")) {
+        const i = d.indexOf(":");
+        if (i > 0) decls[d.slice(0, i).trim()] = d.slice(i + 1).trim();
+      }
+      cssRules.push({ selector: s, decls });
     }
   }
 }
-const gridSurfaces = [...cssMerged.keys()].filter(s =>
-  /(efrLootGrid|efrSlotGrid)(\.[\w-]+)?$/.test(s) &&
-  (cssMerged.get(s)["grid-template-columns"] ||
-    cssMerged.get(s)["background-size"]));
+// 全CSSの display:grid 面。以前は efrLootGrid/efrSlotGrid だけを
+// 2ファイルから列挙しており、他ファイル・他grid面の幅/高さの
+// 欠けは不可視だった。
+const gridSurfaces = [...new Set(cssRules
+  .filter(r => r.decls.display === "grid" ||
+    r.decls["grid-template-columns"])
+  .map(r => r.selector))];
+// スクロール面: overflow auto/scroll の全セレクタ。
+const scrollSurfaces = [...new Set(cssRules
+  .filter(r => ["auto", "scroll"].includes(r.decls.overflow) ||
+    ["auto", "scroll"].includes(r.decls["overflow-y"]) ||
+    ["auto", "scroll"].includes(r.decls["overflow-x"]))
+  .map(r => r.selector))];
+// セレクタの最後の class/id が JS/HTML に現れるか（孤児CSS検出）。
+const domSource = jsFiles.map(f => sources.get(f)).join("\n") + indexHtml;
+const selectorUsed = s => {
+  const tokens = [...s.matchAll(/[.#]([\w-]+)/g)].map(m => m[1]);
+  const last = tokens[tokens.length - 1];
+  return !last || domSource.includes(last) ||
+    `selector "${s}" is never referenced from JS/HTML ` +
+    `(dead CSS or a renamed class; remove it or wire it)`;
+};
 const surfaceDecls = s => cssMerged.get(s) || {};
 // repeat(6,var(--cell)) の固定トラックか。{count, cellVar} を返す。
 const fixedTracks = s => {
@@ -209,6 +247,97 @@ const sectionTitleShrinks = key =>
 const EMPTY_STATE = /空です|は空です|（空き）|>\s*空き\s*</;
 const REDUNDANT_HEAD =
   /自分のバッグ|\+ ?"の中身"|> ?[^<]{0,20}の中身 ?</;
+
+// --- 軸8: item kind（表化した正本と、生成箇所から発見した kind） ---
+const specTablesSandbox = { window: {}, console };
+vm.createContext(specTablesSandbox);
+vm.runInContext(read("efr_spec_tables.js"), specTablesSandbox);
+const ITEM_KINDS = [...specTablesSandbox.window.EFRSpecTables.ITEM_KINDS];
+const discoveredKinds = [...new Set(jsFiles.flatMap(f =>
+  [...stripComments(sources.get(f)).matchAll(/\bkind:"(\w+)"/g)]
+    .map(m => m[1])))].sort();
+// アイテムではない kind の分類（理由必須）。新しい kind がここにも
+// ITEM_KINDS にも無ければ未分類としてFAILになる。
+const NON_ITEM_KINDS = {
+  attack: "魔法の内部種", debuff: "魔法の内部種", support: "魔法の内部種",
+  behavior: "魔法の内部種", recipe: "魔法レシピの内部種",
+  spell: "杖の構成ノード", ring: "演出FX", arc: "判定/描画形",
+  line: "判定/描画形", grid: "UI面の種別", list: "UI面の種別",
+  FMJ: "弾種", none: "魔法の無効値", items: "魔法の対象種別",
+  valuable: "売却分類", mp: "チャネル種別", light: "表示種別",
+  night: "表示種別", dash: "モーション名", spin: "モーション名",
+  swing: "モーション名", slam: "モーション名", thrust: "モーション名",
+  cleave: "モーション名", triple: "モーション名",
+  staff: "武器クラス（アイテムkindはweapon）",
+  wand: "武器クラス（アイテムkindはweapon）",
+  commander: "敵種", summoner: "敵種", brute: "敵種",
+  delivery: "依頼種別", extermination: "依頼種別",
+  exploration: "依頼種別", production: "依頼種別",
+  start: "汚染イベント種別", exit: "脱出種別", mission: "汚染イベント種別",
+  paidExit: "脱出種別", magicCast: "音/演出種別", magicHit: "音/演出種別",
+  playerHurt: "音/演出種別", dust: "演出種別", impact: "演出種別",
+  muzzle: "演出種別", wall: "地形種別", death: "演出種別",
+  kill: "音種別", crit: "音種別", melee: "音/設定種別",
+  string: "入力種別", cells: "パッド面種別",
+  bigTree: "地物種別", fountain: "地物種別", ruins: "地物種別",
+  stationSign: "地物種別", clockTower: "地物種別", nest: "地物種別",
+};
+// ペット種は kind:"<species>" の形で現れる。
+for (const species of ["cat", "dog", "wolf", "hound", "golden", "fox",
+  "weasel", "badger", "raccoon", "raccoonDog", "otter", "lynx", "mink",
+  "squirrel", "horse", "deer", "camel", "ox", "boar", "capybara",
+  "rabbit", "monkey", "tiger", "bear", "eagle", "kite", "crow",
+  "cormorant", "owl", "penguin", "sheep", "alpaca", "goat", "pack",
+  "standard"])
+  NON_ITEM_KINDS[species] = "ペット種/ペット分類";
+const gridSpecBody = functionBody(game, "inventoryGridSpec");
+const weightBody = functionBody(game, "itemWeightBase");
+const iconBody = functionBody(game, "itemIconKey");
+const creationSites = kind => jsFiles.flatMap(f =>
+  [...stripComments(sources.get(f))
+    .matchAll(new RegExp(`\\{[^}]{0,300}?kind:"${kind}"[^}]{0,300}?\\}`, "g"))]
+    .map(m => m[0]));
+// 既定値でよい kind の宣言（足跡=slots面積/1x1、重量=0.5kg、
+// アイコン=名前exact/汎用）。宣言が無ければ明示分岐を要求する。
+const KIND_DEFAULTS_OK = {
+  throwable: "slots面積の足跡・生成時weight・名前アイコンで足りる",
+  placeable: "slots面積の足跡・生成時weight・名前アイコンで足りる",
+  spellPart: "生成時gridW/weight・専用アイコン分岐あり",
+  behaviorPart: "生成時gridW/weight・汎用アイコン（魔法パーツと同型の1x1）",
+  weaponPart: "生成時gridW/weight・名前アイコンで足りる",
+  tool: "生成時gridW/weight・名前アイコンで足りる",
+  storageCase: "生成時gridW/weight・名前アイコンで足りる",
+};
+
+// --- 軸9: ソースファイル分類 ---
+const sourceFiles = [...rootFiles, ...cssFiles].sort();
+// smoke に名前が出ないファイルの分類（理由必須）。新しいファイルは
+// 分類か意味チェックのどちらかが無いとFAILになる。
+const FILE_CLASSIFICATION = {
+  "efr_base_unification.js": "拠点統合の実装。layout/asymmetryの構造走査とnode --check対象",
+  "efr_commissions.js": "依頼の実装。表示文走査とnode --check対象",
+  "efr_contamination.js": "汚染の実装。表示文走査とnode --check対象",
+  "efr_error_handler.js": "エラー表示の実装。表示文走査とnode --check対象",
+  "efr_garden.js": "畑の実装。layoutの全窓シミュレーションと表示文走査対象",
+  "efr_gun_model_icons.js": "アイコン素材表。verify_finishingのアイコン解決対象",
+  "efr_icon_variants.js": "アイコン素材表。verify_finishingのアイコン解決対象",
+  "efr_map_art.js": "マップ描画。表示文走査とnode --check対象",
+  "efr_material_uses.js": "生成データ表。verify_finishingの素材使い道照合対象",
+  "efr_missions.js": "任務の実装。表示文走査とnode --check対象",
+  "efr_modal_layer.js": "モーダル層。layoutの全窓シミュレーション対象",
+  "efr_options.js": "装備オプションの実装。表示文走査とnode --check対象",
+  "efr_pet.js": "ペットの実装。layoutの全窓シミュレーションと表示文走査対象",
+  "efr_pet_renderer.js": "ペット描画。表示文走査とnode --check対象",
+  "efr_training.js": "訓練の実装。表示文走査とnode --check対象",
+  "efr_weapon_storage.js": "武器保管の実装。layoutの全窓シミュレーション対象",
+  "efr_expansion.css": "拡張CSS。layoutのCSS解析対象",
+  "efr_garden.css": "畑CSS。layoutとgrid/scroll面列挙の対象",
+  "efr_pet.css": "ペットCSS。layoutとgrid/scroll面列挙の対象",
+  "efr_weapon_storage.css": "武器保管CSS。layoutとgrid/scroll面列挙の対象",
+  "style.css": "本体CSS。layoutとgrid/scroll面列挙の対象",
+  "index.html": "画面骨格。layoutのDOM列挙と表示文走査対象",
+  "efr_gamepad.test.js": "単体テスト。run_smokes が *.test.js を列挙して実行する",
+};
 
 const axes = [
   {
@@ -307,13 +436,45 @@ const axes = [
           const fixed = fixedTracks(s);
           const d = surfaceDecls(s);
           if (!fixed) {
-            // 流動トラックは領域をちょうど埋めるか、列数×セル寸法の
-            // 上限式を持つこと（固定セル幅の余りが出ない形）。
-            const cols = d["grid-template-columns"] || "";
-            return cols.includes("minmax(0,1fr)") ||
-              cols.includes("var(--efr-grid-cols)") ||
-              `grid tracks "${cols}" are neither fluid nor ` +
-              `formula-capped (remainder column risk)`;
+            // 幅の面: 素の 1fr は min-content で溢れるので
+            // minmax(0,…) 必須。auto-fit の下限pxは 100% 上限付き。
+            // 固定pxトラックだけの列は合計が小画面幅を超えないこと。
+            // 後勝ちマージで隠れる宣言（media内等）も全部見る。
+            const allCols = cssRules
+              .filter(r => r.selector === s &&
+                r.decls["grid-template-columns"])
+              .map(r => r.decls["grid-template-columns"]
+                .replace(/\s+/g, " ").trim());
+            for (const cols of allCols) {
+              const withoutMinmax = cols
+                .replace(/minmax\(0,[^)]*\)/g, "")
+                .replace(/minmax\(min\([^)]*\),[^)]*\)/g, "");
+              if (/\d*\.?\d+fr/.test(withoutMinmax))
+                return `grid tracks "${cols}" use bare fr ` +
+                  `(min-content overflow; use minmax(0,1fr))`;
+              if (/minmax\(\d+(\.\d+)?px,/.test(cols))
+                return `grid tracks "${cols}" have a px floor ` +
+                  `without a 100% cap (minmax(min(Npx,100%),1fr))`;
+            }
+            const cols = (d["grid-template-columns"] || "")
+              .replace(/\s+/g, " ").trim();
+            if (!cols) return true; // 単列: 容器幅に追随
+            if (/\d*\.?\d+fr/.test(cols
+                .replace(/minmax\(0,[^)]*\)/g, "")
+                .replace(/minmax\(min\([^)]*\),[^)]*\)/g, "")))
+              return `grid tracks "${cols}" use bare fr ` +
+                `(min-content overflow; use minmax(0,1fr))`;
+            if (/minmax\(\d+(\.\d+)?px,/.test(cols))
+              return `grid tracks "${cols}" have a px floor without ` +
+                `a 100% cap (minmax(min(Npx,100%),1fr)); a narrow ` +
+                `container would overflow`;
+            const fixedPx = [...cols.matchAll(/(\d+(?:\.\d+)?)px/g)]
+              .reduce((a, m) => a + Number(m[1]), 0);
+            if (!cols.includes("minmax(0,") &&
+                !cols.includes("minmax(min(") && fixedPx > 300)
+              return `grid tracks "${cols}" are fixed ${fixedPx}px ` +
+                `with no fluid track (overflow on small screens)`;
+            return true;
           }
           const width = (d.width || "").replace(/\s+/g, "");
           const minWidth = (d["min-width"] || "").replace(/\s+/g, "");
@@ -337,7 +498,7 @@ const axes = [
             `(partial column/row at the edge)`;
         } },
       { name: "graphPaperAligned",
-        appliesTo: s =>
+        appliesTo: s => /(efrSlotGrid|efrLootGrid)$/.test(s) &&
           (surfaceDecls(s)["background-size"] || "").includes("var(--"),
         check: s => {
           const d = surfaceDecls(s);
@@ -353,19 +514,43 @@ const axes = [
             `clip=${d["background-clip"]} bgVar=${bgVar})`;
         } },
       { name: "heightFit",
-        // 自分のバッグ面は全マス常時見える設計。幅だけでなく
-        // 高さから逆算した幅上限（cqh）が無いと下段が見切れる
-        // （2026-12-13 バッグ27/30）。
-        appliesTo: s => s.includes("raidInventoryGridArea"),
+        // 高さの面（全grid）: 自分のバッグ面は全マス常時見える設計で
+        // 高さ逆算の幅上限（cqh）が必須（2026-12-13 バッグ27/30）。
+        // 他のgridは、スクロールするか、高さ制約なしに伸びるか、
+        // 行式/aspectで収まるか。固定高さ+overflow:hidden+行式なしは
+        // 下段が見切れる形としてFAIL。
         check: s => {
-          const width = (surfaceDecls(s).width || "").replace(/\s+/g, "");
-          return width.includes(
-            "100cqh*var(--efr-grid-cols)/var(--efr-grid-rows)") ||
-            `bag grid width "${surfaceDecls(s).width}" has no ` +
-            `height-derived cap (100cqh term); bottom rows clip ` +
-            `when the section is shorter than cols*cell aspect height`;
+          const d = surfaceDecls(s);
+          if (s.includes("raidInventoryGridArea") &&
+              s.endsWith(".efrSlotGrid")) {
+            const width = (d.width || "").replace(/\s+/g, "");
+            return width.includes(
+              "100cqh*var(--efr-grid-cols)/var(--efr-grid-rows)") ||
+              `bag grid width "${d.width}" has no height-derived ` +
+              `cap (100cqh term); bottom rows clip when the section ` +
+              `is shorter than cols*cell aspect height`;
+          }
+          const scrolls = ["auto", "scroll"].includes(d.overflow) ||
+            ["auto", "scroll"].includes(d["overflow-y"]);
+          if (scrolls) return true;
+          const heightBound = (d.height && d.height !== "auto") ||
+            (d["max-height"] && d["max-height"] !== "none");
+          if (!heightBound) return true; // 伸びて親スクロールで到達
+          if (d["aspect-ratio"] || d["grid-template-rows"] ||
+              d["grid-auto-rows"])
+            return true;
+          // 固定正方形のアイコン面（単セル中央寄せ）は見切れ形ではない。
+          if (d.width && d.width === d.height &&
+              (d["place-items"] || "").includes("center"))
+            return true;
+          return `grid "${s}" has a height bound ` +
+            `(${d.height || d["max-height"]}) with overflow ` +
+            `${d.overflow || "visible"} and no row formula/aspect/` +
+            `scroll (bottom rows clip invisibly)`;
         } },
+      { name: "usedInDom", check: selectorUsed },
       { name: "semanticVerification",
+        appliesTo: s => /(efrLootGrid|efrSlotGrid)/.test(s),
         check: s => hasSemanticCheck(
           s.match(/(efrLootGrid|efrSlotGrid)/)[1]) },
     ],
@@ -394,6 +579,118 @@ const axes = [
     ],
   },
   {
+    name: "scrollSurface",
+    keys: scrollSurfaces,
+    facets: [
+      { name: "heightBound",
+        check: s => {
+          const d = surfaceDecls(s);
+          // 横スクロールだけの面は高さではなく幅の制約で見る。
+          const xOnly = ["auto", "scroll"].includes(d["overflow-x"]) &&
+            !["auto", "scroll"].includes(d.overflow) &&
+            !["auto", "scroll"].includes(d["overflow-y"]);
+          if (xOnly)
+            return !!(d.width || d["max-width"] ||
+              d["min-width"] === "0" || d.flex !== undefined) ||
+              `horizontal scroll surface "${s}" has no width bound ` +
+              `(width/max-width/min-width:0/flex)`;
+          return (d["max-height"] && d["max-height"] !== "none") ||
+            (d.height && d.height !== "auto") ||
+            d["min-height"] === "0" || d["min-height"] === "0px" ||
+            d.flex !== undefined || d.inset !== undefined ||
+            d.position === "fixed" || d.position === "absolute" ||
+            `scroll surface "${s}" has no height bound ` +
+            `(max-height/height/min-height:0/flex); it either never ` +
+            `scrolls or pushes its window out of reach`;
+        },
+        exempt: {
+          ".efrLootGrid":
+            "ルートgrid自体は伸び、親の raidContainerGridArea がスクロールする",
+          "#inventoryPanel.efrRaidInventoryModal .raidContainerGridArea.efrLootGrid":
+            "親区画 raidInspectContainer の max-height と区画flexが境界（layout全窓シミュレーション対象）",
+          "#efrLoadoutPanel:not(.efrLoadoutInline) .loadoutWindow":
+            "固定モーダル直下の窓。layout_smoke の fixed-modal 検査が max-height+scroll を見る",
+        } },
+      { name: "usedInDom", check: selectorUsed },
+    ],
+  },
+  {
+    name: "discoveredKind",
+    keys: discoveredKinds,
+    facets: [
+      { name: "classified",
+        check: k => ITEM_KINDS.includes(k) ||
+          (NON_ITEM_KINDS[k] || "").trim() !== "" ||
+          `kind "${k}" is neither in ITEM_KINDS ` +
+          `(efr_spec_tables.js) nor classified as non-item ` +
+          `(new kinds must declare footprint/weight/icon/stack ` +
+          `facets via the itemKind axis, or a non-item reason)` },
+    ],
+  },
+  {
+    name: "itemKind",
+    keys: ITEM_KINDS,
+    facets: [
+      { name: "footprintDeclared",
+        check: k => gridSpecBody.includes(`kind==="${k}"`) ||
+          creationSites(k).some(c => /gridW|slots/.test(c)) ||
+          (KIND_DEFAULTS_OK[k] || "").trim() !== "" ||
+          `item kind "${k}" has no grid footprint branch, no ` +
+          `gridW/slots at creation, and no declared default ` +
+          `(bag shape would be an accident of the fallback)` },
+      { name: "weightDeclared",
+        check: k => weightBody.includes(`kind==="${k}"`) ||
+          creationSites(k).some(c => /weight/.test(c)) ||
+          (KIND_DEFAULTS_OK[k] || "").trim() !== "" ||
+          `item kind "${k}" has no weight branch, no creation ` +
+          `weight, and no declared default (0.5kg fallback)` },
+      { name: "iconHandled",
+        check: k => iconBody.includes(`kind==="${k}"`) ||
+          (KIND_DEFAULTS_OK[k] || "").trim() !== "" ||
+          `item kind "${k}" has no icon branch and no declared ` +
+          `name-exact/generic fallback` },
+      { name: "stackDeclared",
+        check: k => !amountKinds.includes(k) ||
+          planNameForKind(k) !== null ||
+          `amount kind "${k}" has no stack/merge plan declaration` },
+      { name: "marketCategory",
+        check: k => {
+          const market = sources.get("efr_market.js");
+          const at = market.indexOf("function categoryOf");
+          const body = market.slice(at, market.indexOf("\n  }", at));
+          return body.includes(`${k}:`) ||
+            `item kind "${k}" has no market category ` +
+            `(falls into その他 invisibly)`;
+        } },
+      { name: "semanticVerification",
+        check: k => hasSemanticCheck(k),
+        exempt: {
+          placeable: "設置物の意味チェックは未整備（分類と面の存在はここで見る）",
+          tool: "工具の意味チェックは未整備（分類と面の存在はここで見る）",
+          storageCase: "保管ケースの意味チェックは未整備（分類と面の存在はここで見る）",
+          repair: "修理品の意味チェックは未整備（分類と面の存在はここで見る）",
+        } },
+    ],
+  },
+  {
+    name: "sourceFile",
+    keys: sourceFiles,
+    facets: [
+      { name: "classifiedOrVerified",
+        check: f => otherSmokeSource.includes(f) ||
+          (FILE_CLASSIFICATION[f] || "").trim() !== "" ||
+          `source file "${f}" is mentioned by no smoke and has ` +
+          `no classification (declare what verifies it, or add a ` +
+          `semantic check; an unclassified file is invisible)` },
+      { name: "loadedOrLinked",
+        check: f => f === "index.html" ||
+          indexHtml.includes(f) ||
+          f.endsWith(".test.js") ||
+          `source file "${f}" is not loaded from index.html ` +
+          `(dead file or missing script/link tag)` },
+    ],
+  },
+  {
     name: "displayText",
     keys: rootFiles,
     facets: [
@@ -417,8 +714,142 @@ const axes = [
   },
 ];
 
-const checks = generateChecks(axes);
+// 面カタログ: 全軸が定義・配線・幅・高さ・意味・逆向き・表示文の
+// 7面を持つか、理由つきで免除するか。面の省略は missing-facet で
+// FAILになる（幅だけ見て高さが無い、が再発しない形）。
+const FACET_CATALOG = {
+  ui: ["definition", "wiring", "fitWidth", "fitHeight",
+    "semantic", "reverse", "text"],
+};
+const NO_FIT = "寸法を持たない軸（収まりは grid/scroll/inspect 軸で見る）";
+const NO_TEXT = "表示文を持たない軸（表示文は displayText 軸で全ファイル走査）";
+const AXIS_META = {
+  stackKind: {
+    covers: {
+      mergePlanDefined: ["definition"], planWiredIntoCanFit: ["wiring"],
+      planWiredIntoAdd: ["wiring"], semanticVerification: ["semantic"],
+    },
+    facetExemptions: {
+      fitWidth: NO_FIT, fitHeight: NO_FIT, text: NO_TEXT,
+      reverse: "プラン側の孤児は stackPlan 軸で見る",
+    },
+  },
+  stackPlan: {
+    covers: {
+      wiredIntoCanFit: ["wiring"], wiredIntoAdd: ["wiring"],
+      returnsMergesAndAdditions: ["definition"],
+      semanticVerification: ["semantic"],
+    },
+    facetExemptions: {
+      fitWidth: NO_FIT, fitHeight: NO_FIT, text: NO_TEXT,
+      reverse: "kind側からの対応は stackKind 軸で見る",
+    },
+  },
+  acquisitionBypass: {
+    covers: { declaredOrCommitPath: ["definition", "wiring", "reverse"] },
+    facetExemptions: {
+      fitWidth: NO_FIT, fitHeight: NO_FIT, text: NO_TEXT,
+      semantic: "迂回箇所の列挙そのものが意味（宣言例外以外はFAIL）",
+    },
+  },
+  dragTarget: {
+    covers: {
+      handledInPerformDrop: ["definition", "wiring", "reverse"],
+      carriesCell: ["definition"], cellForwarded: ["wiring"],
+      semanticVerification: ["semantic"],
+    },
+    facetExemptions: { fitWidth: NO_FIT, fitHeight: NO_FIT, text: NO_TEXT },
+  },
+  gridSurface: {
+    covers: {
+      trackWidthConsistent: ["definition", "fitWidth"],
+      noPaddingStrip: ["fitWidth", "fitHeight"],
+      graphPaperAligned: ["definition", "fitWidth", "fitHeight"],
+      heightFit: ["fitHeight"], usedInDom: ["reverse"],
+      semanticVerification: ["semantic"],
+    },
+    facetExemptions: {
+      wiring: "CSS面の配線は usedInDom（逆向き）と layout 全窓シミュレーションで見る",
+      text: NO_TEXT,
+    },
+  },
+  scrollSurface: {
+    covers: {
+      heightBound: ["definition", "fitHeight"], usedInDom: ["reverse"],
+    },
+    facetExemptions: {
+      wiring: "CSS面の配線は usedInDom と layout 全窓シミュレーションで見る",
+      fitWidth: "横スクロール面の幅は gridSurface の幅面と layout で見る",
+      semantic: "スクロール面の意味は layout 全窓シミュレーション（到達可能性）で見る",
+      text: NO_TEXT,
+    },
+  },
+  inspectSection: {
+    covers: {
+      headOneRow: ["definition", "fitWidth"],
+      sectionNotStartShrunk: ["fitHeight"],
+    },
+    facetExemptions: {
+      wiring: "区画の配線は layout 全窓シミュレーションで見る",
+      semantic: "区画の意味は layout 全窓シミュレーションと実機確認で見る",
+      reverse: "index.html の区画列挙が正本（CSS側の孤児は grid/scroll の usedInDom で見る）",
+      text: "見出し文は displayText 軸で走査する",
+    },
+  },
+  discoveredKind: {
+    covers: { classified: ["definition", "reverse"] },
+    facetExemptions: {
+      wiring: "アイテムkindの配線は itemKind 軸で見る",
+      fitWidth: NO_FIT, fitHeight: NO_FIT, text: NO_TEXT,
+      semantic: "分類そのものが意味（未分類はFAIL）",
+    },
+  },
+  itemKind: {
+    covers: {
+      footprintDeclared: ["definition", "fitWidth", "fitHeight"],
+      weightDeclared: ["definition"], iconHandled: ["definition"],
+      stackDeclared: ["wiring"], marketCategory: ["wiring", "text"],
+      semanticVerification: ["semantic"],
+    },
+    facetExemptions: {
+      reverse: "発見kind側の分類は discoveredKind 軸で見る",
+    },
+  },
+  sourceFile: {
+    covers: {
+      classifiedOrVerified: ["definition", "semantic"],
+      loadedOrLinked: ["wiring", "reverse"],
+    },
+    facetExemptions: {
+      fitWidth: NO_FIT, fitHeight: NO_FIT,
+      text: "表示文は displayText 軸で走査する",
+    },
+  },
+  displayText: {
+    covers: {
+      noEmptyStateText: ["text", "definition"],
+      noRedundantHeading: ["text"],
+    },
+    facetExemptions: {
+      wiring: NO_FIT, fitWidth: NO_FIT, fitHeight: NO_FIT,
+      semantic: "表示文規律そのものが意味（空表示・冗長見出しはFAIL）",
+      reverse: "全表示ファイル走査が正本（新しいファイルは自動で対象）",
+    },
+  },
+};
+for (const axis of axes) {
+  axis.domain = "ui";
+  const meta = AXIS_META[axis.name] || {};
+  axis.facetExemptions = meta.facetExemptions || {};
+  for (const facet of axis.facets)
+    facet.covers = meta.covers?.[facet.name] || [];
+}
+const checks = generateChecks(axes, { facetCatalog: FACET_CATALOG });
 if (listOnly) {
+  for (const row of coverageMatrix(axes, FACET_CATALOG))
+    console.log(`matrix ${row.axis} ${row.facet}: ${row.status}` +
+      (row.covering.length ? ` (${row.covering.join(",")})` : "") +
+      (row.exemption ? ` — ${row.exemption}` : ""));
   for (const c of checks) console.log(c.id);
 }
 const result = runGeneratedChecks(checks);

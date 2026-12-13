@@ -468,7 +468,7 @@
     setInterval(()=>{
       const b=base();
 
-      for(const key of ["weapon1","weapon2"]){
+      for(const key of window.EFRSpecTables.WEAPON_SLOTS){
         normalizeWeapon(
           b
             ?g.save.equipment?.[key]

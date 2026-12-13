@@ -36,11 +36,35 @@
   const DETAIL_GEAR_KINDS=Object.freeze(["armor","backpack","weaponPart"]);
   const DETAIL_GEAR_KIND_SET=new Set(DETAIL_GEAR_KINDS);
 
+  // 装備スロット。旧: ["weapon1","weapon2"] の所属判定と
+  // ["head","chest","legs"] の繰り返しが各所に散在していた。
+  const WEAPON_SLOTS=Object.freeze(["weapon1","weapon2"]);
+  const ARMOR_SLOTS=Object.freeze(["head","chest","legs"]);
+
+  // アイテムとして持ち運ぶ kind の正本（2026-12-13 表化）。
+  // 魔法の内部種（attack/debuff/support/behavior）・ペット種・
+  // 描画形（arc/line/grid/list）等はアイテムではないので含めない。
+  // 新しい kind を作ったらここへ足すこと。足し忘れは
+  // ui_spec_coverage の discoveredKind 軸が未分類としてFAILにする。
+  // 各 kind には足跡・重量・アイコン・スタック・意味チェックの
+  // 面が要求される（同 smoke の itemKind 軸）。
+  const ITEM_KINDS=Object.freeze([
+    "weapon","firearm","armor","backpack","material","heal","mpRestore",
+    "ammo","throwable","placeable","spellPart","behaviorPart",
+    "weaponPart","key","blueprint","loot","pet","tool",
+    "storageCase","repair"
+  ]);
+  const ITEM_KIND_SET=new Set(ITEM_KINDS);
+
   const api={
     PRODUCE_QUALITIES,
     KEY_TYPES,
     DETAIL_GEAR_KINDS,
-    DETAIL_GEAR_KIND_SET
+    DETAIL_GEAR_KIND_SET,
+    WEAPON_SLOTS,
+    ARMOR_SLOTS,
+    ITEM_KINDS,
+    ITEM_KIND_SET
   };
 
   if(typeof window!=="undefined"){

@@ -781,7 +781,7 @@ button:active{
 
 #inventoryPanel.efrRaidInventoryModal
 .raidWishlistPanel .efrWishlistPreviewGoals{
-  grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+  grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));
 }
 
 #inventoryPanel.efrRaidInventoryModal
@@ -2407,7 +2407,7 @@ button:active{
 #inventoryPanel.efrRaidInventoryModal
 .raidStatusCells{
   display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(58px,1fr));
+  grid-template-columns:repeat(auto-fit,minmax(min(58px,100%),1fr));
   gap:4px;
 }
 #inventoryPanel.efrRaidInventoryModal
@@ -2805,6 +2805,7 @@ button:active{
 #inventoryPanel.efrRaidInventoryModal
 .efrLootBagGridHost{
   overflow-x:auto;
+  max-width:100%;
 }
 #inventoryPanel.efrRaidInventoryModal
 .efrLootBagGridHost .efrSlotGrid{

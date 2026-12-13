@@ -270,6 +270,7 @@ const lootSandbox = {
 };
 lootSandbox.window.window = lootSandbox.window;
 vm.createContext(lootSandbox);
+vm.runInContext(read("efr_spec_tables.js"), lootSandbox);
 vm.runInContext(
   read("efr_loot.js") +
   ";globalThis.__loot={ENEMY_WEAPON_CLASS_WEIGHTS,rollEnemyWeaponClass," +

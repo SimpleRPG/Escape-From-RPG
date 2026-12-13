@@ -3820,7 +3820,7 @@
           const eq=a?.save?.equipment||{};
           const defense=
             a?.equippedArmor?.()?.reduction ??
-            ["head","chest","legs"].reduce(
+            window.EFRSpecTables.ARMOR_SLOTS.reduce(
               (total,key)=>total+Number(eq[key]?.reduction||0),
               0
             );

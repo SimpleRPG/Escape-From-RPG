@@ -465,7 +465,7 @@ function enemyArmorProtectionLevel(enemy){
   const armor=enemy?.gear?.armor;
   if(!armor)return 0;
   let level=0;
-  for(const slot of ["head","chest","legs"]){
+  for(const slot of window.EFRSpecTables.ARMOR_SLOTS){
     const piece=armor[slot];
     if(!piece)continue;
     const pl=Number(piece.protectionLevel);
@@ -4400,7 +4400,7 @@ const SEED_CHANCE=Object.freeze({
 // 武器スロット（weapon1/weapon2）に装備中のスコップ。無ければ null。
 function equippedShovelItem(){
   const equipment=save?.equipment||{};
-  for(const slot of ["weapon1","weapon2"]){
+  for(const slot of window.EFRSpecTables.WEAPON_SLOTS){
     const item=equipment[slot];
     if(item&&item.kind==="weapon"&&item.name==="スコップ")return item;
   }
@@ -5051,7 +5051,7 @@ function dualWieldState(){
 function equippedArmor(){
   const durability=window.EFRDurability;
 
-  ["head","chest","legs"].forEach(slot=>{
+  window.EFRSpecTables.ARMOR_SLOTS.forEach(slot=>{
     const armor=save.equipment?.[slot];
     if(armor){
       ensureArmorProgression(armor);
@@ -5369,7 +5369,7 @@ function equipItem(item){
     }
 
     const target="weapon"+activeWeaponSlot;
-    if(!["weapon1","weapon2"].includes(target))return false;
+    if(!window.EFRSpecTables.WEAPON_SLOTS.includes(target))return false;
 
     const old=save.equipment[target];
     const nextLoot=player.loot
@@ -12810,7 +12810,7 @@ function enemyGearSlotFor(source,item){
       return "weapon";
     }
 
-    for(const slot of ["head","chest","legs"]){
+    for(const slot of window.EFRSpecTables.ARMOR_SLOTS){
       if(gear.armor?.[slot]===item){
         return slot;
       }

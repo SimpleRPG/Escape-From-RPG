@@ -446,7 +446,7 @@
       return false;
     }
 
-    for(const slot of ["weapon1","weapon2"]){
+    for(const slot of window.EFRSpecTables.WEAPON_SLOTS){
       if(
         g.save.equipment?.[slot]?.kind==="pet" &&
         g.save.equipment[slot].petId===petId
@@ -1667,7 +1667,7 @@
     const result=[];
     const seen=new Set();
 
-    for(const slot of ["weapon1","weapon2"]){
+    for(const slot of window.EFRSpecTables.WEAPON_SLOTS){
       const item=g.save.equipment?.[slot];
 
       if(
@@ -2034,7 +2034,7 @@
     if(
       !g?.save ||
       !isTrainer() ||
-      !["weapon1","weapon2"].includes(slot)
+      !window.EFRSpecTables.WEAPON_SLOTS.includes(slot)
     ){
       return false;
     }
@@ -2047,7 +2047,7 @@
      * 同じ個体をweapon1/weapon2へ同時装備しない。
      * 別個体なら2匹同時装備可能。
      */
-    for(const otherSlot of ["weapon1","weapon2"]){
+    for(const otherSlot of window.EFRSpecTables.WEAPON_SLOTS){
       if(
         g.save.equipment?.[otherSlot]?.kind==="pet" &&
         g.save.equipment[otherSlot].petId===pet.id
@@ -2090,7 +2090,7 @@
     if(
       !g?.save ||
       !isTrainer() ||
-      !["weapon1","weapon2"].includes(slot)
+      !window.EFRSpecTables.WEAPON_SLOTS.includes(slot)
     ){
       return false;
     }

@@ -551,7 +551,7 @@ function rollEnemyGear(enemy,rand,tierParams,opts={}){
     tier===1?[[1,17],[2,3]]:
     tier===2?[[1,11],[2,9]]:
     [[2,7],[3,3]];
-  for(const slot of ["head","chest","legs"]){
+  for(const slot of window.EFRSpecTables.ARMOR_SLOTS){
     if(rand()>=armorChance)continue;
     const band=pickWeightedEntry(armorBandWeights,rand)+bandShift;
     const name=enemyGearPick(enemyGearBandPool(slot,band),rand);
@@ -682,7 +682,7 @@ function enemyGearReduction(enemy){
   if(!armor)return 0;
 
   let total=0;
-  for(const slot of ["head","chest","legs"]){
+  for(const slot of window.EFRSpecTables.ARMOR_SLOTS){
     const piece=armor[slot];
     if(piece)total+=Math.max(0,Number(piece.reduction)||0);
   }
@@ -838,7 +838,7 @@ function enemyGearLootItems(enemy,seedItems){
     }
     items.push(gear.weapon);
   }
-  for(const slot of ["head","chest","legs"]){
+  for(const slot of window.EFRSpecTables.ARMOR_SLOTS){
     if(gear.armor?.[slot]){
       gear.armor[slot].enemyGearSlot=slot;
       items.push(gear.armor[slot]);

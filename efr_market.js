@@ -617,11 +617,16 @@
 
   function categoryOf(item){
     const kind=String(item?.kind||"");
+    // アイテムkindの正本は efr_spec_tables.js。未知kindは「その他」。
+    if(!window.EFRSpecTables.ITEM_KIND_SET.has(kind))
+      return item?.magicStaff?"杖":"その他";
     return ({
       material:"素材",ammo:"弾薬",heal:"消耗品",mpRestore:"消耗品",
       weapon:"武器",firearm:"武器",armor:"防具",backpack:"バッグ",
       weaponPart:"武器パーツ",key:"鍵",blueprint:"設計図",loot:"戦利品",
-      throwable:"投擲",tool:"工具",spellPart:"魔法パーツ",behaviorPart:"挙動パーツ"
+      throwable:"投擲",placeable:"設置物",tool:"工具",
+      spellPart:"魔法パーツ",behaviorPart:"挙動パーツ",
+      pet:"ペット",storageCase:"保管",repair:"修理"
     })[kind]||(item?.magicStaff?"杖":"その他");
   }
 

@@ -114,13 +114,6 @@
   margin-top:8px;
 }
 
-.efrPetGrid{
-  display:grid;
-  grid-template-columns:
-    repeat(auto-fit,minmax(180px,1fr));
-  gap:12px;
-}
-
 .efrPetCard{
   border:1px solid rgba(255,255,255,.12);
   background:rgba(255,255,255,.035);
@@ -147,13 +140,6 @@
   margin:6px 0 10px;
 }
 
-.efrPetStats{
-  display:grid;
-  grid-template-columns:
-    repeat(auto-fit,minmax(130px,1fr));
-  gap:10px;
-}
-
 .efrPetStat{
   padding:12px;
   border-radius:10px;
@@ -163,13 +149,6 @@
 .efrPetStat span,
 .efrPetStat strong{
   display:block;
-}
-
-.efrPetSkillGrid{
-  display:grid;
-  grid-template-columns:
-    repeat(auto-fit,minmax(180px,1fr));
-  gap:12px;
 }
 
 .efrPetSkill{
@@ -188,7 +167,6 @@
   opacity:.72;
   margin:6px 0 12px;
 }
-
 
 /* =========================================================
    Pet cage / detail / skill board
@@ -255,7 +233,7 @@
 .efrPetCageGrid{
   display:grid;
   grid-template-columns:
-    repeat(auto-fit,minmax(220px,1fr));
+    repeat(auto-fit,minmax(min(220px,100%),1fr));
   gap:10px;
 }
 
@@ -515,7 +493,7 @@
 
 .efrPetSkillBoardLarge{
   display:grid;
-  grid-template-columns:repeat(3,1fr);
+  grid-template-columns:repeat(3,minmax(0,1fr));
   gap:8px;
   width:min(100%,390px);
   margin:14px auto;
@@ -584,41 +562,6 @@
   cursor:not-allowed;
 }
 
-.efrPetSkillLegend{
-  display:grid;
-  gap:6px;
-  margin-top:10px;
-}
-
-.efrPetSkillLegend>div{
-  display:flex;
-  align-items:center;
-  gap:8px;
-  padding:7px;
-  border-radius:8px;
-  background:rgba(255,255,255,.035);
-}
-
-.efrPetLegendIcon{
-  width:30px;
-  height:30px;
-  flex:0 0 30px;
-  display:grid;
-  place-items:center;
-  border-radius:7px;
-  background:rgba(255,255,255,.09);
-}
-
-.efrPetSkillLegend strong,
-.efrPetSkillLegend small{
-  display:block;
-}
-
-.efrPetSkillLegend small{
-  margin-top:2px;
-  opacity:.62;
-}
-
 .efrPetDetailFooter{
   display:flex;
   justify-content:flex-end;
@@ -633,11 +576,11 @@
   }
 
   .efrPetDetailSkillList{
-    grid-template-columns:1fr;
+    grid-template-columns:minmax(0,1fr);
   }
 
   .efrPetCageGrid{
-    grid-template-columns:1fr;
+    grid-template-columns:minmax(0,1fr);
   }
 
   .efrPetCageHeader{

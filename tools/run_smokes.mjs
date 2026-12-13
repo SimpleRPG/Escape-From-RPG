@@ -2,7 +2,7 @@
 // run_smokes.mjs — push前に回す検証の一括実行。
 // 使い方: node tools/run_smokes.mjs
 //
-// tools/*_smoke.mjs を列挙して全部実行し、最後に
+// tools/*_smoke.mjs とルートの *.test.js を列挙して全部実行し、最後に
 // verify_finishing.mjs を回す。新しい smoke ファイルを置けば
 // 自動で対象に加わる（実行対象を人が列挙し直さない）。
 // 1つでもFAILなら終了コード1。
@@ -17,6 +17,11 @@ const targets = [
     .filter(f => f.endsWith("_smoke.mjs"))
     .sort()
     .map(f => join("tools", f)),
+  // ルートの単体テストも列挙対象（実行対象から漏れると
+  // 「テストはあるのに回っていない」形になる）。
+  ...readdirSync(ROOT)
+    .filter(f => f.endsWith(".test.js"))
+    .sort(),
   join("tools", "verify_finishing.mjs"),
 ];
 

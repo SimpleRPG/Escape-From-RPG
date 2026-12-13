@@ -2590,7 +2590,7 @@ function clearProjectiles(){
     const starterAmmo=createClassStarterAmmo(item);
 
     g.save.equipment=g.save.equipment || {};
-    const freeSlots=["weapon1","weapon2"].filter(
+    const freeSlots=window.EFRSpecTables.WEAPON_SLOTS.filter(
       slot=>!g.save.equipment[slot]
     );
     // 武器・投擲物だけを武器枠に装備する。釣り竿のような道具は

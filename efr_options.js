@@ -292,7 +292,7 @@
     const eq = g?.save?.equipment;
     if(!eq) return null;
     let merged = null;
-    for(const slot of ["head","chest","legs"]){
+    for(const slot of window.EFRSpecTables.ARMOR_SLOTS){
       const item = eq[slot];
       if(!item || item.kind !== "armor") continue;
       if(Number(item.maxDurability || 0) > 0 && Number(item.durability || 0) <= 0) continue;

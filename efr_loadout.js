@@ -381,9 +381,7 @@
         ["weapon2","武器2"]
       ];
     }else if(
-      target==="head" ||
-      target==="chest" ||
-      target==="legs"
+      window.EFRSpecTables.ARMOR_SLOTS.includes(target)
     ){
       targets=[[
         target,
@@ -554,13 +552,11 @@
       const target=slot(item);
 
       if(target==="weapon" || target==="pet"){
-        return ["weapon1","weapon2"];
+        return [...window.EFRSpecTables.WEAPON_SLOTS];
       }
 
       if(
-        target==="head" ||
-        target==="chest" ||
-        target==="legs" ||
+        window.EFRSpecTables.ARMOR_SLOTS.includes(target) ||
         target==="backpack"
       ){
         return [target];
@@ -631,7 +627,7 @@
     }
 
     if(sel.surface==="cage"){
-      for(const targetSlot of ["weapon1","weapon2"]){
+      for(const targetSlot of window.EFRSpecTables.WEAPON_SLOTS){
         actions.push(
           `<button type="button" data-detail-action="equipCage" data-detail-slot="${targetSlot}">${slotLabel[targetSlot]}に装備</button>`
         );
@@ -3848,7 +3844,7 @@
        * その個体をstashへ戻すことはしない。
        */
       const samePetAlreadyEquipped=
-        ["weapon1","weapon2"]
+        window.EFRSpecTables.WEAPON_SLOTS
           .some(
             otherSlot=>
               otherSlot!==slotName &&

@@ -23,6 +23,10 @@
  *     対応が欠けていたらFAIL。2026-12-12、武器モーションが3種類に
  *     潰れていたのにチェック項目自体が無くて見逃したため追加。
  *     チェックを人が足すのではなく、仕様が増えればチェックも増える。
+ * 10. UI仕様カバレッジ（tools/ui_spec_coverage_smoke.mjs）: 面カタログ
+ *     （定義・配線・幅・高さ・意味・逆向き・表示文）で全軸の形を見て、
+ *     全CSS grid/scroll面・item kind・ソースファイルを列挙する。
+ *     2026-12-13、幅だけ見て高さの面が無く下段が見切れたため追加。
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -191,6 +195,15 @@ try {
   check(`spec coverage (${m ? m[1] : "?"} generated checks)`, !!m);
 } catch (e) {
   check("spec coverage", false, String(e.stdout || e.message).split("\n").filter(l => l.startsWith("FAIL")).join(" | "));
+}
+
+// 10. UI仕様カバレッジ（面カタログ＋全grid/scroll/kind/ファイル列挙）
+try {
+  const out = execFileSync("node", [join(ROOT, "tools/ui_spec_coverage_smoke.mjs")], { encoding: "utf8" });
+  const m = out.match(/\((\d+) checks generated from spec\)/);
+  check(`ui spec coverage (${m ? m[1] : "?"} generated checks)`, !!m);
+} catch (e) {
+  check("ui spec coverage", false, String(e.stdout || e.message).split("\n").filter(l => l.startsWith("FAIL")).join(" | "));
 }
 
 console.log(`\nverify_finishing: ${pass} passed, ${fail} failed`);

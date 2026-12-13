@@ -82,13 +82,13 @@ button:active{
 .stats,
 .equipment{
   display:grid;
-  grid-template-columns:repeat(3,1fr);
+  grid-template-columns:repeat(3,minmax(0,1fr));
   gap:8px;
   margin:16px 0;
 }
 
 .equipment{
-  grid-template-columns:repeat(2,1fr);
+  grid-template-columns:repeat(2,minmax(0,1fr));
 }
 
 .stats div,
@@ -271,7 +271,6 @@ button:active{
   }
 }
 
-
 .raidStallRecoveryButton{
   width:100%;
   margin-top:8px;
@@ -392,7 +391,7 @@ button:active{
   }
 
   .lootContents{
-    grid-template-columns:1fr;
+    grid-template-columns:minmax(0,1fr);
   }
 }
 
@@ -422,7 +421,7 @@ button:active{
 
 .equipmentSlot{
   display:grid;
-  grid-template-columns:auto 1fr auto;
+  grid-template-columns:auto minmax(0,1fr) auto;
   align-items:center;
   gap:7px;
   padding:8px;
@@ -438,10 +437,9 @@ button:active{
   color:#ddd;
 }
 
-
 @media(max-width:700px){
   .equipmentSlot{
-    grid-template-columns:1fr;
+    grid-template-columns:minmax(0,1fr);
     justify-items:center;
     text-align:center;
   }
@@ -495,7 +493,6 @@ button:active{
   padding:7px 9px;
   font-size:12px;
 }
-
 
 /* EFR raid loadout / stash */
 
@@ -557,7 +554,7 @@ button:active{
 
 .loadoutCurrent{
   display:grid;
-  grid-template-columns:1fr 1.15fr;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);
   gap:10px;
   align-items:start;
 }
@@ -950,7 +947,7 @@ button:active{
 
 .efrWishlistPreviewGoals{
   display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));
   gap:5px;
 }
 
@@ -1055,7 +1052,6 @@ button:active{
   font-size:11px;
   line-height:1.45;
 }
-
 
 /* EFR magic staff editor */
 .loadoutMagicStaff{
@@ -1256,7 +1252,7 @@ button:active{
 
 .efrStaffEditorFoot{
   display:grid;
-  grid-template-columns:auto 1fr auto auto;
+  grid-template-columns:auto minmax(0,1fr) auto auto;
   align-items:center;
   gap:7px;
   margin-top:10px;
@@ -1277,7 +1273,7 @@ button:active{
   }
 
   .efrStaffEditorFoot{
-    grid-template-columns:1fr 1fr;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
   }
 
   .efrStaffEditorFoot span{
@@ -1297,11 +1293,11 @@ button:active{
 @media(max-width:700px){
 
   .loadoutGrid{
-    grid-template-columns:1fr;
+    grid-template-columns:minmax(0,1fr);
   }
 
   .loadoutEquip{
-    grid-template-columns:1fr 1fr;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
   }
 
   .loadoutWindow{
@@ -1331,7 +1327,6 @@ button:active{
     min-height:72px;
   }
 }
-
 
 /* EFR base management / crafting / upgrade */
 
@@ -1441,7 +1436,7 @@ button:active{
 
 .hubCards{
   display:grid;
-  grid-template-columns:repeat(4,1fr);
+  grid-template-columns:repeat(4,minmax(0,1fr));
   gap:8px;
 }
 
@@ -1486,7 +1481,7 @@ button:active{
 
 .facilityGrid{
   display:grid;
-  grid-template-columns:repeat(2,1fr);
+  grid-template-columns:repeat(2,minmax(0,1fr));
   gap:8px;
 }
 
@@ -1520,7 +1515,7 @@ button:active{
 .hubRecipeGrid,
 .hubUpgradeGrid{
   display:grid;
-  grid-template-columns:repeat(2,1fr);
+  grid-template-columns:repeat(2,minmax(0,1fr));
   gap:8px;
 }
 
@@ -1549,17 +1544,15 @@ button:active{
 
 @media(max-width:700px){
   .hubCards{
-    grid-template-columns:repeat(2,1fr);
+    grid-template-columns:repeat(2,minmax(0,1fr));
   }
 
   .facilityGrid,
   .hubRecipeGrid,
   .hubUpgradeGrid{
-    grid-template-columns:1fr;
+    grid-template-columns:minmax(0,1fr);
   }
 }
-
-
 
 .hubFacilityCard{
   background:var(--efr-bg-2);
@@ -1620,7 +1613,7 @@ button:disabled{
 
 .efrSaveManagementActions{
   display:grid;
-  grid-template-columns:1fr 1fr;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
   gap:8px;
 }
 
@@ -1639,7 +1632,7 @@ button:disabled{
 
 @media(max-width:520px){
   .efrSaveManagementActions{
-    grid-template-columns:1fr;
+    grid-template-columns:minmax(0,1fr);
   }
 }
 
@@ -1773,7 +1766,6 @@ button:disabled{
   }
 }
 
-
 /* ============================================================
    EFR_BASE_HOME_REWORK
    拠点ホームは「概要」、詳細は倉庫・出撃準備へ分離
@@ -1816,7 +1808,7 @@ button:disabled{
 
 .efrBaseStats{
   display:grid;
-  grid-template-columns:repeat(3,1fr);
+  grid-template-columns:repeat(3,minmax(0,1fr));
   gap:9px;
   margin-bottom:14px;
 }
@@ -1875,7 +1867,7 @@ button:disabled{
 
 .efrBaseActionGrid{
   display:grid;
-  grid-template-columns:repeat(2,1fr);
+  grid-template-columns:repeat(2,minmax(0,1fr));
   gap:10px;
 }
 
@@ -1917,37 +1909,6 @@ button:disabled{
   );
 }
 
-.efrBaseEquipment{
-  display:grid;
-  grid-template-columns:repeat(2,1fr);
-  gap:8px;
-}
-
-.efrBaseEquipment>div{
-  padding:11px;
-  border-radius:12px;
-  background:rgba(255,255,255,.035);
-  border:1px solid rgba(255,255,255,.07);
-}
-
-.efrBaseEquipment span,
-.efrBaseEquipment strong{
-  display:block;
-}
-
-.efrBaseEquipment span{
-  font-size:10px;
-  opacity:.5;
-}
-
-.efrBaseEquipment strong{
-  margin-top:4px;
-  font-size:13px;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
-}
-
 .efrBaseGuide{
   padding:12px;
   border-radius:14px;
@@ -1973,7 +1934,7 @@ button:disabled{
 
 @media(max-width:520px){
   .efrBaseStats{
-    grid-template-columns:repeat(2,1fr);
+    grid-template-columns:repeat(2,minmax(0,1fr));
   }
 
   .efrBaseStats .efrBaseStat:last-child{
@@ -1981,7 +1942,7 @@ button:disabled{
   }
 
   .efrBaseActionGrid{
-    grid-template-columns:1fr;
+    grid-template-columns:minmax(0,1fr);
   }
 }
 
@@ -2161,7 +2122,7 @@ button:disabled{
 
 .efrFacilityUpgradeMaterials{
   display:grid;
-  grid-template-columns:1fr 1fr;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
   gap:7px;
 }
 
@@ -2201,7 +2162,7 @@ button:disabled{
 
 .efrFacilityUpgradeFooter{
   display:grid;
-  grid-template-columns:1fr 1fr;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
   gap:8px;
   margin-top:12px;
 }
@@ -2221,14 +2182,13 @@ button:disabled{
   border-color:#6fa7f2;
 }
 
-
 .hubFacilityTraining .hubFacilityActions{
-  grid-template-columns:1fr;
+  grid-template-columns:minmax(0,1fr);
 }
 
 @media(max-width:520px){
   .hubFacilityHomeGrid{
-    grid-template-columns:1fr;
+    grid-template-columns:minmax(0,1fr);
   }
 }
 
@@ -2273,21 +2233,6 @@ button:disabled{
   font-size:11px;
   line-height:1.55;
   opacity:.58;
-}
-
-.hubSkillTree{
-  position:relative;
-  min-height:300px;
-  display:grid;
-  grid-template-columns:1fr 1fr 1fr;
-  grid-template-rows:1fr 1fr 1fr;
-  gap:10px;
-  align-items:center;
-  justify-items:center;
-  padding:20px;
-  border:1px solid rgba(255,255,255,.08);
-  border-radius:18px;
-  background:rgba(255,255,255,.025);
 }
 
 .hubSkillNode{
@@ -2338,29 +2283,7 @@ button:disabled{
   grid-row:3;
 }
 
-.hubSkillTree::before,
-.hubSkillTree::after{
-  content:"";
-  position:absolute;
-  background:rgba(255,255,255,.12);
-  z-index:0;
-}
-
-.hubSkillTree::before{
-  width:2px;
-  height:72%;
-}
-
-.hubSkillTree::after{
-  width:72%;
-  height:2px;
-}
-
 @media(max-width:520px){
-  .hubSkillTree{
-    min-height:260px;
-    padding:10px;
-  }
 
   .hubSkillNode{
     width:76px;
@@ -2373,44 +2296,12 @@ button:disabled{
   }
 }
 
-
-/* Character growth / skills */
-.hubSkillGrid{
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:10px;
-}
-
-.hubSkillCard{
-  display:flex;
-  flex-direction:column;
-  gap:6px;
-  padding:12px;
-  border-radius:14px;
-  border:1px solid rgba(255,255,255,.09);
-  background:rgba(255,255,255,.035);
-}
-
-.hubSkillCard b{
-  font-size:16px;
-}
-
-.hubSkillCard small{
-  min-height:30px;
-  font-size:10px;
-  line-height:1.45;
-  opacity:.6;
-}
-
-.hubSkillCard button{
-  margin-top:auto;
-}
-
 /* スキルホイール（S4） */
 .efrWheelTabs{
   display:flex;
   gap:6px;
   overflow-x:auto;
+  max-width:100%;
   padding-bottom:6px;
 }
 
@@ -2681,13 +2572,6 @@ button:disabled{
   background:var(--efr-gold);
 }
 
-@media(max-width:520px){
-  .hubSkillGrid{
-    grid-template-columns:1fr;
-  }
-}
-
-
 /* EFR TARKOV STYLE GRID INVENTORY */
 
 .efrSlotItem.efrSelected{
@@ -2726,7 +2610,6 @@ button:disabled{
   box-shadow:0 0 0 1px rgba(0,0,0,.35) inset;
   pointer-events:none;
 }
-
 
 .efrSlotGrid{
   display:grid;
@@ -2799,8 +2682,6 @@ button:disabled{
 .efrLootGrid .efrLootCell button{
   align-self:flex-start;
 }
-
-
 
 .efrSlotItem{
   min-width:0;
@@ -2929,7 +2810,6 @@ button:disabled{
     font-size:8px;
   }
 }
-
 
 /* EFR raid key loadout */
 #loadoutKeys{
@@ -3265,7 +3145,6 @@ button:disabled{
   }
 }
 
-
 /* EFR wishlist */
 .efrWishlistSummary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
 .efrWishlistSummary>div,.efrWishlistAggregate,.efrWishlistCard,.efrWishlistAddRow{background:var(--efr-bg-2);border:1px solid var(--efr-panel);border-radius:9px}
@@ -3294,7 +3173,7 @@ button:disabled{
 .efrWishlistTargetRow button{white-space:nowrap}
 .efrWishlistEmpty{padding:14px;background:var(--efr-bg);border:1px dashed #46505c;border-radius:9px;color:var(--efr-muted-2);text-align:center}
 @media(max-width:700px){
-  .efrWishlistGrid{grid-template-columns:1fr}
+  .efrWishlistGrid{grid-template-columns:minmax(0,1fr)}
   .efrWishlistAddRow{flex-direction:column}
   .efrWishlistUpgradeControls{width:100%;min-width:0}
   .efrWishlistTargetRow select,.efrWishlistTargetRow button{flex:1;width:100%}
@@ -4002,7 +3881,6 @@ button:disabled{
   }
 }
 
-
 /* 出撃準備: 装備→コンパクトなインベントリ→鍵保管 */
 .loadoutCurrent{
   display:grid;
@@ -4064,7 +3942,6 @@ button:disabled{
     min-height:38px;
   }
 }
-
 
 /* EFR ITEM ICON VISUAL PASS 2026-10-02 */
 .efrItemIcon{
@@ -4394,7 +4271,7 @@ button:disabled{
     padding:8px;
   }
   #efrLoadoutPanel .loadoutCurrent{
-    grid-template-columns:1fr;
+    grid-template-columns:minmax(0,1fr);
     gap:6px;
   }
   #efrLoadoutPanel .loadoutEquip{
@@ -4404,7 +4281,6 @@ button:disabled{
     min-height:0;
   }
 }
-
 
 /* EFR LONG PRESS DETAIL MODAL 2026-10-02 */
 .efrWeaponDetailModal,
@@ -4623,7 +4499,7 @@ button:disabled{
 .efrMissionReward span{color:#c8d5e7;font-size:13px;}
 .efrMissionReward strong{color:#fff;font-size:18px;text-align:right;}
 .efrMissionNote{margin:12px 0 0;color:#aebbd0;font-size:12px;}
-.efrMissionActions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:18px;}
+.efrMissionActions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px;margin-top:18px;}
 .efrMissionButton{min-height:42px;border:1px solid #56657a;border-radius:10px;background:#252f3d;color:#fff;font-weight:700;}
 .efrMissionButtonPrimary{border-color:#2879e7;background:#2879e7;color:#fff;}
 
@@ -4634,12 +4510,10 @@ button:disabled{
   .efrMissionActions{gap:7px;}
 }
 
-
 /* EFR transient extraction credits */
 #efrRaidCredits{
   color:#ffd58f;
 }
-
 
 /* EFR base UI refresh */
 :root{
@@ -4866,30 +4740,6 @@ body{
 }
 .efrBaseActionPrimary strong{
   color:#effff5;
-}
-.efrBaseEquipment{
-  grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:9px;
-}
-.efrBaseEquipment>div{
-  position:relative;
-  min-width:0;
-  padding:13px 14px;
-  border:1px solid rgba(165,214,201,.12);
-  border-radius:15px;
-  background:linear-gradient(145deg,rgba(18,37,45,.92),rgba(12,25,33,.96));
-}
-.efrBaseEquipment span{
-  color:#85aaa1;
-  font-size:10px;
-  font-weight:700;
-  opacity:1;
-}
-.efrBaseEquipment strong{
-  margin-top:7px;
-  color:#e8f6ef;
-  font-size:13px;
-  font-weight:800;
 }
 .efrBaseGuide{
   padding:15px 17px;
@@ -5304,9 +5154,6 @@ body{
   .efrBaseStat strong{
     font-size:18px;
   }
-  .efrBaseEquipment{
-    grid-template-columns:repeat(2,minmax(0,1fr));
-  }
   .efrBaseActionGrid{
     grid-template-columns:repeat(2,minmax(0,1fr));
     gap:8px;
@@ -5357,7 +5204,7 @@ body{
     font-size:11px;
   }
   .facilityGrid.hubFacilityHomeGrid{
-    grid-template-columns:1fr;
+    grid-template-columns:minmax(0,1fr);
     gap:9px;
   }
   .hubFacilityCard{
@@ -5463,7 +5310,6 @@ body{
     grid-template-columns:repeat(3,minmax(0,1fr));
   }
 }
-
 
 /* EFR exploration HUD density pass: scoped to the active raid screen. */
 body:has(#raidPanel:not(.hidden)) .topbar{
@@ -5997,11 +5843,6 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
   bottom:auto;
   color:rgba(194,236,220,.38);
 }
-.efrBaseEquipment strong{
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
-}
 .efrBaseAction:focus-visible,
 .efrBaseHome button:focus-visible{
   outline:2px solid var(--efr-base-mint);
@@ -6384,7 +6225,7 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 
 .efrIntroClasses{
   display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(150px,1fr));
+  grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));
   gap:8px;
 }
 
@@ -6415,12 +6256,12 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 .hubRecipeActions button{flex:1 1 0;padding:8px 4px;min-height:38px;font-size:12.5px;line-height:1.3;margin-top:0}
 
 /* 武器・アイテム詳細のステータス表示（未定義だったクラスを定義） */
-.weaponDetailStats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.weaponDetailStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .weaponDetailStat{background:var(--efr-bg-2);border:1px solid var(--efr-panel);border-radius:8px;padding:6px 8px}
 .weaponDetailStat span{display:block;color:var(--efr-muted-2);font-size:11px}
 .weaponDetailStat strong{display:block;font-size:15px;margin-top:2px}
 @media(max-width:700px){
-  .weaponDetailStats{grid-template-columns:repeat(4,1fr);gap:5px}
+  .weaponDetailStats{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
   .weaponDetailStat{padding:5px 6px}
   .weaponDetailStat strong{font-size:13px}
 }
@@ -6472,17 +6313,12 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 /* イントロ/手引きのスキップ・閉じるを見つけやすく（2026-11-22） */
 .efrIntroSkip{padding:9px 14px;border:1px solid rgba(255,255,255,.35);border-radius:10px;background:rgba(255,255,255,.08);color:#e8f2ec;font-size:13px;font-weight:700;opacity:1}
 
-
 /* ステータスとホームの読みやすさ（2026-11-25） */
 .efrHubTabs{flex-wrap:wrap;overflow:visible;mask-image:none;-webkit-mask-image:none}
 .efrHubTabs button{flex:1 1 29%;text-align:center}
 .hubCards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .hubCard{padding:10px}
 .hubCard b{font-size:18px}
-.hubSkillGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.hubSkillCard{padding:10px;gap:4px}
-.hubSkillCard small{min-height:0;font-size:11px}
-.hubSkillCard button{min-height:36px}
 .efrStatusEquipGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
 .efrStatusEquipCard{padding:10px;border:1px solid rgba(151,201,186,.13);border-radius:12px;background:rgba(22,42,50,.72)}
 .efrStatusEquipCard span{display:block;color:#8daea5;font-size:11px}
@@ -6490,19 +6326,11 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 .efrStatusEquipCard small{display:block;margin-top:3px;color:#8daea5;font-size:11px}
 #statusBtn{grid-column:1/-1}
 
-
 /* UI改善: 状態表示・文字・タップ領域・スキル行形式（2026-11-25） */
 .efrHubTabs button{min-height:44px}
 .efrHubWindow button{min-height:44px}
 .hubCard small,.hubItem small,.hubRecipe small,.hubUpgrade small,.hubSkillCard small,.efrStatusEquipCard small{font-size:12px;color:#a9c4bb;opacity:1}
-.hubSkillGrid{grid-template-columns:1fr}
-.hubSkillCard{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name btn" "lv btn" "desc btn";align-items:center;column-gap:12px}
-.hubSkillCard strong{grid-area:name}
-.hubSkillCard b{grid-area:lv;font-size:13px}
-.hubSkillCard small{grid-area:desc}
-.hubSkillCard button{grid-area:btn;min-height:44px;min-width:76px}
 .loadoutEmptyNote{margin:8px 2px 0;font-size:12px;color:#a9c4bb}
-
 
 /* ハブUIの最終集約レイヤー（2026-11-25）: 色と余白はここを正とする */
 :root{--efr-hub-border:rgba(151,201,186,.16);--efr-hub-surface:rgba(27,49,56,.92);--efr-hub-text:#c6e1d6;--efr-hub-muted:#a9c4bb;--efr-hub-accent:#2d765d}
@@ -6524,7 +6352,7 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 /* 野外地図の雰囲気（2026-11-26）: 地図そのものは出さず、等高線と破線ルートの気配だけを残す */
 :root{--efr-map-sand:#d8cfae;--efr-map-olive:#9aa86b;--efr-map-line:rgba(216,207,174,.14)}
 #basePanel,.efrHubWindow{background-image:repeating-radial-gradient(circle at 88% -10%,transparent 0 46px,rgba(216,207,174,.05) 46px 47px,transparent 47px 92px),repeating-radial-gradient(circle at -12% 108%,transparent 0 46px,rgba(216,207,174,.04) 46px 47px,transparent 47px 92px),linear-gradient(rgba(216,207,174,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(216,207,174,.035) 1px,transparent 1px);background-size:auto,auto,28px 28px,28px 28px}
-.efrBaseStats{grid-template-columns:1fr 1fr}
+.efrBaseStats{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .efrBaseSectionHead,.hubSection h3{border-bottom:1px dashed var(--efr-map-line)}
 .efrBaseSectionHead h3,.hubSection h3{color:var(--efr-map-sand);letter-spacing:.06em}
 .efrBaseSectionHead h3::before,.hubSection h3::before{content:"◆";margin-right:6px;font-size:9px;color:var(--efr-map-olive);vertical-align:2px}
@@ -6557,7 +6385,7 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 /* モック寄せ（2026-11-26）: 額縁・アイコン・ピルボタン・下部主行動 */
 #basePanel{border:1px solid rgba(216,207,174,.45);outline:1px solid rgba(216,207,174,.18);outline-offset:-6px;border-radius:14px}
 .efrBaseSectionHead h3{color:var(--efr-cream)!important}
-.efrBaseActionGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.efrBaseActionGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 #hubBtn{order:1}#statusBtn{order:2}
 #startBtn{order:3;grid-column:1/-1;min-height:64px}
 .efrBaseAction{border-radius:999px!important;min-height:52px;padding:10px 16px!important;text-align:center}
@@ -6613,7 +6441,7 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 .efrSlotCell{border-radius:0!important;border:1px solid rgba(216,207,174,.3)!important}
 
 /* タブを詰めてグリッドを上へ */
-.efrHubTabs{display:grid!important;grid-template-columns:repeat(4,1fr);gap:6px}
+.efrHubTabs{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .efrHubTabs>button{min-height:38px!important;padding:6px 4px!important;font-size:13px}
 .efrHubTabGroup{grid-column:1/-1;margin-top:2px}
 
@@ -7574,7 +7402,7 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
      物資行だけ4ボタン（各span 3）を同じ行に収める。
      市場が単独行に落ちてズレるのを防ぐため。タブの増減で
      行のボタン数が変わったら span の割り当てを見直す。 */
-  grid-template-columns:30px repeat(12,1fr);
+  grid-template-columns:30px repeat(12,minmax(0,1fr));
   gap:5px;
   margin:6px 0 8px;
   padding-bottom:8px;

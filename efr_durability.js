@@ -4,7 +4,7 @@
 
   const G=()=>window.EFRGame;
 
-  const ARMOR_SLOTS=["head","chest","legs"];
+  const ARMOR_SLOTS=window.EFRSpecTables.ARMOR_SLOTS;
   const EQUIPMENT_SLOTS=[
     "weapon1",
     "weapon2",
@@ -257,7 +257,7 @@
     const g=G();
     if(!g?.save?.equipment)return null;
 
-    for(const slot of ["weapon1","weapon2"]){
+    for(const slot of window.EFRSpecTables.WEAPON_SLOTS){
       const item=g.save.equipment[slot];
       if(item && item.isShield){
         normalizeItem(item);

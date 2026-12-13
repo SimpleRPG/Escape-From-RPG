@@ -38,6 +38,7 @@ const sandbox = {
   setTimeout
 };
 vm.createContext(sandbox);
+vm.runInContext(read("efr_spec_tables.js"), sandbox);
 vm.runInContext(read("efr_durability.js"), sandbox);
 const D = sandbox.module.exports;
 

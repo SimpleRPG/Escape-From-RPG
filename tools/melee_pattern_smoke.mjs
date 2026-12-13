@@ -59,6 +59,14 @@ const shield = WC.weaponClassInfo({ name: "ガードシールド", kind: "weapon
 check("shield family defaults from class (not blind swing fallback)",
   shield.family === "swing" && patternOf("ガードシールド").shape === "single");
 
+// クラス意味チェック: 代表武器がそのクラスに解決すること
+// （spec_coverage の class semantic 面。コメント言及ではなく実測）。
+for (const [name, cls] of [
+  ["ダガー", "dagger"], ["日本刀", "katana"],
+  ["大剣", "greatsword"], ["戦斧", "axe"],
+]) check(`${cls} class resolves from representative ${name}`,
+  WC.weaponClassInfo({ name, kind: "weapon" }).class === cls);
+
 // --- dagger: single fast swing, strong step-in, single target ---
 const dagger = patternOf("ダガー");
 check("dagger is single-target with 20px step-in and 0.30 cooldown cap",
