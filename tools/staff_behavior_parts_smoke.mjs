@@ -119,8 +119,10 @@ const click = closestMap => {
     id: "",
     closest: sel => closestMap[sel] || null,
   };
+  // 編集窓は単独パネルと詳細タブの間を移動する1要素。
   const panel = registry.get("efrStaffEditor");
-  for (const fn of panel?.listeners.click || []) fn({ target });
+  const editorWindow = panel?.children?.[0];
+  for (const fn of editorWindow?.listeners.click || []) fn({ target });
 };
 const behaviorsHtml = () => registry.get("efrStaffEditorBehaviors").innerHTML;
 const nodesHtml = () => registry.get("efrStaffEditorNodes").innerHTML;
@@ -151,11 +153,12 @@ check("node removal is labelled 解除, not 削除",
   nodesHtml().includes(">解除</button>") &&
   !nodesHtml().includes("削除"),
   nodesHtml().slice(0, 300));
+const editorHtml = panel.children[0]?.innerHTML || "";
 check("panel uses 装備 / 全解除 wording",
-  panel.innerHTML.includes("魔法を装備") &&
-  panel.innerHTML.includes("挙動パーツを装備") &&
-  panel.innerHTML.includes("全解除") &&
-  !panel.innerHTML.includes("全消去"));
+  editorHtml.includes("魔法を装備") &&
+  editorHtml.includes("挙動パーツを装備") &&
+  editorHtml.includes("全解除") &&
+  !editorHtml.includes("全消去"));
 
 // 2) 開いてそのまま保存: 既存の挙動は消えず、パーツも増減しない。
 check("save without changes succeeds", magic.saveStaffEditor() === true);

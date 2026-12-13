@@ -1290,6 +1290,156 @@ button:active{
   color:var(--efr-ink);
 }
 
+/* 魔法の杖詳細: 詳細／編集タブとセット中スロット（Noita式） */
+.efrStaffDetailTabs{
+  display:flex;
+  gap:6px;
+  padding:8px 10px 0;
+}
+.efrStaffDetailTabs button{
+  flex:1 1 0;
+  min-height:40px;
+  padding:8px;
+  background:var(--efr-bg-2);
+  border:1px solid var(--efr-panel);
+  border-radius:9px 9px 0 0;
+  color:var(--efr-muted);
+  font-weight:700;
+}
+.efrStaffDetailTabs button.active{
+  background:var(--efr-panel-2);
+  border-color:var(--efr-gold);
+  color:#fff;
+}
+.efrStaffNoitaStats{
+  display:flex;
+  flex-wrap:wrap;
+  gap:2px 18px;
+  margin-bottom:10px;
+}
+.efrStaffNoitaStat{
+  display:flex;
+  flex:1 1 150px;
+  justify-content:space-between;
+  gap:10px;
+  padding:3px 2px;
+  border-bottom:1px solid rgba(255,255,255,.07);
+  font-size:12px;
+}
+.efrStaffNoitaStat span{color:var(--efr-muted)}
+.efrStaffNoitaStat strong{color:#fff;white-space:nowrap}
+.efrStaffSlots{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:stretch;
+  gap:5px;
+}
+.efrStaffSlot{
+  position:relative;
+  flex:0 1 86px;
+  min-width:72px;
+  min-height:96px;
+  padding:6px 5px;
+  background:#10141b;
+  border:1px solid #4b6d83;
+  border-radius:6px;
+  text-align:center;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.65);
+}
+.efrStaffSlot.behavior{
+  background:#241d12;
+  border-color:#a97e35;
+}
+.efrStaffSlot.locked{
+  border-color:var(--efr-gold);
+  box-shadow:inset 0 0 0 1px var(--efr-gold);
+}
+.efrStaffSlot.empty{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border-style:dashed;
+  border-color:#46505c;
+  color:var(--efr-muted);
+}
+.efrStaffSlotOrder{
+  position:absolute;
+  left:4px;
+  top:4px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:17px;
+  height:17px;
+  border-radius:4px;
+  background:rgba(0,0,0,.55);
+  color:var(--efr-gold);
+  font-size:11px;
+  font-weight:800;
+}
+.efrStaffSlotKind{
+  display:block;
+  min-height:14px;
+  color:var(--efr-muted);
+  font-size:10px;
+  font-weight:700;
+}
+.efrStaffSlot.behavior .efrStaffSlotKind{color:#d8b36a}
+.efrStaffSlotIcon{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  height:42px;
+  margin:2px 0;
+}
+.efrStaffSlotIcon .efrItemIcon{
+  width:40px;
+  height:40px;
+  object-fit:contain;
+}
+.efrStaffSlotName{
+  display:block;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:12px;
+}
+.efrStaffSlotMeta{
+  display:block;
+  margin-top:2px;
+  color:var(--efr-muted);
+  font-size:10px;
+  white-space:nowrap;
+}
+.efrStaffDirtyNote{
+  margin:8px 0 0;
+  color:#d8b36a;
+  font-size:12px;
+  font-weight:700;
+}
+.efrStaffDetailExtras{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin-top:8px;
+}
+.efrStaffEditorMount{padding:2px 10px 10px}
+.efrStaffEditorMount .efrStaffEditorWindow{
+  width:auto;
+  max-height:none;
+  overflow:visible;
+  padding:0;
+  background:transparent;
+  border:0;
+  box-shadow:none;
+}
+.efrStaffEditorMount .efrStaffEditorHead h2,
+.efrStaffEditorMount [data-staff-editor-close]{display:none}
+.efrStaffEditorMount .efrItemIcon{
+  vertical-align:-5px;
+  margin-right:5px;
+}
+
 @media(max-width:700px){
 
   .loadoutGrid{

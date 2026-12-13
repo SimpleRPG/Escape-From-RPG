@@ -56,6 +56,8 @@
   }
     let weaponDetailSource=null;
   let weaponDetailPartIndex=null;
+  // 魔法の杖の詳細は「詳細／編集」タブ。開くたび詳細から。
+  let weaponDetailStaffTab="detail";
   let weaponDetailTimer=null;
   let weaponDetailLongPress=false;
 
@@ -1420,6 +1422,7 @@
     };
 
     weaponDetailPartIndex=null;
+    weaponDetailStaffTab="detail";
 
     const modal=
       document.getElementById(
@@ -1445,6 +1448,9 @@
   function closeWeaponDetail(){
     weaponDetailSource=null;
     weaponDetailPartIndex=null;
+    weaponDetailStaffTab="detail";
+    // 編集タブの未保存分は閉じたら破棄（キャンセルと同じ）。
+    window.EFRMagic?.closeStaffEditor?.();
 
     const modal=
       document.getElementById(
@@ -1776,16 +1782,16 @@
         `;
       }
     }else if(staff){
-      bodyHtml=`
-        <div class="hubInfoCard">
-          <strong>魔法構築</strong>
-          <button
-            data-action="weaponStaffEdit"
-          >
-            魔法を編集
-          </button>
-        </div>
-      `;
+      bodyHtml=weaponDetailStaffTab==="edit"
+        ? '<div id="efrStaffEditorMount" class="efrStaffEditorMount"></div>'
+        : `
+          <div class="hubInfoCard efrStaffDetailCard">
+            ${window.EFRMagic?.staffDetailHtml?.(weapon)||""}
+            ${window.EFRMagic?.staffEditorDirty?.(weapon)
+              ? '<p class="efrStaffDirtyNote">未保存の編集あり（編集タブ）</p>'
+              : ""}
+          </div>
+        `;
     }else{
       bodyHtml="";
     }
@@ -1793,7 +1799,11 @@
     const stats=[
       ["攻撃力",baseStats.damage.toFixed(0)],
       ["射程",baseStats.range.toFixed(0)],
-      ["射撃間隔",baseStats.cooldown.toFixed(3)],
+      // 杖の cooldown は詠唱に使われない（詠唱遅延は下の
+      // Noita式ステータスに出す）ので、杖では出さない。
+      ...(staff
+        ? []
+        : [["射撃間隔",baseStats.cooldown.toFixed(3)]]),
       ...(weapon.kind==="firearm"
         ? [
             ["マガジン",baseStats.magSize.toFixed(0)],
@@ -1918,6 +1928,35 @@
           </button>
         </header>
 
+        ${staff?`
+          <nav class="efrStaffDetailTabs" role="tablist" aria-label="杖">
+            <button type="button" role="tab"
+              data-action="weaponStaffTab" data-tab="detail"
+              aria-selected="${weaponDetailStaffTab==="detail"}"
+              class="${weaponDetailStaffTab==="detail"?"active":""}">詳細</button>
+            <button type="button" role="tab"
+              data-action="weaponStaffTab" data-tab="edit"
+              aria-selected="${weaponDetailStaffTab==="edit"}"
+              class="${weaponDetailStaffTab==="edit"?"active":""}">編集</button>
+          </nav>
+        `:""}
+
+        ${staff ? (weaponDetailStaffTab==="edit" ? bodyHtml : `
+        <div class="hubSection">
+          ${bodyHtml}
+          ${(ipStatHtml||repairButtonHtml||stats.some(([label])=>label==="オプション")) ? `
+          <div class="efrStaffDetailExtras">
+            ${ipStatHtml}
+            ${stats.filter(([label])=>label==="オプション").map(([label,value])=>`
+              <div class="weaponDetailStat">
+                <span>${esc(label)}</span>
+                <strong>${esc(value)}</strong>
+              </div>
+            `).join("")}
+            ${repairButtonHtml}
+          </div>` : ""}
+        </div>
+        `) : `
         <div class="hubInfoCard">
           <div class="weaponDetailStats">
             ${ipStatHtml}
@@ -1933,21 +1972,24 @@
         </div>
 
         <div class="hubSection">
-          <h3>
-            ${
-              customizable
-                ? "アタッチメント"
-                : staff
-                  ? "魔法"
-                  : "武器状態"
-            }
-          </h3>
+          <h3>${customizable ? "アタッチメント" : "武器状態"}</h3>
           ${bodyHtml}
         </div>
-
-        ${""}
+        `}
       </div>
     `;
+
+    if(staff&&weaponDetailStaffTab==="edit"){
+      const mount=modal.querySelector("#efrStaffEditorMount");
+      const backToDetail=()=>{
+        weaponDetailStaffTab="detail";
+        renderWeaponDetail();
+      };
+      window.EFRMagic?.mountStaffEditor?.(mount,weapon,{
+        onSave:backToDetail,
+        onCancel:backToDetail
+      });
+    }
   }
 
   function ensure(){
@@ -2604,12 +2646,13 @@
         return;
       }
 
-      if(type==="weaponStaffEdit"){
+      if(type==="weaponStaffTab"){
         const staff=weaponDetailWeapon();
 
         if(staff?.magicStaff){
-          closeWeaponDetail();
-          window.EFRMagic?.openStaffEditor?.(staff);
+          weaponDetailStaffTab=
+            action.dataset.tab==="edit" ? "edit" : "detail";
+          renderWeaponDetail();
         }
 
         return;

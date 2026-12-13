@@ -9208,6 +9208,12 @@ const EFR_SPELL_ICON_FALLBACK={
   dazzle:"spell_blind",shadowBolt:"spell_blind"
 };
 
+const EFR_BEHAVIOR_ICON_ASSETS=new Set([
+  "homing","split","boomerang","stop","accelerate","decelerate",
+  "speedUp","slowDown","curveRight","curveLeft","sine","reverse",
+  "bounce","pierce","trigger","timer"
+]);
+
 function itemIconKey(item){
   const name=String(
     item?.name ||
@@ -9223,6 +9229,15 @@ function itemIconKey(item){
       return "spell_"+item.spellId;
     }
     return EFR_SPELL_ICON_FALLBACK[item.spellId] || "item";
+  }
+
+  if(item?.kind==="behaviorPart"&&item?.behaviorId){
+    // 挙動パーツも専用アイコン（behavior_<id>.svg、全16種）。
+    // 魔法（色つき）と一目で区別できる琥珀色の記号で揃える。
+    if(EFR_BEHAVIOR_ICON_ASSETS.has(item.behaviorId)){
+      return "behavior_"+item.behaviorId;
+    }
+    return "item";
   }
 
   const exact={

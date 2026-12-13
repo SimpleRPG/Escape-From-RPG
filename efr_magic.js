@@ -1800,17 +1800,30 @@ function clearProjectiles(){
   let staffEditorStaff=null;
   let staffEditorConstruction=[];
   let staffEditorOriginal=[];
+  // 詳細モーダルの「編集」タブへ埋め込む時も同じ編集窓を使う。
+  // 窓要素は1つだけ作り、単独パネルと埋め込み先の間を移動する
+  // （編集中の構成・追加位置はタブを往復しても残る）。
+  let staffEditorWindowEl=null;
+  let staffEditorCallbacks=null;
 
   function ensureStaffEditorPanel(){
     let panel=document.getElementById("efrStaffEditor");
-    if(panel)return panel;
+    if(panel&&staffEditorWindowEl)return panel;
 
-    panel=document.createElement("section");
-    panel.id="efrStaffEditor";
-    panel.className="efrStaffEditor hidden";
+    if(!panel){
+      panel=document.createElement("section");
+      panel.id="efrStaffEditor";
+      panel.className="efrStaffEditor hidden";
+      document.body.appendChild(panel);
+    }
 
-    panel.innerHTML=`
-      <div class="efrStaffEditorWindow">
+    if(staffEditorWindowEl)return panel;
+
+    const editorWindow=document.createElement("div");
+    editorWindow.className="efrStaffEditorWindow";
+    staffEditorWindowEl=editorWindow;
+
+    editorWindow.innerHTML=`
         <div class="efrStaffEditorHead">
           <div>
             <h2>杖を編集</h2>
@@ -1820,9 +1833,7 @@ function clearProjectiles(){
         </div>
 
         <p class="efrStaffEditorGuide">
-          杖に魔法と挙動パーツを装備します。装備できるのは
-          持っているパーツだけです。挙動パーツは「次の魔法」に
-          適用され、解除するとパーツは手元に戻ります。
+          挙動は次の魔法に適用。解除でパーツは手元に戻る。
         </p>
 
         <div id="efrStaffEditorNodes" class="efrStaffEditorNodes"></div>
@@ -1850,21 +1861,20 @@ function clearProjectiles(){
           <button type="button" data-staff-editor-cancel>キャンセル</button>
           <button type="button" class="primary" data-staff-editor-save>保存</button>
         </div>
-      </div>
     `;
 
-    document.body.appendChild(panel);
+    panel.appendChild(editorWindow);
 
-    panel.addEventListener("click",event=>{
+    editorWindow.addEventListener("click",event=>{
       const close=event.target.closest("[data-staff-editor-close]");
       if(close){
-        closeStaffEditor();
+        cancelStaffEditor();
         return;
       }
 
       const cancel=event.target.closest("[data-staff-editor-cancel]");
       if(cancel){
-        closeStaffEditor();
+        cancelStaffEditor();
         return;
       }
 
@@ -2070,7 +2080,7 @@ function clearProjectiles(){
           <article class="efrStaffEditorNode ${node.kind}">
             <div class="efrStaffEditorNodeOrder">${index+1}</div>
             <div class="efrStaffEditorNodeMain">
-              <strong>${node.kind==="spell"?spellIconMarkup(node.id):""}${prefix}：${definition?.name||node.id}</strong>
+              <strong>${node.kind==="spell"?spellIconMarkup(node.id):behaviorIconMarkup(node.id)}${prefix}：${definition?.name||node.id}</strong>
               <small>${costLabel} / +${timeLabel}</small>
             </div>
             <div class="efrStaffEditorNodeActions">
@@ -2187,7 +2197,7 @@ function clearProjectiles(){
         type="button"
         data-staff-add-behavior="${part.id}"
       >
-        [${part.name}]
+        ${behaviorIconMarkup(part.id)}[${part.name}]
         <small>${part.mp}MP / +${part.time.toFixed(2)}秒${note}</small>
       </button>
     `;
@@ -2197,12 +2207,14 @@ function clearProjectiles(){
           "所持品"
         }に挙動パーツがありません</div>`;
 
-    panel.classList.remove("hidden");
+    // 単独パネルで開いている時だけ覆いを出す。詳細モーダルの
+    // 編集タブへ埋め込んでいる間は空の覆いを出さない。
+    if(staffEditorWindowEl?.parentElement===panel){
+      panel.classList.remove("hidden");
+    }
   }
 
-  function openStaffEditor(staff){
-    if(!staff?.magicStaff)return false;
-
+  function initStaffEditorState(staff){
     ensureStaff(staff);
     staffEditorStaff=staff;
     staffEditorConstruction=normalizeConstruction(
@@ -2216,9 +2228,146 @@ function clearProjectiles(){
       kind:node.kind,
       id:node.id
     }));
+  }
+
+  function openStaffEditor(staff,callbacks=null){
+    if(!staff?.magicStaff)return false;
+
+    const panel=ensureStaffEditorPanel();
+    initStaffEditorState(staff);
+    staffEditorCallbacks=callbacks;
+    panel.appendChild(staffEditorWindowEl);
 
     renderStaffEditor();
     return true;
+  }
+
+  // 詳細モーダルの「編集」タブへ編集窓を埋め込む。同じ杖の
+  // 編集中状態はタブを往復しても保持し、別の杖なら初期化する。
+  function mountStaffEditor(container,staff,callbacks=null){
+    if(!container||!staff?.magicStaff)return false;
+
+    ensureStaffEditorPanel();
+    if(staffEditorStaff!==staff){
+      initStaffEditorState(staff);
+    }
+    staffEditorCallbacks=callbacks;
+    container.appendChild(staffEditorWindowEl);
+
+    renderStaffEditor();
+    return true;
+  }
+
+  function staffEditorDirty(staff){
+    return Boolean(
+      staff&&
+      staffEditorStaff===staff&&
+      JSON.stringify(staffEditorConstruction)!==
+        JSON.stringify(staffEditorOriginal)
+    );
+  }
+
+  function cancelStaffEditor(){
+    const callbacks=staffEditorCallbacks;
+    closeStaffEditor();
+    callbacks?.onCancel?.();
+  }
+
+  // 詳細タブは Noita の杖UI式: 左に杖ステータス一覧、
+  // 下に魔法スロットが順序どおり横に並ぶ。EFRに無い概念は
+  // 実値へ対応付ける（リチャージ=詠唱以外の待ちなし、
+  // MP最大/回復=術者のMP、容量=上限なし、拡散=0°）。
+  function staffDetailHtml(staff){
+    if(!staff?.magicStaff)return "";
+
+    ensureStaff(staff);
+    const nodes=normalizeConstruction(
+      staff.construction,
+      staff.spells
+    );
+    const escHtml=value=>String(value??"")
+      .replace(/&/g,"&amp;")
+      .replace(/</g,"&lt;")
+      .replace(/>/g,"&gt;")
+      .replace(/"/g,"&quot;");
+    const lockedIds=new Set(staff.lockedSpells||[]);
+    const lockedSeen=new Set();
+    const g=G();
+    const player=g?.player||{};
+    const isMage=g?.save?.player?.classId==="mage";
+    const regenMult=isMage
+      ? (g.jobWheelEffects?.()?.mpRegenMultiplier||1)*
+        (window.EFREquipmentOptions?.statBonuses?.().mpRegenMult ?? 1)
+      : 0;
+    const statRows=[
+      ["シャッフル","なし"],
+      ["呪文/詠唱",String(nodes.filter(node=>node.kind==="spell").length)],
+      ["詠唱遅延",constructionCastTime(nodes).toFixed(2)+"秒"],
+      ["リチャージ","0.00秒"],
+      ["消費MP",constructionCost(nodes)+"MP"],
+      ["MP最大",Number.isFinite(player.maxMP)
+        ? Math.round(player.mp||0)+" / "+Math.round(player.maxMP)
+        : "-"],
+      ["MP回復",isMage
+        ? (3/Math.max(regenMult,.01)).toFixed(1)+"秒ごとに+1"
+        : "なし"],
+      ["容量",nodes.length+" / 上限なし"],
+      ["拡散","0°"],
+      ["射程",String(Number(staff.range||330))],
+      ["攻撃力",String(Number(staff.damage||0))],
+      ["耐久",Number(staff.durability||0)+"/"+Number(staff.maxDurability||0)],
+      ["重量",Number(staff.weight||0).toFixed(1)+"kg"]
+    ];
+
+    const slots=nodes.length
+      ? nodes.map((node,index)=>{
+          const definition=node.kind==="spell"
+            ? spellDefinition(node.id)
+            : behaviorDefinition(node.id);
+          const locked=
+            node.kind==="spell"&&
+            lockedIds.has(node.id)&&
+            !lockedSeen.has(node.id);
+          if(locked)lockedSeen.add(node.id);
+          const mp=node.kind==="spell"
+            ? (definition?.cost||0)
+            : (definition?.mp||0);
+          const time=
+            definition?.cast??definition?.time??0;
+          const name=definition?.name||node.id;
+          const icon=node.kind==="spell"
+            ? spellIconMarkup(node.id)
+            : behaviorIconMarkup(node.id);
+
+          return `
+            <div class="efrStaffSlot ${node.kind}${locked?" locked":""}"
+              title="${index+1}. ${escHtml(name)}">
+              <span class="efrStaffSlotOrder">${index+1}</span>
+              <span class="efrStaffSlotKind">${
+                node.kind==="spell"?"魔法":"挙動"
+              }${locked?"・固定":""}</span>
+              <span class="efrStaffSlotIcon">${icon}</span>
+              <strong class="efrStaffSlotName">${escHtml(
+                node.kind==="spell"?name:"["+name+"]"
+              )}</strong>
+              <small class="efrStaffSlotMeta">${mp}MP / ${
+                node.kind==="spell"?"":"+"}${
+                Number(time).toFixed(2)}秒</small>
+            </div>
+          `;
+        }).join("")
+      : '<div class="efrStaffSlot empty"><strong class="efrStaffSlotName">魔法なし</strong></div>';
+
+    return `
+      <div class="efrStaffNoitaStats">
+        ${statRows.map(([label,value])=>`
+          <div class="efrStaffNoitaStat">
+            <span>${label}</span><strong>${escHtml(value)}</strong>
+          </div>
+        `).join("")}
+      </div>
+      <div class="efrStaffSlots">${slots}</div>
+    `;
   }
 
   function spellPartItem(spellId){
@@ -2270,6 +2419,19 @@ function clearProjectiles(){
       name:spell.name,
       kind:"spellPart",
       spellId,
+      slots:1,
+      gridW:1,
+      gridH:1
+    })||"";
+  }
+
+  function behaviorIconMarkup(behaviorId){
+    const part=behaviorDefinition(behaviorId);
+    if(!part)return "";
+    return window.EFRItemIcons?.markup?.({
+      name:part.name,
+      kind:"behaviorPart",
+      behaviorId,
       slots:1,
       gridW:1,
       gridH:1
@@ -2382,18 +2544,28 @@ function clearProjectiles(){
     render();
     window.EFRLoadout?.render?.();
 
+    const callbacks=staffEditorCallbacks;
     closeStaffEditor();
     G().logMessage?.("杖の構成を保存しました");
+    callbacks?.onSave?.();
     return true;
   }
 
   function closeStaffEditor(){
-    document
-      .getElementById("efrStaffEditor")
-      ?.classList.add("hidden");
+    const panel=document.getElementById("efrStaffEditor");
+    panel?.classList.add("hidden");
+
+    // 埋め込み先から単独パネルへ窓を戻す（次の表示で
+    // innerHTML ごと消えないようにする）。
+    if(panel&&staffEditorWindowEl&&
+      staffEditorWindowEl.parentElement!==panel){
+      panel.appendChild(staffEditorWindowEl);
+    }
 
     staffEditorStaff=null;
     staffEditorConstruction=[];
+    staffEditorOriginal=[];
+    staffEditorCallbacks=null;
   }
 
 
@@ -2942,6 +3114,9 @@ function clearProjectiles(){
     playerSpeedMultiplier,
     characterSpeedMultiplier,
     openStaffEditor,
+    mountStaffEditor,
+    staffDetailHtml,
+    staffEditorDirty,
     saveStaffEditor,
     updateStatusEffects,
     closeStaffEditor,
