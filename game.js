@@ -6231,8 +6231,7 @@ function gridShapeBuild(cols,cellList){
  *  - スロット: 1xN / Nx1 の直線（N>=2）
  * のどちらかであること。塊の中では「先端マス」
  * （直交隣接が1つだけのマス＝1個だけ飛び出た形）を禁止する。
- * v3 のバッグは全面が使える対称シルエットで、区画（ポケット）は
- * gridShapeParts が返す描画専用の分割で表す（生地帯は作らない）。 */
+ * 携行グリッドは容量どおりの矩形で、区画枠や生地帯は作らない。 */
 function gridShapeComponents(shape){
   const cols=shape.cols,cells=shape.cells;
   const seen=new Set();
@@ -6257,55 +6256,6 @@ function gridShapeComponents(shape){
     comps.push(comp);
   }
   return comps;
-}
-
-/* 形状の区画（ポケット）分割。描画専用: 行ごとの連続ランを、
- * 同じラン構成が続く行同士でまとめ、矩形の区画に分ける。
- * 大きな区画は下2行を底ポケットとして分け、幅は左右対称に割る。
- * 返り値: [x, y, w, h] の配列（全マスをちょうど覆う）。 */
-function gridShapeParts(shape){
-  const cols=shape.cols,cells=shape.cells;
-  let maxY=-1;
-  for(const idx of cells){const y=Math.floor(idx/cols);if(y>maxY)maxY=y;}
-  const rowRuns=[];
-  for(let y=0;y<=maxY;y++){
-    const runs=[];
-    let x=0;
-    while(x<cols){
-      if(cells.has(y*cols+x)){
-        let x2=x;
-        while(x2+1<cols&&cells.has(y*cols+x2+1))x2++;
-        runs.push([x,x2-x+1]);
-        x=x2+1;
-      }else x++;
-    }
-    rowRuns.push(runs);
-  }
-  const splitW=(w)=>{
-    if(w<=3)return [w];
-    if(w%2===0)return [w/2,w/2];
-    if(w===5)return [2,1,2];
-    if(w===7)return [3,1,3];
-    return [w];
-  };
-  const parts=[];
-  let y=0;
-  while(y<rowRuns.length){
-    const sig=JSON.stringify(rowRuns[y]);
-    let y2=y;
-    while(y2+1<rowRuns.length&&JSON.stringify(rowRuns[y2+1])===sig)y2++;
-    const h=y2-y+1;
-    for(const run of rowRuns[y]){
-      const rx=run[0],rw=run[1];
-      const bands=(h>=4&&rw>=4)?[[y,h-2],[y+h-2,2]]:[[y,h]];
-      for(const band of bands){
-        let x=rx;
-        for(const pw of splitW(rw)){parts.push([x,band[0],pw,band[1]]);x+=pw;}
-      }
-    }
-    y=y2+1;
-  }
-  return parts;
 }
 
 function gridShapeIsValid(shape){
@@ -6429,23 +6379,20 @@ function currentBagBonusCells(){
   );
 }
 
-/* 携行グリッドの形状。バッグのマスクを正本とし、容量の目標値
- * （ポケット基礎+バッグ容量+各種ボーナス）まで拡張したもの。
- * マスク未登録のバッグ（将来追加分など）は従来の長方形で代替する。 */
+/* 携行グリッドの形状。列数はバッグ定義（マスク登録済みはその列数、
+ * 未登録は gridCols、バッグなしはポケット3列）、マス数は容量の目標値
+ * （ポケット基礎+バッグ容量+各種ボーナス）ちょうど。 */
 function backpackCarryShape(item){
   const target=
     backpackCapacityForItem(item)+currentBagBonusCells();
-  const base=item?backpackMaskShape(item):null;
-  if(!base){
-    const cols=item?backpackGridCols(item):EFR_POCKET_GRID_COLUMNS;
-    const rows=Math.max(1,Math.ceil(target/cols));
-    const rect=gridShapeBuild(
-      cols,
-      Array.from({length:rows*cols},(_,i)=>[i%cols,Math.floor(i/cols)])
-    );
-    return extendGridShape(rect,target);
-  }
-  return extendGridShape(base,target);
+  const cols=item?backpackGridCols(item):EFR_POCKET_GRID_COLUMNS;
+  // 携行グリッドは容量どおりのマス数を、隙間の無い矩形で出す
+  // （2026-12-13、きりあ指摘「20マスじゃなくない？あとなんか変では？」）。
+  // 旧形はバッグ本体の下に生地1行を挟んで底ポケット帯を足していたため、
+  // 小型20+基礎9=29マスが「5列×4行＋空行＋2行」に見え、区画枠も
+  // 2/1/2列と不均一だった。列数はバッグ定義のまま、行は容量から導き、
+  // 最終行だけ容量の端数ぶんになる（倉庫グリッドと同じ形）。
+  return rectGridShape(cols,target);
 }
 
 function carryGridShape(){
@@ -7318,24 +7265,6 @@ function renderInventoryGrid(
         ></button>
       `).join("");
 
-  // 区画（ポケット）ごとの枠。v3 では区画は隣接しており、
-  // gridShapeParts の分割矩形へフレームを重ねて「細い仕切り」に見せる
-  // （生地帯＝使えないマスは作らない）。
-  const frames=shape
-    ? gridShapeParts(shape).map(part=>{
-        const fx=part[0],fy=part[1],fw=part[2],fh=part[3];
-        return `
-          <div
-            class="efrSlotPocketFrame"
-            style="
-              grid-column:${fx+1}/span ${fw};
-              grid-row:${fy+1}/span ${fh};
-            "
-          ></div>
-        `;
-      }).join("")
-    : "";
-
   const cards=list.map((item,index)=>{
     const [w,h]=inventoryGridSize(item);
     const x=Number(item.gridX||0);
@@ -7377,7 +7306,6 @@ function renderInventoryGrid(
         "
       >
         ${cells}
-        ${frames}
         ${cards}
       </div>
     `

@@ -11,6 +11,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = f => readFileSync(join(ROOT, f), "utf8");
 const game = read("game.js");
 const raidInventory = read("efr_raid_inventory.js");
+const style = read("style.css");
 const index = read("index.html");
 
 let pass = 0, fail = 0;
@@ -74,7 +75,7 @@ const code = [
   slice("const BACKPACK_GRID_MASKS=", "\n\n\n["),
   slice("function backpackCapacityParts", "function refreshBackpackCapacity"),
   slice("function backpackGridCols", "function carryGridColumnsFor"),
-  slice("function gridShapeBuild", "/* 形状の区画"),
+  slice("function gridShapeBuild", "function gridShapeIsValid"),
   slice("function gridShapeIsValid", "/* 形状を target"),
   slice("function extendGridShape", "function backpackMaskData"),
   slice("function backpackMaskData", "function rectGridShape"),
@@ -84,6 +85,7 @@ const code = [
       backpackCapacityForItem,
       backpackCapacityBreakdown,
       backpackCarryShape,
+      BACKPACK_GRID_MASKS,
     };
   `,
 ].join("\n");
@@ -167,16 +169,74 @@ setBonuses({
     JSON.stringify(breakdown));
 }
 
-// Armor storage alone: target 31, shape rounds to a valid 32-cell pocket.
+// Armor storage alone: target 31, shape is exactly 31 cells
+// (2026-12-13: no gap row / bottom-pocket band / shape rounding).
 setBonuses({ armorBonus: 2 });
 {
   const breakdown = C.backpackCapacityBreakdown(smallCommon());
   check("armor storage bonus enters shape target",
     breakdown.target === 31, JSON.stringify(breakdown));
-  check("shape adjustment is exposed instead of hidden",
-    breakdown.total === 32 && breakdown.shapeAdjustment === 1,
+  check("shape count equals capacity exactly, no adjustment",
+    breakdown.total === 31 && breakdown.shapeAdjustment === 0,
     JSON.stringify(breakdown));
 }
+
+// Carry grid shape, enumerated over every mask bag x rarity x bonus:
+// exactly capacity cells, row-major rectangle, no empty (gap) row,
+// final row is only the capacity remainder. A new mask/bonus shape
+// that breaks uniformity fails here by name.
+{
+  const uniform = (shape, cols, count) =>
+    shape.cols === cols &&
+    shape.count === count &&
+    shape.rows === Math.ceil(count / cols) &&
+    [...shape.cells].sort((a, b) => a - b)
+      .every((idx, i) => idx === i);
+  let bad = [];
+  for (const [name, mask] of Object.entries(C.BACKPACK_GRID_MASKS)) {
+    for (let rarity = 1; rarity <= 5; rarity++) {
+      for (const armorBonus of [0, 1, 2, 5]) {
+        setBonuses({ armorBonus });
+        const item = {
+          name, kind: "backpack", slotType: "backpack",
+          baseCapacity: mask.caps[0], capacity: mask.caps[0],
+          rarity, slots: 4,
+        };
+        const shape = C.backpackCarryShape(item);
+        const want = 9 + mask.caps[rarity - 1] + armorBonus;
+        if (!uniform(shape, mask.cols, want))
+          bad.push(`${name} r${rarity} +${armorBonus}: ` +
+            `${shape.cols}x${shape.rows}=${shape.count} want ${want}`);
+      }
+    }
+  }
+  check("every carry shape is an exact-capacity rectangle, no gap row",
+    bad.length === 0, bad.slice(0, 5).join("; "));
+
+  setBonuses({});
+  const pocket = C.backpackCarryShape(null);
+  check("no backpack shape is pocket 3x3 = 9",
+    uniform(pocket, 3, 9), JSON.stringify({ ...pocket, cells: [...pocket.cells] }));
+  const unregistered = C.backpackCarryShape({
+    name: "未登録バッグ", kind: "backpack", slotType: "backpack",
+    baseCapacity: 10, capacity: 10, rarity: 1, gridCols: 4, slots: 4,
+  });
+  check("unregistered bag shape is exact rectangle at its columns",
+    uniform(unregistered, 4, 19),
+    JSON.stringify({ ...unregistered, cells: [...unregistered.cells] }));
+  // Screenshot case shape: small bag = 5 cols, 29 cells, 6 rows,
+  // last row 4 cells (not 4 rows + gap + 2 rows).
+  const small = C.backpackCarryShape(smallCommon());
+  check("small backpack grid is 5 cols x 6 rows, 29 cells",
+    small.cols === 5 && small.rows === 6 && small.count === 29 &&
+    uniform(small, 5, 29));
+}
+
+// No pocket frames: uneven 2/1/2-column frames over the cells are gone
+// from both the renderer and the stylesheet.
+check("renderer emits no pocket frames",
+  !game.includes("efrSlotPocketFrame") &&
+  !style.includes("efrSlotPocketFrame"));
 
 // Display wiring: detail chip and bag header expose the same breakdown.
 check("backpack detail shows carry breakdown",

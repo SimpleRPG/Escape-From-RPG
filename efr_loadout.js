@@ -814,7 +814,7 @@
             </div>
 
             <div class="loadoutBox loadoutInventoryBox">
-              <h3>インベントリ</h3>
+              <h3>インベントリ <span id="loadoutCarryCount" class="loadoutCarryCount"></span></h3>
               <div id="loadoutCarry" class="loadoutList"></div>
 
               <div class="loadoutInventoryKeys">
@@ -871,15 +871,14 @@
 
     document.body.appendChild(panel);
 
-    // 倉庫レベル強化・ケース装着／取り外しはこのパネル専用の操作。
+    // ケース装着／取り外しはこのパネル専用の操作。
     // 実処理は EFRBaseCore 側（保存・再描画まで共通）。
+    // 倉庫強化は施設タブ側（efr_hub.js）だけが持つ。
     panel.addEventListener("click",event=>{
       const button=event.target.closest("[data-warehouse-action]");
       if(!button)return;
       const action=button.dataset.warehouseAction;
-      if(action==="upgrade"){
-        window.EFRBaseCore?.upgradeWarehouse?.();
-      }else if(action==="equip"){
+      if(action==="equip"){
         window.EFRBaseCore?.equipCase?.(Number(button.dataset.index));
       }else if(action==="detach"){
         window.EFRBaseCore?.detachCase?.(Number(button.dataset.slot));
@@ -4749,24 +4748,18 @@
           `;
     }
 
-    // 倉庫レベル表示・強化導線と、装着ケースのグリッド群。
+    // 倉庫レベル表示と、装着ケースのグリッド群。
+    // 強化は施設（拠点の施設タブ）でのみ出す。出撃準備にも
+    // 倉庫タブにも強化ボタンは出さない（2026-12-13、きりあ指示）。
     const warehouseInfo=document.getElementById("loadoutWarehouseInfo");
     if(warehouseInfo){
       const core=window.EFRBaseCore;
       const level=core?.warehouseLevel?.()||1;
       const baseCap=core?.warehouseBaseCapacity?.()||storageCapacity;
       const slotCount=core?.warehouseSlotCount?.()||0;
-      const upgrade=core?.warehouseUpgradeCost?.();
-      const costText=upgrade
-        ? Object.entries(upgrade.materials)
-            .map(([n,c])=>n+"×"+c).join("・")+" ＋ 所持金"+upgrade.currency
-        : "";
       warehouseInfo.innerHTML=`
         <div class="loadoutWarehouseInfoRow">
           <span>倉庫Lv.${level}（基本容量 ${baseCap}マス／ケース枠 ${slotCount}）</span>
-          ${upgrade
-            ? `<button type="button" data-warehouse-action="upgrade">Lv.${upgrade.level}へ強化（${costText}）</button>`
-            : `<span>最大レベル</span>`}
         </div>
       `;
     }
@@ -4878,6 +4871,15 @@
     }
 
     const loot=G().player.loot || [];
+
+    // マス数は容量（基礎9＋バッグ容量＋ボーナス）ちょうどで出す。
+    // 見出しにも使用/容量を出し、バッグ単体の容量と食い違って
+    // 見えないようにする（2026-12-13、きりあ指摘）。
+    const carryCount=document.getElementById("loadoutCarryCount");
+    if(carryCount){
+      const used=window.EFRGrid?.used?.(loot) ?? loot.length;
+      carryCount.textContent=used+"/"+carryCapacity+"マス";
+    }
 
     if(window.EFRGrid){
       const grid=window.EFRGrid.render(

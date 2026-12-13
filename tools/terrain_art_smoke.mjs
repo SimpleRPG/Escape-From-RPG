@@ -59,7 +59,7 @@ check("occupied bush outline kept",
   game.includes("rgba(190,235,160,.9)"));
 check("cache versions bumped",
   index.includes("efr_map_art.js?v=20261213-1") &&
-  index.includes("game.js?v=20261213-3"));
+  /game\.js\?v=20261213-([3-9]|\d{2,})/.test(index));
 
 // 判定・数値は不変 (見た目だけ)
 const stealth = read("efr_stealth.js");

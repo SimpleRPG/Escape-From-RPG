@@ -563,12 +563,6 @@
     const f=state?.facility;
     if(!f || !state)return [];
 
-    if(key==="storage"){
-      const before=storageCapacity();
-      const after=before+10;
-      return [["容量",before+"マス",after+"マス"]];
-    }
-
     // レシピの実体は __recipes（efr_magic.js と同じ参照方法）。
     // EXTRA_RECIPES という公開名は存在しない。
     const recipes=
@@ -590,6 +584,7 @@
     }
 
     const labels={
+      storage:"倉庫設備Lv.",
       workbench:"クラフト設備Lv.",
       workshop:"製作設備Lv.",
       maintenance:"修理設備Lv.",
@@ -661,6 +656,75 @@
       `;
     }).join("");
 
+    // 倉庫容量（倉庫Lv）の強化は施設でのみ出す（2026-12-13、
+    // きりあ指示）。出撃準備・倉庫タブには出さない。施設Lv強化とは
+    // 別系統（容量・ケース枠は倉庫Lvで決まる）なので、同じモーダルの
+    // 独立セクションとして出す。
+    const warehouseHtml=facilityUpgradeKey==="storage"
+      ? (()=>{
+          const core=window.EFRBaseCore;
+          const wLevel=core?.warehouseLevel?.()||1;
+          const wCap=core?.warehouseBaseCapacity?.()||0;
+          const wSlots=core?.warehouseSlotCount?.()||0;
+          const wCost=core?.warehouseUpgradeCost?.()||null;
+          if(!wCost){
+            return `
+        <section class="efrFacilityUpgradeSection">
+          <h4>倉庫容量</h4>
+          <p>倉庫Lv.${wLevel}（基本容量 ${wCap}マス／ケース枠 ${wSlots}）・最大レベル</p>
+        </section>`;
+          }
+          const wMaterials=Object.entries(wCost.materials).map(
+            ([name,required])=>({
+              name,
+              required:Math.max(0,Number(required)||0),
+              owned:materialCount(name)
+            })
+          );
+          const wCan=
+            wMaterials.every(m=>m.owned>=m.required) &&
+            currency()>=wCost.currency;
+          const wNextCap=wCap+10;
+          const wNextSlots=Math.floor(wCost.level/2);
+          return `
+        <section class="efrFacilityUpgradeSection">
+          <h4>倉庫容量</h4>
+          <div class="efrFacilityUpgradeChanges">
+            <div class="efrFacilityUpgradeRow">
+              <span>倉庫Lv.</span>
+              <strong>Lv.${wLevel} → Lv.${wCost.level}</strong>
+            </div>
+            <div class="efrFacilityUpgradeRow">
+              <span>基本容量</span>
+              <strong>${wCap}マス → ${wNextCap}マス</strong>
+            </div>
+            <div class="efrFacilityUpgradeRow">
+              <span>ケース枠</span>
+              <strong>${wSlots} → ${wNextSlots}</strong>
+            </div>
+          </div>
+          <div class="efrFacilityUpgradeMaterials">
+            ${wMaterials.map(material=>`
+              <div class="efrFacilityUpgradeMaterialRow">
+                <span>${esc(material.name)}</span>
+                <strong>所持 ${material.owned} / 必要 ${material.required}</strong>
+              </div>
+            `).join("")}
+            <div class="efrFacilityUpgradeMaterialRow">
+              <span>所持金</span>
+              <strong>所持 ${currency()} / 必要 ${wCost.currency}</strong>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="efrFacilityUpgradeConfirm"
+            data-action="warehouseUpgrade"
+            ${wCan ? "" : "disabled"}
+          >倉庫をLv.${wCost.level}へ強化</button>
+        </section>`;
+        })()
+      : "";
+
     const enough=state.canUpgrade;
     const reason=
       state.max
@@ -718,6 +782,8 @@
             }
           </div>
         </section>
+
+        ${warehouseHtml}
 
         <p class="efrFacilityUpgradeStatus">${esc(reason)}</p>
 
@@ -2843,6 +2909,14 @@
 
       if(type==="facilityUpgradeModalClose"){
         closeFacilityUpgrade();
+        return;
+      }
+
+      if(type==="warehouseUpgrade"){
+        // 倉庫容量の強化は施設モーダルからのみ（出撃準備・倉庫
+        // タブには出さない）。実処理と再描画は EFRBaseCore 側。
+        window.EFRBaseCore?.upgradeWarehouse?.();
+        renderFacilityUpgradeModal();
         return;
       }
 
