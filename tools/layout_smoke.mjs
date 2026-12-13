@@ -1100,13 +1100,43 @@ check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.len
     children: [], parent: bagAreaEl || null, text: "", hiddenAttr: false, source: "synthetic" };
   const bagStyle = styleOf(bagGridEl, 360);
   check("bag grid edge: fluid columns fill the area exactly (no fixed-track remainder)",
-    bagStyle.width === "100%" &&
+    norm(bagStyle.width) ===
+      "min(100%,calc(var(--efr-grid-cols)*var(--efr-cell-size))," +
+      "calc(100cqh*var(--efr-grid-cols)/var(--efr-grid-rows)))" &&
     norm(bagStyle["grid-template-columns"]) ===
       "repeat(var(--efr-grid-cols),minmax(0,1fr))" &&
-    norm(bagStyle["max-width"]) === "calc(var(--efr-grid-cols)*var(--efr-cell-size))" &&
     norm(bagStyle["aspect-ratio"]) === "var(--efr-grid-cols)/var(--efr-grid-rows)",
     `width=${bagStyle.width} cols=${bagStyle["grid-template-columns"]} ` +
-    `max-width=${bagStyle["max-width"]} aspect=${bagStyle["aspect-ratio"]}`);
+    `aspect=${bagStyle["aspect-ratio"]}`);
+  // 高さ方向の収まり（2026-12-13 きりあ指摘: バッグ27/30で下段が切れる）。
+  // 幅だけ見ていたのが検証の欠け。領域をコンテナにし、幅に高さ逆算の
+  // 上限が入っていることと、全バッグ形状（列数x容量から行数を
+  // 空行込みで多めに見積もる）が代表領域に正方形セルのまま収まる
+  // ことを列挙して見る。
+  const areaStyle = styleOf(bagAreaEl, 360);
+  const heightFailures = [];
+  if (areaStyle["container-type"] !== "size")
+    heightFailures.push(
+      `grid area container-type=${areaStyle["container-type"]} (cqh term cannot resolve)`);
+  const maskShapes = [...read("game.js").matchAll(/\{cols:(\d+),caps:\[([\d,]+)\]/g)]
+    .flatMap(m => m[2].split(",").map(cap => ({
+      cols: +m[1],
+      // 容量目標はポケット9+バッグ容量。拡張の空行1行分を足して多めに見る。
+      rows: Math.ceil((+cap + 9) / +m[1]) + 1,
+    })));
+  if (!maskShapes.length) heightFailures.push("no backpack masks enumerated");
+  for (const { cols, rows } of maskShapes) {
+    for (const [areaW, areaH] of [[124, 150], [172, 165], [260, 220], [360, 300]]) {
+      const gridW = Math.min(areaW, cols * 26, areaH * cols / rows);
+      const gridH = gridW * rows / cols;
+      if (gridH > areaH + 0.01 || gridW > areaW + 0.01)
+        heightFailures.push(
+          `${cols}x${rows} in ${areaW}x${areaH}: grid ${gridW.toFixed(1)}x${gridH.toFixed(1)}`);
+    }
+  }
+  check("bag grid height fit: whole grid fits area height with square cells " +
+    `(all ${maskShapes.length} backpack shapes x representative areas)`,
+    heightFailures.length === 0, heightFailures.slice(0, 6).join(" | "));
   check("enemy bag grid edge: host scrolls instead of capping the grid into a partial column",
     styleOf(bagHostEl, 360)["overflow-x"] === "auto" &&
     styleOf(enemyBagGridEl, 360)["max-width"] === "none",

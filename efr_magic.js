@@ -1350,6 +1350,15 @@ function clearProjectiles(){
     };
   }
 
+  function behaviorCatalog(){
+    return Object.values(BEHAVIOR_PARTS).map(part=>({
+      id:part.id,
+      name:part.name,
+      mp:part.mp,
+      time:part.time
+    }));
+  }
+
   function spellCatalog(){
     return SPELLS.map(spell=>({
       id:spell.id,
@@ -1811,8 +1820,9 @@ function clearProjectiles(){
         </div>
 
         <p class="efrStaffEditorGuide">
-          杖は1本につき1つの魔法構築を持ちます。
-          挙動パーツは「次の魔法」に適用されます。
+          杖に魔法と挙動パーツを装備します。装備できるのは
+          持っているパーツだけです。挙動パーツは「次の魔法」に
+          適用され、解除するとパーツは手元に戻ります。
         </p>
 
         <div id="efrStaffEditorNodes" class="efrStaffEditorNodes"></div>
@@ -1825,17 +1835,17 @@ function clearProjectiles(){
         </div>
 
         <div class="efrStaffEditorChoiceBox">
-          <h3>魔法を追加</h3>
+          <h3>魔法を装備</h3>
           <div id="efrStaffEditorSpells" class="efrStaffEditorChoices"></div>
         </div>
 
         <div class="efrStaffEditorChoiceBox">
-          <h3>挙動パーツを追加</h3>
+          <h3>挙動パーツを装備</h3>
           <div id="efrStaffEditorBehaviors" class="efrStaffEditorChoices"></div>
         </div>
 
         <div class="efrStaffEditorFoot">
-          <button type="button" data-staff-editor-clear>全消去</button>
+          <button type="button" data-staff-editor-clear>全解除</button>
           <span></span>
           <button type="button" data-staff-editor-cancel>キャンセル</button>
           <button type="button" class="primary" data-staff-editor-save>保存</button>
@@ -1860,14 +1870,24 @@ function clearProjectiles(){
 
       const clear=event.target.closest("[data-staff-editor-clear]");
       if(clear){
-        staffEditorConstruction=[];
+        // 全解除: 固定スペル（属性の杖）だけ残し、他は全部外す。
+        // 外した分は保存時にパーツとして手元へ戻る。
+        const locked=new Set(staffEditorStaff?.lockedSpells||[]);
+        const kept=new Set();
+        staffEditorConstruction=staffEditorConstruction.filter(node=>{
+          if(node.kind!=="spell"||!locked.has(node.id)||kept.has(node.id)){
+            return false;
+          }
+          kept.add(node.id);
+          return true;
+        });
         renderStaffEditor();
         return;
       }
 
       const addSpell=event.target.closest("[data-staff-add-spell]");
       if(addSpell){
-        insertStaffEditorNode({
+        equipStaffEditorNode({
           kind:"spell",
           id:addSpell.dataset.staffAddSpell
         });
@@ -1876,7 +1896,7 @@ function clearProjectiles(){
 
       const addBehavior=event.target.closest("[data-staff-add-behavior]");
       if(addBehavior){
-        insertStaffEditorNode({
+        equipStaffEditorNode({
           kind:"behavior",
           id:addBehavior.dataset.staffAddBehavior
         });
@@ -1944,6 +1964,38 @@ function clearProjectiles(){
       : nodes.slice(0,lastSpell+1);
   }
 
+  // 装備できるのは持っているパーツだけ。編集中に増やした分
+  // （元の構成より多い分）が所持パーツ数を超えたら装備できない。
+  // 保存時（saveStaffEditor）にも同じ判定で消費・返却する。
+  function equipStaffEditorNode(node){
+    const held=staffEditorBags().reduce(
+      (sum,{bag})=>sum+(
+        node.kind==="spell"
+          ? spellPartCount(bag,node.id)
+          : behaviorPartCount(bag,node.id)
+      ),
+      0
+    );
+    const countIn=nodes=>nodes.filter(
+      entry=>entry.kind===node.kind&&entry.id===node.id
+    ).length;
+    const extra=
+      countIn(staffEditorConstruction)+1-
+      countIn(staffEditorOriginal);
+    if(extra>held){
+      const name=node.kind==="spell"
+        ? spellDefinition(node.id)?.name||node.id
+        : behaviorDefinition(node.id)?.name||node.id;
+      G().logMessage?.(
+        (node.kind==="spell"?"魔法パーツ":"挙動パーツ")+
+        "が足りません（"+name+"）"
+      );
+      return false;
+    }
+    insertStaffEditorNode(node);
+    return true;
+  }
+
   function insertStaffEditorNode(node){
     const select=document.getElementById("efrStaffEditorInsertIndex");
     const raw=Number(select?.value);
@@ -1986,6 +2038,8 @@ function clearProjectiles(){
       normalized.length;
 
     if(normalized.length){
+      const lockedIds=new Set(staffEditorStaff?.lockedSpells||[]);
+      const lockedSeen=new Set();
       nodes.innerHTML=normalized.map((node,index)=>{
         const definition=
           node.kind==="spell"
@@ -2003,6 +2057,15 @@ function clearProjectiles(){
         const timeLabel=
           (definition?.cast??definition?.time??0).toFixed(2)+"秒";
 
+        // 固定スペルは解除できない（属性の杖の固定装備）。
+        // 同じ魔法の自由な複製は解除できるよう、固定分は
+        // 最初の1つだけを固定として扱う。
+        const locked=
+          node.kind==="spell"&&
+          lockedIds.has(node.id)&&
+          !lockedSeen.has(node.id);
+        if(locked)lockedSeen.add(node.id);
+
         return `
           <article class="efrStaffEditorNode ${node.kind}">
             <div class="efrStaffEditorNodeOrder">${index+1}</div>
@@ -2013,13 +2076,13 @@ function clearProjectiles(){
             <div class="efrStaffEditorNodeActions">
               <button type="button" data-staff-move="-1" data-staff-index="${index}" ${index===0?"disabled":""}>↑</button>
               <button type="button" data-staff-move="1" data-staff-index="${index}" ${index===normalized.length-1?"disabled":""}>↓</button>
-              <button type="button" data-staff-remove="${index}">削除</button>
+              <button type="button" data-staff-remove="${index}" ${locked?'disabled title="固定スペルは解除できません"':""}>解除</button>
             </div>
           </article>
         `;
       }).join("");
     }else{
-      nodes.innerHTML='<div class="efrStaffEditorEmpty">まだ構成がありません。魔法を1つ以上追加してください。</div>';
+      nodes.innerHTML='<div class="efrStaffEditorEmpty">まだ構成がありません。魔法を1つ以上装備してください。</div>';
     }
 
     const safeSelected=
@@ -2094,15 +2157,45 @@ function clearProjectiles(){
           "所持品"
         }に魔法パーツがありません</div>`;
 
-    behaviors.innerHTML=Object.values(BEHAVIOR_PARTS).map(part=>`
+    // 挙動パーツも魔法パーツと同型: 所持しているパーツだけ
+    // 装備候補に出す（持っていないものは付けられない）。
+    const ownedBehaviors=Object.values(BEHAVIOR_PARTS).map(part=>{
+      const perBag=partBags
+        .map(({bag,label})=>({
+          label,
+          count:behaviorPartCount(bag,part.id)
+        }))
+        .filter(entry=>entry.count>0);
+      const held=perBag.reduce(
+        (sum,entry)=>sum+entry.count,
+        0
+      );
+      return {part,perBag,held};
+    }).filter(entry=>entry.held>0);
+
+    behaviors.innerHTML=ownedBehaviors.length
+      ? ownedBehaviors.map(({part,perBag,held})=>{
+      const note=" / パーツ×"+held+(
+            partBags.length>1
+              ? "（"+perBag
+                  .map(entry=>entry.label+entry.count)
+                  .join("・")+"）"
+              : ""
+          );
+      return `
       <button
         type="button"
         data-staff-add-behavior="${part.id}"
       >
         [${part.name}]
-        <small>${part.mp}MP / +${part.time.toFixed(2)}秒</small>
+        <small>${part.mp}MP / +${part.time.toFixed(2)}秒${note}</small>
       </button>
-    `).join("");
+    `;
+    }).join("")
+      : `<div class="efrStaffEditorEmpty">${
+          partBags.map(({label})=>label).filter(Boolean).join("・") ||
+          "所持品"
+        }に挙動パーツがありません</div>`;
 
     panel.classList.remove("hidden");
   }
@@ -2134,6 +2227,19 @@ function clearProjectiles(){
       name:def?def.name:spellId,
       kind:"spellPart",
       spellId,
+      slots:1,
+      weight:.1,
+      gridW:1,
+      gridH:1
+    };
+  }
+
+  function behaviorPartItem(behaviorId){
+    const def=behaviorDefinition(behaviorId);
+    return {
+      name:def?def.name:behaviorId,
+      kind:"behaviorPart",
+      behaviorId,
       slots:1,
       weight:.1,
       gridW:1,
@@ -2176,6 +2282,12 @@ function clearProjectiles(){
     ).length;
   }
 
+  function behaviorPartCount(bag,behaviorId){
+    return bag.filter(
+      item=>item?.kind==="behaviorPart"&&item.behaviorId===behaviorId
+    ).length;
+  }
+
   function saveStaffEditor(){
     if(!staffEditorStaff?.magicStaff)return false;
 
@@ -2184,49 +2296,68 @@ function clearProjectiles(){
     if(
       !construction.some(node=>node.kind==="spell")
     ){
-      G().logMessage?.("杖には魔法を1つ以上設定してください");
+      G().logMessage?.("杖には魔法を1つ以上装備してください");
       return false;
     }
 
-    const countSpells=nodes=>{
+    // 魔法も挙動も「パーツを装備する」形で揃える。元の構成より
+    // 増えた分は所持パーツを消費し、解除した分はパーツとして
+    // 手元へ戻す。既存セーブの杖に付いている挙動は元の構成に
+    // 数えるため、開いて保存するだけでは消費も返却も起きない。
+    const countNodes=nodes=>{
       const map=new Map();
       for(const node of nodes){
-        if(node.kind==="spell"){
-          map.set(node.id,(map.get(node.id)||0)+1);
-        }
+        const key=node.kind+":"+node.id;
+        map.set(key,(map.get(key)||0)+1);
       }
       return map;
     };
-    const beforeCounts=countSpells(staffEditorOriginal);
-    const afterCounts=countSpells(construction);
+    const beforeCounts=countNodes(staffEditorOriginal);
+    const afterCounts=countNodes(construction);
     const addedCounts=new Map();
-    const removedIds=[];
-    for(const [id,count] of afterCounts){
-      const extra=count-(beforeCounts.get(id)||0);
-      if(extra>0)addedCounts.set(id,extra);
+    const removedNodes=[];
+    for(const [key,count] of afterCounts){
+      const extra=count-(beforeCounts.get(key)||0);
+      if(extra>0)addedCounts.set(key,extra);
     }
-    for(const [id,count] of beforeCounts){
-      const extra=count-(afterCounts.get(id)||0);
-      for(let i=0;i<extra;i++)removedIds.push(id);
+    for(const [key,count] of beforeCounts){
+      const extra=count-(afterCounts.get(key)||0);
+      const [kind,id]=key.split(":");
+      for(let i=0;i<extra;i++)removedNodes.push({kind,id});
     }
     const bags=staffEditorBags();
-    const totalParts=id=>bags.reduce(
-      (sum,{bag})=>sum+spellPartCount(bag,id),
+    const partKindOf=kind=>
+      kind==="spell"?"spellPart":"behaviorPart";
+    const partIdOf=item=>
+      item?.kind==="spellPart"?item.spellId:item?.behaviorId;
+    const totalParts=(kind,id)=>bags.reduce(
+      (sum,{bag})=>sum+(
+        kind==="spell"
+          ? spellPartCount(bag,id)
+          : behaviorPartCount(bag,id)
+      ),
       0
     );
-    for(const [id,need] of addedCounts){
-      if(totalParts(id)<need){
+    // 消費前に全部の不足を判定する（片方だけ消費して失敗しない）。
+    for(const [key,need] of addedCounts){
+      const [kind,id]=key.split(":");
+      if(totalParts(kind,id)<need){
+        const name=kind==="spell"
+          ? spellDefinition(id)?.name||id
+          : behaviorDefinition(id)?.name||id;
         G().logMessage?.(
-          "魔法パーツが足りません（"+(spellDefinition(id)?.name||id)+"）"
+          (kind==="spell"?"魔法パーツ":"挙動パーツ")+
+          "が足りません（"+name+"）"
         );
         return false;
       }
     }
-    for(const [id,need] of addedCounts){
+    for(const [key,need] of addedCounts){
+      const [kind,id]=key.split(":");
       let left=need;
       for(const {bag} of bags){
         for(let i=bag.length-1;i>=0&&left>0;i--){
-          if(bag[i]?.kind==="spellPart"&&bag[i].spellId===id){
+          if(bag[i]?.kind===partKindOf(kind)&&partIdOf(bag[i])===id){
             bag.splice(i,1);
             left--;
           }
@@ -2235,8 +2366,12 @@ function clearProjectiles(){
       }
     }
     const returnBag=bags[0]?.bag;
-    for(const id of removedIds){
-      returnBag?.push(spellPartItem(id));
+    for(const node of removedNodes){
+      returnBag?.push(
+        node.kind==="spell"
+          ? spellPartItem(node.id)
+          : behaviorPartItem(node.id)
+      );
     }
 
     staffEditorStaff.construction=construction;
@@ -2543,7 +2678,7 @@ function clearProjectiles(){
           組み込んだ魔法を、並べた順番に実行します。<br>
           挙動パーツは「次の魔法」にかかります。<br>
           魔法は全部、向いた方向に飛ぶ弾です。回復や支援を自分にかけたい時は、ブーメランや反転で当て直してください。<br>
-          魔法を増やすには魔法パーツが要ります（魔法店で買えます）。外した魔法はパーツに戻ります。<br>
+          魔法も挙動も、持っているパーツを杖に装備します（パーツは魔法店で買えます）。解除したパーツは手元に戻ります。<br>
           死ぬと、杖ごとロストします。<br>
           編集は出撃準備で杖を長押し。
         </p>
@@ -2815,6 +2950,9 @@ function clearProjectiles(){
     mageMpRegenTick,
     applySpellEffect,
     spellCatalog,
+    behaviorCatalog,
+    behaviorPartItem,
+    spellPartItem,
     ensureStaff,
     castSpell,
     useMpItem,

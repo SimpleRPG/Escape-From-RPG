@@ -2935,3 +2935,26 @@ button:active{
     1px 0 2px rgba(0,0,0,.95),
     -1px 0 2px rgba(0,0,0,.95);
 }
+
+/* BAG GRID HEIGHT FIT 2026-12-13 (Kiria: まだグリッドおかしくない？):
+   バッグ27/30（5列x7行、間に空行）で下段が区画の下端で切れていた。
+   幅方向は 2026-12-12 にエリア幅駆動へ直したが、高さ方向は
+   列数xセル寸法の幅から aspect-ratio で決まる高さ（7行x26px=182px）が
+   上半分の区画高さを超え、overflow:auto の折り返しで下段が
+   見切れていた（設計は「自分のバッグは全マス常時見える」）。
+   グリッド領域をコンテナにして、幅を「領域幅・統一寸法上限・
+   領域高さから逆算した幅」の最小値にし、正方形セルのまま
+   縦横どちらにも収める。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryGridArea{
+  container-type:size;
+}
+#inventoryPanel.efrRaidInventoryModal
+.raidInventoryGridArea .efrSlotGrid{
+  width:min(
+    100%,
+    calc(var(--efr-grid-cols) * var(--efr-cell-size)),
+    calc(100cqh * var(--efr-grid-cols) / var(--efr-grid-rows))
+  );
+  max-width:none;
+}

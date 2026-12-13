@@ -10900,6 +10900,8 @@ function renderInventory(){
                         ? "MP回復"
                         : item.kind==="spellPart"
                         ? "魔法パーツ"
+                        : item.kind==="behaviorPart"
+                        ? "挙動パーツ"
                         : item.kind==="key"
                           ? "鍵"
                           : "アイテム";

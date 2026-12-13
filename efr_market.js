@@ -124,6 +124,7 @@
     }
     if(kind==="key")return "key:"+String(item.keyType||"");
     if(kind==="spellPart")return "spellPart:"+String(item.spellId||item.name||"");
+    if(kind==="behaviorPart")return "behaviorPart:"+String(item.behaviorId||item.name||"");
     if(kind==="blueprint")return "blueprint:"+String(item.recipeId||item.name||"");
     return kind+":"+String(item.name||"");
   }
@@ -141,6 +142,7 @@
     if(item.kind==="key")return 3;
     if(item.kind==="blueprint")return 3;
     if(item.kind==="spellPart")return 3;
+    if(item.kind==="behaviorPart")return 3;
     const valuable=VALUABLES.find(([name])=>name===item.name);
     if(valuable)return valuable[1];
     return Math.max(1,Math.min(5,Math.floor(Number(item.rarity)||2)));
@@ -328,6 +330,15 @@
       push("魔法パーツ",{
         name:String(spell.name||spell.id),kind:"spellPart",
         spellId:String(spell.id),slots:1,weight:.1,gridW:1,gridH:1
+      });
+    }
+    // 挙動パーツも魔法パーツと同じ棚で売買する。
+    const behaviors=window.EFRMagic?.behaviorCatalog?.()||[];
+    for(const behavior of behaviors){
+      if(!behavior?.id)continue;
+      push("魔法パーツ",{
+        name:String(behavior.name||behavior.id),kind:"behaviorPart",
+        behaviorId:String(behavior.id),slots:1,weight:.1,gridW:1,gridH:1
       });
     }
 
@@ -610,7 +621,7 @@
       material:"素材",ammo:"弾薬",heal:"消耗品",mpRestore:"消耗品",
       weapon:"武器",firearm:"武器",armor:"防具",backpack:"バッグ",
       weaponPart:"武器パーツ",key:"鍵",blueprint:"設計図",loot:"戦利品",
-      throwable:"投擲",tool:"工具",spellPart:"魔法パーツ"
+      throwable:"投擲",tool:"工具",spellPart:"魔法パーツ",behaviorPart:"挙動パーツ"
     })[kind]||(item?.magicStaff?"杖":"その他");
   }
 

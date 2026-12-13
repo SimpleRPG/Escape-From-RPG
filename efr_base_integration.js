@@ -1500,6 +1500,9 @@
     if(!state.spellOffer||typeof state.spellOffer!=="object")state.spellOffer={period:-1,ids:[],sold:[]};
     if(!Array.isArray(state.spellOffer.ids))state.spellOffer.ids=[];
     if(!Array.isArray(state.spellOffer.sold))state.spellOffer.sold=[];
+    if(!state.behaviorOffer||typeof state.behaviorOffer!=="object")state.behaviorOffer={period:-1,ids:[],sold:[]};
+    if(!Array.isArray(state.behaviorOffer.ids))state.behaviorOffer.ids=[];
+    if(!Array.isArray(state.behaviorOffer.sold))state.behaviorOffer.sold=[];
     return state;
   }
 
@@ -1562,6 +1565,24 @@
     return Math.ceil((150+(Number(def?.cost)||0)*5)/10)*10;
   }
 
+  // 挙動パーツも魔法パーツと同型: 魔法店で2日ごとに3種を
+  // 1個ずつ売る。価格はMPコストから魔法パーツと同じ式で決める。
+  function behaviorPrice(def){
+    return Math.ceil((150+(Number(def?.mp)||0)*5)/10)*10;
+  }
+
+  function pickBehaviorOffer(period){
+    const catalog=window.EFRMagic?.behaviorCatalog?.()||[];
+    const rest=catalog.slice();
+    const picks=[];
+    for(let i=0;i<3&&rest.length;i++){
+      const idx=shopHash("behaviorparts:"+period+":"+i)%rest.length;
+      picks.push(rest[idx].id);
+      rest.splice(idx,1);
+    }
+    return picks;
+  }
+
   function pickSpellOffer(period){
     const catalog=window.EFRMagic?.spellCatalog?.()||[];
     const rest=catalog.slice();
@@ -1599,6 +1620,12 @@
       state.spellOffer.period=spellPeriod;
       state.spellOffer.ids=pickSpellOffer(spellPeriod);
       state.spellOffer.sold=[];
+      changed=true;
+    }
+    if(state.behaviorOffer.period!==spellPeriod){
+      state.behaviorOffer.period=spellPeriod;
+      state.behaviorOffer.ids=pickBehaviorOffer(spellPeriod);
+      state.behaviorOffer.sold=[];
       changed=true;
     }
     // 魔法の杖の固定枠：在庫がある間は同じ1本を出し続け、売れたら2日後入荷で新しい1本を用意する
@@ -1980,6 +2007,21 @@
           stock:state.spellOffer.sold.includes(spellId)?0:1
         });
       }
+      const behaviorCatalog=window.EFRMagic?.behaviorCatalog?.()||[];
+      for(const behaviorId of state.behaviorOffer.ids){
+        const def=behaviorCatalog.find(entry=>entry.id===behaviorId);
+        if(!def)continue;
+        products.push({
+          id:"behaviorpart:"+behaviorId,
+          behaviorPartId:behaviorId,
+          name:"挙動パーツ「"+def.name+"」",
+          category:"魔法",
+          item:{name:def.name,kind:"behaviorPart",behaviorId,slots:1,weight:.1,gridW:1,gridH:1},
+          price:behaviorPrice(def),
+          store:"魔法店",
+          stock:state.behaviorOffer.sold.includes(behaviorId)?0:1
+        });
+      }
       for(const slotKey of ["armory","magic","staff"]){
         if(slotKey==="staff"&&typeof window.EFRMagic?.makeStaff!=="function")continue;
         const pool=slotKey==="staff"?[]:slotPool(slotKey);
@@ -2097,6 +2139,10 @@
       }else if(product.spellPartId){
         if(!state.spellOffer.sold.includes(product.spellPartId)){
           state.spellOffer.sold.push(product.spellPartId);
+        }
+      }else if(product.behaviorPartId){
+        if(!state.behaviorOffer.sold.includes(product.behaviorPartId)){
+          state.behaviorOffer.sold.push(product.behaviorPartId);
         }
       }else if(product.stock!==null&&product.stock!==undefined){
         const current=state.rotationStock[product.id];
@@ -3613,7 +3659,7 @@
       return false;
     }
 
-    // 杖は分解前に、セット済みの魔法を魔法パーツとして倉庫へ排出
+    // 杖は分解前に、装備済みの魔法・挙動をパーツとして倉庫へ排出
     // する（銃の「パーツを外してください」式のブロックにはしない）。
     // 排出分も回収素材と一括で格納判定し、入らなければ分解自体を
     // 中止する。
@@ -3626,6 +3672,22 @@
           name:String(spell?.name||spellId),
           kind:"spellPart",
           spellId,
+          slots:1,
+          weight:.1,
+          gridW:1,
+          gridH:1
+        });
+      }
+      const behaviorCatalog=window.EFRMagic?.behaviorCatalog?.()||[];
+      for(const node of Array.isArray(item.construction)?item.construction:[]){
+        if(node?.kind!=="behavior")continue;
+        const behaviorId=String(node.id||"");
+        const def=behaviorCatalog.find(entry=>entry.id===behaviorId);
+        if(!def)continue;
+        ejecta.push({
+          name:def.name,
+          kind:"behaviorPart",
+          behaviorId,
           slots:1,
           weight:.1,
           gridW:1,
@@ -3657,7 +3719,7 @@
     log(
       String(item.name||"装備")+"を分解しました: "+
       dismantleYieldText(item,materials)+
-      (ejecta.length?" ／ 魔法パーツ×"+ejecta.length+"を排出":"")
+      (ejecta.length?" ／ パーツ×"+ejecta.length+"を排出":"")
     );
     return true;
   }

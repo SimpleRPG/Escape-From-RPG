@@ -352,6 +352,19 @@ const axes = [
             `tracks; got origin=${d["background-origin"]} ` +
             `clip=${d["background-clip"]} bgVar=${bgVar})`;
         } },
+      { name: "heightFit",
+        // 自分のバッグ面は全マス常時見える設計。幅だけでなく
+        // 高さから逆算した幅上限（cqh）が無いと下段が見切れる
+        // （2026-12-13 バッグ27/30）。
+        appliesTo: s => s.includes("raidInventoryGridArea"),
+        check: s => {
+          const width = (surfaceDecls(s).width || "").replace(/\s+/g, "");
+          return width.includes(
+            "100cqh*var(--efr-grid-cols)/var(--efr-grid-rows)") ||
+            `bag grid width "${surfaceDecls(s).width}" has no ` +
+            `height-derived cap (100cqh term); bottom rows clip ` +
+            `when the section is shorter than cols*cell aspect height`;
+        } },
       { name: "semanticVerification",
         check: s => hasSemanticCheck(
           s.match(/(efrLootGrid|efrSlotGrid)/)[1]) },
