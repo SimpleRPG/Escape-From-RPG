@@ -1390,6 +1390,39 @@ function clearProjectiles(){
       return staff;
     }
 
+    // 魔法を全部解除した杖（挙動だけ／空）は、そのままの構成を
+    // 保つ。ここでランダムな魔法を補うと、解除したはずの魔法が
+    // 復活したり、残した挙動が消えたりする。固定スペルだけは
+    // 属性の杖の固定装備として戻す。
+    const spellLess=normalizeConstruction(
+      staff.construction,
+      staff.spells
+    );
+    if(
+      spellLess.length &&
+      !spellLess.some(node=>node.kind==="spell")
+    ){
+      staff.construction=spellLess;
+      const lockedIds=(Array.isArray(staff.lockedSpells)
+        ? staff.lockedSpells
+        : []
+      ).filter(id=>spellDefinition(id));
+      for(let i=lockedIds.length-1;i>=0;i--){
+        if(!staff.construction.some(
+          node=>node.kind==="spell"&&node.id===lockedIds[i]
+        )){
+          staff.construction.unshift({
+            kind:"spell",
+            id:lockedIds[i]
+          });
+        }
+      }
+      staff.spells=staff.construction
+        .filter(node=>node.kind==="spell")
+        .map(node=>clone(spellDefinition(node.id)));
+      return staff;
+    }
+
     if(
       !Array.isArray(staff.spells) ||
       staff.spells.length<1 ||
@@ -1798,11 +1831,17 @@ function clearProjectiles(){
   }
 
   let staffEditorStaff=null;
+  // 編集中の構成は杖の実構成の写し。装備・解除・並び替えは
+  // その場で杖へ反映するので、未保存の下書きは持たない。
   let staffEditorConstruction=[];
-  let staffEditorOriginal=[];
+  // 杖がどこにあるか（stash / equipment / loot / container）。
+  // 解除したパーツの戻し先を、武器パーツと同じく杖の置き場所に
+  // 合わせるために使う。
+  let staffEditorSourceType=null;
+  let staffEditorStatus="";
   // 詳細モーダルの「編集」タブへ埋め込む時も同じ編集窓を使う。
   // 窓要素は1つだけ作り、単独パネルと埋め込み先の間を移動する
-  // （編集中の構成・追加位置はタブを往復しても残る）。
+  // （追加位置はタブを往復しても残る）。
   let staffEditorWindowEl=null;
   let staffEditorCallbacks=null;
 
@@ -1833,7 +1872,7 @@ function clearProjectiles(){
         </div>
 
         <p class="efrStaffEditorGuide">
-          挙動は次の魔法に適用。解除でパーツは手元に戻る。
+          挙動は次の魔法に適用。装備・解除はその場で反映され、解除したパーツは戻る。
         </p>
 
         <div id="efrStaffEditorNodes" class="efrStaffEditorNodes"></div>
@@ -1855,11 +1894,10 @@ function clearProjectiles(){
           <div id="efrStaffEditorBehaviors" class="efrStaffEditorChoices"></div>
         </div>
 
+        <div id="efrStaffEditorStatus" class="efrStaffEditorStatus" role="status"></div>
+
         <div class="efrStaffEditorFoot">
           <button type="button" data-staff-editor-clear>全解除</button>
-          <span></span>
-          <button type="button" data-staff-editor-cancel>キャンセル</button>
-          <button type="button" class="primary" data-staff-editor-save>保存</button>
         </div>
     `;
 
@@ -1868,30 +1906,30 @@ function clearProjectiles(){
     editorWindow.addEventListener("click",event=>{
       const close=event.target.closest("[data-staff-editor-close]");
       if(close){
-        cancelStaffEditor();
-        return;
-      }
-
-      const cancel=event.target.closest("[data-staff-editor-cancel]");
-      if(cancel){
-        cancelStaffEditor();
+        closeStaffEditor();
         return;
       }
 
       const clear=event.target.closest("[data-staff-editor-clear]");
       if(clear){
         // 全解除: 固定スペル（属性の杖）だけ残し、他は全部外す。
-        // 外した分は保存時にパーツとして手元へ戻る。
+        // 外した分はその場でパーツとして戻る（戻し先に空きが
+        // 無ければ全解除ごと行わない）。
         const locked=new Set(staffEditorStaff?.lockedSpells||[]);
         const kept=new Set();
-        staffEditorConstruction=staffEditorConstruction.filter(node=>{
+        const next=staffEditorConstruction.filter(node=>{
           if(node.kind!=="spell"||!locked.has(node.id)||kept.has(node.id)){
             return false;
           }
           kept.add(node.id);
           return true;
         });
-        renderStaffEditor();
+        if(next.length===staffEditorConstruction.length){
+          staffEditorStatus="解除できるパーツがありません";
+          renderStaffEditor();
+          return;
+        }
+        applyStaffEditorChange(next);
         return;
       }
 
@@ -1915,11 +1953,27 @@ function clearProjectiles(){
 
       const remove=event.target.closest("[data-staff-remove]");
       if(remove){
-        staffEditorConstruction.splice(
-          Number(remove.dataset.staffRemove),
-          1
+        const index=Number(remove.dataset.staffRemove);
+        const node=staffEditorConstruction[index];
+        if(!node)return;
+        // 固定スペルは解除できない（ボタンも無効化してあるが、
+        // 古い画面からの操作でも外れないようにする）。
+        const lockedIds=new Set(staffEditorStaff?.lockedSpells||[]);
+        const firstLockedIndex=staffEditorConstruction.findIndex(
+          entry=>entry.kind==="spell"&&entry.id===node.id
         );
-        renderStaffEditor();
+        if(
+          node.kind==="spell"&&
+          lockedIds.has(node.id)&&
+          firstLockedIndex===index
+        ){
+          staffEditorStatus="固定スペルは解除できません";
+          renderStaffEditor();
+          return;
+        }
+        const next=staffEditorConstruction.slice();
+        next.splice(index,1);
+        applyStaffEditorChange(next,{selectedIndex:index});
         return;
       }
 
@@ -1927,86 +1981,33 @@ function clearProjectiles(){
       if(move){
         const index=Number(move.dataset.staffIndex);
         const direction=Number(move.dataset.staffMove);
-        const next=index+direction;
+        const nextIndex=index+direction;
 
         if(
           index>=0 &&
           index<staffEditorConstruction.length &&
-          next>=0 &&
-          next<staffEditorConstruction.length
+          nextIndex>=0 &&
+          nextIndex<staffEditorConstruction.length
         ){
-          [
-            staffEditorConstruction[index],
-            staffEditorConstruction[next]
-          ]=[
-            staffEditorConstruction[next],
-            staffEditorConstruction[index]
-          ];
-          renderStaffEditor(next);
+          const next=staffEditorConstruction.slice();
+          [next[index],next[nextIndex]]=[next[nextIndex],next[index]];
+          applyStaffEditorChange(next,{
+            selectedIndex:nextIndex,
+            silent:true
+          });
         }
 
         return;
-      }
-
-      if(event.target.id==="efrStaffEditorInsertIndex"){
-        return;
-      }
-
-      const save=event.target.closest("[data-staff-editor-save]");
-      if(save){
-        saveStaffEditor();
       }
     });
 
     return panel;
   }
 
-  function editableStaffConstruction(){
-    const nodes=normalizeConstruction(staffEditorConstruction);
-    let lastSpell=-1;
-
-    nodes.forEach((node,index)=>{
-      if(node.kind==="spell")lastSpell=index;
-    });
-
-    return lastSpell<0
-      ? []
-      : nodes.slice(0,lastSpell+1);
-  }
-
-  // 装備できるのは持っているパーツだけ。編集中に増やした分
-  // （元の構成より多い分）が所持パーツ数を超えたら装備できない。
-  // 保存時（saveStaffEditor）にも同じ判定で消費・返却する。
+  // 装備できるのは持っているパーツだけ。追加位置へ入れた構成を
+  // その場で反映し、所持パーツの消費も同時に行う（不足判定は
+  // applyStaffEditorChange が消費前に全部行う）。
   function equipStaffEditorNode(node){
-    const held=staffEditorBags().reduce(
-      (sum,{bag})=>sum+(
-        node.kind==="spell"
-          ? spellPartCount(bag,node.id)
-          : behaviorPartCount(bag,node.id)
-      ),
-      0
-    );
-    const countIn=nodes=>nodes.filter(
-      entry=>entry.kind===node.kind&&entry.id===node.id
-    ).length;
-    const extra=
-      countIn(staffEditorConstruction)+1-
-      countIn(staffEditorOriginal);
-    if(extra>held){
-      const name=node.kind==="spell"
-        ? spellDefinition(node.id)?.name||node.id
-        : behaviorDefinition(node.id)?.name||node.id;
-      G().logMessage?.(
-        (node.kind==="spell"?"魔法パーツ":"挙動パーツ")+
-        "が足りません（"+name+"）"
-      );
-      return false;
-    }
-    insertStaffEditorNode(node);
-    return true;
-  }
-
-  function insertStaffEditorNode(node){
     const select=document.getElementById("efrStaffEditorInsertIndex");
     const raw=Number(select?.value);
     const index=Number.isInteger(raw)
@@ -2019,8 +2020,9 @@ function clearProjectiles(){
         )
       :staffEditorConstruction.length;
 
-    staffEditorConstruction.splice(index,0,node);
-    renderStaffEditor(index+1);
+    const next=staffEditorConstruction.slice();
+    next.splice(index,0,node);
+    return applyStaffEditorChange(next,{selectedIndex:index+1});
   }
 
   function renderStaffEditor(selectedIndex=null){
@@ -2030,8 +2032,11 @@ function clearProjectiles(){
     const select=document.getElementById("efrStaffEditorInsertIndex");
     const spells=document.getElementById("efrStaffEditorSpells");
     const behaviors=document.getElementById("efrStaffEditorBehaviors");
+    const status=document.getElementById("efrStaffEditorStatus");
 
     if(!nodes||!meta||!select||!spells||!behaviors)return;
+
+    if(status)status.textContent=staffEditorStatus;
 
     const normalized=normalizeConstruction(staffEditorConstruction);
     staffEditorConstruction=normalized;
@@ -2127,8 +2132,8 @@ function clearProjectiles(){
     const partBags=staffEditorBags();
     // 追加できるのは、文脈スコープ内（探索中＝探索の所持品のみ／
     // 拠点＝倉庫＋持込）に魔法パーツとして所持している魔法だけ。
-    // カタログ全体は出さない（保存時の消費・返却は saveStaffEditor
-    // が従来どおりパーツ実物で行う）。
+    // カタログ全体は出さない（装備時の消費・解除時の返却は
+    // applyStaffEditorChange がパーツ実物で行う）。
     const ownedSpells=SPELLS.map(spell=>{
       const perBag=partBags
         .map(({bag,label})=>({
@@ -2214,17 +2219,15 @@ function clearProjectiles(){
     }
   }
 
-  function initStaffEditorState(staff){
+  function initStaffEditorState(staff,sourceType=null){
     ensureStaff(staff);
     staffEditorStaff=staff;
+    staffEditorSourceType=sourceType;
+    staffEditorStatus="";
     staffEditorConstruction=normalizeConstruction(
       staff.construction,
       staff.spells
     ).map(node=>({
-      kind:node.kind,
-      id:node.id
-    }));
-    staffEditorOriginal=staffEditorConstruction.map(node=>({
       kind:node.kind,
       id:node.id
     }));
@@ -2234,7 +2237,7 @@ function clearProjectiles(){
     if(!staff?.magicStaff)return false;
 
     const panel=ensureStaffEditorPanel();
-    initStaffEditorState(staff);
+    initStaffEditorState(staff,callbacks?.source||null);
     staffEditorCallbacks=callbacks;
     panel.appendChild(staffEditorWindowEl);
 
@@ -2242,35 +2245,30 @@ function clearProjectiles(){
     return true;
   }
 
-  // 詳細モーダルの「編集」タブへ編集窓を埋め込む。同じ杖の
-  // 編集中状態はタブを往復しても保持し、別の杖なら初期化する。
+  // 詳細モーダルの「編集」タブへ編集窓を埋め込む。編集は即時
+  // 反映なので、タブを往復しても下書きは残らない（追加位置と
+  // 直前の結果表示だけが残る）。別の杖なら初期化する。
   function mountStaffEditor(container,staff,callbacks=null){
     if(!container||!staff?.magicStaff)return false;
 
     ensureStaffEditorPanel();
     if(staffEditorStaff!==staff){
-      initStaffEditorState(staff);
+      initStaffEditorState(staff,callbacks?.source||null);
+    }else{
+      if(callbacks?.source)staffEditorSourceType=callbacks.source;
+      staffEditorConstruction=normalizeConstruction(
+        staff.construction,
+        staff.spells
+      ).map(node=>({
+        kind:node.kind,
+        id:node.id
+      }));
     }
     staffEditorCallbacks=callbacks;
     container.appendChild(staffEditorWindowEl);
 
     renderStaffEditor();
     return true;
-  }
-
-  function staffEditorDirty(staff){
-    return Boolean(
-      staff&&
-      staffEditorStaff===staff&&
-      JSON.stringify(staffEditorConstruction)!==
-        JSON.stringify(staffEditorOriginal)
-    );
-  }
-
-  function cancelStaffEditor(){
-    const callbacks=staffEditorCallbacks;
-    closeStaffEditor();
-    callbacks?.onCancel?.();
   }
 
   // 詳細タブは Noita の杖UI式: 左に杖ステータス一覧、
@@ -2450,22 +2448,82 @@ function clearProjectiles(){
     ).length;
   }
 
-  function saveStaffEditor(){
-    if(!staffEditorStaff?.magicStaff)return false;
-
-    const construction=editableStaffConstruction();
-
+  // 解除したパーツの戻し先。武器パーツと同じく杖の置き場所に
+  // 合わせる（バッグ／コンテナの杖はバッグへ、倉庫／装備中の
+  // 杖は倉庫へ）。探索中はバッグだけが手元になる。
+  function staffEditorReturnTarget(){
+    const g=G();
+    if(!g?.save)return null;
+    if(!Array.isArray(g.player.loot))g.player.loot=[];
+    if(!Array.isArray(g.save.stash))g.save.stash=[];
     if(
-      !construction.some(node=>node.kind==="spell")
+      g.save.raidActive||
+      staffEditorSourceType==="loot"||
+      staffEditorSourceType==="container"
     ){
-      G().logMessage?.("杖には魔法を1つ以上装備してください");
-      return false;
+      return {bag:g.player.loot,label:"バッグ",surface:"loot"};
+    }
+    return {bag:g.save.stash,label:"倉庫",surface:"stash"};
+  }
+
+  // 戻し先のグリッド容量・形状。判定できない環境（容量不明）
+  // では空き判定を省くが、実ゲームでは常に判定できる。
+  function staffEditorBagGrid(surface){
+    const grid=window.EFRGrid;
+    if(!grid?.canFit)return null;
+    if(surface==="loot"){
+      const shape=grid.carryShape;
+      if(shape?.count>0){
+        return {capacity:shape.count,columns:shape.cols,shape};
+      }
+      const capacity=Number(G()?.player?.backpackCapacity||0);
+      return capacity>0 ? {capacity} : null;
+    }
+    const capacity=Number(window.EFRHub?.storageCapacity?.()||0);
+    return capacity>0 ? {capacity} : null;
+  }
+
+  function staffEditorNodeName(node){
+    return node.kind==="spell"
+      ? spellDefinition(node.id)?.name||node.id
+      : behaviorDefinition(node.id)?.name||node.id;
+  }
+
+  function staffEditorRefuse(message,selectedIndex=null){
+    staffEditorStatus=message;
+    G()?.logMessage?.(message);
+    renderStaffEditor(selectedIndex);
+    return false;
+  }
+
+  // 装備・解除・並び替え・全解除をその場で杖へ反映する。
+  // 増えた分は所持パーツを消費し、解除した分はパーツとして
+  // 戻し先へ返す。不足判定と戻し先の空き判定は、消費・返却の
+  // 前に全部行う（片方だけ進んで失敗しない）。魔法を全部
+  // 解除して空の杖・挙動だけの杖にすることもできる。
+  function applyStaffEditorChange(nextRaw,options={}){
+    const staff=staffEditorStaff;
+    if(!staff?.magicStaff)return false;
+
+    const current=normalizeConstruction(
+      staff.construction,
+      staff.spells
+    );
+    const next=normalizeConstruction(nextRaw);
+
+    // 固定スペルは構成から消えない（解除操作でも外れない）。
+    const lockedIds=(Array.isArray(staff.lockedSpells)
+      ? staff.lockedSpells
+      : []
+    ).filter(id=>spellDefinition(id));
+    for(let i=lockedIds.length-1;i>=0;i--){
+      if(!next.some(
+        node=>node.kind==="spell"&&node.id===lockedIds[i]
+      )){
+        next.unshift({kind:"spell",id:lockedIds[i]});
+      }
     }
 
-    // 魔法も挙動も「パーツを装備する」形で揃える。元の構成より
-    // 増えた分は所持パーツを消費し、解除した分はパーツとして
-    // 手元へ戻す。既存セーブの杖に付いている挙動は元の構成に
-    // 数えるため、開いて保存するだけでは消費も返却も起きない。
     const countNodes=nodes=>{
       const map=new Map();
       for(const node of nodes){
@@ -2474,80 +2532,157 @@ function clearProjectiles(){
       }
       return map;
     };
-    const beforeCounts=countNodes(staffEditorOriginal);
-    const afterCounts=countNodes(construction);
-    const addedCounts=new Map();
+    const beforeCounts=countNodes(current);
+    const afterCounts=countNodes(next);
+    const addedNodes=[];
     const removedNodes=[];
     for(const [key,count] of afterCounts){
       const extra=count-(beforeCounts.get(key)||0);
-      if(extra>0)addedCounts.set(key,extra);
+      const [kind,id]=key.split(":");
+      for(let i=0;i<extra;i++)addedNodes.push({kind,id});
     }
     for(const [key,count] of beforeCounts){
       const extra=count-(afterCounts.get(key)||0);
       const [kind,id]=key.split(":");
       for(let i=0;i<extra;i++)removedNodes.push({kind,id});
     }
+
+    // 消費するパーツ実物を先に全部選び、1つでも足りなければ
+    // 何も変えずに理由を出す。
     const bags=staffEditorBags();
     const partKindOf=kind=>
       kind==="spell"?"spellPart":"behaviorPart";
     const partIdOf=item=>
       item?.kind==="spellPart"?item.spellId:item?.behaviorId;
-    const totalParts=(kind,id)=>bags.reduce(
-      (sum,{bag})=>sum+(
-        kind==="spell"
-          ? spellPartCount(bag,id)
-          : behaviorPartCount(bag,id)
-      ),
-      0
-    );
-    // 消費前に全部の不足を判定する（片方だけ消費して失敗しない）。
-    for(const [key,need] of addedCounts){
-      const [kind,id]=key.split(":");
-      if(totalParts(kind,id)<need){
-        const name=kind==="spell"
-          ? spellDefinition(id)?.name||id
-          : behaviorDefinition(id)?.name||id;
-        G().logMessage?.(
-          (kind==="spell"?"魔法パーツ":"挙動パーツ")+
-          "が足りません（"+name+"）"
-        );
-        return false;
-      }
-    }
-    for(const [key,need] of addedCounts){
-      const [kind,id]=key.split(":");
-      let left=need;
+    const consumePlan=[];
+    for(const node of addedNodes){
+      let found=null;
       for(const {bag} of bags){
-        for(let i=bag.length-1;i>=0&&left>0;i--){
-          if(bag[i]?.kind===partKindOf(kind)&&partIdOf(bag[i])===id){
-            bag.splice(i,1);
-            left--;
-          }
+        found=bag.find(item=>
+          item?.kind===partKindOf(node.kind)&&
+          partIdOf(item)===node.id&&
+          !consumePlan.some(plan=>plan.item===item)
+        )||null;
+        if(found){
+          consumePlan.push({bag,item:found});
+          break;
         }
-        if(left<=0)break;
+      }
+      if(!found){
+        return staffEditorRefuse(
+          (node.kind==="spell"?"魔法パーツ":"挙動パーツ")+
+          "が足りません（"+staffEditorNodeName(node)+"）",
+          options.selectedIndex
+        );
       }
     }
-    const returnBag=bags[0]?.bag;
-    for(const node of removedNodes){
-      returnBag?.push(
-        node.kind==="spell"
-          ? spellPartItem(node.id)
-          : behaviorPartItem(node.id)
-      );
+
+    const returnedItems=removedNodes.map(node=>
+      node.kind==="spell"
+        ? spellPartItem(node.id)
+        : behaviorPartItem(node.id)
+    );
+    const target=returnedItems.length
+      ? staffEditorReturnTarget()
+      : null;
+
+    // 戻し先の空きも先に全部見る。消費で空く分は差し引いて
+    // 判定するので、バッグが満杯でも装備と同時の解除は通る。
+    let targetGrid=null;
+    if(target){
+      targetGrid=staffEditorBagGrid(target.surface);
+      if(targetGrid){
+        const consumedHere=new Set(
+          consumePlan
+            .filter(plan=>plan.bag===target.bag)
+            .map(plan=>plan.item)
+        );
+        const candidate=[
+          ...target.bag.filter(item=>!consumedHere.has(item)),
+          ...returnedItems
+        ];
+        let fits=false;
+        try{
+          fits=window.EFRGrid.canFit(
+            candidate,
+            targetGrid.capacity,
+            targetGrid.columns,
+            targetGrid.shape
+          );
+        }catch(error){
+          fits=false;
+        }
+        if(!fits){
+          window.EFRGrid?.flash?.();
+          return staffEditorRefuse(
+            target.label+"にパーツを戻す空きがありません",
+            options.selectedIndex
+          );
+        }
+      }
     }
 
-    staffEditorStaff.construction=construction;
-    ensureStaff(staffEditorStaff);
+    for(const {bag,item} of consumePlan){
+      const index=bag.indexOf(item);
+      if(index>=0)bag.splice(index,1);
+    }
+    if(target){
+      target.bag.push(...returnedItems);
+      // 戻したパーツにグリッド座標を付ける（座標なしだと
+      // インベントリのグリッドに出てこない）。
+      if(targetGrid&&window.EFRGrid?.layout){
+        try{
+          window.EFRGrid.layout(
+            target.bag,
+            targetGrid.capacity,
+            targetGrid.columns,
+            targetGrid.shape
+          );
+        }catch(error){
+          // 空き判定を通っているので通常は起きない。配置に
+          // 失敗してもパーツ自体は戻し先に残す。
+        }
+      }
+    }
 
-    G().persist?.();
-    G().renderInventory?.();
+    staff.construction=next;
+    staff.spells=next
+      .filter(node=>node.kind==="spell")
+      .map(node=>clone(spellDefinition(node.id)));
+    staffEditorConstruction=next.map(node=>({
+      kind:node.kind,
+      id:node.id
+    }));
+
+    const g=G();
+    g?.persist?.();
+    g?.renderInventory?.();
     render();
     window.EFRLoadout?.render?.();
+    staffEditorCallbacks?.onChange?.();
 
-    const callbacks=staffEditorCallbacks;
-    closeStaffEditor();
-    G().logMessage?.("杖の構成を保存しました");
-    callbacks?.onSave?.();
+    if(options.silent){
+      staffEditorStatus="";
+    }else if(removedNodes.length===1){
+      staffEditorStatus=
+        staffEditorNodeName(removedNodes[0])+
+        "を解除して"+target.label+"に戻しました";
+    }else if(removedNodes.length>1){
+      staffEditorStatus=
+        removedNodes.length+
+        "個のパーツを解除して"+target.label+"に戻しました";
+    }else if(addedNodes.length===1){
+      staffEditorStatus=
+        staffEditorNodeName(addedNodes[0])+"を装備しました";
+    }else if(addedNodes.length>1){
+      staffEditorStatus=
+        addedNodes.length+"個のパーツを装備しました";
+    }else{
+      staffEditorStatus="";
+    }
+    if(staffEditorStatus)g?.logMessage?.(staffEditorStatus);
+
+    renderStaffEditor(options.selectedIndex);
     return true;
   }
 
@@ -2564,7 +2699,8 @@ function clearProjectiles(){
 
     staffEditorStaff=null;
     staffEditorConstruction=[];
-    staffEditorOriginal=[];
+    staffEditorSourceType=null;
+    staffEditorStatus="";
     staffEditorCallbacks=null;
   }
 
@@ -3116,8 +3252,6 @@ function clearProjectiles(){
     openStaffEditor,
     mountStaffEditor,
     staffDetailHtml,
-    staffEditorDirty,
-    saveStaffEditor,
     updateStatusEffects,
     closeStaffEditor,
     makeStaff,

@@ -3,8 +3,12 @@
 // 「挙動パーツもちゃんとパーツにして？なんで持ってないのに付けれるの？
 //  あと削除じゃなくて解除では？杖に魔法を装備するのよ？」
 // 挙動パーツは魔法パーツと同型のアイテム（kind:"behaviorPart"）で、
-// 持っているものだけ杖に装備でき、解除で手元に戻る。既存セーブの
-// 杖に付いている挙動は、開いて保存するだけでは消費も返却もされない。
+// 持っているものだけ杖に装備でき、解除で手元に戻る。装備・解除は
+// 保存ボタンなしでその場で反映される（2026-12-13 きりあ:
+// 「解除ボタン機能してるか？保存押しても機能しないしそもそも
+// 保存ボタン要らなくない？解除してもインベントリにそのパーツ
+// 入ってないよな？」）。既存セーブの杖に付いている挙動は、
+// 開いて閉じるだけでは消費も返却もされない。
 // 実コード（efr_magic.js 全体）を DOM スタブ上で実行して確かめる。
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -60,7 +64,7 @@ const registry = new Map();
 for (const id of [
   "efrStaffEditorNodes", "efrStaffEditorMeta",
   "efrStaffEditorInsertIndex", "efrStaffEditorSpells",
-  "efrStaffEditorBehaviors",
+  "efrStaffEditorBehaviors", "efrStaffEditorStatus",
 ]) {
   const el = new FakeEl();
   el.id = id;
@@ -160,9 +164,15 @@ check("panel uses 装備 / 全解除 wording",
   editorHtml.includes("全解除") &&
   !editorHtml.includes("全消去"));
 
-// 2) 開いてそのまま保存: 既存の挙動は消えず、パーツも増減しない。
-check("save without changes succeeds", magic.saveStaffEditor() === true);
-check("existing staff behavior survives open+save (save compat)",
+// 2) 保存・キャンセルボタンは無い。開いて閉じるだけでは
+//    既存の挙動は消えず、パーツも増減しない。
+check("editor has no save/cancel buttons (immediate apply)",
+  !editorHtml.includes("data-staff-editor-save") &&
+  !editorHtml.includes("data-staff-editor-cancel") &&
+  !editorHtml.includes(">保存</button>") &&
+  editorHtml.includes("その場で反映"));
+magic.closeStaffEditor();
+check("existing staff behavior survives open+close (save compat)",
   JSON.stringify(staff.construction) ===
     JSON.stringify([
       { kind: "behavior", id: "homing" },
@@ -171,18 +181,21 @@ check("existing staff behavior survives open+save (save compat)",
   save.stash.length === 0,
   JSON.stringify({ c: staff.construction, stash: save.stash }));
 
-// 3) 解除すると挙動パーツが手元に戻る。
+// 3) 解除はその場で反映され、挙動パーツが戻し先（拠点では
+//    倉庫）へすぐ入る。保存操作は要らない。
 magic.openStaffEditor(staff);
+logs.length = 0;
 click({ "[data-staff-remove]": { dataset: { staffRemove: "0" } } });
-check("save after unequip succeeds", magic.saveStaffEditor() === true);
-check("unequipped behavior returns as a part item",
+check("unequip applies immediately and returns the part to stash",
   behaviorPartsInStash("homing") === 1 &&
   JSON.stringify(staff.construction) ===
-    JSON.stringify([{ kind: "spell", id: "fire" }]),
-  JSON.stringify({ c: staff.construction, stash: save.stash }));
+    JSON.stringify([{ kind: "spell", id: "fire" }]) &&
+  registry.get("efrStaffEditorStatus").textContent
+    .includes("倉庫に戻しました") &&
+  logs.some(m => m.includes("倉庫に戻しました")),
+  JSON.stringify({ c: staff.construction, stash: save.stash, logs }));
 
-// 4) 持っているパーツだけ装備候補に出て、装備で消費される。
-magic.openStaffEditor(staff);
+// 4) 持っているパーツだけ装備候補に出て、装備でその場で消費される。
 check("owned behavior part is offered, unowned ones are not",
   behaviorsHtml().includes('data-staff-add-behavior="homing"') &&
   !behaviorsHtml().includes('data-staff-add-behavior="split"') &&
@@ -190,44 +203,133 @@ check("owned behavior part is offered, unowned ones are not",
   behaviorsHtml().slice(0, 300));
 registry.get("efrStaffEditorInsertIndex").value = "0";
 click({ "[data-staff-add-behavior]": { dataset: { staffAddBehavior: "homing" } } });
-check("save after equip succeeds", magic.saveStaffEditor() === true);
-check("equipping consumes the held part",
+check("equipping consumes the held part immediately",
   behaviorPartsInStash("homing") === 0 &&
   staff.construction[0]?.kind === "behavior" &&
   staff.construction[0]?.id === "homing",
   JSON.stringify({ c: staff.construction, stash: save.stash }));
 
 // 5) 持っていないパーツは、候補に無くても装備できない（ stale UI 対策）。
-magic.openStaffEditor(staff);
 registry.get("efrStaffEditorInsertIndex").value = "0";
 logs.length = 0;
 click({ "[data-staff-add-behavior]": { dataset: { staffAddBehavior: "split" } } });
 check("equipping an unowned part is refused with a reason",
-  logs.some(m => m.includes("挙動パーツが足りません")),
-  logs.join(" / "));
-check("save after refused equip keeps construction unchanged",
-  magic.saveStaffEditor() === true &&
+  logs.some(m => m.includes("挙動パーツが足りません")) &&
   !staff.construction.some(n => n.id === "split") &&
   save.stash.length === 0,
-  JSON.stringify({ c: staff.construction, stash: save.stash }));
+  JSON.stringify({ c: staff.construction, stash: save.stash, logs }));
 
-// 6) 全解除で魔法も挙動もパーツに戻る（魔法を装備し直せる）。
+// 6) 全解除はその場で魔法も挙動もパーツに戻す。魔法を全部
+//    解除した空の杖もそのまま保たれる（復活しない）。
 save.stash.push({
   name: "アイス", kind: "spellPart", spellId: "ice",
   slots: 1, weight: .1, gridW: 1, gridH: 1,
 });
-magic.openStaffEditor(staff);
 click({ "[data-staff-editor-clear]": { dataset: {} } });
-registry.get("efrStaffEditorInsertIndex").value = "0";
-click({ "[data-staff-add-spell]": { dataset: { staffAddSpell: "ice" } } });
-check("save after 全解除 + re-equip succeeds",
-  magic.saveStaffEditor() === true);
-check("全解除 returns both spell and behavior parts",
+check("全解除 returns both spell and behavior parts immediately",
   save.stash.some(i => i.kind === "spellPart" && i.spellId === "fire") &&
   behaviorPartsInStash("homing") === 1 &&
-  JSON.stringify(staff.construction) ===
-    JSON.stringify([{ kind: "spell", id: "ice" }]),
+  staff.construction.length === 0 &&
+  staff.spells.length === 0,
   JSON.stringify({ c: staff.construction, stash: save.stash }));
+check("blank staff stays blank in detail (no resurrection)",
+  magic.staffDetailHtml(staff).includes("魔法なし") &&
+  staff.construction.length === 0);
+registry.get("efrStaffEditorInsertIndex").value = "0";
+click({ "[data-staff-add-spell]": { dataset: { staffAddSpell: "ice" } } });
+check("re-equipping on a blank staff consumes the part",
+  JSON.stringify(staff.construction) ===
+    JSON.stringify([{ kind: "spell", id: "ice" }]) &&
+  !save.stash.some(i => i.kind === "spellPart" && i.spellId === "ice"),
+  JSON.stringify({ c: staff.construction, stash: save.stash }));
+
+// 7) 挙動だけ残して魔法を解除しても、挙動は消えず魔法も
+//    復活しない。詳細表示にもそのまま出る。
+registry.get("efrStaffEditorInsertIndex").value = "1";
+click({ "[data-staff-add-behavior]": { dataset: { staffAddBehavior: "homing" } } });
+click({ "[data-staff-remove]": { dataset: { staffRemove: "0" } } });
+check("behavior-only staff is kept as-is",
+  JSON.stringify(staff.construction) ===
+    JSON.stringify([{ kind: "behavior", id: "homing" }]) &&
+  staff.spells.length === 0 &&
+  save.stash.some(i => i.kind === "spellPart" && i.spellId === "ice") &&
+  magic.staffDetailHtml(staff).includes("[ホーミング]") &&
+  staff.construction.length === 1,
+  JSON.stringify({ c: staff.construction, stash: save.stash }));
+click({ "[data-staff-editor-clear]": { dataset: {} } });
+check("全解除 on behavior-only staff returns the behavior part",
+  staff.construction.length === 0 &&
+  behaviorPartsInStash("homing") === 1,
+  JSON.stringify({ c: staff.construction, stash: save.stash }));
+magic.closeStaffEditor();
+
+// 8) 探索中は解除したパーツがバッグ（player.loot）へ入る。
+//    バッグに空きが無ければ解除ごと行われない。
+save.raidActive = true;
+game.player.loot = [];
+const raidStaff = {
+  name: "魔法の杖", kind: "weapon", magicStaff: true,
+  damage: 24, range: 330, durability: 90, maxDurability: 90,
+  weight: 2, slots: 2,
+  spells: [{ id: "fire" }],
+  construction: [
+    { kind: "behavior", id: "homing" },
+    { kind: "spell", id: "fire" },
+  ],
+};
+const stashBefore = save.stash.length;
+magic.openStaffEditor(raidStaff, { source: "loot" });
+click({ "[data-staff-remove]": { dataset: { staffRemove: "0" } } });
+check("unequip in raid returns the part to the bag immediately",
+  game.player.loot.some(
+    i => i.kind === "behaviorPart" && i.behaviorId === "homing") &&
+  save.stash.length === stashBefore &&
+  registry.get("efrStaffEditorStatus").textContent
+    .includes("バッグに戻しました"),
+  JSON.stringify({ loot: game.player.loot, logs }));
+sandbox.window.EFRGrid = {
+  canFit: () => false,
+  carryShape: { count: 1, cols: 1 },
+  flash() {},
+};
+logs.length = 0;
+click({ "[data-staff-remove]": { dataset: { staffRemove: "0" } } });
+check("unequip is refused when the bag has no room (nothing moves)",
+  JSON.stringify(raidStaff.construction) ===
+    JSON.stringify([{ kind: "spell", id: "fire" }]) &&
+  game.player.loot.length === 1 &&
+  logs.some(m => m.includes("バッグにパーツを戻す空きがありません")),
+  JSON.stringify({ c: raidStaff.construction, loot: game.player.loot, logs }));
+delete sandbox.window.EFRGrid;
+magic.closeStaffEditor();
+save.raidActive = false;
+
+// 9) 拠点で倉庫に空きが無ければ、全解除も一部だけ進まず
+//    全部行われない。
+sandbox.window.EFRGrid = { canFit: () => false, flash() {} };
+sandbox.window.EFRHub = { storageCapacity: () => 1 };
+const fullStaff = {
+  name: "魔法の杖", kind: "weapon", magicStaff: true,
+  damage: 24, range: 330, durability: 90, maxDurability: 90,
+  weight: 2, slots: 2,
+  spells: [{ id: "fire" }],
+  construction: [
+    { kind: "behavior", id: "homing" },
+    { kind: "spell", id: "fire" },
+  ],
+};
+const stashBeforeFull = save.stash.length;
+magic.openStaffEditor(fullStaff, { source: "stash" });
+logs.length = 0;
+click({ "[data-staff-editor-clear]": { dataset: {} } });
+check("全解除 is all-or-nothing when the stash has no room",
+  fullStaff.construction.length === 2 &&
+  save.stash.length === stashBeforeFull &&
+  logs.some(m => m.includes("倉庫にパーツを戻す空きがありません")),
+  JSON.stringify({ c: fullStaff.construction, logs }));
+delete sandbox.window.EFRGrid;
+delete sandbox.window.EFRHub;
+magic.closeStaffEditor();
 
 /* ---- 入手経路の配線（魔法パーツと同型） ---- */
 const base = read("efr_base_integration.js");
@@ -261,7 +363,7 @@ const atLeast = (file, date, n) => {
   return Boolean(v) && (v[0] > date || (v[0] === date && v[1] >= n));
 };
 check("cache versions bumped for touched files",
-  atLeast("efr_magic.js", "20261213", 1) &&
+  atLeast("efr_magic.js", "20261213", 4) &&
   atLeast("efr_base_integration.js", "20261213", 1) &&
   atLeast("efr_market.js", "20261213", 1) &&
   atLeast("game.js", "20261213", 1) &&

@@ -1449,7 +1449,7 @@
     weaponDetailSource=null;
     weaponDetailPartIndex=null;
     weaponDetailStaffTab="detail";
-    // 編集タブの未保存分は閉じたら破棄（キャンセルと同じ）。
+    // 杖編集は即時反映なので、閉じても破棄される分はない。
     window.EFRMagic?.closeStaffEditor?.();
 
     const modal=
@@ -1787,9 +1787,6 @@
         : `
           <div class="hubInfoCard efrStaffDetailCard">
             ${window.EFRMagic?.staffDetailHtml?.(weapon)||""}
-            ${window.EFRMagic?.staffEditorDirty?.(weapon)
-              ? '<p class="efrStaffDirtyNote">未保存の編集あり（編集タブ）</p>'
-              : ""}
           </div>
         `;
     }else{
@@ -1981,13 +1978,10 @@
 
     if(staff&&weaponDetailStaffTab==="edit"){
       const mount=modal.querySelector("#efrStaffEditorMount");
-      const backToDetail=()=>{
-        weaponDetailStaffTab="detail";
-        renderWeaponDetail();
-      };
+      // 編集は即時反映。解除したパーツの戻し先を杖の置き場所に
+      // 合わせるため、詳細を開いた時の出所を渡す。
       window.EFRMagic?.mountStaffEditor?.(mount,weapon,{
-        onSave:backToDetail,
-        onCancel:backToDetail
+        source:weaponDetailSource?.type||null
       });
     }
   }

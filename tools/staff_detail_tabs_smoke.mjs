@@ -4,7 +4,9 @@
 //  あと詳細の画面でも何がセットされてるか分かりやすくして、
 //  ノイタみたいにね」「ノイタのUIを参考にして」
 // 詳細タブは Noita 式（杖ステータス一覧＋魔法スロット横並び）、
-// 編集タブは既存エディタを埋め込む。実コード（efr_magic.js）を
+// 編集タブは既存エディタを埋め込む。装備・解除・並び替えは
+// 保存ボタンなしでその場で反映され、詳細タブにもすぐ出る
+// （2026-12-13 きりあ）。実コード（efr_magic.js）を
 // DOM スタブ上で実行し、タブ配線は efr_hub.js / style.css で見る。
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -75,7 +77,7 @@ class FakeEl {
 for (const id of [
   "efrStaffEditorNodes", "efrStaffEditorMeta",
   "efrStaffEditorInsertIndex", "efrStaffEditorSpells",
-  "efrStaffEditorBehaviors",
+  "efrStaffEditorBehaviors", "efrStaffEditorStatus",
 ]) {
   const el = new FakeEl();
   el.id = id;
@@ -127,10 +129,11 @@ sandbox.window.window = sandbox.window;
 vm.createContext(sandbox);
 vm.runInContext(read("efr_magic.js"), sandbox);
 const magic = sandbox.window.EFRMagic;
-check("efr_magic exposes staff detail / mount APIs",
+check("efr_magic exposes staff detail / mount APIs, no save API",
   typeof magic?.staffDetailHtml === "function" &&
   typeof magic?.mountStaffEditor === "function" &&
-  typeof magic?.staffEditorDirty === "function");
+  magic?.saveStaffEditor === undefined &&
+  magic?.staffEditorDirty === undefined);
 
 const staff = {
   name: "炎の杖", kind: "weapon", slotType: "weapon",
@@ -191,63 +194,77 @@ check("blank staff detail shows 魔法なし and zero capacity",
   blankDetail.includes("魔法なし") &&
   blankDetail.includes("0 / 上限なし"));
 
-/* ---- 編集タブ: 埋め込み・往復保持・保存/キャンセル ---- */
+/* ---- 編集タブ: 埋め込み・即時反映・詳細への即時反映 ---- */
 const mount = new FakeEl();
-let saved = 0, cancelled = 0;
-const callbacks = {
-  onSave: () => { saved++; },
-  onCancel: () => { cancelled++; },
-};
 check("mountStaffEditor embeds the editor window",
-  magic.mountStaffEditor(mount, staff, callbacks) === true &&
+  magic.mountStaffEditor(mount, staff, { source: "stash" }) === true &&
   mount.children.length === 1 &&
   mount.children[0].className === "efrStaffEditorWindow");
 const editorWindow = mount.children[0];
 const panel = registry.get("efrStaffEditor");
 check("standalone overlay stays hidden while embedded",
   panel.classList.contains("hidden"));
-check("editor guide keeps only the result rule",
+check("editor guide keeps only the result rule, no save/cancel",
   editorWindow.innerHTML.includes("挙動は次の魔法に適用") &&
-  editorWindow.innerHTML.includes("解除でパーツは手元に戻る") &&
-  !editorWindow.innerHTML.includes("装備できるのは"));
+  editorWindow.innerHTML.includes("その場で反映") &&
+  !editorWindow.innerHTML.includes("装備できるのは") &&
+  !editorWindow.innerHTML.includes("data-staff-editor-save") &&
+  !editorWindow.innerHTML.includes("data-staff-editor-cancel") &&
+  !editorWindow.innerHTML.includes(">保存</button>"));
 
 const click = closestMap => {
   const target = { id: "", closest: sel => closestMap[sel] || null };
   for (const fn of editorWindow.listeners.click || []) fn({ target });
 };
-check("not dirty right after mount", magic.staffEditorDirty(staff) === false);
+// 解除はその場で杖と倉庫に反映され、詳細表示にもすぐ出る。
 click({ "[data-staff-remove]": { dataset: { staffRemove: "2" } } });
-check("dirty after removing a node in the edit tab",
-  magic.staffEditorDirty(staff) === true);
-// タブ往復相当: 詳細表示を挟んで再マウントしても編集が残る。
-magic.staffDetailHtml(staff);
-const mount2 = new FakeEl();
-magic.mountStaffEditor(mount2, staff, callbacks);
-check("remounting the same staff keeps unsaved edits",
-  mount2.children[0] === editorWindow &&
-  magic.staffEditorDirty(staff) === true &&
-  !registry.get("efrStaffEditorNodes").innerHTML.includes("ウィンド"));
-click({ "[data-staff-editor-cancel]": { dataset: {} } });
-check("cancel returns via onCancel and discards edits",
-  cancelled === 1 &&
-  magic.staffEditorDirty(staff) === false &&
-  editorWindow.parentElement === panel &&
-  staff.construction.length === 3);
-
-const mount3 = new FakeEl();
-magic.mountStaffEditor(mount3, staff, callbacks);
-click({ "[data-staff-remove]": { dataset: { staffRemove: "2" } } });
-click({ "[data-staff-editor-save]": { dataset: {} } });
-check("save in edit tab persists and returns via onSave",
-  saved === 1 &&
+check("unequip in edit tab applies immediately to staff and stash",
   staff.construction.length === 2 &&
   save.stash.some(i => i.kind === "spellPart" && i.spellId === "wind") &&
-  editorWindow.parentElement === panel,
+  registry.get("efrStaffEditorStatus").textContent
+    .includes("倉庫に戻しました"),
   JSON.stringify({ c: staff.construction, stash: save.stash }));
-const afterSave = magic.staffDetailHtml(staff);
-check("detail after save shows the new set",
-  !afterSave.includes("ウィンド") &&
-  afterSave.includes("2 / 上限なし"));
+const afterRemove = magic.staffDetailHtml(staff);
+check("detail tab shows the new set immediately, without saving",
+  !afterRemove.includes("ウィンド") &&
+  afterRemove.includes("2 / 上限なし"));
+// タブ往復相当: 再マウントしても反映済みの構成のまま。
+const mount2 = new FakeEl();
+magic.mountStaffEditor(mount2, staff, { source: "stash" });
+check("remounting the same staff keeps the applied construction",
+  mount2.children[0] === editorWindow &&
+  staff.construction.length === 2 &&
+  !registry.get("efrStaffEditorNodes").innerHTML.includes("ウィンド"));
+// 装備もその場で消費・反映される。
+registry.get("efrStaffEditorInsertIndex").value = "2";
+click({ "[data-staff-add-spell]": { dataset: { staffAddSpell: "wind" } } });
+check("equip in edit tab consumes the part and applies immediately",
+  staff.construction.length === 3 &&
+  staff.construction[2]?.id === "wind" &&
+  !save.stash.some(i => i.kind === "spellPart" && i.spellId === "wind") &&
+  magic.staffDetailHtml(staff).includes("ウィンド"),
+  JSON.stringify({ c: staff.construction, stash: save.stash }));
+// 並び替えもその場で反映される。
+click({ "[data-staff-move]": { dataset: { staffMove: "-1", staffIndex: "2" } } });
+check("reorder applies immediately and detail order follows",
+  staff.construction.map(n => n.id).join(",") === "homing,wind,fire" &&
+  slotAt.call(null, "ウィンド") >= 0 &&
+  magic.staffDetailHtml(staff).indexOf("ウィンド") <
+    magic.staffDetailHtml(staff).indexOf("ファイア"),
+  JSON.stringify(staff.construction));
+// 固定スペルは解除できない。
+click({ "[data-staff-remove]": { dataset: { staffRemove: "2" } } });
+check("locked spell cannot be unequipped",
+  staff.construction.length === 3 &&
+  staff.construction.some(n => n.id === "fire") &&
+  registry.get("efrStaffEditorStatus").textContent
+    .includes("固定スペルは解除できません"),
+  JSON.stringify(staff.construction));
+// 閉じても反映済みの構成はそのまま（破棄される分はない）。
+magic.closeStaffEditor();
+check("closing the editor keeps the applied construction",
+  staff.construction.length === 3 &&
+  editorWindow.parentElement === panel);
 
 /* ---- タブ配線（hub）と見た目（css） ---- */
 const hub = read("efr_hub.js");
@@ -256,15 +273,17 @@ check("staff detail has 詳細/編集 tabs",
   hub.includes('data-action="weaponStaffTab" data-tab="edit"') &&
   hub.includes("efrStaffDetailTabs") &&
   hub.includes("aria-selected"));
-check("detail tab renders slots, edit tab mounts the editor",
+check("detail tab renders slots, edit tab mounts the editor with source",
   hub.includes("staffDetailHtml") &&
   hub.includes("mountStaffEditor") &&
   hub.includes("efrStaffEditorMount") &&
-  hub.includes("未保存の編集あり"));
+  hub.includes("source:weaponDetailSource?.type") &&
+  !hub.includes("未保存の編集あり") &&
+  !hub.includes("onSave"));
 check("old separate editor transition is gone",
   !hub.includes("weaponStaffEdit") &&
   !hub.includes("魔法を編集"));
-check("opening detail starts on 詳細, closing discards edits",
+check("opening detail starts on 詳細, closing keeps applied edits",
   (hub.match(/weaponDetailStaffTab="detail"/g) || []).length >= 3 &&
   hub.includes("closeStaffEditor"));
 check("staff detail does not show the unused 射撃間隔",
@@ -307,9 +326,9 @@ const atLeast = (file, date, n) => {
   return Boolean(v) && (v[0] > date || (v[0] === date && v[1] >= n));
 };
 check("cache versions bumped for touched files",
-  atLeast("style.css", "20261213", 2) &&
-  atLeast("efr_hub.js", "20261213", 2) &&
-  atLeast("efr_magic.js", "20261213", 3) &&
+  atLeast("style.css", "20261213", 3) &&
+  atLeast("efr_hub.js", "20261213", 3) &&
+  atLeast("efr_magic.js", "20261213", 4) &&
   atLeast("game.js", "20261213", 2),
   ["style.css", "efr_hub.js", "efr_magic.js", "game.js"]
     .map(f => f + "=" + JSON.stringify(versionOf(f))).join(" "));
