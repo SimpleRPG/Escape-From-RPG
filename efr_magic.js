@@ -49,7 +49,12 @@
     bounce:{id:"bounce",name:"跳弾",mp:7,time:.03},
     pierce:{id:"pierce",name:"貫通",mp:8,time:.03},
     trigger:{id:"trigger",name:"トリガー",mp:10,time:.04},
-    timer:{id:"timer",name:"タイマー",mp:10,time:.04}
+    timer:{id:"timer",name:"タイマー",mp:10,time:.04},
+    delay:{id:"delay",name:"遅延",mp:4,time:.02},
+    spread:{id:"spread",name:"拡散",mp:5,time:.02},
+    enlarge:{id:"enlarge",name:"拡大",mp:7,time:.03},
+    heavy:{id:"heavy",name:"重化",mp:8,time:.05},
+    light:{id:"light",name:"軽量化",mp:3,time:.01}
   });
 
   const EXTRA_SPELLS=[
@@ -57,10 +62,10 @@
     {id:"speedUp",name:"スピードアップ",cost:15,cast:.8,power:0,kind:"support",effect:"speedUp"},
     {id:"defenseUp",name:"ディフェンスアップ",cost:16,cast:.85,power:0,kind:"support",effect:"defenseUp"},
     {id:"slow",name:"スロー",cost:15,cast:.8,power:0,kind:"debuff",effect:"slow"},
-    {id:"burn",name:"バーン",cost:18,cast:.9,power:10,kind:"debuff",effect:"burn"},
+    {id:"burn",name:"バーン",cost:18,cast:.9,power:45,kind:"debuff",effect:"burn"},
     {id:"freeze",name:"フリーズ",cost:22,cast:1.0,power:0,kind:"debuff",effect:"freeze"},
     {id:"defenseDown",name:"ディフェンスダウン",cost:16,cast:.85,power:0,kind:"debuff",effect:"defenseDown"},
-    {id:"poison",name:"ポイズン",cost:20,cast:1.0,power:6,kind:"debuff",effect:"poison"},
+    {id:"poison",name:"ポイズン",cost:20,cast:1.0,power:35,kind:"debuff",effect:"poison"},
     {id:"attackDown",name:"アタックダウン",cost:16,cast:.85,power:0,kind:"debuff",effect:"attackDown"},
     {id:"blind",name:"ブラインド",cost:18,cast:.9,power:0,kind:"debuff",effect:"blind"},
     {id:"regen",name:"リジェネ",cost:22,cast:1.0,power:40,kind:"support",effect:"regen"},
@@ -81,7 +86,7 @@
     {id:"quickness",name:"クイックネス",cost:20,cast:.9,power:0,kind:"support",effect:"speedUp"},
     {id:"enchant",name:"エンチャント",cost:22,cast:1.0,power:0,kind:"support",effect:"attackUp"},
     {id:"safetyBarrier",name:"セーフティバリア",cost:18,cast:.9,power:0,kind:"support",effect:"defenseUp"},
-    {id:"venom",name:"ヴェノム",cost:26,cast:1.1,power:9,kind:"debuff",effect:"poison"},
+    {id:"venom",name:"ヴェノム",cost:26,cast:1.1,power:50,kind:"debuff",effect:"poison"},
     {id:"weakness",name:"ウィークネス",cost:22,cast:1.0,power:0,kind:"debuff",effect:"attackDown"},
     {id:"armorBreak",name:"アーマーブレイク",cost:24,cast:1.1,power:0,kind:"debuff",effect:"defenseDown"},
     {id:"frostBind",name:"フロストバインド",cost:28,cast:1.3,power:0,kind:"debuff",effect:"freeze"},
@@ -118,10 +123,10 @@
     {id:"battleCry",name:"バトルクライ",cost:10,cast:.5,power:0,kind:"support",effect:"attackUp"},
     {id:"swiftStep",name:"スウィフトステップ",cost:12,cast:.6,power:0,kind:"support",effect:"speedUp"},
     {id:"ironSkin",name:"アイアンスキン",cost:24,cast:1.1,power:0,kind:"support",effect:"defenseUp"},
-    {id:"ignite",name:"イグナイト",cost:24,cast:1.0,power:16,kind:"debuff",effect:"burn"},
-    {id:"wildfire",name:"ワイルドファイア",cost:34,cast:1.5,power:24,kind:"debuff",effect:"burn"},
-    {id:"toxin",name:"トキシン",cost:30,cast:1.3,power:12,kind:"debuff",effect:"poison"},
-    {id:"miasma",name:"ミアズマ",cost:38,cast:1.6,power:15,kind:"debuff",effect:"poison"},
+    {id:"ignite",name:"イグナイト",cost:24,cast:1.0,power:70,kind:"debuff",effect:"burn"},
+    {id:"wildfire",name:"ワイルドファイア",cost:34,cast:1.5,power:110,kind:"debuff",effect:"burn"},
+    {id:"toxin",name:"トキシン",cost:30,cast:1.3,power:70,kind:"debuff",effect:"poison"},
+    {id:"miasma",name:"ミアズマ",cost:38,cast:1.6,power:90,kind:"debuff",effect:"poison"},
     {id:"frostbite",name:"フロストバイト",cost:16,cast:.8,power:0,kind:"debuff",effect:"freeze"},
     {id:"deepFreeze",name:"ディープフリーズ",cost:34,cast:1.5,power:0,kind:"debuff",effect:"freeze"},
     {id:"heavySlow",name:"ヘビースロー",cost:22,cast:1.0,power:0,kind:"debuff",effect:"slow"},
@@ -146,7 +151,12 @@
     "sine",
     "reverse",
     "bounce",
-    "pierce"
+    "pierce",
+    "delay",
+    "spread",
+    "enlarge",
+    "heavy",
+    "light"
   ];
 
   function behaviorDefinition(id){
@@ -220,28 +230,33 @@
     return nodes;
   }
 
-  function constructionCost(construction){
-    const nodes=normalizeConstruction(construction);
-
-    return nodes.reduce((total,node)=>{
-      if(node.kind==="spell"){
-        return total+(spellDefinition(node.id)?.cost||0);
+  // コスト・詠唱時間はコンパイル後の射撃から数える
+  // （重化/軽量化の倍率を反映するため）。payload も再帰で含める。
+  function compiledTotals(construction){
+    let cost=0,cast=0;
+    const walk=shot=>{
+      if(!shot)return;
+      cost+=Number(shot.spell?.cost)||0;
+      cast+=Number(shot.spell?.cast)||0;
+      for(const id of shot.behaviors||[]){
+        const def=behaviorDefinition(id);
+        cost+=Math.round((def?.mp||0)*
+          (G()?.jobWheelEffects?.()?.behaviorMpMultiplier||1));
+        cast+=def?.time||0;
       }
+      walk(shot.payload);
+    };
+    for(const shot of compileConstruction(construction))walk(shot);
+    return {cost,cast};
+  }
 
-      return total+Math.round((behaviorDefinition(node.id)?.mp||0)*(G()?.jobWheelEffects?.()?.behaviorMpMultiplier||1));
-    },0);
+  function constructionCost(construction){
+    return compiledTotals(construction).cost;
   }
 
   function constructionCastTime(construction){
-    const nodes=normalizeConstruction(construction);
-
-    return nodes.reduce((total,node)=>{
-      if(node.kind==="spell"){
-        return total+(spellDefinition(node.id)?.cast||0);
-      }
-
-      return total+(behaviorDefinition(node.id)?.time||0);
-    },0)*(G()?.jobWheelEffects?.()?.castTimeMultiplier||1);
+    return compiledTotals(construction).cast*
+      (G()?.jobWheelEffects?.()?.castTimeMultiplier||1);
   }
 
   function constructionLabel(construction){
@@ -271,8 +286,28 @@
       const shot={
         spell:clone(spellDefinition(node.id)),
         behaviors:pending.slice(),
-        payload:null
+        payload:null,
+        delay:0,
+        spreadAngle:0,
+        radiusBonus:0
       };
+      // トレードオフ系・形状系ノードの適用（重ね掛け可能）。
+      for(const id of shot.behaviors){
+        if(id==="heavy"){
+          shot.spell.power=Math.round(shot.spell.power*1.5);
+          shot.spell.cast=shot.spell.cast*1.4;
+        }else if(id==="light"){
+          shot.spell.power=Math.round(shot.spell.power*.7);
+          shot.spell.cast=shot.spell.cast*.6;
+          shot.spell.cost=Math.round(shot.spell.cost*.7);
+        }else if(id==="delay"){
+          shot.delay+=.35;
+        }else if(id==="spread"){
+          shot.spreadAngle+=.18;
+        }else if(id==="enlarge"){
+          shot.radiusBonus+=6;
+        }
+      }
 
       pending=[];
 
@@ -667,8 +702,10 @@
       // 燃焼強化オプション: 時間+1秒・継続ダメージ+50%。
       const mods=weaponMods();
       target.burnTimer=5+(mods?.burnDurationAdd||0);
-      target.burnDamage=Math.round(
-        Number(spell.power||10)*(mods?.burnPowerMult ?? 1));
+      // power は総量。0.5秒×10tick で割って1tick分にする
+      // （旧仕様は power×10 が総量になり突出していた）。
+      target.burnDamage=Math.max(1,Math.round(
+        Number(spell.power||45)/10*(mods?.burnPowerMult ?? 1)));
       target.burnTick=.5;
       target.burnSource="spell";
       return;
@@ -688,7 +725,9 @@
 
     if(effect==="poison"){
       target.poisonTimer=12;
-      target.poisonDamage=Number(spell.power||6);
+      // power は総量。1秒×12tick で割る。
+      target.poisonDamage=Math.max(1,Math.round(
+        Number(spell.power||35)/12));
       target.poisonTick=1;
     }
 
@@ -812,6 +851,26 @@
 
     if(spell.id==="lightning"){
       chainLightning(target,damage);
+      return;
+    }
+
+    // 属性ライダーの一般化: 同属性の攻撃スペル全般に弱い追加効果。
+    const element=window.EFRWeaponClass?.spellElement?.(spell.id);
+    if(element==="fire"&&!(Number(target.burnTimer||0)>0)){
+      const mods=weaponMods();
+      target.burnTimer=2+(mods?.burnDurationAdd||0);
+      target.burnDamage=Math.round(3*(mods?.burnPowerMult ?? 1));
+      target.burnTick=.5;
+      target.burnSource="weak";
+    }else if(element==="ice"&&!(Number(target.slowTimer||0)>0)){
+      target.slowTimer=1.5*frostMultiplier();
+      target.slowMultiplier=.75;
+    }else if(element==="lightning"){
+      chainLightning(target,Math.round(damage*.5));
+    }else if(element==="poison"&&!(Number(target.poisonTimer||0)>0)){
+      target.poisonTimer=6;
+      target.poisonDamage=2;
+      target.poisonTick=1;
     }
   }
 
@@ -865,6 +924,19 @@
     const g=G();
     if(!g)return;
     const delta=Math.max(0,Number(dt)||0);
+
+    // 遅延ノードの予約射撃。
+    for(let i=pendingShots.length-1;i>=0;i--){
+      const pending=pendingShots[i];
+      pending.timer-=delta;
+      if(pending.timer<=0){
+        pendingShots.splice(i,1);
+        spawnShot(
+          pending.shot,pending.x,pending.y,pending.angle,
+          pending.preventCasterSpawnHit
+        );
+      }
+    }
 
     // 装備オプション（集中）: プレイヤーの静止時間を追跡する
     const pl=g.player;
@@ -1001,6 +1073,9 @@
       hitTargets:new Set(),
       payloadReleased:false,
       payloadTimer:behaviors.includes("timer")?.8:null,
+      radiusBonus:shot.radiusBonus||0,
+      bouncesLeft:behaviors.filter(id=>id==="bounce").length,
+      pierceLeft:behaviors.filter(id=>id==="pierce").length,
       launchClearance:Math.max(0,Number(launchClearance)||0),
       casterClearancePassed:Number(launchClearance)<=0
     };
@@ -1008,16 +1083,29 @@
     projectiles.push(projectile);
   }
 
+  const pendingShots=[];
 function spawnShot(shot,x,y,angle,preventCasterSpawnHit=false){
+    if(shot.delay>0){
+      const delayed={...shot,delay:0};
+      pendingShots.push({
+        shot:delayed,x,y,angle,
+        timer:shot.delay,preventCasterSpawnHit
+      });
+      return;
+    }
     const splitCount=
       shot.behaviors.filter(id=>id==="split").length;
-    const split=1+Math.min(3,splitCount);
+    const split=1+Math.min(7,splitCount);
+    const fanHalf=Math.min(.6,.16+.07*(split-1));
 
     for(let i=0;i<split;i++){
       const offset=
-        split===1
+        (split===1
           ? 0
-          : -.16+.32*(i/(split-1));
+          : -fanHalf+2*fanHalf*(i/(split-1)))
+        +(shot.spreadAngle
+          ? (Math.random()*2-1)*shot.spreadAngle
+          : 0);
 
       spawnProjectile(
         shot,
@@ -1067,7 +1155,12 @@ function spawnShot(shot,x,y,angle,preventCasterSpawnHit=false){
 
     if(projectile.payload)releasePayload(projectile);
 
-    return !projectile.behaviors.includes("pierce");
+    // 貫通は個数分だけ敵を通り抜ける。
+    if(projectile.pierceLeft>0){
+      projectile.pierceLeft--;
+      return false;
+    }
+    return true;
   }
 
   function updateProjectiles(dt){
@@ -1156,7 +1249,8 @@ function spawnShot(shot,x,y,angle,preventCasterSpawnHit=false){
       const nextY=p.y+p.vy*step;
 
       if(g.blocked?.({x:nextX,y:nextY,r:5,cover:true})){
-        if(p.behaviors.includes("bounce")){
+        if(p.bouncesLeft>0){
+          p.bouncesLeft--;
           p.angle+=Math.PI;
           p.vx=Math.cos(p.angle);
           p.vy=Math.sin(p.angle);
@@ -1191,7 +1285,7 @@ function spawnShot(shot,x,y,angle,preventCasterSpawnHit=false){
         const targetRadius=(Number(target.r)||(
           target===g.player ? 10 :
           (g.enemies||[]).includes(target) ? 12 : 11
-        ))+7;
+        ))+7+(p.radiusBonus||0);
         const distance=Math.hypot(target.x-p.x,target.y-p.y);
 
         if(distance<=targetRadius && hitProjectileTarget(p,target)){
@@ -1474,7 +1568,7 @@ function clearProjectiles(){
           }
         }
 
-        const freeAllowance=Math.max(0,3-lockedIds.length);
+        const freeAllowance=Math.max(0,6-lockedIds.length);
         let freeSeen=0;
         nodes=nodes.filter(node=>{
           if(node.kind!=="spell")return true;

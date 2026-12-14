@@ -2348,9 +2348,8 @@ function itemPower(item){
         // DoT は1tickではなく総量で数える。ただし全量が実るまで
         // 時間がかかる分を持続時間で割り引く（燃焼: 0.5秒×10tick=5秒、
         // 毒: 1秒×12tick=12秒。efr_magic の付与仕様と一致）。
-        const ticks=def.effect==="burn"?10:12;
         const duration=def.effect==="burn"?5:12;
-        power+=p*ticks*(c/(c+duration));
+        power+=p*(c/(c+duration));
       }else if(p>0){
         power+=p;
       }else{
@@ -6149,7 +6148,7 @@ function blocked(c){
 }
 
 function movePlayer(dx,dy,dt){
-  if(player.casting)return;
+  // 詠唱中も低速移動できる（速度側で0.35倍。完全停止は廃止）。
   let nx=player.x+dx*dt;
   let ny=player.y+dy*dt;
 
@@ -16891,7 +16890,7 @@ function update(dt){
     movePlayer(
       dx/Math.max(1,length)*scale,
       dy/Math.max(1,length)*scale,
-      player.speed*(Number(player.meleeSlowTimer||0)>0?(player.meleeSlowMult||1):1)*(window.EFRCombat?.chargeMoveMult?.()??1)*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*terrainSlowMultiplierAt(player.x,player.y)*dt
+      player.speed*(player.casting?.35:1)*(Number(player.meleeSlowTimer||0)>0?(player.meleeSlowMult||1):1)*(window.EFRCombat?.chargeMoveMult?.()??1)*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*terrainSlowMultiplierAt(player.x,player.y)*dt
     );
 
     noiseStepTimer-=dt;

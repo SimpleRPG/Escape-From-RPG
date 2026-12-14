@@ -1575,7 +1575,7 @@
     const catalog=window.EFRMagic?.behaviorCatalog?.()||[];
     const rest=catalog.slice();
     const picks=[];
-    for(let i=0;i<3&&rest.length;i++){
+    for(let i=0;i<6&&rest.length;i++){
       const idx=shopHash("behaviorparts:"+period+":"+i)%rest.length;
       picks.push(rest[idx].id);
       rest.splice(idx,1);
@@ -1587,7 +1587,7 @@
     const catalog=window.EFRMagic?.spellCatalog?.()||[];
     const rest=catalog.slice();
     const picks=[];
-    for(let i=0;i<3&&rest.length;i++){
+    for(let i=0;i<6&&rest.length;i++){
       const total=rest.reduce((sum,def)=>sum+spellWeight(def),0);
       let r=shopHash("spellparts:"+period+":"+i)%total;
       let idx=0;
@@ -1615,7 +1615,7 @@
         changed=true;
       }
     }
-    const spellPeriod=Math.floor(today/2);
+    const spellPeriod=today;
     if(state.spellOffer.period!==spellPeriod){
       state.spellOffer.period=spellPeriod;
       state.spellOffer.ids=pickSpellOffer(spellPeriod);
@@ -2004,7 +2004,7 @@
           item:{name:def.name,kind:"spellPart",spellId,slots:1,weight:.1,gridW:1,gridH:1},
           price:spellPrice(def),
           store:"魔法店",
-          stock:state.spellOffer.sold.includes(spellId)?0:1
+          stock:Math.max(0,2-state.spellOffer.sold.filter(id=>id===spellId).length)
         });
       }
       const behaviorCatalog=window.EFRMagic?.behaviorCatalog?.()||[];
@@ -2019,7 +2019,7 @@
           item:{name:def.name,kind:"behaviorPart",behaviorId,slots:1,weight:.1,gridW:1,gridH:1},
           price:behaviorPrice(def),
           store:"魔法店",
-          stock:state.behaviorOffer.sold.includes(behaviorId)?0:1
+          stock:Math.max(0,2-state.behaviorOffer.sold.filter(id=>id===behaviorId).length)
         });
       }
       for(const slotKey of ["armory","magic","staff"]){
@@ -2137,13 +2137,9 @@
           slot.restockDay=shopToday()+SHOP_RESTOCK_DAYS;
         }
       }else if(product.spellPartId){
-        if(!state.spellOffer.sold.includes(product.spellPartId)){
-          state.spellOffer.sold.push(product.spellPartId);
-        }
+        state.spellOffer.sold.push(product.spellPartId);
       }else if(product.behaviorPartId){
-        if(!state.behaviorOffer.sold.includes(product.behaviorPartId)){
-          state.behaviorOffer.sold.push(product.behaviorPartId);
-        }
+        state.behaviorOffer.sold.push(product.behaviorPartId);
       }else if(product.stock!==null&&product.stock!==undefined){
         const current=state.rotationStock[product.id];
         const units=product.stockBatch
