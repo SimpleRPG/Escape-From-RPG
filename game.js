@@ -16003,6 +16003,85 @@ function updateEnemySwing(enemy,dt,spottedPlayer,distanceToPlayer){
   return false;
 }
 
+// 近接突進: 略奪者・偵察兵だけが持つ、予告付きの距離詰め。
+// 90〜150px で構え（0.35秒・停止）、260px/s で0.35秒突進して
+// 通常の予告振りへ移行する。予告中は重い一撃（25以上・鈍器・
+// 爆発）で中断できる（resolveEnemyDamage 側）。戻り値 true の
+// 間は通常移動を止める。
+function updateEnemyLunge(enemy,dt,spottedPlayer,distanceToPlayer){
+  enemy.lungeCooldown=Math.max(0,(Number(enemy.lungeCooldown)||0)-dt);
+  if(enemy.boss)return false;
+  if(enemy.key!=="melee"&&enemy.key!=="scout")return false;
+  const profile=enemy.weaponProfile;
+  if(profile&&profile.category!=="melee")return false;
+
+  if(enemy.lungeState==="telegraph"){
+    enemy.facingX=Math.cos(enemy.lungeAngle);
+    enemy.facingY=Math.sin(enemy.lungeAngle);
+    enemy.lungeTimer=Math.max(0,(Number(enemy.lungeTimer)||0)-dt);
+    if(enemy.lungeTimer<=0){
+      enemy.lungeState="lunge";
+      enemy.lungeTimer=.35;
+      // 突進方向は発動時点でプレイヤー位置へ固定する
+      // （横へ避ければ当たらない）。
+      enemy.lungeAngle=Math.atan2(
+        player.y-enemy.y,player.x-enemy.x);
+      enemy.facingX=Math.cos(enemy.lungeAngle);
+      enemy.facingY=Math.sin(enemy.lungeAngle);
+    }
+    return true;
+  }
+
+  if(enemy.lungeState==="lunge"){
+    enemy.lungeTimer=Math.max(0,(Number(enemy.lungeTimer)||0)-dt);
+    const step=260*dt;
+    const nx=enemy.x+Math.cos(enemy.lungeAngle)*step;
+    const ny=enemy.y+Math.sin(enemy.lungeAngle)*step;
+    if(!blocked({x:nx,y:ny,r:enemy.r})){
+      enemy.x=nx;enemy.y=ny;
+    }else if(!blocked({x:nx,y:enemy.y,r:enemy.r})){
+      enemy.x=nx;
+    }else if(!blocked({x:enemy.x,y:ny,r:enemy.r})){
+      enemy.y=ny;
+    }else{
+      enemy.lungeTimer=0;
+    }
+    if(enemy.lungeTimer<=0){
+      enemy.lungeState=null;
+      enemy.lungeCooldown=2.5;
+    }
+    return true;
+  }
+
+  if(
+    spottedPlayer&&
+    enemy.lungeCooldown<=0&&
+    !enemy.swingState&&
+    distanceToPlayer>=90&&
+    distanceToPlayer<=150&&
+    hasLineOfSight(enemy,player)
+  ){
+    enemy.lungeState="telegraph";
+    enemy.lungeTimer=.35;
+    enemy.lungeAngle=Math.atan2(player.y-enemy.y,player.x-enemy.x);
+    enemy.facingX=Math.cos(enemy.lungeAngle);
+    enemy.facingY=Math.sin(enemy.lungeAngle);
+    spawnMeleeFx({
+      kind:"arc",
+      x:enemy.x,
+      y:enemy.y,
+      angle:enemy.lungeAngle,
+      range:70,
+      spread:.35,
+      color:"#ff8a5c",
+      t:0,
+      ttl:.35
+    });
+    return true;
+  }
+  return false;
+}
+
 // 遠距離の横移動: 射撃直後（strafePending）と、プレイヤーが近づきすぎた
 // ときに、プレイヤーに対して横方向へ短く位置を変える。照準中は動かない
 // （予告扇の固定を崩さない）。戻り値 true の間は通常の接近/後退を止める。
@@ -16983,6 +17062,9 @@ function update(dt){
 
     // 近接の予告振り（予告〜硬直の間は移動しない）。
     const swingBusy=updateEnemySwing(enemy,dt,spottedPlayer,d);
+    // 近接突進（略奪者・偵察兵）。振り中は開始しない。
+    const lungeBusy=!swingBusy&&
+      updateEnemyLunge(enemy,dt,spottedPlayer,d);
 
     if(spottedPlayer){
       enemy.alerted=true;
@@ -17013,8 +17095,8 @@ function update(dt){
       enemy.facingX=dx/d;
       enemy.facingY=dy/d;
 
-      if(swingBusy){
-        // 振りの予告・硬直中はその場に止まる（方向も固定）。
+      if(swingBusy||lungeBusy){
+        // 振り・突進の予告〜硬直中は通常移動を止める（方向も固定）。
       }else if(
         enemy.boss &&
         enemy.bossKind!=="brute" &&
@@ -17092,7 +17174,7 @@ function update(dt){
 
       if(
         !(enemy.boss&&enemy.bossState==="charging") &&
-        !swingBusy
+        !swingBusy&&!lungeBusy
       ){
         enemy.facingX=dx/d;
         enemy.facingY=dy/d;
@@ -17115,7 +17197,7 @@ function update(dt){
         clearBossShotTelegraph(enemy);
       }
 
-      if(!swingBusy){
+      if(!swingBusy&&!lungeBusy){
         const alertHandled=updateAlertedEnemy(
           enemy,
           dt,
