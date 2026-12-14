@@ -4827,9 +4827,26 @@ function generateRaid(resume){
       }
     }
 
-    const buildingEnemyCount=b.w>=260&&rng()<.45?2:1;
+    // 遭遇単位に山を作る: 大きい建物は小隊戦（2〜3体）、
+    // 小さい建物は1体のまま序盤の安全な漁りを残す。
+    const buildingEnemyCount=
+      b.w>=320 ? (rng()<.65?3:2) :
+      b.w>=220 ? (rng()<.55?2:1) :
+      1;
     for(let e=0;e<buildingEnemyCount;e++){
-      const spawnPoint=openPointInBuilding(b,rng);
+      let spawnPoint=openPointInBuilding(b,rng);
+      if(e>0){
+        // 同一点への重なりスポーンを避け、中心からずらして置く。
+        const angle=rng()*Math.PI*2;
+        const offset=44+e*18;
+        const jittered={
+          x:spawnPoint.x+Math.cos(angle)*offset,
+          y:spawnPoint.y+Math.sin(angle)*offset
+        };
+        if(!blocked({x:jittered.x,y:jittered.y,r:15})){
+          spawnPoint=jittered;
+        }
+      }
       enemies.push({
         x:spawnPoint.x,
         y:spawnPoint.y,
@@ -15282,6 +15299,17 @@ function receiveEnemyAlert(enemy,source,x,y,confidence,role){
   enemy.alertSource=source;
 }
 
+// 同じ建物の敵は全員が警戒に入る（小隊戦）。建物外への
+// 警戒共有は従来どおり半径内・最大2体。
+function alertBuildingMates(buildingId,source,x,y,confidence,role){
+  if(buildingId==null)return;
+  for(const enemy of enemies){
+    if(enemy.dead||enemy===source)continue;
+    if(enemy.buildingId!==buildingId)continue;
+    receiveEnemyAlert(enemy,source,x,y,confidence,role);
+  }
+}
+
 function shareEnemyAlert(source){
   if(
     source.lastSeenX===null ||
@@ -15290,10 +15318,19 @@ function shareEnemyAlert(source){
     return;
   }
 
+  alertBuildingMates(
+    source.buildingId,source,
+    source.lastSeenX,source.lastSeenY,.85,"investigate"
+  );
+
   const candidates=[];
 
   for(const enemy of enemies){
     if(enemy.dead || enemy===source)continue;
+    if(
+      source.buildingId!=null&&
+      enemy.buildingId===source.buildingId
+    )continue;
 
     const distance=Math.hypot(
       enemy.x-source.x,
@@ -15352,6 +15389,7 @@ function processNoiseEvents(){
   const events=noiseEvents.splice(0);
 
   for(const event of events){
+    const heardBuildings=new Set();
     for(const enemy of enemies){
       if(enemy.dead)continue;
 
@@ -15392,6 +15430,15 @@ function processNoiseEvents(){
         event.y,
         confidence,
         "sound:"+event.source
+      );
+      if(event.source==="gunshot"&&enemy.buildingId!=null){
+        heardBuildings.add(enemy.buildingId);
+      }
+    }
+    // 銃声を聞いた敵の建物の仲間は、半径外でも全員警戒に入る。
+    for(const buildingId of heardBuildings){
+      alertBuildingMates(
+        buildingId,null,event.x,event.y,.6,"sound:gunshot"
       );
     }
   }
