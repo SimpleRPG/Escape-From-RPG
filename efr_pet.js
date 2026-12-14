@@ -937,7 +937,6 @@
     const outgoingDamage=window.EFRMagic?.modifyOutgoingDamage?.(baseDamage,state) ?? baseDamage;
     const hpBeforeHit=Number(target.hp)||0;
     target.hp-=window.EFRMagic?.modifyIncomingDamage?.(target,outgoingDamage) ?? outgoingDamage;
-    if(target.hp<hpBeforeHit)g.noteOutgoingHit?.(target,false);
 
     target.efrPetMarked=true;
     target.efrPetMarkTimer=5;
@@ -947,7 +946,6 @@
 
     if(target.hp<=0){
       target.dead=true;
-      g.noteOutgoingHit?.(target,true);
 
       target.loot=[
         {
@@ -3456,7 +3454,6 @@
             const outgoingDamage=window.EFRMagic?.modifyOutgoingDamage?.(baseDamage,state) ?? baseDamage;
             const hpBeforeHit=Number(target.hp)||0;
             target.hp-=window.EFRMagic?.modifyIncomingDamage?.(target,outgoingDamage) ?? outgoingDamage;
-            if(target.hp<hpBeforeHit)g.noteOutgoingHit?.(target,false);
 
             target.efrPetMarked=true;
             target.efrPetMarkTimer=5;
@@ -3466,7 +3463,6 @@
 
             if(target.hp<=0){
               target.dead=true;
-              g.noteOutgoingHit?.(target,true);
 
               target.loot=[
                 {

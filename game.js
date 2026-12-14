@@ -272,27 +272,12 @@ function notePlayerDamageDirection(sourceX, sourceY, amount) {
   );
 }
 
-// 命中マーカー（与ダメージ側のフィードバック）。
-// 被弾方向（プレイヤー中心の赤い弧＋画面端フラッシュ）とは形・色・場所を
-// 変え、命中した敵の位置に小さな×印を短く出す。撃破はオレンジで大きく、
-// 表示も長くして一目で分かるようにする。状態は最新1件ずつだけを持ち、
-// 描画コストは定数オーダーに抑える。
-const HIT_MARK_MS = 200;
-const KILL_MARK_MS = 450;
-let hitMark = { x: 0, y: 0, until: 0 };
-let killMark = { x: 0, y: 0, until: 0 };
-
-function noteOutgoingHit(target, killed) {
-  if (!target) return;
-  const mark = killed ? killMark : hitMark;
-  mark.x = Number(target.x) || 0;
-  mark.y = Number(target.y) || 0;
-  mark.until = performance.now() + (killed ? KILL_MARK_MS : HIT_MARK_MS);
-}
+// 命中・撃破の手応えはマーカーやダメージ数字では出さない
+// （2026-12-14 きりあ確定）。音・ノックバック・パーティクルと
+// 敵の被弾白フラッシュで返す。
 let attackFlash = 0;
 let noiseStepTimer = 0;
 const noiseEvents = [];
-const damageNumbers = [];
 
 /*
  * 画面シェイク：オーバーレイではなくワールド全体（カメラ変換）に掛ける。
@@ -390,7 +375,6 @@ function applyDamage(target,damage,opts){
 
   if(target.trainingDummy){
     target.hitFlashUntil=performance.now()+ENEMY_HIT_FLASH_MS;
-    showDamageNumber(target,amount,opts);
     return amount;
   }
 
@@ -410,7 +394,6 @@ function applyDamage(target,damage,opts){
     player.undyingUsed=true;
     logMessage("不死の霊薬が身を守った");
     target.hp=1;
-    showDamageNumber(target,before-1,opts);
     return before-1;
   }
 
@@ -418,7 +401,6 @@ function applyDamage(target,damage,opts){
   if(target!==player){
     target.hitFlashUntil=performance.now()+ENEMY_HIT_FLASH_MS;
   }
-  showDamageNumber(target,applied,opts);
 
   return applied;
 }
@@ -562,11 +544,6 @@ function resolveEnemyDamage(target,damage,opts){
     else if(opts?.feedback)playHitSound(opts.feedback);
   }
 
-  // 命中マーカー：直接の命中だけを返す（DoTのtickでは出さない）。
-  if(target!==player && applied>0 && running && !opts?.dot){
-    noteOutgoingHit(target,false);
-  }
-
   if(target!==player && running){
     target.detection=1;
     target.alerted=true;
@@ -600,9 +577,7 @@ function resolveEnemyDamage(target,damage,opts){
 
   if(Number(target.hp||0)<=0 && !target.dead){
     target.dead=true;
-    // 撃破確認：DoTで倒した場合も含め、撃破は必ずマーカーで返す。
     if(target!==player && running && hpBefore>0){
-      noteOutgoingHit(target,true);
       addScreenShake(3.5,.18);
       playHitSound("kill");
     }
@@ -645,65 +620,6 @@ function resolveEnemyDamage(target,damage,opts){
   }
 
   return {applied,killed:false,crit:!!opts?.crit};
-}
-
-function showDamageNumber(target,damage,opts){
-  const value=Math.max(0,Math.round(Number(damage)||0));
-  if(!target || value<=0)return;
-
-  const crit=!!opts?.crit;
-  damageNumbers.push({
-    x:Number(target.x)||0,
-    y:(Number(target.y)||0)-(Number(target.r)||(target===player?10:11))-8,
-    value,
-    crit,
-    life:crit?.95:.75,
-    maxLife:crit?.95:.75,
-    drift:(Math.random()-.5)*16
-  });
-
-  if(damageNumbers.length>40){
-    damageNumbers.splice(0,damageNumbers.length-40);
-  }
-}
-
-function updateDamageNumbers(dt){
-  for(let i=damageNumbers.length-1;i>=0;i--){
-    const item=damageNumbers[i];
-    item.life-=dt;
-    item.y-=34*dt;
-
-    if(item.life<=0){
-      damageNumbers.splice(i,1);
-    }
-  }
-}
-
-function drawDamageNumbers(){
-  if(!damageNumbers.length)return;
-
-  ctx.save();
-  ctx.textAlign="center";
-  ctx.textBaseline="middle";
-  ctx.strokeStyle="rgba(0,0,0,.82)";
-
-  for(const item of damageNumbers){
-    const alpha=Math.min(1,item.life/.18);
-    const x=item.x+
-      Math.sin((item.maxLife-item.life)*10)*item.drift;
-    // クリティカルは大きく橙色＋「!」で通常命中と一目で分ける。
-    const text="-"+item.value+(item.crit?"!":"");
-
-    ctx.globalAlpha=alpha;
-    ctx.font=item.crit?"900 24px sans-serif":"900 16px sans-serif";
-    ctx.lineWidth=item.crit?5:4;
-    ctx.strokeText(text,x,item.y);
-
-    ctx.fillStyle=item.crit?"#ffb020":"#fff4dc";
-    ctx.fillText(text,x,item.y);
-  }
-
-  ctx.restore();
 }
 
 let activeWeaponSlot = 1;
@@ -15152,7 +15068,6 @@ window.EFRGame={
   recoverRaidStall,
   applyDamage,
   resolveEnemyDamage,
-  noteOutgoingHit,
   assignEnemyGear,
   setEnemyDifficultyTier,
   enemyGearReduction,
@@ -15191,7 +15106,6 @@ window.EFRGame={
   updateRangedBossCombat:(enemy,dt,d,speed)=>updateRangedBossCombat(enemy,dt,Number(d)||1,Number(speed)||0),
   applyEnemyAttackToPlayer:(enemy,raw)=>applyEnemyAttackToPlayer(enemy,raw),
   notePlayerDamageDirection:(x,y,amount)=>notePlayerDamageDirection(x,y,amount),
-  showDamageNumber,
   gainPlayerXP,
   gainJobXP,
   awardJobActionXP,
@@ -17270,7 +17184,6 @@ function update(dt){
     damageTimer-dt
   );
 
-  updateDamageNumbers(dt);
   updateBossFx(dt);
   updateMeleeFx(dt);
   updateMeleeSwing(dt);
@@ -19910,7 +19823,6 @@ function draw(){
 
   drawBossFx();
 
-  drawDamageNumbers();
 
   window.EFRPet?.draw?.();
 
@@ -20165,9 +20077,6 @@ function draw(){
   /* 被弾方向はフィードバックなので夜の暗転より後に描く（夜でも見える）。 */
   drawPlayerHitDirection();
 
-  /* 命中マーカーも同じく夜の暗転より後に描く。 */
-  drawOutgoingHitMarks();
-
   /* 基準変換を戻し、draw() の外の描画へ解像度スケールを漏らさない。 */
   ctx.setTransform(1,0,0,1,0,0);
 }
@@ -20217,53 +20126,6 @@ function drawPlayerHitDirection(){
   ctx.restore();
 }
 
-// 命中マーカー：命中した敵の位置に×印を出す。命中は白く小さく短く、
-// 撃破はオレンジで大きく太く長く。被弾方向（赤い弧）とは色も形も違う。
-function drawOutgoingHitMarks(){
-  const now=performance.now();
-  drawOutgoingHitMark(hitMark,now,false);
-  drawOutgoingHitMark(killMark,now,true);
-}
-
-function drawOutgoingHitMark(mark,now,killed){
-  const remain=mark.until-now;
-  if(remain<=0)return;
-  const total=killed?KILL_MARK_MS:HIT_MARK_MS;
-  const alpha=Math.min(1,remain/(total*.45))*(killed?.95:.85);
-  if(alpha<=0)return;
-
-  const px=(mark.x-camera.x-CAMERA_VIEW_W/2)*CAMERA_ZOOM+W/2;
-  const py=(mark.y-camera.y-CAMERA_VIEW_H/2)*CAMERA_ZOOM+H/2;
-  if(px<-48||px>W+48||py<-48||py>H+48)return;
-
-  const age=1-remain/total;
-  const reach=(killed?12:8.5)*(1+.3*(1-age));
-  const gap=killed?4.5:3.5;
-
-  ctx.save();
-  ctx.lineCap="round";
-  ctx.beginPath();
-  for(const sx of [-1,1]){
-    for(const sy of [-1,1]){
-      ctx.moveTo(px+sx*gap,py+sy*gap);
-      ctx.lineTo(px+sx*(gap+reach),py+sy*(gap+reach));
-    }
-  }
-  // 暗い下地で明るい地面でも読めるようにする（ダメージポップと同じ作法）。
-  ctx.strokeStyle=`rgba(0,0,0,${(alpha*.55).toFixed(3)})`;
-  ctx.lineWidth=(killed?3.6:2.6)+2;
-  ctx.stroke();
-  ctx.strokeStyle=killed
-    ? `rgba(255,140,26,${alpha.toFixed(3)})`
-    : `rgba(255,255,255,${alpha.toFixed(3)})`;
-  ctx.lineWidth=killed?3.6:2.6;
-  ctx.stroke();
-  ctx.restore();
-}
-
-let nightCanvas=null;
-
-// 夜の暗さ：画面全体を暗くし、プレイヤーの周囲だけ光（または反響定位）で抜く。
 function drawNightOverlay(darkness){
   const mods=weatherMods();
   let alpha=.55*darkness;

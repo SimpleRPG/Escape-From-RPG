@@ -2812,17 +2812,13 @@
       ctx.strokeStyle="rgba(210,200,180,.18)";ctx.strokeRect(b.x+3,b.y+3,b.w-6,b.h-6);
       if(a.player.inside===b){ctx.strokeStyle="rgba(220,205,170,.5)";ctx.lineWidth=2;ctx.strokeRect(b.x+17,b.y+17,b.w-34,b.h-34);ctx.lineWidth=1;}
     }
-    // Aim reticle and direction.
-    const r=44;
-
-    ctx.strokeStyle="rgba(255,255,255,.45)";ctx.beginPath();ctx.arc(p.x+p.facingX*48,p.y+p.facingY*48,8,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(p.x+p.facingX*35,p.y+p.facingY*35);ctx.lineTo(p.x+p.facingX*62,p.y+p.facingY*62);ctx.stroke();
-
+    // 照準は game.js 側の1つだけ（2重照準の整理、2026-12-14）。
     // チャージ収束インジケータ（段階5）: 照準点の輪が溜め割合で
     // 縮み、最大溜めで色が変わる。弓=緑、スナイパー/ボルト=水色。
     if(C.charge){
       const ratio=chargeRatio();
-      const cx=p.x+p.facingX*48;
-      const cy=p.y+p.facingY*48;
+      const cx=p.x+p.facingX*76;
+      const cy=p.y+p.facingY*76;
       const ringR=26-18*ratio;
       const full=ratio>=.999;
       ctx.strokeStyle=full
