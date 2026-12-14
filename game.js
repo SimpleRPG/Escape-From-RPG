@@ -530,10 +530,22 @@ function resolveEnemyDamage(target,damage,opts){
       target.boss
         ? Math.max(.02,Number(opts?.bossFlinch)||0)
         : Math.max(
-            killedNow?.3:(applied>=25?.14:.08),
+            killedNow?.3:(applied>=25?.10:.05),
             Number(opts?.flinch)||0
           )
     );
+    // 照準妨害: 通常命中では照準進捗の半分が残り、重い一撃
+    // （25以上・鈍器・爆発）だけが照準を完全リセットする。
+    // 先に撃ち続けるだけで遠距離敵が撃ち返せない状態を避ける。
+    const heavyHit=
+      applied>=25||!!opts?.blunt||!!opts?.mitigationIgnore||!!opts?.explosion;
+    target.aimInterrupt=heavyHit?"full":"partial";
+    // 突進の予告は重い一撃で中断できる（提案4）。
+    if(heavyHit&&target.lungeState==="telegraph"){
+      target.lungeState=null;
+      target.lungeTimer=0;
+      target.lungeCooldown=2.5;
+    }
     const stopSeconds=diminishedHitStop(
       hitStopForDamage(applied,killedNow),
       killedNow,
@@ -8612,7 +8624,7 @@ function updateThrowables(){
       const d=Math.hypot(enemy.x-boom.x,enemy.y-boom.y);
       if(d>boom.r)continue;
       const falloff=1-0.5*(d/boom.r);
-      resolveEnemyDamage(enemy,Math.round(boom.damage*falloff));
+      resolveEnemyDamage(enemy,Math.round(boom.damage*falloff),{explosion:true});
     }
     const pd=Math.hypot(player.x-boom.x,player.y-boom.y);
     if(pd<=boom.r){
@@ -14555,7 +14567,8 @@ function attack(){
         // 鈍器: 強怯み＋防具軽減の部分無視（上限つき）
         flinch:pattern?.flinch,
         bossFlinch:pattern?.bossFlinch,
-        mitigationIgnore:pattern?.mitigationIgnore
+        mitigationIgnore:pattern?.mitigationIgnore,
+        blunt:pattern?.class==="blunt"
       }
     );
 

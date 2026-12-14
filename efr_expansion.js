@@ -624,12 +624,12 @@
     // strafe* は遠距離の横移動: distance=1回の横移動量(px)、
     // cooldown=次に横移動できるまでの秒。
     enemyTypes: [
-      {key:"unarmed",role:"melee",name:"非武装の略奪者",hp:32,speed:30,range:42,damage:0,contactDamage:4,aimTime:0,aimSpread:0,swingWindup:.45,swingArc:1.40,swingRange:52,swingCooldown:.55,patrolRadius:90,patrolSpeedRatio:.50},
-      {key:"melee",role:"melee",name:"略奪者",hp:80,speed:48,range:42,damage:10,contactDamage:10,aimTime:0,aimSpread:0,swingWindup:.38,swingArc:1.57,swingRange:56,swingCooldown:.50,patrolRadius:110,patrolSpeedRatio:.50},
-      {key:"rifle",role:"rifle",name:"武装兵",hp:90,speed:34,range:300,damage:8,contactDamage:10,aimTime:.55,aimSpread:.045,patrolRadius:70,patrolSpeedRatio:.45,strafeDistance:46,strafeCooldown:2.6},
-      {key:"sniper",role:"sniper",name:"狙撃兵",hp:70,speed:24,range:600,damage:24,contactDamage:10,aimTime:1.15,aimSpread:.012,patrolRadius:55,patrolSpeedRatio:.40,strafeDistance:38,strafeCooldown:3.2},
-      {key:"scout",role:"scout",name:"偵察兵",hp:55,speed:62,range:220,damage:6,contactDamage:10,aimTime:.25,aimSpread:.085,patrolRadius:140,patrolSpeedRatio:.55,strafeDistance:58,strafeCooldown:1.8},
-      {key:"caster",role:"caster",name:"魔法使い",hp:60,speed:30,range:330,damage:14,contactDamage:6,aimTime:1.1,aimSpread:.03,patrolRadius:65,patrolSpeedRatio:.45,strafeDistance:42,strafeCooldown:2.8}
+      {key:"unarmed",role:"melee",name:"非武装の略奪者",hp:32,speed:44,range:42,damage:0,contactDamage:4,aimTime:0,aimSpread:0,swingWindup:.45,swingArc:1.40,swingRange:52,swingCooldown:.55,patrolRadius:90,patrolSpeedRatio:.50},
+      {key:"melee",role:"melee",name:"略奪者",hp:80,speed:68,range:42,damage:10,contactDamage:10,aimTime:0,aimSpread:0,swingWindup:.38,swingArc:1.57,swingRange:56,swingCooldown:.50,patrolRadius:110,patrolSpeedRatio:.50},
+      {key:"rifle",role:"rifle",name:"武装兵",hp:90,speed:42,range:300,damage:8,contactDamage:10,aimTime:.55,aimSpread:.045,patrolRadius:70,patrolSpeedRatio:.45,strafeDistance:46,strafeCooldown:2.6},
+      {key:"sniper",role:"sniper",name:"狙撃兵",hp:70,speed:30,range:600,damage:24,contactDamage:10,aimTime:1.15,aimSpread:.012,patrolRadius:55,patrolSpeedRatio:.40,strafeDistance:38,strafeCooldown:3.2},
+      {key:"scout",role:"scout",name:"偵察兵",hp:55,speed:78,range:220,damage:6,contactDamage:10,aimTime:.25,aimSpread:.085,patrolRadius:140,patrolSpeedRatio:.55,strafeDistance:58,strafeCooldown:1.8},
+      {key:"caster",role:"caster",name:"魔法使い",hp:60,speed:38,range:330,damage:14,contactDamage:6,aimTime:1.1,aimSpread:.03,patrolRadius:65,patrolSpeedRatio:.45,strafeDistance:42,strafeCooldown:2.8}
     ]
   };
   const item = (name,kind,extra={}) => ({name,kind,slots:1,weight:1,...extra});
@@ -2232,10 +2232,25 @@
     // 遠距離ボスの予告状態（段階6）は game.js が持ち、ここでは
     // 照準表示を消さない。
     if(e.boss&&e.bossTelegraph)return;
+    // 怯み中は照準が止まる。通常命中（partial）では照準進捗の
+    // 半分が残り、重い一撃（full）だけが完全リセットする。
+    // aimTimer は残り時間のカウントダウンなので、進捗
+    // (aimDuration-aimTimer) を半分にして残りへ戻す。
+    if(!e.boss&&Number(e.flinchTimer||0)>0){
+      if(e.aimInterrupt==="partial"&&e.aiming){
+        const total=Math.max(0,Number(e.aimDuration)||0);
+        const remain=Math.max(0,Number(e.aimTimer)||0);
+        if(total>0)e.aimTimer=total-(total-remain)*.5;
+      }else{
+        clearEnemyAim(e);
+      }
+      e.aimInterrupt=null;
+      e.burstLeft=0;
+      return;
+    }
     if(
       e.boss||
       Number(e.freezeTimer||0)>0||
-      Number(e.flinchTimer||0)>0||
       !a.enemyCanSeePlayer(e)||
       ((Number(e.detection)||0)<1&&!e.trainingDummy)
     ){
