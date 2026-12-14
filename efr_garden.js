@@ -33,7 +33,7 @@
     tree:{
       name:"木",
       icon:"🌳",
-      desc:"苗木を育て、探索3回終了後に木材を収穫できる",
+      desc:"苗木を育て、3日後に木材を収穫できる",
       cost:{"木の苗":1}
     },
     flower:{
@@ -494,6 +494,21 @@
   let selectedFertilizerKey="none";
   let activeExpedition=false;
 
+  /* 統一グローバル時計（2026-12-15 きりあ）:
+     save.base.clockHours が経過ゲーム時間（時）の正本。
+     「N日目」の絶対管理はせず、floor(clockHours/24) の日バケットだけを
+     completedExpeditions へミラーして、従来の日付ハッシュ・期限系を
+     そのまま動かす。速さは拠点・探索とも実1秒=ゲーム48秒
+     （旧レイド周期30分=24時間と一致）。
+     探索中は深夜跨ぎの日送り（農場等）を帰還まで遅延し、
+     日状態・天候は出撃時のバケットに凍結する。 */
+  const CLOCK_START_HOUR=8;
+  const GAME_SECONDS_PER_REAL_SECOND=48;
+  const SLEEP_EARLIEST_HOUR=17;
+  const SLEEP_LATEST_HOUR=5;
+  const WAKE_HOUR=7;
+  let expeditionDayBucket=null;
+
   function ensureBase(){
     const a=A();
     if(!a)return null;
@@ -561,6 +576,18 @@
     g.completedExpeditions=Number.isFinite(completed)
       ? Math.max(0,Math.trunc(completed))
       : 0;
+
+    // 時計の移行：旧セーブは「その日の朝8時」から始める。
+    // バケット＝completedExpeditions のままなので、期限・相場・
+    // 日替わり抽選が移行で即座に期限切れになることはない。
+    const rawClock=Number(a.save.base.clockHours);
+    if(
+      !Number.isFinite(rawClock)||rawClock<0||
+      Math.floor(rawClock/24)<g.completedExpeditions
+    ){
+      a.save.base.clockHours=
+        g.completedExpeditions*24+CLOCK_START_HOUR;
+    }
 
     // Existing crops are migrated in-place. Old mature crops stay harvestable.
     for(const field of g.objects){
@@ -698,9 +725,18 @@
     return {...DAY_STATES[0]};
   }
 
-  function dayState(offset=0){
+  // 探索中は出撃時の日バケットに凍結する（深夜を跨いでも
+  // 日状態・天候の効果が途中で切り替わらない）。
+  function currentDayIndex(){
     const g=ensureBase();
-    return dayStateAt((g?.completedExpeditions||0)+offset);
+    if(activeExpedition&&expeditionDayBucket!==null){
+      return expeditionDayBucket;
+    }
+    return g?.completedExpeditions||0;
+  }
+
+  function dayState(offset=0){
+    return dayStateAt(currentDayIndex()+offset);
   }
 
   // 天候は日状態とは別軸。日付から決定的に決まる。
@@ -728,13 +764,60 @@
   }
 
   function weather(offset=0){
-    const g=ensureBase();
-    return weatherAt((g?.completedExpeditions||0)+offset);
+    return weatherAt(currentDayIndex()+offset);
   }
 
   function calendar(){
     const g=ensureBase();
     return calendarAt(g?.completedExpeditions||0);
+  }
+
+  function clockHours(){
+    const g=ensureBase();
+    if(!g)return CLOCK_START_HOUR;
+    const value=Number(A()?.save?.base?.clockHours);
+    return Number.isFinite(value)&&value>=0?value:CLOCK_START_HOUR;
+  }
+
+  function dayBucket(){
+    return Math.floor(clockHours()/24);
+  }
+
+  function timeOfDay(){
+    const tod=clockHours()%24;
+    return tod<0?tod+24:tod;
+  }
+
+  function clockLabel(){
+    const tod=timeOfDay();
+    const hh=Math.floor(tod);
+    const mm=Math.floor((tod-hh)*60);
+    return String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0");
+  }
+
+  // 季節＋時刻だけの表示（絶対日数は出さない）。
+  function clockDisplay(){
+    return calendar().season+" "+clockLabel();
+  }
+
+  function updateClockDisplays(){
+    if(typeof document==="undefined")return;
+    const text=clockDisplay();
+    document.querySelectorAll("[data-efr-clock]").forEach(el=>{
+      if(el.textContent!==text)el.textContent=text;
+    });
+  }
+
+  // レイド途中再開用：保存済み時計より前に巻き戻さない。
+  function setClockHours(hours){
+    const a=A();
+    const g=ensureBase();
+    const value=Number(hours);
+    if(!a||!g||!Number.isFinite(value))return false;
+    if(value<=clockHours())return false;
+    a.save.base.clockHours=value;
+    updateClockDisplays();
+    return true;
   }
 
   function plantingWindowDays(definition,date=calendar()){
@@ -1451,7 +1534,30 @@
   }
 
   function beginExpedition(){
+    const g=ensureBase();
     activeExpedition=true;
+    expeditionDayBucket=g?.completedExpeditions??dayBucket();
+    return true;
+  }
+
+  /* 時計を進める唯一の入口。跨いだ深夜の数だけ日送り
+     （advanceFarmDay：作物・農機・交配・果樹・市場）を回す。
+     探索中は日送りを帰還まで遅延する（completedExpeditions が
+     バケットに追いついていない分が、そのまま遅延分になる）。
+     クラフトは探索中も同じ時間で進む。 */
+  function advanceTime(hours){
+    const a=A();
+    const g=ensureBase();
+    const delta=Number(hours);
+    if(!a||!g||!Number.isFinite(delta)||delta<=0)return false;
+    a.save.base.clockHours=clockHours()+delta;
+    window.EFRBaseCore?.advanceCrafting?.(delta);
+    if(!activeExpedition){
+      while(g.completedExpeditions<dayBucket()){
+        if(!advanceFarmDay())break;
+      }
+    }
+    updateClockDisplays();
     return true;
   }
 
@@ -1488,7 +1594,23 @@
   function onRaidFinished(success){
     if(!activeExpedition)return false;
     activeExpedition=false;
-    return advanceFarmDay();
+    expeditionDayBucket=null;
+    const a=A();
+    const g=ensureBase();
+    if(!g)return false;
+    // 探索の長さ自体では日は進まない。跨いだ深夜の分だけ、
+    // 遅延していた日送りをここでまとめて処理する。
+    let ticked=false;
+    while(g.completedExpeditions<dayBucket()){
+      if(!advanceFarmDay())break;
+      ticked=true;
+    }
+    if(!ticked){
+      a?.persist?.();
+      window.EFRHub?.render?.();
+    }
+    updateClockDisplays();
+    return true;
   }
 
   function sleep(){
@@ -1500,9 +1622,21 @@
       a.logMessage?.("ベッドが配置されていません");
       return false;
     }
-    if(!advanceFarmDay())return false;
-    const cal=calendar();
-    a.logMessage?.("寝て1日が過ぎた（"+cal.year+"年目・"+cal.season+" "+cal.day+"日目）");
+    const tod=timeOfDay();
+    if(!(tod>=SLEEP_EARLIEST_HOUR||tod<SLEEP_LATEST_HOUR)){
+      a.logMessage?.("まだ夜ではない（"+SLEEP_EARLIEST_HOUR+"時を過ぎたら寝られる）");
+      return false;
+    }
+    const untilMorning=tod<WAKE_HOUR
+      ? WAKE_HOUR-tod
+      : 24-tod+WAKE_HOUR;
+    advanceTime(untilMorning);
+    const player=a.player;
+    if(player&&Number(player.maxHp)>0)player.hp=player.maxHp;
+    a.persist?.();
+    a.renderBase?.();
+    window.EFRHub?.render?.();
+    a.logMessage?.("朝まで寝た（"+clockDisplay()+"）");
     return true;
   }
 
@@ -2970,6 +3104,17 @@
           </div>
         </section>
 
+        <section class="hubSection gardenSleepSection">
+          <h3>休息</h3>
+          <p class="gardenFieldStatus">現在：<span data-efr-clock>${escapeHtml(clockDisplay())}</span></p>
+          ${g.objects.some(object=>object?.type==="bed")
+            ? `<p>夜（${SLEEP_EARLIEST_HOUR}時〜）に寝ると朝${WAKE_HOUR}時まで時間が進み、体力が全回復します。畑や製作もその分進みます。</p>
+               <div class="gardenFieldActions">
+                 <button type="button" data-action="gardenSleep">🛏️ 寝る</button>
+               </div>`
+            : `<p>ベッドを配置すると、夜に寝て朝まで時間を進められます。</p>`}
+        </section>
+
         ${(selectedFacilityKey||selectedFacilityObject)?`
           <section class="hubSection gardenFieldManagement gardenFacilityManagement">
             <h3>${selectedFacilityBuilt?escapeHtml(selectedFacilityDef?.name||"施設")+"の管理":escapeHtml(selectedFacilityDef?.name||"施設")+"を建設"}</h3>
@@ -3034,7 +3179,7 @@
               ? `
                 <p class="gardenFieldStatus">
                   畑（${Number(selectedField.x)+1}, ${Number(selectedField.y)+1}） /
-                  ${farmCalendar.year}年目・${farmCalendar.season}${farmCalendar.day}日目
+                  ${escapeHtml(clockDisplay())}
                 </p>
                 ${selectedFieldVariety?`<p>品種：<strong>${escapeHtml(selectedFieldVariety.name)}</strong>（第${Math.max(1,Math.trunc(Number(selectedFieldVariety.generation)||1))}世代・特性：${selectedFieldVariety.traits.length?selectedFieldVariety.traits.map(id=>escapeHtml(VARIETY_TRAITS[id]?.label||id)).join("・"):"なし"}）</p>`:""}
                 ${
@@ -3097,7 +3242,7 @@
                 ? `<p>完成品：<strong>${escapeHtml(selectedFarmMachine.outputItem.name)} × ${Math.max(1,Number(selectedFarmMachine.outputItem.amount)||1)}</strong></p>
                    ${selectedFarmMachine.outputItem.produceQuality?`<p>品質：${produceQualityLabel(selectedFarmMachine.outputItem.produceQuality)}</p>`:""}
                    <div class="gardenFieldActions"><button type="button" data-action="gardenFarmMachineCollect" data-machine-id="${escapeHtml(selectedFarmMachine.id)}">完成品を倉庫へ回収</button></div>`
-                : `<p>素材1個を加工します。探索終了で進みます。</p>
+                : `<p>素材1個を加工します。日が進むと加工も進みます。</p>
                    <div class="gardenSeedOptions">${selectedFarmMachineInputOptions}</div>
                    <div class="gardenFieldActions"><button type="button" data-action="gardenRemove" data-garden-x="${selectedFarmMachine.x}" data-garden-y="${selectedFarmMachine.y}">設備を撤去</button></div>`
             }
@@ -3145,7 +3290,7 @@
             ? `
               <p class="gardenFieldStatus">
                 木（${Number(selectedTree.x)+1}, ${Number(selectedTree.y)+1}） /
-                累計探索回数 ${g.completedExpeditions}
+                ${escapeHtml(clockDisplay())}
               </p>
               ${selectedTreeProgress?.ready
                 ? `
@@ -3157,13 +3302,13 @@
                   ${treeHarvestFits?"":"<p>倉庫に空きがないため伐採できません。空きを作ると再試行できます。</p>"}
                 `
                 : `
-                  <p>木を育てています。あと <strong>${selectedTreeProgress?.remaining??REQUIRED_TREE_EXPEDITIONS} 回</strong> の探索終了で伐採できます。</p>
+                  <p>木を育てています。あと <strong>${selectedTreeProgress?.remaining??REQUIRED_TREE_EXPEDITIONS} 日</strong> で伐採できます。</p>
                   <div class="gardenFieldActions">
                     <button type="button" data-action="gardenRemove" data-garden-x="${selectedTree.x}" data-garden-y="${selectedTree.y}">木を撤去</button>
                   </div>
                 `}
             `
-            : `<p>木のマスをタップすると、植え付けからの探索回数と伐採操作を管理できます。</p>`
+            : `<p>木のマスをタップすると、成長状況と伐採操作を管理できます。</p>`
           }
         </section>
 
@@ -3192,11 +3337,11 @@
             <h3>${escapeHtml(selectedFruitTreeDef?.name||"果樹")}の管理</h3>
             <p class="gardenFieldStatus">
               設置位置（${Number(selectedFruitTree.x)+1}, ${Number(selectedFruitTree.y)+1}） /
-              ${farmCalendar.year}年目・${farmCalendar.season}${farmCalendar.day}日目
+              ${escapeHtml(clockDisplay())}
             </p>
             ${selectedFruitTreeProgress?.ready
               ? `<p>成熟済みです。結実季節は<strong>${escapeHtml(selectedFruitTreeDef?.season||"")}</strong>です。水やり・肥料は不要で、季節外でも枯れません。</p>`
-              : `<p>成熟まであと <strong>${selectedFruitTreeProgress?.remaining??28}日</strong> です。探索終了時に1日進みます。</p>`
+              : `<p>成熟まであと <strong>${selectedFruitTreeProgress?.remaining??28}日</strong> です。</p>`
             }
             <p>未回収の果実：<strong>${selectedFruitTreeProgress?.fruitCount||0} / 7</strong></p>
             ${selectedFruitTreeProgress?.fruitCount>0
@@ -3289,6 +3434,14 @@
     beginExpedition,
     onRaidFinished,
     sleep,
+    advanceTime,
+    clockHours,
+    setClockHours,
+    dayBucket,
+    timeOfDay,
+    clockLabel,
+    clockDisplay,
+    get gameSecondsPerRealSecond(){return GAME_SECONDS_PER_REAL_SECOND;},
     nextUpgradeCost,
     canUpgrade,
     upgrade,
@@ -3309,4 +3462,20 @@
       return selectedType;
     }
   };
+
+  /* 拠点でも時間は流れる（探索中は game.js のループ側が進める）。
+     再描画は日跨ぎ時（advanceFarmDay）と時計表示だけに留める。
+     バックグラウンドでタイマーが間引かれた分は進めない
+     （1回の発火で進めるのは実2秒分まで）。 */
+  let lastBaseTickAt=Date.now();
+  let baseTickCount=0;
+  setInterval(()=>{
+    const now=Date.now();
+    const dtReal=Math.min(2,Math.max(0,(now-lastBaseTickAt)/1000));
+    lastBaseTickAt=now;
+    const a=A();
+    if(!a||activeExpedition||a.save?.raidActive||dtReal<=0)return;
+    advanceTime(dtReal*GAME_SECONDS_PER_REAL_SECOND/3600);
+    if(++baseTickCount%10===0)a.persist?.();
+  },1000);
 })();

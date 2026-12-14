@@ -908,6 +908,7 @@ const defaultSave = {
   base:{
     level:1,
     xp:0,
+    clockHours:8,
     facilities:{
       storage:0,
       workshop:1,
@@ -20740,7 +20741,7 @@ function renderBase(){
     }).join("");
     const calEl=document.getElementById("homeCalendar");
     const cal=window.EFRGarden.calendar?.();
-    if(calEl&&cal)calEl.textContent=`${cal.year}年目 ${cal.season} ${cal.day}日`;
+    if(calEl&&cal)calEl.textContent=window.EFRGarden.clockDisplay?.()||cal.season;
   }
 
   const weapon1=save.equipment.weapon1;

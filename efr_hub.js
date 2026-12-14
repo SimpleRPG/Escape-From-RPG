@@ -2066,6 +2066,7 @@
           <div>
             <h2 id="efrHubTitle">拠点</h2>
             <p id="efrHubStats"></p>
+            <p data-efr-clock></p>
           </div>
           <button id="efrHubClose">閉じる</button>
         </header>
