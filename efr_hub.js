@@ -6705,6 +6705,8 @@
     const stashUsed=window.EFRGrid?.used?.(stash) ?? stash.length;
     stats.textContent=
       `所持金 ${currency()} / 脱出 ${a.save.escapes||0}回 / 拠点Lv.${base?.level ?? 1} / 倉庫Lv.${window.EFRBaseCore?.warehouseLevel?.()||1} ${stashUsed}/${storageCapacity()}マス`;
+    const clockEl=document.querySelector("#efrHubPanel [data-efr-clock]");
+    if(clockEl)clockEl.textContent=window.EFRGarden?.clockDisplay?.()||"";
   }
 
   function render(){
