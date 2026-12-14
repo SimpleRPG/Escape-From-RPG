@@ -275,52 +275,21 @@
     return true;
   }
 
+  // 変異体も1体ずつ編成表から種別・装備を個別抽選し、その上に
+  // 変異倍率（HP×1.35・速度×1.15）を載せる。装備抽選は変異
+  // フラグを立てる前に行う（assignEnemyGear が変異体を弾くため）。
   function createMutant(game, x, y) {
-    const enemies = game.enemies;
-    const template = Array.isArray(enemies)
-      ? enemies.find(enemy => enemy && !enemy.dead && !enemy.efrContaminationMutant)
-      : null;
-    if (!template) return null;
-
-    const baseMaxHp = Math.max(1, Number(template.maxHp) || Number(template.hp) || 90);
-    const maxHp = Math.ceil(baseMaxHp * 1.35);
-    return {
-      ...template,
-      // 装備は深くコピーする（参照共有すると残弾・ドロップが連動する）。
-      gear: template.gear
-        ? JSON.parse(JSON.stringify(template.gear))
-        : null,
-      x,
-      y,
-      r: Math.max(12, Number(template.r) || 15),
-      hp: maxHp,
-      maxHp,
-      speed: Math.max(1, Number(template.speed) || 48) * 1.15,
-      buildingId: null,
-      visualType: "arcane",
-      facingX: 1,
-      facingY: 0,
-      alerted: false,
-      lastSeenX: null,
-      lastSeenY: null,
-      searchTimer: 0,
-      alertX: null,
-      alertY: null,
-      alertConfidence: 0,
-      alertTimer: 0,
-      alertRole: null,
-      alertSource: null,
-      alertShareTimer: 0,
-      aiming: false,
-      aimTimer: 0,
-      aimTargetX: null,
-      aimTargetY: null,
-      dead: false,
-      loot: null,
-      revealedLootCount: 0,
-      efrContaminationMutant: true,
-      efrContaminationType: "biological"
-    };
+    if (!game || !Array.isArray(game.enemies)) return null;
+    const mutant = window.EFRCombat?.spawnFreshEnemy?.(game, x, y, {});
+    if (!mutant) return null;
+    mutant.maxHp = Math.max(1, Math.ceil(mutant.maxHp * 1.35));
+    mutant.hp = mutant.maxHp;
+    mutant.speed = Math.max(1, Number(mutant.speed) || 48) * 1.15;
+    mutant.baseSpeed = mutant.speed;
+    mutant.visualType = "arcane";
+    mutant.efrContaminationMutant = true;
+    mutant.efrContaminationType = "biological";
+    return mutant;
   }
 
   function spawnBiologicalMutant(game, state, zone) {

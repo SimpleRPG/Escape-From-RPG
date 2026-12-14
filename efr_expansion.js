@@ -1876,8 +1876,12 @@
   }
 
   // ボス（2026-11-22）：攻撃軸×仕掛け軸の組み合わせで用意する。第一弾は巨大型×近接。
-  // 出現はボスの日が必ず1体、通常時は1%。ドロップは必須にしない強化寄り。
+  // 任意コンテンツ（2026-12-14 きりあ指示）: 出現は確率制
+  // （ボスの日50%・通常時1%）、配置は脱出ルートを塞がない回避
+  // 可能な位置、倒すことは進行条件にならずドロップも必須にしない。
+  // 「無視して帰る」も「挑んで倒す」も両方成立させる。
   const BOSS_CHANCE=.01;
+  const BOSS_DAY_CHANCE=.5;
   const BOSS_TYPES={
     brute:{name:"重装の親玉",hp:650,speed:42,r:34,contactDamage:0,range:48,role:"melee",swingDamage:20,slamDamage:34,chargeDamage:24},
     shifter:{name:"凶暴な親玉",hp:520,speed:58,r:32,contactDamage:0,range:48,role:"melee",swingDamage:16,slamDamage:26,chargeDamage:20},
@@ -1889,32 +1893,58 @@
   function bossDayActive(){
     try{return window.EFRGarden?.dayState?.(0)?.id==="boss";}catch(_){return false;}
   }
-  function spawnBoss(a,rng,guaranteed){
+  function spawnBoss(a,rng,bossDay){
     if(!a?.world||!Array.isArray(a.enemies))return null;
     if(a.enemies.some(e=>e&&e.boss))return null;
-    if(!guaranteed&&rng()>=BOSS_CHANCE)return null;
+    if(rng()>=(bossDay?BOSS_DAY_CHANCE:BOSS_CHANCE))return null;
     let kind=BOSS_KINDS[Math.floor(rng()*BOSS_KINDS.length)]||"brute";
     let nestZone=null;
     if(kind==="nest"){
       try{nestZone=window.EFRContamination?.biologicalZone?.()||null;}catch(_){nestZone=null;}
       if(!nestZone)kind="brute";
     }
-    const spec=BOSS_TYPES[kind];
+    let spec=BOSS_TYPES[kind];
     const width=Number(a.world.walls?.[0]?.w||3326);
     const height=Number(a.world.walls?.[2]?.h||1871);
     const start=a.world.start||{x:60,y:270};
+    const exit=a.world.exit||null;
+    const exitPoint=exit
+      ? {x:exit.x+(exit.w||0)/2,y:exit.y+(exit.h||0)/2}
+      : null;
+    // 開始→脱出の直線（脱出ルート）からの距離。ルート上に
+    // 居座って回避不能にならないよう回廊を空ける。
+    const routeDistance=(px,py)=>{
+      if(!exitPoint)return Infinity;
+      const vx=exitPoint.x-start.x,vy=exitPoint.y-start.y;
+      const len2=vx*vx+vy*vy||1;
+      const t=Math.max(0,Math.min(1,
+        ((px-start.x)*vx+(py-start.y)*vy)/len2));
+      return Math.hypot(
+        px-(start.x+vx*t),py-(start.y+vy*t));
+    };
+    const placementOk=(px,py,corridor)=>
+      Math.hypot(px-start.x,py-start.y)>=1000&&
+      (!exitPoint||Math.hypot(px-exitPoint.x,py-exitPoint.y)>=700)&&
+      routeDistance(px,py)>=corridor&&
+      !(typeof a.blocked==="function"&&a.blocked({x:px,y:py,r:spec.r}));
     let x=0,y=0,found=false;
-    for(let attempt=0;attempt<300&&!found;attempt++){
-      x=90+rng()*(width-180);
-      y=90+rng()*(height-180);
-      if(Math.hypot(x-start.x,y-start.y)<600)continue;
-      if(typeof a.blocked==="function"&&a.blocked({x,y,r:spec.r}))continue;
-      found=true;
-    }
-    if(kind==="nest"&&nestZone){
+    if(kind==="nest"&&nestZone&&placementOk(nestZone.x,nestZone.y,300)){
       x=nestZone.x;
       y=nestZone.y;
       found=true;
+    }else{
+      if(kind==="nest"){kind="brute";spec=BOSS_TYPES[kind];}
+      // 回廊幅は見つからなければ段階的に緩める（出現自体は確率制
+      // なので、置けなければ出ないだけでもよいが、なるべく出す）。
+      for(const corridor of [450,300,150]){
+        for(let attempt=0;attempt<200&&!found;attempt++){
+          x=90+rng()*(width-180);
+          y=90+rng()*(height-180);
+          if(!placementOk(x,y,corridor))continue;
+          found=true;
+        }
+        if(found)break;
+      }
     }
     if(!found)return null;
     const boss={
@@ -2019,6 +2049,53 @@
       if(roll<0)return t;
     }
     return C.enemyTypes[C.enemyTypes.length-1];
+  }
+
+  // 個別抽選の新規敵: 編成表から種別を引き、装備も個別に抽選する。
+  // ポッド護衛・汚染変異体・脱出時襲撃が「先頭個体のクローン」で
+  // 同種別・同装備に揃っていたのを解消するための共通入口。
+  function spawnFreshEnemy(a,x,y,opts={}){
+    const rng=opts.rng||Math.random;
+    const e={
+      x,y,r:15,hp:60,maxHp:60,speed:45,
+      buildingId:opts.buildingId??null,
+      visualType:"human",facingX:1,facingY:0,
+      alerted:false,lastSeenX:null,lastSeenY:null,searchTimer:0,
+      alertX:null,alertY:null,alertConfidence:0,alertTimer:0,
+      alertRole:null,alertSource:null,alertShareTimer:0,
+      detection:0,dead:false,loot:null,revealedLootCount:0
+    };
+    const t=pickEnemyType(
+      {building:opts.building||null,areaKind:opts.areaKind||null},rng);
+    if(t){
+      Object.assign(e,t,{
+        maxHp:t.hp,hp:t.hp,baseSpeed:t.speed,
+        rangedTimer:rand(.3,1.5),
+        aiming:false,aimTimer:0,aimTargetX:null,aimTargetY:null,
+        aimLine:false,burstLeft:0,burstTimer:0,reloadTimer:0,
+        homeX:x,homeY:y,patrolTargetX:null,patrolTargetY:null,
+        patrolPauseTimer:rand(.5,2),
+        swingState:null,swingTimer:0,swingAngle:0,
+        strafeTimer:0,strafeTargetX:null,strafeTargetY:null,
+        strafePending:false,
+        spawnAreaKind:opts.areaKind||null,
+        spawnBuildingName:opts.building?.name||null
+      });
+    }
+    if(opts.alerted){
+      e.alerted=true;
+      e.alertX=opts.alertX;e.alertY=opts.alertY;
+      e.lastSeenX=opts.alertX;e.lastSeenY=opts.alertY;
+      e.alertConfidence=1;e.alertTimer=8;e.detection=1;
+    }
+    try{
+      a.assignEnemyGear?.(e,rng,{
+        areaKind:opts.areaKind||null,
+        buildingName:opts.building?.name||null
+      });
+    }catch(_){}
+    if(opts.eliteChance&&rng()<opts.eliteChance)makeElite(e);
+    return e;
   }
 
   function addWorldLoot(){
@@ -3316,6 +3393,7 @@
   window.EFRCombat.enemyCompositionWeights=enemyCompositionWeights;
   window.EFRCombat.ENEMY_COMPOSITION=ENEMY_COMPOSITION;
   window.EFRCombat.spawnBoss=spawnBoss;
+  window.EFRCombat.spawnFreshEnemy=spawnFreshEnemy;
   window.EFRCombat.selectWeightedMaterial=selectWeightedMaterial;
   window.EFRCombat.spawnEnemyShot=spawnEnemyShot;
   window.EFRCombat.enemyCombat=enemyCombat;

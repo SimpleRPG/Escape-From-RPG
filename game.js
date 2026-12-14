@@ -1270,6 +1270,7 @@ let raidSnapshotTimer=0;
 // レイド内時計：昼20分＋夜10分の30分周期。日暮れ・夜明けは各1分で明暗が移る。
 let raidElapsed=0;
 let exitChannelSeconds=0;
+let exitAmbushRolled=false;
 let raidOverweight=false;;
 let raidPhaseKey="day";
 let raidClockText="";
@@ -15371,6 +15372,34 @@ function shareEnemyAlert(source){
   }
 }
 
+// 脱出チャネル開始時の襲撃（1レイド1回だけ判定、50%）。
+// 260〜340px先に2体が湧き、通常の検知・警戒を経て近づく
+// （即時アグロにはしない）。静かに帰れる回も半分残す。
+function maybeSpawnExitAmbush(){
+  if(exitAmbushRolled)return;
+  exitAmbushRolled=true;
+  if(Math.random()>=.5)return;
+  let spawned=0;
+  for(let i=0;i<2;i++){
+    for(let attempt=0;attempt<16;attempt++){
+      const angle=Math.random()*Math.PI*2;
+      const distance=260+Math.random()*80;
+      const x=player.x+Math.cos(angle)*distance;
+      const y=player.y+Math.sin(angle)*distance;
+      if(blocked({x,y,r:15}))continue;
+      const enemy=window.EFRCombat?.spawnFreshEnemy?.(
+        window.EFRGame,x,y,{eliteChance:.06});
+      if(!enemy)break;
+      enemies.push(enemy);
+      spawned++;
+      break;
+    }
+  }
+  if(spawned>0){
+    logMessage("遠くで物音がした。何かが近づいてくる気配がある");
+  }
+}
+
 function emitNoise(x,y,radius,source="unknown"){
   if(!running)return;
   noiseEvents.push({
@@ -17307,6 +17336,7 @@ function update(dt){
   if(inExitZone){
     if(exitChannelSeconds<=0){
       logMessage("脱出中…その場で3秒止まってください");
+      maybeSpawnExitAmbush();
     }
     exitChannelSeconds+=dt;
     if(exitChannelSeconds>=3){
@@ -20704,6 +20734,7 @@ function start(resume){
   raidSnapshotTimer=0;
   applyRaidDayLengths();
   exitChannelSeconds=0;
+  exitAmbushRolled=false;
   raidOverweight=false;
   raidElapsed=resume?Math.max(0,Number(resume.raidElapsed)||0):0;
   raidOvertimeTimer=0;

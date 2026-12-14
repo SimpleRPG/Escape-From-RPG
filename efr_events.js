@@ -208,53 +208,18 @@
     };
   }
 
-  function cloneEnemyForPod(x, y, alertX, alertY) {
+  // 護衛は1体ずつ編成表から種別・装備を個別抽選する
+  // （先頭個体のクローンで全員同種別・同装備になるのを避ける）。
+  function spawnPodGuard(x, y, alertX, alertY) {
     const game = G();
-    const enemies = Array.isArray(game?.enemies) ? game.enemies : [];
-    const template = enemies.find(enemy => enemy && !enemy.dead && !enemy.boss);
-    if (!template) return null;
-    const clone = {
-      ...template,
-      // 装備は深くコピーする（参照共有すると残弾・ドロップが連動する）。
-      gear: template.gear
-        ? JSON.parse(JSON.stringify(template.gear))
-        : null,
-      x,
-      y,
-      r: Math.max(12, Number(template.r) || 15),
-      hp: Math.max(1, Number(template.maxHp) || Number(template.hp) || 60),
-      maxHp: Math.max(1, Number(template.maxHp) || Number(template.hp) || 60),
-      buildingId: null,
-      facingX: 1,
-      facingY: 0,
+    if (!game || !Array.isArray(game.enemies)) return null;
+    const guard = window.EFRCombat?.spawnFreshEnemy?.(game, x, y, {
       alerted: true,
-      lastSeenX: alertX,
-      lastSeenY: alertY,
-      searchTimer: 0,
       alertX,
       alertY,
-      alertConfidence: 1,
-      alertTimer: 8,
-      alertRole: null,
-      alertSource: null,
-      alertShareTimer: 0,
-      aiming: false,
-      aimTimer: 0,
-      aimTargetX: null,
-      aimTargetY: null,
-      dead: false,
-      loot: null,
-      revealedLootCount: 0,
-      burstLeft: 0,
-      reloadTimer: 0,
-      aimLine: false,
-      swingState: null,
-      swingTimer: 0,
-      strafePending: false
-    };
-    // クローンも装備付与＋クラス導出を通す（装備が無ければ抽選し直す）。
-    try { game.assignEnemyGear?.(clone, Math.random); } catch (_) {}
-    return clone;
+      eliteChance: .06
+    });
+    return guard || null;
   }
 
   function triggerPod() {
@@ -305,7 +270,7 @@
 
     for (let i = 0; i < POD_GUARD_COUNT; i++) {
       const angle = (Math.PI * 2 * i) / POD_GUARD_COUNT + 0.7;
-      const guard = cloneEnemyForPod(
+      const guard = spawnPodGuard(
         point.x + Math.cos(angle) * 190,
         point.y + Math.sin(angle) * 190,
         point.x,
