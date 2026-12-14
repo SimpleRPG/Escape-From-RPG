@@ -1423,9 +1423,9 @@
 
   // ---- 店舗・ラインナップ・在庫 ----
   // 雑貨屋・料理屋・武具屋・魔法店は日替わりラインナップ（日付から決定的に選出、在庫は持ち越さない）。
-  // 武具屋と魔法店は枠ごとに在庫1、買われると2日後に次の品が入荷する。
+  // 武具屋と魔法店は枠ごとに在庫1、買われると翌日に次の品が入荷する。
   // 応急包帯だけは常時・無限（最低ランクの回復薬）。
-  const SHOP_RESTOCK_DAYS=2;
+  const SHOP_RESTOCK_DAYS=1;
   // 店舗再編（2026-12-10）：弾薬・投擲物は武具屋、MP回復は魔法店、
   // 雑貨屋はHP回復・素材・バッグ（倉庫ケース）の主軸に寄せた。
   // 武具屋の日替わり枠は弾薬の特価枠（常時在庫とは別枠）。
@@ -1433,7 +1433,10 @@
   // 雑貨屋の8枠の中で種が埋没しないよう、種・苗専用の確保枠を設ける。
   // 新店舗「料理屋」は料理（調理済み）と食材を日替わりで出す。
   // 料理と食材の両方が毎日並ぶよう、食材にも確保枠を設ける。
-  const SHOP_ROTATION_SLOTS={"雑貨屋":8,"料理屋":8,"武具屋":4,"魔法店":4};
+  // 枠構成（2026-12-15）: 武具屋=武具スロット4＋弾薬・投擲の日替わり6、
+  // 魔法店=杖2（日替わり杖1＋固定の素杖1）＋魔法の日替わり4。
+  // 常時弾薬とスペル/挙動パーツ提示（各3種）はこの日替わり枠とは別枠。
+  const SHOP_ROTATION_SLOTS={"雑貨屋":8,"料理屋":8,"武具屋":6,"魔法店":4};
   const SHOP_SEED_RESERVE_SLOTS=4;
   const SHOP_INGREDIENT_RESERVE_SLOTS=3;
   const SHOP_INGREDIENT_MATERIALS=Object.freeze([
@@ -1457,7 +1460,7 @@
     if(!item||baseValue<=0)return 0;
     return Math.max(1,Math.ceil(baseValue*AMMO_ALWAYS_BUY_RATE));
   }
-  const SHOP_SLOT_COUNTS={armory:4,magic:3,staff:1};
+  const SHOP_SLOT_COUNTS={armory:4,magic:1,staff:1};
   const SHOP_STORE_OF_SLOT={armory:"武具屋",magic:"魔法店",staff:"魔法店"};
   // 食料・飲料は雑貨屋で常時販売。在庫は日替わり在庫と同じ枠で管理し、
   // 日付（出撃完了数）が変わると上限まで補充される。
@@ -1565,7 +1568,7 @@
     return Math.ceil((150+(Number(def?.cost)||0)*5)/10)*10;
   }
 
-  // 挙動パーツも魔法パーツと同型: 魔法店で2日ごとに3種を
+  // 挙動パーツも魔法パーツと同型: 魔法店で毎日3種を
   // 1個ずつ売る。価格はMPコストから魔法パーツと同じ式で決める。
   function behaviorPrice(def){
     return Math.ceil((150+(Number(def?.mp)||0)*5)/10)*10;
@@ -1575,7 +1578,7 @@
     const catalog=window.EFRMagic?.behaviorCatalog?.()||[];
     const rest=catalog.slice();
     const picks=[];
-    for(let i=0;i<6&&rest.length;i++){
+    for(let i=0;i<3&&rest.length;i++){
       const idx=shopHash("behaviorparts:"+period+":"+i)%rest.length;
       picks.push(rest[idx].id);
       rest.splice(idx,1);
@@ -1587,7 +1590,7 @@
     const catalog=window.EFRMagic?.spellCatalog?.()||[];
     const rest=catalog.slice();
     const picks=[];
-    for(let i=0;i<6&&rest.length;i++){
+    for(let i=0;i<3&&rest.length;i++){
       const total=rest.reduce((sum,def)=>sum+spellWeight(def),0);
       let r=shopHash("spellparts:"+period+":"+i)%total;
       let idx=0;
@@ -1614,6 +1617,12 @@
         slots.push({restockDay:0});
         changed=true;
       }
+      for(const slot of slots){
+        if(Number(slot?.restockDay||0)>today+SHOP_RESTOCK_DAYS){
+          slot.restockDay=today+SHOP_RESTOCK_DAYS;
+          changed=true;
+        }
+      }
     }
     const spellPeriod=today;
     if(state.spellOffer.period!==spellPeriod){
@@ -1628,7 +1637,19 @@
       state.behaviorOffer.sold=[];
       changed=true;
     }
-    // 魔法の杖の固定枠：在庫がある間は同じ1本を出し続け、売れたら2日後入荷で新しい1本を用意する
+    // 一時的に広げた店仕様のセーブが残っていても、提示3種・在庫1へ戻す。
+    for(const offer of [state.spellOffer,state.behaviorOffer]){
+      if(offer.ids.length>3){
+        offer.ids=offer.ids.slice(0,3);
+        changed=true;
+      }
+      const sold=[...new Set(offer.sold)];
+      if(sold.length!==offer.sold.length){
+        offer.sold=sold;
+        changed=true;
+      }
+    }
+    // 魔法の杖の固定枠：在庫がある間は同じ1本を出し続け、売れたら翌日入荷で新しい1本を用意する
     const staffSlot=state.slots.staff?.[0];
     if(
       staffSlot&&
@@ -2004,7 +2025,7 @@
           item:{name:def.name,kind:"spellPart",spellId,slots:1,weight:.1,gridW:1,gridH:1},
           price:spellPrice(def),
           store:"魔法店",
-          stock:Math.max(0,2-state.spellOffer.sold.filter(id=>id===spellId).length)
+          stock:state.spellOffer.sold.includes(spellId)?0:1
         });
       }
       const behaviorCatalog=window.EFRMagic?.behaviorCatalog?.()||[];
@@ -2019,7 +2040,7 @@
           item:{name:def.name,kind:"behaviorPart",behaviorId,slots:1,weight:.1,gridW:1,gridH:1},
           price:behaviorPrice(def),
           store:"魔法店",
-          stock:Math.max(0,2-state.behaviorOffer.sold.filter(id=>id===behaviorId).length)
+          stock:state.behaviorOffer.sold.includes(behaviorId)?0:1
         });
       }
       for(const slotKey of ["armory","magic","staff"]){
@@ -2137,9 +2158,13 @@
           slot.restockDay=shopToday()+SHOP_RESTOCK_DAYS;
         }
       }else if(product.spellPartId){
-        state.spellOffer.sold.push(product.spellPartId);
+        if(!state.spellOffer.sold.includes(product.spellPartId)){
+          state.spellOffer.sold.push(product.spellPartId);
+        }
       }else if(product.behaviorPartId){
-        state.behaviorOffer.sold.push(product.behaviorPartId);
+        if(!state.behaviorOffer.sold.includes(product.behaviorPartId)){
+          state.behaviorOffer.sold.push(product.behaviorPartId);
+        }
       }else if(product.stock!==null&&product.stock!==undefined){
         const current=state.rotationStock[product.id];
         const units=product.stockBatch
@@ -2982,11 +3007,23 @@
     return Math.min(8,Math.max(0.5,0.5+total*0.25));
   }
 
+  // 製作時間の内部単位はゲーム時間だが、表示は実際に待つ実時間にする。
+  // 統一時計は実1秒=ゲーム48秒なので、ゲーム1時間=実75秒。
   function formatCraftHours(hours){
-    const h=Math.max(0,Number(hours)||0);
-    if(h<1)return Math.max(1,Math.round(h*60))+"分";
-    const rounded=Math.round(h*10)/10;
-    return (Number.isInteger(rounded)?String(rounded):rounded.toFixed(1))+"時間";
+    const rate=Number(window.EFRGarden?.gameSecondsPerRealSecond)||48;
+    const seconds=Math.ceil(
+      Math.max(0,Number(hours)||0)*3600/(rate>0?rate:48)
+    );
+    if(seconds<60)return seconds+"秒";
+    if(seconds<3600){
+      const minutes=Math.floor(seconds/60);
+      const rest=seconds%60;
+      return minutes+"分"+(rest?rest+"秒":"");
+    }
+    const totalMinutes=Math.ceil(seconds/60);
+    const wholeHours=Math.floor(totalMinutes/60);
+    const restMinutes=totalMinutes%60;
+    return wholeHours+"時間"+(restMinutes?restMinutes+"分":"");
   }
 
   // 旧セーブの予約（時間フィールド無し）へ所要時間を補う。
