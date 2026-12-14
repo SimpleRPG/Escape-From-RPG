@@ -735,6 +735,46 @@
     }
     try{C.audio=new (window.AudioContext||window.webkitAudioContext)();C.audioReady=true;}catch{}
   }
+  // 銃声: ノイズの立ち上がり＋低音の胴体＋短い減衰。クラスごとに
+  // 長さ・低さ・音量を分け、武器差が音に出るようにする。
+  function noiseBuffer(){
+    if(C.noiseBuffer)return C.noiseBuffer;
+    const len=Math.floor(C.audio.sampleRate*.5);
+    const buf=C.audio.createBuffer(1,len,C.audio.sampleRate);
+    const data=buf.getChannelData(0);
+    for(let i=0;i<len;i++)data[i]=Math.random()*2-1;
+    C.noiseBuffer=buf;
+    return buf;
+  }
+  const GUNSHOT_PROFILE={
+    pistol:{dur:.09,body:150,gain:.05,cutoff:3200},
+    smg:{dur:.06,body:170,gain:.04,cutoff:3800},
+    rifle:{dur:.12,body:120,gain:.055,cutoff:2600},
+    shotgun:{dur:.22,body:80,gain:.075,cutoff:1500},
+    marksman:{dur:.2,body:85,gain:.065,cutoff:1800},
+    sniper:{dur:.3,body:65,gain:.075,cutoff:1200},
+    bolt:{dur:.26,body:70,gain:.07,cutoff:1400}
+  };
+  function gunshot(cls,gainScale=1){
+    if(!C.audioReady||!C.audio)return;
+    const prof=GUNSHOT_PROFILE[cls]||GUNSHOT_PROFILE.rifle;
+    try{
+      const t=C.audio.currentTime;
+      const src=C.audio.createBufferSource();
+      src.buffer=noiseBuffer();
+      const filter=C.audio.createBiquadFilter();
+      filter.type="lowpass";
+      filter.frequency.setValueAtTime(prof.cutoff,t);
+      filter.frequency.exponentialRampToValueAtTime(
+        Math.max(120,prof.cutoff*.25),t+prof.dur);
+      const g=C.audio.createGain();
+      g.gain.setValueAtTime(prof.gain*gainScale,t);
+      g.gain.exponentialRampToValueAtTime(.0001,t+prof.dur);
+      src.connect(filter);filter.connect(g);g.connect(C.audio.destination);
+      src.start(t);src.stop(t+prof.dur+.02);
+    }catch{}
+    tone(prof.body,prof.dur,"sawtooth",prof.gain*.8*gainScale);
+  }
   function tone(freq,dur=.06,type="square",gain=.025,delay=0){
     if(!C.audioReady||!C.audio)return;
     try{const o=C.audio.createOscillator(),g=C.audio.createGain();o.type=type;o.frequency.value=freq;g.gain.value=gain;o.connect(g);g.connect(C.audio.destination);const t=C.audio.currentTime+Math.max(0,delay);o.start(t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.stop(t+dur);}catch{}
@@ -817,6 +857,14 @@
   }
   function addParticle(x,y,vx,vy,life=.3,size=2,kind="dust"){C.particles.push({x,y,vx,vy,life,max:life,size,kind})}
   function burst(x,y,n=8,kind="impact"){for(let i=0;i<n;i++){const a=rand(0,Math.PI*2),s=rand(25,130);addParticle(x,y,Math.cos(a)*s,Math.sin(a)*s,rand(.18,.45),rand(1.5,4),kind)}}
+  // 方向性のある命中パーティクル: 命中点から弾道/斬撃方向へ扇状に飛ぶ。
+  function burstDir(x,y,angle,n=8,kind="impact"){
+    for(let i=0;i<n;i++){
+      const a=angle+(Math.random()*2-1)*.7;
+      const s=rand(45,170);
+      addParticle(x,y,Math.cos(a)*s,Math.sin(a)*s,rand(.16,.4),rand(1.5,4),kind);
+    }
+  }
   function text(x,y,t){C.texts.push({x,y,t,life:.7})}
   function lineClear(from,to){return A().hasLineOfSight(from,to)}
   /* EFR precision/attack-area system v1 */
@@ -1520,9 +1568,16 @@
       (optMods?.pierce?.count||0)>=(classPierce?.count||0)
         ? (optMods?.pierce?{...optMods.pierce}:null)
         : {...classPierce};
-    // ノックバックはペレットで割って全弾命中時に武器値どおりにする。
+    // ノックバックはペレットで割って全弾命中時に合計がクラス値
+    // どおりになる。武器固有値が大きい場合はそちらを採る。
+    const CLASS_KNOCKBACK={
+      pistol:2,smg:1,rifle:3,shotgun:10,marksman:5,sniper:8,bolt:8
+    };
     const pelletKnockback=
-      Math.max(0,Number(w.knockback)||0)/pelletCount;
+      Math.max(
+        CLASS_KNOCKBACK[weaponCls]||0,
+        Math.max(0,Number(w.knockback)||0)
+      )/pelletCount;
 
     for(let i=0;i<pelletCount;i++){
       const angle=
@@ -1563,11 +1618,15 @@
         optHitSet:null
       });
     }
-    a.addScreenShake?.(weaponCls==="sniper"?3:1.4,.12);
+    const CLASS_SHAKE={
+      pistol:[1.2,.10],smg:[.8,.07],rifle:[1.6,.11],shotgun:[3.2,.18],
+      marksman:[2.2,.14],sniper:[3.4,.22],bolt:[3.0,.20]
+    };
+    const shake=CLASS_SHAKE[weaponCls]||[1.4,.12];
+    a.addScreenShake?.(shake[0],shake[1]);
     burst(p.x+p.facingX*18,p.y+p.facingY*18,weaponCls==="shotgun"?10:4,"muzzle");
     if(isBow)tone(520,.06,"sine",.015);
-    else if(weaponCls==="shotgun")tone(95,.1,"sawtooth",.05);
-    else tone(weaponCls==="sniper"||weaponCls==="bolt"?70:150,.08,"sawtooth",.045);
+    else gunshot(weaponCls);
 
     return true;
   }
@@ -2185,10 +2244,7 @@
     a?.addScreenShake?.(.7,.08);
     if(profile.class==="staff")tone(660,.12,"sine",.02);
     else if(isBow)tone(520,.06,"sine",.015);
-    else if(profile.class==="shotgun")tone(95,.1,"sawtooth",.05);
-    else tone(
-      profile.class==="sniper"||profile.class==="bolt"?95:120,
-      .05,"sawtooth",.018);
+    else gunshot(profile.class,.45);
   }
 
   function finishEnemyCycle(e,profile){
@@ -2435,9 +2491,11 @@
             }
 
             if(result?.killed){
-              burst(target.x,target.y,18,"death");
+              burstDir(projectile.x,projectile.y,
+                Math.atan2(projectile.vy,projectile.vx),18,"death");
             }else{
-              burst(target.x,target.y,8,"impact");
+              burstDir(projectile.x,projectile.y,
+                Math.atan2(projectile.vy,projectile.vx),8,"impact");
               // クリティカル時は専用音（resolveEnemyDamage側）に任せる
               if(!hitInfo.crit)tone(75,.045,"square",.035);
             }
@@ -2451,13 +2509,14 @@
             const knockbackTotal=
               Math.max(0,Number(projectile.knockback)||0)+
               Math.max(0,Number(optModsHit?.knockbackFlat)||0);
-            if(
-              !target.dead &&
-              knockbackTotal>0 &&
-              !a.blocked?.({x:target.x+projectile.vx*knockbackTotal,y:target.y+projectile.vy*knockbackTotal,r:target.r})
-            ){
-              target.x+=projectile.vx*knockbackTotal;
-              target.y+=projectile.vy*knockbackTotal;
+            if(!target.dead && knockbackTotal>0){
+              // 瞬間移動ではなく速度として与え、game.js 側で
+              // exp(-10*dt) 減衰しながら滑らせる。積分量が
+              // knockbackTotal px になるよう初速は10倍。
+              target.kx=(Number(target.kx)||0)+
+                projectile.vx*knockbackTotal*10;
+              target.ky=(Number(target.ky)||0)+
+                projectile.vy*knockbackTotal*10;
             }
 
             // 装備オプション（貫通）: 残り貫通回数があれば弾を消さない
@@ -3245,6 +3304,7 @@
   window.EFRCombat.chargeMoveMult=chargeMoveMult;
   window.EFRCombat.chargeRatio=chargeRatio;
   window.EFRCombat.playHitSound=playHitSound;
+  window.EFRCombat.burstDir=burstDir;
   window.EFRCombat.reload=reload;
   window.EFRCombat.cancelReload=cancelReload;
   window.EFRCombat.resetAimSpread=resetAimSpread;

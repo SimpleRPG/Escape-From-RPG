@@ -14625,24 +14625,19 @@ function attack(){
       const dy=target.y-player.y;
       const distance=Math.hypot(dx,dy)||1;
       // チェーンソーはtick換算でノックバックも割る（押し出し続け防止）。
+      // 瞬間移動ではなく速度として与えて滑らせる（積分量=kb px）。
       const kb=weapon.knockback*tickMult;
-
-      const nextX=
-        target.x+
-        dx/distance*kb;
-
-      const nextY=
-        target.y+
-        dy/distance*kb;
-
-      if(!blocked({
-        x:nextX,
-        y:nextY,
-        r:target.r
-      })){
-        target.x=nextX;
-        target.y=nextY;
-      }
+      target.kx=(Number(target.kx)||0)+dx/distance*kb*10;
+      target.ky=(Number(target.ky)||0)+dy/distance*kb*10;
+    }
+    // 近接命中パーティクル: プレイヤー→敵の方向へ扇状に飛ばす。
+    if(attackResult?.applied>0){
+      window.EFRCombat?.burstDir?.(
+        target.x,target.y,
+        Math.atan2(target.y-player.y,target.x-player.x),
+        attackResult.killed?16:8,
+        attackResult.killed?"death":"impact"
+      );
     }
   }
 
@@ -14745,12 +14740,15 @@ function useMeleeSpecial(){
       const dx=e.x-player.x;
       const dy=e.y-player.y;
       const d=Math.hypot(dx,dy)||1;
-      const nx=e.x+dx/d*kb;
-      const ny=e.y+dy/d*kb;
-      if(!blocked({x:nx,y:ny,r:e.r})){
-        e.x=nx;
-        e.y=ny;
-      }
+      e.kx=(Number(e.kx)||0)+dx/d*kb*10;
+      e.ky=(Number(e.ky)||0)+dy/d*kb*10;
+    }
+    if(hitResult?.applied>0){
+      window.EFRCombat?.burstDir?.(
+        e.x,e.y,Math.atan2(e.y-player.y,e.x-player.x),
+        hitResult.killed?16:8,
+        hitResult.killed?"death":"impact"
+      );
     }
   };
 
@@ -16862,6 +16860,26 @@ function update(dt){
 
   for(const enemy of enemies){
     if(enemy.dead)continue;
+    // ノックバック速度の積分（怯み・凍結中も滑る）。軸分離で
+    // 壁にめり込まないようにし、exp(-10*dt) で減衰させる。
+    if(enemy.kx||enemy.ky){
+      const kx=Number(enemy.kx)||0,ky=Number(enemy.ky)||0;
+      const nx=enemy.x+kx*dt,ny=enemy.y+ky*dt;
+      if(!blocked({x:nx,y:ny,r:enemy.r})){
+        enemy.x=nx;enemy.y=ny;
+      }else if(!blocked({x:nx,y:enemy.y,r:enemy.r})){
+        enemy.x=nx;enemy.kx=0;
+      }else if(!blocked({x:enemy.x,y:ny,r:enemy.r})){
+        enemy.y=ny;enemy.ky=0;
+      }else{
+        enemy.kx=0;enemy.ky=0;
+      }
+      const decay=Math.exp(-10*dt);
+      enemy.kx=(Number(enemy.kx)||0)*decay;
+      enemy.ky=(Number(enemy.ky)||0)*decay;
+      if(Math.abs(enemy.kx)<1)enemy.kx=0;
+      if(Math.abs(enemy.ky)<1)enemy.ky=0;
+    }
     if(Number(enemy.freezeTimer||0)>0)continue;
     if(Number(enemy.flinchTimer||0)>0){
       enemy.flinchTimer=Math.max(0,Number(enemy.flinchTimer)-dt);

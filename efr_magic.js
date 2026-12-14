@@ -1056,6 +1056,13 @@ function spawnShot(shot,x,y,angle,preventCasterSpawnHit=false){
     if(projectile.hitTargets.has(target))return false;
     projectile.hitTargets.add(target);
 
+    // 魔法命中パーティクル: 弾道方向へ扇状に飛ばす。
+    window.EFRCombat?.burstDir?.(
+      projectile.x,projectile.y,
+      Math.atan2(projectile.vy||0,projectile.vx||1),
+      8,"impact"
+    );
+
     applySpellEffect(projectile.spell,target);
 
     if(projectile.payload)releasePayload(projectile);
