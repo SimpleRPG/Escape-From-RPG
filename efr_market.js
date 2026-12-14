@@ -492,7 +492,7 @@
     }
     if(item.kind==="material"&&
        Math.max(1,Number(item.amount)||1)>Number(B()?.materialCount?.(item.name)||0)){
-      log("作業予約に確保された素材は出品できません: "+item.name);
+      log("製作キューに確保された素材は出品できません: "+item.name);
       return false;
     }
     const asking=Math.max(1,Math.floor(Number(price)||0));

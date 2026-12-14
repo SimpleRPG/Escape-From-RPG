@@ -4063,11 +4063,11 @@
         <p>種と肥料を選んで植えます。作物は水やり済みの日だけ成長します（1日1回まで水やり可）。成熟したら収穫します。</p>
         <p>季節が合わなくなると作物は枯れます。枯れた作物は片付けてから植え直してください。</p>
         <h4>木・果樹</h4>
-        <p>木は探索終了3回で伐採でき、木材×3を回収します。果樹は約28日で成熟し、果実は最大7個まで実ります。果樹は水やり・肥料不要で、季節外でも枯れません。</p>
+        <p>木は植えてから3日で伐採でき、木材×3を回収します。果樹は約28日で成熟し、果実は最大7個まで実ります。果樹は水やり・肥料不要で、季節外でも枯れません。</p>
         <h4>温室・品種改良</h4>
         <p>同種の種か収穫物を2つ交配すると、特性を持つ品種種子が得られます（3日）。異種交配では新作物が生まれます（4日）。野生で採取した原種を親にすると突然変異が起きやすくなります。品種改良は農家だけの仕事です。</p>
         <h4>農機</h4>
-        <p>入力素材を1個消費して加工を開始します。処理は探索終了で進み、完成品を回収するまで次の素材は投入できません。</p>
+        <p>入力素材を1個消費して加工を開始します。処理は日が進むと進み、完成品を回収するまで次の素材は投入できません。</p>
         <h4>農家</h4>
         <p>農具を武器に戦い、採取・栽培・品種改良に特化したクラスです。品種改良（交配）は農家だけができます。</p>
         <h4>漁師</h4>
@@ -4077,8 +4077,8 @@
         <h4>釣り</h4>
         <p>釣り竿（作業台で作成）を持って、川や池のそばで「🎣 釣りをする」を押します。アタリ（！）が出たらすぐにタップして釣り上げます。</p>
         <p>餌がなくても釣れますが、コイやフナなどのありふれた魚しか釣れず、アタリまで少し時間がかかります。練り餌（小麦粉から作成）やミミズ（木材から作成）を使うとアタリが早く、レアな魚も釣れやすくなります。川ではコイ・アユ・ヤマメ・ウナギ・ニジマス、池ではフナ・ブラックバス・ナマズが釣れます。黄金魚はどこでもごくまれに釣れます。レアな魚がかかると「！！ 大物のアタリだ！」と分かります。拠点の池でも釣れます。釣った魚は料理の材料になります。</p>
-        <h4>日送り・季節</h4>
-        <p>1日は探索終了時に進みます。季節ごとに育つ作物が変わるので、切り替わり前の収穫を忘れずに。</p>
+        <h4>時間・季節</h4>
+        <p>時間は拠点でも探索中でも流れます。夜にベッドで寝ると朝まで進み、畑や製作もその分進みます。季節ごとに育つ作物が変わるので、切り替わり前の収穫を忘れずに。</p>
         <h4>防具と貫通</h4>
         <p>被弾は頭・胴・脚のどこかに当たります（胴が多め）。当たった部位の防具の軽減だけが効きます。弾の貫通レベルが防具の防護レベル以上だと軽減がすり抜けます（同じで半分、1つ上で4分の3、2つ以上上で全部）。止められた衝撃の少しは鈍器ダメージとして通ります。これは敵の弾にも同じで、ライフルや狙撃の弾は軽い防具を貫きます。杖の魔法は貫通しませんが、炎は燃焼、氷は凍結、雷は鈍足、毒は毒が付きます。敵の鈍器は防具軽減の一部を無視します。</p>
         <h4>杖の属性</h4>
@@ -5832,9 +5832,8 @@
         <h3>クラフト</h3>
 
         <section class="hubSection">
-          <h3>作業予約（${queueUnits}回）</h3>
-          <p>予約素材は倉庫に確保され、他の製作・研究・強化には使われません。完成品が倉庫に入らない場合、予約は維持され素材は消費されません。</p>
-          <button data-action="craftQueueProcess" ${queueRows.length?"":"disabled"}>次の予約を1回製作</button>
+          <h3>製作キュー（${queueUnits}回）</h3>
+          <p>時間が進むと上から順に完成します（探索中・睡眠中も進行）。素材は倉庫に確保され、他の製作・研究・強化には使われません。完成品が倉庫に入らない間は止まります。</p>
           ${queueRows.length?`<div class="hubRecipeGrid">${queueRows.map((job,index)=>{
             const quantity=Math.max(1,Number(job.quantity)||1);
             const costText=Object.entries(job.cost||{}).map(([name,count])=>`${esc(name)} ×${Math.max(0,Number(count)||0)*quantity}`).join(" / ");
@@ -5851,11 +5850,12 @@
                   : "利用可能";
             return `<div class="hubRecipe">
               <strong>${index+1}. ${esc(recipeDisplayName(job.name))} ×${quantity}回</strong>
+              <small data-craft-remaining-id="${esc(job.id)}">残り約${esc(window.EFRBaseCore?.formatCraftHours?.(job.remainingHours)||"")}</small>
               <small>確保中の素材：${costText||"なし"}</small>
               <small>設備：${esc(facilityStatus)}</small>
-              <button data-action="craftQueueCancel" data-queue-index="${index}">予約解除</button>
+              <button data-action="craftQueueCancel" data-queue-index="${index}">取り消し</button>
             </div>`;
-          }).join("")}</div>`:`<p>作業予約はありません。</p>`}
+          }).join("")}</div>`:`<p>製作中のものはありません。</p>`}
         </section>
 
         <div class="hubCraftTools">
@@ -5928,6 +5928,7 @@
                     .map(([n,c])=>`${esc(n)} ×${c}（使用可能 ${available(n)}）`)
                     .join(" / ")}
                 </small>
+                <small>所要時間：約${esc(window.EFRBaseCore?.formatCraftHours?.(window.EFRBaseCore?.craftDurationForRecipe?.(id))||"")}</small>
                 ${canCraft?"":`<small class="hubRecipeStatus">${esc(status)}${missingText?`：${esc(missingText)}`:""}</small>`}
                 <div class="hubRecipeActions">
                   <label>回数
@@ -5937,14 +5938,14 @@
                     data-action="craftQueueAdd"
                     data-recipe-id="${esc(id)}"
                     ${canCraft?"":"disabled"}>
-                    予約に追加
+                    キューに追加
                   </button>
                   <button
                     data-action="${facilityIsBuilt?"craft":"facilityPlace"}"
                     data-key="${esc(facility)}"
                     data-recipe-id="${esc(id)}"
                     ${canCraft||!facilityIsBuilt?"":"disabled"}>
-                    ${facilityIsBuilt?"今すぐ製作":(facilityDef?.name||facility)+"を拠点に建設"}
+                    ${facilityIsBuilt?"製作開始":(facilityDef?.name||facility)+"を拠点に建設"}
                   </button>
                 </div>
               </div>`;

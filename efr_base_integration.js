@@ -2438,7 +2438,7 @@
     }
     for(const [name,amount] of Object.entries(soldMaterialTotals)){
       if(materialCountIn(stash,name)-amount<reservedCraftMaterialCount(name)){
-        log("作業予約に確保された素材は売却できません: "+name);
+        log("製作キューに確保された素材は売却できません: "+name);
         return {success:false,count:0,total:0};
       }
     }
@@ -2973,6 +2973,48 @@
       recipe?.cost||
       {}
     ));
+  }
+
+  function craftDurationHours(cost){
+    const total=Object.values(cost||{}).reduce(
+      (sum,count)=>sum+Math.max(0,Number(count)||0),0
+    );
+    return Math.min(8,Math.max(0.5,0.5+total*0.25));
+  }
+
+  function formatCraftHours(hours){
+    const h=Math.max(0,Number(hours)||0);
+    if(h<1)return Math.max(1,Math.round(h*60))+"分";
+    const rounded=Math.round(h*10)/10;
+    return (Number.isInteger(rounded)?String(rounded):rounded.toFixed(1))+"時間";
+  }
+
+  // 旧セーブの予約（時間フィールド無し）へ所要時間を補う。
+  function normalizeCraftJob(job){
+    if(!job||typeof job!=="object")return job;
+    if(!job.id){
+      job.id="craftq-legacy-"+Math.random().toString(36).slice(2,8);
+    }
+    const recipe=findCraftRecipe(job.recipeId||job.name);
+    const cost=job.cost&&typeof job.cost==="object"&&Object.keys(job.cost).length
+      ?job.cost
+      :craftRecipeCost(recipe);
+    if(!Number.isFinite(Number(job.unitHours))||Number(job.unitHours)<=0){
+      job.unitHours=craftDurationHours(cost);
+    }
+    if(!Number.isFinite(Number(job.remainingHours))||Number(job.remainingHours)<0){
+      job.remainingHours=job.unitHours;
+    }
+    return job;
+  }
+
+  function craftJobTotalRemainingHours(job){
+    normalizeCraftJob(job);
+    const quantity=Math.max(
+      1,Math.min(CRAFT_QUEUE_MAX_UNITS,Math.floor(Number(job?.quantity)||1))
+    );
+    return Math.max(0,Number(job.remainingHours)||0)+
+      job.unitHours*(quantity-1);
   }
 
   function queuedCraftUnits(queue=craftingQueueState()){
@@ -4422,40 +4464,99 @@
     return true;
   }
 
-  function craft(name,costOverride=null){
-    const a=G(),x=X();
-    if(!a||!x)return false;
-    const requested=String(name||"");
-    const recipe=EXTRA_RECIPES.find(
-      entry=>entry.id===requested||entry.name===requested
-    );
-    if(!recipe){log("レシピが見つかりません");return false}
+  /* クラフトは時間制（2026-12-15 統一時計）。
+     直接製作も予約も同じ製作キューに入り、素材は確保（予約）され、
+     advanceTime が進める時間で順に完成して倉庫へ入る。
+     所要時間/個 = clamp(0.5 + 素材総数×0.25, 0.5, 8) 時間。
+     研究・修理・強化は従来どおり即時。 */
+  function validateCraftStart(requested){
+    const recipe=findCraftRecipe(requested);
+    if(!recipe){log("レシピが見つかりません");return null;}
     if(recipe.researchable!==false&&!isResearched(recipe)){
       log(recipeDisplayName(recipe)+"は未研究です");
-      return false;
+      return null;
     }
-
     const facility=Array.isArray(recipe)
-      ?((name.includes("包帯")||name.includes("止血"))?"medical":"workbench")
+      ?((String(requested).includes("包帯")||String(requested).includes("止血"))?"medical":"workbench")
       :recipe.facility;
     const level=Array.isArray(recipe)?1:recipe.level;
+    if(!hasFacility(facility,level))return null;
+    return recipe;
+  }
+
+  function pushCraftJob(recipe,quantity,cost){
+    const a=G();
+    const queue=craftingQueueState();
+    if(queue.length>=CRAFT_QUEUE_MAX_ENTRIES){
+      log("製作キューは最大"+CRAFT_QUEUE_MAX_ENTRIES+"件です");
+      return null;
+    }
+    if(queuedCraftUnits(queue)+quantity>CRAFT_QUEUE_MAX_UNITS){
+      log("製作キューの合計は最大"+CRAFT_QUEUE_MAX_UNITS+"回です");
+      return null;
+    }
+    const totalCost=Object.fromEntries(Object.entries(cost||{}).map(([material,amount])=>[
+      material,Math.max(0,Number(amount)||0)*quantity
+    ]));
+    if(!canPayFromStash(normalizeStashItems(a.save.stash||[]),totalCost)){
+      log("素材が不足しています（製作中の確保分を含む）");
+      return null;
+    }
+    const unitHours=craftDurationHours(cost);
+    const job={
+      id:"craftq-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),
+      recipeId:String(recipe.id||recipe.name),
+      name:String(recipe.name),
+      quantity,
+      cost:clone(cost||{}),
+      unitHours,
+      remainingHours:unitHours,
+      createdAt:Date.now()
+    };
+    queue.push(job);
+    return job;
+  }
+
+  function craft(name){
+    const a=G(),x=X();
+    if(!a||!x)return false;
+    const recipe=validateCraftStart(String(name||""));
+    if(!recipe)return false;
+    const cost=Array.isArray(recipe)?recipe[1]:craftRecipeCost(recipe);
+    const job=pushCraftJob(recipe,1,cost);
+    if(!job)return false;
+    a.persist?.();
+    window.EFRHub?.render?.();
+    log(recipeDisplayName(recipe)+"の製作を始めました（約"+formatCraftHours(job.unitHours)+"）");
+    return true;
+  }
+
+  // 1個分の完成処理。呼び出し側で対象ジョブの確保を一時的に外してから呼ぶ。
+  function completeCraftUnit(recipe,unitCost){
+    const a=G(),x=X();
+    if(!a||!x||!recipe)return {ok:false,reason:"missing"};
+
+    const facility=Array.isArray(recipe)
+      ?((String(recipe.name||"").includes("包帯")||String(recipe.name||"").includes("止血"))?"medical":"workbench")
+      :recipe.facility;
+    const level=Array.isArray(recipe)?1:recipe.level;
+    if(!isFacilityBuilt(facility)||facilityLevel(facility)<level){
+      return {ok:false,reason:"facility"};
+    }
     const cost=Array.isArray(recipe)
       ?recipe[1]
-      :costOverride&&typeof costOverride==="object"&&Object.keys(costOverride).length
-        ?clone(costOverride)
-        :craftRecipeCost(recipe);
-    if(!hasFacility(facility,level))return false;
+      :clone(unitCost&&typeof unitCost==="object"&&Object.keys(unitCost).length
+        ?unitCost
+        :craftRecipeCost(recipe));
 
     // Consume on a private candidate inventory. Nothing is committed until the output fits.
     const candidateStash=normalizeStashItems(a.save.stash||[]);
     if(!canPayFromStash(candidateStash,cost)){
-      log("素材が不足しています");
-      return false;
+      return {ok:false,reason:"materials"};
     }
     for(const [material,count] of Object.entries(cost)){
       if(!consumeMaterialFromList(candidateStash,material,count)){
-        log("素材消費に失敗しました");
-        return false;
+        return {ok:false,reason:"materials"};
       }
     }
 
@@ -4507,24 +4608,118 @@
       storageCapacity()
     );
     if(!stashPlan.acceptedIndices.includes(0)){
-      window.EFRGrid?.flash?.();
-      log("倉庫に完成品を配置できないためクラフトできませんでした。素材は消費していません");
-      return false;
+      if(!a.save.raidActive)window.EFRGrid?.flash?.();
+      return {ok:false,reason:"stash"};
     }
 
     a.save.stash.splice(0,a.save.stash.length,...stashPlan.items);
-    a.persist?.();
-    window.EFRHub?.render?.();
-    window.EFRLoadout?.render?.();
-    log(recipeDisplayName(recipe)+"をクラフトしました");
     if(facility==="alchemy")a.awardJobActionXP?.("alchemyCraft");
     if(facility==="kitchen")a.awardJobActionXP?.("cookDish");
     window.EFRCommissions?.noteAction?.("craft",1);
-    return true;
+    return {ok:true};
+  }
+
+  function updateCraftRemainingDom(){
+    if(typeof document==="undefined")return;
+    for(const job of craftingQueueState()){
+      if(!job?.id)continue;
+      const el=document.querySelector(
+        '[data-craft-remaining-id="'+job.id+'"]'
+      );
+      if(el){
+        el.textContent="残り約"+formatCraftHours(
+          craftJobTotalRemainingHours(job)
+        );
+      }
+    }
+  }
+
+  /* 統一時計から呼ばれる。キュー先頭から順に時間を消費し、
+     完成した分だけ倉庫へ入れる。完成品が入らない・設備が無い等の
+     場合は先頭で止まり、条件が整えば次の時間経過で再開する。 */
+  function advanceCrafting(hours){
+    const a=G();
+    let left=Math.max(0,Number(hours)||0);
+    const queue=craftingQueueState();
+    if(!a||!queue.length)return false;
+
+    const completed=new Map();
+    let blockedReason=null;
+
+    while(
+      queue.length&&
+      (left>0||Math.max(0,Number(queue[0].remainingHours)||0)<=0)
+    ){
+      const job=normalizeCraftJob(queue[0]);
+      if(job.remainingHours>left){
+        job.remainingHours-=left;
+        left=0;
+        break;
+      }
+      left-=job.remainingHours;
+      job.remainingHours=0;
+
+      const recipe=findCraftRecipe(job.recipeId||job.name);
+      if(!recipe){blockedReason="recipe";break;}
+
+      const quantity=Math.max(
+        1,Math.min(CRAFT_QUEUE_MAX_UNITS,Math.floor(Number(job.quantity)||1))
+      );
+      const unitCost=job.cost&&typeof job.cost==="object"&&Object.keys(job.cost).length
+        ?clone(job.cost)
+        :clone(craftRecipeCost(recipe));
+      job.cost=clone(unitCost);
+
+      // 自分の確保分で素材不足にならないよう、1個分だけ外して判定する。
+      if(quantity>1)job.quantity=quantity-1;
+      else queue.shift();
+
+      const result=completeCraftUnit(recipe,unitCost);
+      if(!result.ok){
+        if(quantity>1)job.quantity=quantity;
+        else queue.unshift(job);
+        job.remainingHours=0;
+        blockedReason=result.reason;
+        break;
+      }
+
+      job.blockedNotified=false;
+      const label=recipeDisplayName(recipe);
+      completed.set(label,(completed.get(label)||0)+1);
+      if(quantity>1)job.remainingHours=job.unitHours;
+    }
+
+    const head=queue[0];
+    if(blockedReason&&head&&!head.blockedNotified){
+      head.blockedNotified=true;
+      log(
+        blockedReason==="stash"
+          ? "完成品を倉庫に入れられないため製作が止まっています（空きを作ると再開します）"
+          : blockedReason==="facility"
+            ? "担当設備が使えないため製作が止まっています"
+            : blockedReason==="materials"
+              ? "確保したはずの素材が足りないため製作が止まっています"
+              : "レシピが見つからないため製作が止まっています。取り消してください"
+      );
+    }
+
+    if(completed.size){
+      for(const [label,count] of completed){
+        log("製作完了："+label+(count>1?"×"+count:""));
+      }
+      a.persist?.();
+      if(!a.save.raidActive){
+        window.EFRHub?.render?.();
+        window.EFRLoadout?.render?.();
+      }
+    }
+    updateCraftRemainingDom();
+    return completed.size>0;
   }
 
   function craftingQueueSnapshot(){
     return craftingQueueState().map((job,index)=>{
+      normalizeCraftJob(job);
       const recipe=findCraftRecipe(job?.recipeId||job?.name);
       const cost=job?.cost&&typeof job.cost==="object"&&Object.keys(job.cost).length
         ?job.cost
@@ -4534,7 +4729,9 @@
         recipeId:String(job?.recipeId||recipe?.id||""),
         name:String(job?.name||recipe?.name||"不明なレシピ"),
         quantity:Math.max(1,Math.min(CRAFT_QUEUE_MAX_UNITS,Math.floor(Number(job?.quantity)||1))),
-        cost:clone(cost||{})
+        cost:clone(cost||{}),
+        unitHours:job.unitHours,
+        remainingHours:craftJobTotalRemainingHours(job)
       };
     });
   }
@@ -4542,54 +4739,24 @@
   function enqueueCraft(name,quantity=1){
     const a=G(),x=X();
     if(!a||!x)return false;
-    const requested=String(name||"");
-    const recipe=findCraftRecipe(requested);
-    if(!recipe){log("予約するレシピが見つかりません");return false;}
-    if(recipe.researchable!==false&&!isResearched(recipe)){
-      log(recipeDisplayName(recipe)+"は未研究です");
-      return false;
-    }
-    const facility=Array.isArray(recipe)
-      ?((requested.includes("包帯")||requested.includes("止血"))?"medical":"workbench")
-      :recipe.facility;
-    const level=Array.isArray(recipe)?1:recipe.level;
-    if(!hasFacility(facility,level))return false;
+    const recipe=validateCraftStart(String(name||""));
+    if(!recipe)return false;
 
     const count=Number(quantity);
     if(!Number.isInteger(count)||count<1||count>CRAFT_QUEUE_MAX_UNITS){
-      log("予約回数は1～"+CRAFT_QUEUE_MAX_UNITS+"回で指定してください");
-      return false;
-    }
-    const queue=craftingQueueState();
-    if(queue.length>=CRAFT_QUEUE_MAX_ENTRIES){
-      log("作業予約は最大"+CRAFT_QUEUE_MAX_ENTRIES+"件です");
-      return false;
-    }
-    if(queuedCraftUnits(queue)+count>CRAFT_QUEUE_MAX_UNITS){
-      log("作業予約の合計は最大"+CRAFT_QUEUE_MAX_UNITS+"回です");
+      log("製作回数は1～"+CRAFT_QUEUE_MAX_UNITS+"回で指定してください");
       return false;
     }
 
-    const cost=craftRecipeCost(recipe);
-    const totalCost=Object.fromEntries(Object.entries(cost||{}).map(([material,amount])=>[
-      material,Math.max(0,Number(amount)||0)*count
-    ]));
-    if(!canPayFromStash(normalizeStashItems(a.save.stash||[]),totalCost)){
-      log("予約分を含めると必要素材が不足しています");
-      return false;
-    }
-
-    queue.push({
-      id:"craftq-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),
-      recipeId:String(recipe.id||recipe.name),
-      name:String(recipe.name),
-      quantity:count,
-      cost:clone(cost||{}),
-      createdAt:Date.now()
-    });
+    const cost=Array.isArray(recipe)?recipe[1]:craftRecipeCost(recipe);
+    const job=pushCraftJob(recipe,count,cost);
+    if(!job)return false;
     a.persist?.();
     window.EFRHub?.render?.();
-    log(recipeDisplayName(recipe)+"を"+count+"回、作業予約しました");
+    log(
+      recipeDisplayName(recipe)+"を"+count+"回、製作キューに入れました（約"+
+      formatCraftHours(job.unitHours*count)+"）"
+    );
     return true;
   }
 
@@ -4598,53 +4765,33 @@
     const queue=craftingQueueState();
     const target=Number(index);
     if(!a||!Number.isInteger(target)||target<0||target>=queue.length){
-      log("解除する作業予約が見つかりません");
+      log("取り消す製作が見つかりません");
       return false;
     }
     const removed=queue.splice(target,1)[0];
     a.persist?.();
     window.EFRHub?.render?.();
-    log(recipeDisplayName(String(removed?.name||"作業"))+"の予約を解除しました。予約素材は再び使用できます");
+    log(recipeDisplayName(String(removed?.name||"作業"))+"の製作を取り消しました。確保素材は再び使用できます");
     return true;
   }
 
+  // 旧「次の予約を1回製作」ボタン用。時間は進めず、
+  // すでに完成待ち（残り0）で止まっている分だけ再試行する。
   function processCraftQueue(){
-    const a=G();
     const queue=craftingQueueState();
-    if(!a||!queue.length){
-      log("作業予約がありません");
+    if(!queue.length){
+      log("製作中のものはありません");
       return false;
     }
-    const job=queue[0];
-    const recipe=findCraftRecipe(job?.recipeId||job?.name);
-    if(!recipe){
-      log("予約したレシピが見つかりません。予約を解除してください");
-      return false;
+    const done=advanceCrafting(0);
+    if(!done){
+      const job=normalizeCraftJob(queue[0]);
+      log(
+        recipeDisplayName(String(job.name||"製作"))+"は残り約"+
+        formatCraftHours(craftJobTotalRemainingHours(job))+"です"
+      );
     }
-
-    const facility=String(recipe.facility||"workbench");
-    const level=Math.max(1,Math.floor(Number(recipe.level)||1));
-    if(!hasFacility(facility,level))return false;
-
-    const originalQuantity=Math.max(1,Math.min(CRAFT_QUEUE_MAX_UNITS,Math.floor(Number(job.quantity)||1)));
-    const unitCost=job?.cost&&typeof job.cost==="object"&&Object.keys(job.cost).length
-      ?clone(job.cost)
-      :clone(craftRecipeCost(recipe));
-    job.cost=clone(unitCost);
-    if(originalQuantity>1)job.quantity=originalQuantity-1;
-    else queue.shift();
-
-    if(!craft(recipe.id||recipe.name,unitCost)){
-      const currentQueue=craftingQueueState();
-      const existingIndex=currentQueue.indexOf(job);
-      if(existingIndex>=0)currentQueue.splice(existingIndex,1);
-      job.quantity=originalQuantity;
-      currentQueue.unshift(job);
-      a.persist?.();
-      window.EFRHub?.render?.();
-      return false;
-    }
-    return true;
+    return done;
   }
 
   function augmentRecipes(){
@@ -4704,6 +4851,13 @@
     enqueueCraft,
     cancelCraftQueue,
     processCraftQueue,
+    advanceCrafting,
+    craftDurationHours,
+    formatCraftHours,
+    craftDurationForRecipe:(requested)=>{
+      const recipe=findCraftRecipe(requested);
+      return recipe?craftDurationHours(craftRecipeCost(recipe)):null;
+    },
     economySellRate:()=>ECONOMY_SELL_RATE
   };
 
