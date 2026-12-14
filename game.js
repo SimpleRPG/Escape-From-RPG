@@ -1200,8 +1200,10 @@ function persist(){
 const RAID_SNAPSHOT_VERSION=2;
 let raidSnapshotTimer=0;
 
-// レイド内時計：昼20分＋夜10分の30分周期。日暮れ・夜明けは各1分で明暗が移る。
+// 昼夜は統一グローバル時計（EFRGarden.clockHours）から決まる。
+// raidElapsed は超過ダメージ判定だけのレイド内経過（実秒）。
 let raidElapsed=0;
+let raidClockAccum=0;
 let exitChannelSeconds=0;
 let exitAmbushRolled=false;
 let raidOverweight=false;;
@@ -1211,9 +1213,6 @@ function currentDayStateId(){
   return window.EFRGarden?.dayState?.(0)?.id||"calm";
 }
 
-const RAID_DAY_SECONDS=20*60;
-const RAID_NIGHT_SECONDS=10*60;
-const RAID_FADE_SECONDS=60;
 // Raid soft limit (Kiria, 2026-11-26): past 30 minutes in one raid the
 // player takes 0.5% of max HP every 10 seconds. Not a hard cutoff —
 // staying longer stays possible, it just costs health and supplies.
@@ -1222,43 +1221,54 @@ const RAID_OVERTIME_TICK_SECONDS=10;
 const RAID_OVERTIME_DAMAGE_RATE=0.005;
 let raidOvertimeTimer=0;
 let raidOvertimeAnnounced=false;
-let raidDaySeconds=RAID_DAY_SECONDS;
-let raidNightSeconds=RAID_NIGHT_SECONDS;
-function raidCycleSeconds(){
-  return raidDaySeconds+raidNightSeconds;
-}
-function applyRaidDayLengths(){
-  if(currentDayStateId()==="longnight"){
-    raidDaySeconds=14*60;
-    raidNightSeconds=16*60;
-  }else{
-    raidDaySeconds=RAID_DAY_SECONDS;
-    raidNightSeconds=RAID_NIGHT_SECONDS;
-  }
+
+// 日の出・日の入り（ゲーム時刻）。通常 05:00-21:00 が昼、
+// 「夜が長い日」は 08:00-19:00。夕・夜明けは各1時間で明暗が移る。
+function raidSunTimes(){
+  return currentDayStateId()==="longnight"
+    ? {sunrise:8,sunset:19}
+    : {sunrise:5,sunset:21};
 }
 
-function raidCycleTime(){
-  return raidElapsed%raidCycleSeconds();
+function raidTimeOfDay(){
+  const tod=window.EFRGarden?.timeOfDay?.();
+  return Number.isFinite(tod)?tod:8;
 }
 
 function raidDarkness(){
-  const t=raidCycleTime();
-  if(t<raidDaySeconds-RAID_FADE_SECONDS)return 0;
-  if(t<raidDaySeconds)return (t-(raidDaySeconds-RAID_FADE_SECONDS))/RAID_FADE_SECONDS;
-  if(t<raidCycleSeconds()-RAID_FADE_SECONDS)return 1;
-  return 1-(t-(raidCycleSeconds()-RAID_FADE_SECONDS))/RAID_FADE_SECONDS;
+  const {sunrise,sunset}=raidSunTimes();
+  const tod=raidTimeOfDay();
+  if(tod>=sunrise&&tod<sunset-1)return 0;
+  if(tod>=sunset-1&&tod<sunset)return tod-(sunset-1);
+  if(tod>=sunrise-1&&tod<sunrise)return sunrise-tod;
+  return 1;
 }
 
 function raidIsNight(){
-  return raidCycleTime()>=raidDaySeconds;
+  const {sunrise,sunset}=raidSunTimes();
+  const tod=raidTimeOfDay();
+  return tod>=sunset||tod<sunrise;
 }
 
 function raidPhaseInfo(){
-  const t=raidCycleTime();
-  if(t<raidDaySeconds-RAID_FADE_SECONDS)return {key:"day",label:"昼",remain:raidDaySeconds-t};
-  if(t<raidDaySeconds)return {key:"dusk",label:"夕",remain:raidDaySeconds-t};
-  if(t<raidCycleSeconds()-RAID_FADE_SECONDS)return {key:"night",label:"夜",remain:raidCycleSeconds()-t};
-  return {key:"dawn",label:"夜明け",remain:raidCycleSeconds()-t};
+  const {sunrise,sunset}=raidSunTimes();
+  const tod=raidTimeOfDay();
+  // remain は実秒換算（ゲーム1時間=実75秒）。
+  const remainRealSeconds=hours=>Math.max(0,hours)*3600/
+    (window.EFRGarden?.gameSecondsPerRealSecond||48);
+  if(tod>=sunrise&&tod<sunset-1){
+    return {key:"day",label:"昼",remain:remainRealSeconds(sunset-1-tod)};
+  }
+  if(tod>=sunset-1&&tod<sunset){
+    return {key:"dusk",label:"夕",remain:remainRealSeconds(sunset-tod)};
+  }
+  if(tod>=sunrise-1&&tod<sunrise){
+    return {key:"dawn",label:"夜明け",remain:remainRealSeconds(sunrise-tod)};
+  }
+  const untilDawn=tod>=sunset
+    ? 24-tod+(sunrise-1)
+    : (sunrise-1)-tod;
+  return {key:"night",label:"夜",remain:remainRealSeconds(untilDawn)};
 }
 
 function headArmorEffectActive(){
@@ -1293,9 +1303,10 @@ function playerHasLantern(){
 function updateRaidClockHud(){
   if(!raidClockEl)return;
   const phase=raidPhaseInfo();
+  const clock=window.EFRGarden?.clockLabel?.()||"";
   const text=raidElapsed>=RAID_LIMIT_SECONDS
-    ? phase.label+" 超過"+Math.max(1,Math.ceil((raidElapsed-RAID_LIMIT_SECONDS)/60))+"分"
-    : phase.label+" あと"+Math.max(1,Math.ceil(phase.remain/60))+"分";
+    ? clock+" "+phase.label+" 超過"+Math.max(1,Math.ceil((raidElapsed-RAID_LIMIT_SECONDS)/60))+"分"
+    : clock+" "+phase.label;
   if(text!==raidClockText){
     raidClockText=text;
     raidClockEl.textContent=text;
@@ -1361,6 +1372,7 @@ function captureRaidSnapshot(){
       at:Date.now(),
       seed:world.seed,
       raidElapsed,
+      clockHours:window.EFRGarden?.clockHours?.()??null,
       player:{
         x:player.x,
         y:player.y,
@@ -14982,7 +14994,7 @@ function finish(success,text){
     text += `\n未確定のクレジット${raidCreditSettlement.forfeited}は探索失敗により失われました。`;
   }
 
-  // Completed raids and failures both advance farm growth once.
+  // 帰還時に、探索中に跨いだ深夜分の日送りをまとめて処理する。
   window.EFRGarden?.onRaidFinished?.(!!success);
 
   document.getElementById("resultText").textContent=text;
@@ -20550,6 +20562,13 @@ function loop(time){
 
     if(save.raidActive){
       raidElapsed+=dt;
+      // 統一時計も探索中同じ速さで進める（1秒分まとめて反映）。
+      raidClockAccum+=dt;
+      if(raidClockAccum>=1){
+        const rate=window.EFRGarden?.gameSecondsPerRealSecond||48;
+        window.EFRGarden?.advanceTime?.(raidClockAccum*rate/3600);
+        raidClockAccum=0;
+      }
 
       if(raidElapsed>=RAID_LIMIT_SECONDS){
         if(!raidOvertimeAnnounced){
@@ -20704,11 +20723,14 @@ function start(resume){
     logMessage("探索を再開しました");
   }
   raidSnapshotTimer=0;
-  applyRaidDayLengths();
+  if(resume&&Number.isFinite(Number(resume.clockHours))){
+    window.EFRGarden?.setClockHours?.(Number(resume.clockHours));
+  }
   exitChannelSeconds=0;
   exitAmbushRolled=false;
   raidOverweight=false;
   raidElapsed=resume?Math.max(0,Number(resume.raidElapsed)||0):0;
+  raidClockAccum=0;
   raidOvertimeTimer=0;
   raidOvertimeAnnounced=raidElapsed>=RAID_LIMIT_SECONDS;
   raidPhaseKey=raidPhaseInfo().key;
