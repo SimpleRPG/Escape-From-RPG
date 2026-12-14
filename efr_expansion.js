@@ -800,6 +800,18 @@
       tone(140,.12,"sawtooth",.04);tone(95,.14,"sawtooth",.035,.03);
     }else if(kind==="kill"){
       tone(220,.08,"triangle",.035);tone(110,.16,"triangle",.04,.05);
+      tone(55,.22,"sawtooth",.03,.02);
+    }else if(kind==="explosion"){
+      gunshot("shotgun",1.6);
+      tone(45,.4,"sawtooth",.06,.02);
+    }else if(kind==="reloadStart"){
+      tone(240,.05,"square",.025);
+      tone(170,.06,"square",.022,.07);
+    }else if(kind==="footstep"){
+      tone(85,.04,"triangle",.012);
+    }else if(kind==="aggro"){
+      tone(392,.09,"square",.028);
+      tone(523,.12,"square",.026,.08);
     }
   }
   /* 攻撃入力の統一入口（段階4）。タッチ（game.js）・パッドR2
@@ -952,7 +964,8 @@
       (maximum-minimum)*Math.max(
         currentFloorState,
         effectiveState
-      ))*(window.EFRGame?.jobWheelEffects?.()?.spreadMultiplier||1);
+      ))*(window.EFRGame?.jobWheelEffects?.()?.spreadMultiplier||1)
+      *(window.EFRGame?.weatherMods?.()?.spread||1);
   }
 
   function updateAimStability(dt){
@@ -1843,6 +1856,7 @@
       duration,
       remaining:duration
     };
+    playHitSound("reloadStart");
 
     a.logMessage?.(
       "リロード中… "+

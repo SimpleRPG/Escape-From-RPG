@@ -381,11 +381,33 @@
      戻り値は従来どおりダメージ数値のみで、表示・音の分岐に使う。 */
   function modifyOutgoingHit(weapon, target, damage, info){
     const m = modsFor(weapon);
-    if(!m || !target) return damage;
+    if(!target) return damage;
     const g = G();
     const p = g?.player;
     let d = Number(damage) || 0;
     if(d <= 0) return d;
+
+    // ダメージの揺らぎ±10%（全攻撃共通。同じ発数で常に倒れる
+    // 機械的な感触を崩す）。
+    d *= .9 + Math.random() * .2;
+
+    // 条件付きクリティカル: 背後からの命中は確定クリティカル、
+    // 銃の至近射撃もクリティカルになる。
+    if(p && target !== p){
+      const dx = p.x - target.x, dy = p.y - target.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const facingDot =
+        (dx / dist) * (Number(target.facingX) || 0) +
+        (dy / dist) * (Number(target.facingY) || 0);
+      if(facingDot < -.5 && !target.alerted){
+        d *= 1.6;
+        if(info) info.crit = true;
+      }else if(weapon?.kind === "firearm" && dist < 80){
+        d *= 1.5;
+        if(info) info.crit = true;
+      }
+    }
+    if(!m) return d;
 
     if(m.firstStrikeMult > 1 && !target.alerted && (Number(target.detection) || 0) < 1){
       d *= m.firstStrikeMult;

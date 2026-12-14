@@ -126,11 +126,17 @@ const camera = {
 function updateCamera(){
   if(!world)return;
 
+  // 照準方向リード: 狙っている方向へ視界を少し寄せる。
+  // 照準中は強く、通常移動では弱く。
+  const lead=(efrAim.active||efrLook.active)?72:30;
+  const cx=player.x+(player.facingX||0)*lead;
+  const cy=player.y+(player.facingY||0)*lead;
+
   camera.x = Math.max(
     0,
     Math.min(
       Math.max(0,WORLD_W-CAMERA_VIEW_W),
-      player.x-CAMERA_VIEW_W/2
+      cx-CAMERA_VIEW_W/2
     )
   );
 
@@ -138,7 +144,7 @@ function updateCamera(){
     0,
     Math.min(
       Math.max(0,WORLD_H-CAMERA_VIEW_H),
-      player.y-CAMERA_VIEW_H/2
+      cy-CAMERA_VIEW_H/2
     )
   );
 }
@@ -244,7 +250,6 @@ function screenToWorldY(y){
 
 let running = false;
 let lastTime = 0;
-let damageTimer = 0;
 let attackTimer = 0;
 
 // 被弾方向インジケータ（デルタフォース／ワンスヒューマン式）。
@@ -580,6 +585,17 @@ function resolveEnemyDamage(target,damage,opts){
     if(target!==player && running && hpBefore>0){
       addScreenShake(3.5,.18);
       playHitSound("kill");
+      // 死亡演出: 倒れる向きへ崩れる（描画側で補間）＋破片。
+      target.deathAt=performance.now();
+      target.facingX=Math.cos(Math.atan2(
+        target.y-player.y,target.x-player.x));
+      target.facingY=Math.sin(Math.atan2(
+        target.y-player.y,target.x-player.x));
+      window.EFRCombat?.burstDir?.(
+        target.x,target.y,
+        Math.atan2(target.y-player.y,target.x-player.x),
+        20,"death"
+      );
     }
     if(hpBefore>0)gainPlayerXP(20,"enemy");
 
@@ -1732,7 +1748,6 @@ function resetSaveData(){
 
   running=false;
   lastTime=0;
-  damageTimer=0;
   attackTimer=0;
   attackFlash=0;
   player.swing=null;
@@ -4009,6 +4024,8 @@ function playerCanSeeEnemy(enemy){
   }
 
   /* 夜は索敵範囲が落ちる。夜視ゴーグルか、夜に適応したペット（梟・コウモリ）がいれば落ちない。 */
+  // 天候でも視界は狭くなる（夜と重なる）。
+  range*=weatherMods().sight;
   if(raidIsNight()){
     range*=playerHasNightVision()||player.petNightAdapted
       ? 1
@@ -4033,10 +4050,10 @@ function playerCanSeeEnemy(enemy){
 function weatherMods(){
   let id="clear";
   try{id=window.EFRGarden?.weather?.(0)?.id||"clear";}catch(_){}
-  if(id==="rain")return{sight:.8,perception:.9,spread:1,alpha:.08};
-  if(id==="fog")return{sight:.6,perception:.75,spread:1,alpha:.22};
-  if(id==="storm")return{sight:.7,perception:.9,spread:1.35,alpha:.14};
-  return{sight:1,perception:1,spread:1,alpha:0};
+  if(id==="rain")return{sight:.8,perception:.9,spread:1,alpha:.08,noise:.7};
+  if(id==="fog")return{sight:.6,perception:.75,spread:1,alpha:.22,noise:.85};
+  if(id==="storm")return{sight:.7,perception:.9,spread:1.35,alpha:.14,noise:.55};
+  return{sight:1,perception:1,spread:1,alpha:0,noise:1};
 }
 
 function enemyVisionRange(enemy){
@@ -4618,7 +4635,6 @@ function generateRaid(resume){
 
   efrSetAim(1,0);
 
-  damageTimer=0;
   attackTimer=0;
   attackFlash=0;
   player.swing=null;
@@ -8553,6 +8569,8 @@ function updateThrowables(){
     if(now<boom.at)continue;
     pendingExplosions.splice(i,1);
     explosionFlashes.push({x:boom.x,y:boom.y,r:boom.r,at:now});
+    playHitSound("explosion");
+    emitNoise(boom.x,boom.y,520,"explosion");
     for(const enemy of enemies){
       if(!enemy||enemy.dead)continue;
       const d=Math.hypot(enemy.x-boom.x,enemy.y-boom.y);
@@ -15129,6 +15147,7 @@ window.EFRGame={
   respecCostForJob,
   respecJobWheel,
   emitNoise,
+  weatherMods,
   raidPhaseKey:()=>raidPhaseKey,
   currentDayStateId,
   playerXpToNextLevel,
@@ -15220,6 +15239,7 @@ function alertBuildingMates(buildingId,source,x,y,confidence,role){
     if(enemy.dead||enemy===source)continue;
     if(enemy.buildingId!==buildingId)continue;
     receiveEnemyAlert(enemy,source,x,y,confidence,role);
+    enemy.detection=Math.max(Number(enemy.detection)||0,.7);
   }
 }
 
@@ -15283,6 +15303,10 @@ function shareEnemyAlert(source){
       confidence,
       i===0 ? "investigate" : "guard"
     );
+    // 呼ばれた近くの敵は振り向いて構える（検知がほぼ満ちる）。
+    if(distance<180){
+      target.detection=Math.max(Number(target.detection)||0,.85);
+    }
   }
 }
 
@@ -15316,10 +15340,12 @@ function maybeSpawnExitAmbush(){
 
 function emitNoise(x,y,radius,source="unknown"){
   if(!running)return;
+  // 雨音・嵐は音をかき消す（デコイは例外）。接近しやすくなる。
+  const noiseScale=source==="decoy"?1:(weatherMods().noise||1);
   noiseEvents.push({
     x,
     y,
-    radius:Math.max(1,Number(radius)||1),
+    radius:Math.max(1,(Number(radius)||1)*noiseScale),
     source
   });
 }
@@ -15697,6 +15723,15 @@ function moveEnemyToward(enemy,targetX,targetY,speed,dt,goalMode="pursue"){
   enemy.facingX=moveX/waypointDistance;
   enemy.facingY=moveY/waypointDistance;
 
+  // 足音: 一定距離歩くごとに、近くの敵だけ小さく鳴る。
+  enemy.stepAcc=(Number(enemy.stepAcc)||0)+step;
+  if(enemy.stepAcc>=52){
+    enemy.stepAcc=0;
+    if(Math.hypot(player.x-enemy.x,player.y-enemy.y)<300){
+      playHitSound("footstep");
+    }
+  }
+
   return false;
 }
 
@@ -15891,7 +15926,7 @@ function updateEnemySwing(enemy,dt,spottedPlayer,distanceToPlayer){
       if(
         d<=range+(Number(player.r)||0)&&
         angleDifference(enemy.swingAngle,Math.atan2(dy,dx))<=arc/2&&
-        damageTimer<=0&&
+        (Number(enemy.meleeDamageTimer)||0)<=0&&
         hasLineOfSight(enemy,player)
       ){
         applyEnemyAttackToPlayer(enemy,enemy.contactDamage);
@@ -16039,9 +16074,13 @@ function updateEnemyStrafe(enemy,dt,speed,desiredRange,d,dx,dy){
     Number.isFinite(enemy.strafeTargetY);
 
   if(!hasTarget){
+    const lowHp=enemy.hp<=Math.max(1,enemy.maxHp)*.4;
     const wantStrafe=
       enemy.strafePending||
-      (!enemy.noRetreat&&d<desiredRange*.62);
+      (!enemy.noRetreat&&d<desiredRange*.62)||
+      // 遮蔽への退避: リロード中・瀕死では遮蔽の陰へ下がる。
+      Number(enemy.reloadTimer||0)>0||
+      lowHp;
     if(
       !wantStrafe||
       enemy.strafeCooldownTimer>0||
@@ -16057,9 +16096,11 @@ function updateEnemyStrafe(enemy,dt,speed,desiredRange,d,dx,dy){
     const back=!enemy.noRetreat&&d<desiredRange*.62?.45:0;
     // 候補は左右×2距離。リロード中はプレイヤーへの視線が
     // 切れる位置（遮蔽の陰）を優先し、遮蔽裏でリロードする。
+    const preferCover=
+      Number(enemy.reloadTimer||0)>0||lowHp;
     const candidates=[];
     for(const s of [sign,-sign]){
-      for(const distScale of [1,1.7]){
+      for(const distScale of (preferCover?[1,1.7,2.6]:[1,1.7])){
         const dist=strafeDistance*distScale;
         const tx=enemy.x+(-dy/d)*s*dist-(dx/d)*dist*back;
         const ty=enemy.y+(dx/d)*s*dist-(dy/d)*dist*back;
@@ -16071,7 +16112,6 @@ function updateEnemyStrafe(enemy,dt,speed,desiredRange,d,dx,dy){
         });
       }
     }
-    const preferCover=Number(enemy.reloadTimer||0)>0;
     const picked=window.EFRStealth
       ? window.EFRStealth.pickCoverStrafe(candidates,preferCover)
       : (candidates[0]||null);
@@ -16229,7 +16269,9 @@ function applyEnemyAttackToPlayer(enemy,rawDamage){
   );
   window.EFRDurability?.damageShield?.(1);
 
-  damageTimer=.65;
+  // 近接被弾の間隔は敵ごとに持つ。囲まれるほど被弾頻度が上がる
+  // （全体共有だと何体に囲まれても0.65秒に1回しか当たらなかった）。
+  enemy.meleeDamageTimer=.65;
   return incomingDamage;
 }
 
@@ -16882,6 +16924,9 @@ function update(dt){
 
   for(const enemy of enemies){
     if(enemy.dead)continue;
+    if(Number(enemy.meleeDamageTimer||0)>0){
+      enemy.meleeDamageTimer=Math.max(0,enemy.meleeDamageTimer-dt);
+    }
     // ノックバック速度の積分（怯み・凍結中も滑る）。軸分離で
     // 壁にめり込まないようにし、exp(-10*dt) で減衰させる。
     if(enemy.kx||enemy.ky){
@@ -17003,13 +17048,65 @@ function update(dt){
     const spottedPlayer=
       seesPlayer && (enemy.detection||0)>=1;
 
+    // 瀕死の逃走/回復: HP25%以下で回復薬があれば離れて回復する。
+    // 回復薬は個体ごとに1つ（強個体2つ）。回復中は無防備。
+    if(enemy.healCharges===undefined&&!enemy.boss&&!enemy.trainingDummy){
+      enemy.healCharges=enemy.elite?2:1;
+    }
+    let fleeBusy=false;
+    if(!enemy.boss&&!enemy.trainingDummy){
+      if(
+        !enemy.fleeState&&
+        spottedPlayer&&
+        enemy.healCharges>0&&
+        enemy.hp<=Math.max(1,enemy.maxHp)*.25
+      ){
+        enemy.fleeState="flee";
+        enemy.fleeTimer=1.2;
+      }
+      if(enemy.fleeState==="flee"){
+        fleeBusy=true;
+        enemy.fleeTimer-=dt;
+        moveEnemyToward(
+          enemy,
+          enemy.x-dx/d*220,
+          enemy.y-dy/d*220,
+          speed*1.15,
+          dt,
+          "flee"
+        );
+        if(enemy.fleeTimer<=0||d>340){
+          enemy.fleeState="heal";
+          enemy.fleeTimer=1.5;
+        }
+      }else if(enemy.fleeState==="heal"){
+        fleeBusy=true;
+        enemy.fleeTimer-=dt;
+        if(enemy.fleeTimer<=0){
+          enemy.healCharges--;
+          enemy.hp=Math.min(
+            enemy.maxHp,
+            enemy.hp+Math.ceil(enemy.maxHp*.35)
+          );
+          enemy.fleeState=null;
+        }
+      }
+    }
+
     // 近接の予告振り（予告〜硬直の間は移動しない）。
-    const swingBusy=updateEnemySwing(enemy,dt,spottedPlayer,d);
+    const swingBusy=!fleeBusy&&
+      updateEnemySwing(enemy,dt,spottedPlayer,d);
     // 近接突進（略奪者・偵察兵）。振り中は開始しない。
-    const lungeBusy=!swingBusy&&
+    const lungeBusy=!swingBusy&&!fleeBusy&&
       updateEnemyLunge(enemy,dt,spottedPlayer,d);
 
     if(spottedPlayer){
+      if(!enemy.wasSpotted){
+        enemy.wasSpotted=true;
+        // 発見の声: 奇襲される側の合図。近くの敵も呼ばれる
+        // （shareEnemyAlert が初回フレームで即時伝播する）。
+        if(d<460)playHitSound("aggro");
+      }
       enemy.alerted=true;
       enemy.lastSeenX=player.x;
       enemy.lastSeenY=player.y;
@@ -17038,8 +17135,8 @@ function update(dt){
       enemy.facingX=dx/d;
       enemy.facingY=dy/d;
 
-      if(swingBusy||lungeBusy){
-        // 振り・突進の予告〜硬直中は通常移動を止める（方向も固定）。
+      if(swingBusy||lungeBusy||fleeBusy){
+        // 振り・突進・逃走/回復中は通常移動を止める（方向も固定）。
       }else if(
         enemy.boss &&
         enemy.bossKind!=="brute" &&
@@ -17104,6 +17201,22 @@ function update(dt){
         );
       }else if(enemy.boss){
         updateBossCombat(enemy,dt,d,speed);
+      }else if(d>120&&enemy.key){
+        // 側面を取る: 遠い間はプレイヤーの横へ回り込む点を目指し、
+        // 近づいたら通常追跡へ切り替える。回る向きは個体で固定。
+        if(!enemy.flankSign){
+          enemy.flankSign=
+            ((Math.floor(enemy.homeX||enemy.x)+
+              Math.floor(enemy.homeY||enemy.y))%2===0)?1:-1;
+        }
+        moveEnemyToward(
+          enemy,
+          player.x+(-dy/d)*80*enemy.flankSign,
+          player.y+(dx/d)*80*enemy.flankSign,
+          speed,
+          dt,
+          "flank"
+        );
       }else{
         moveEnemyToward(
           enemy,
@@ -17132,6 +17245,7 @@ function update(dt){
         enemy.facingY=dy/d;
       }
 
+      enemy.wasSpotted=false;
       if(enemy.boss&&enemy.bossState&&enemy.bossState!=="chase"){
         enemy.bossState="chase";
       }
@@ -17172,17 +17286,13 @@ function update(dt){
         ? enemy.weaponProfile.category==="ranged"
         : enemy.role!=="melee") &&
       contactDistance<enemy.r+player.r+4 &&
-      damageTimer<=0 &&
+      (Number(enemy.meleeDamageTimer)||0)<=0 &&
       hasLineOfSight(enemy,player)
     ){
       applyEnemyAttackToPlayer(enemy);
     }
   }
   applyEnemySeparation(dt);
-  damageTimer=Math.max(
-    0,
-    damageTimer-dt
-  );
 
   updateBossFx(dt);
   updateMeleeFx(dt);

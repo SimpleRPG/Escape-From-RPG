@@ -708,9 +708,14 @@
       const path = `${CHAR_BASE}corpse.svg`;
       if (!ready(path)) return false;
 
+      // 倒れ方: 死亡直後の220msで向きへ崩れて潰れる。
+      const fall = enemy.deathAt
+        ? Math.min(1, (performance.now() - enemy.deathAt) / 220)
+        : 1;
       ctx.save();
       ctx.translate(x, y);
-      ctx.rotate(angle - 0.35);
+      ctx.rotate(angle - 0.35 * fall);
+      ctx.scale(1, 1 - 0.3 * fall);
       drawImgSized(ctx, path, -14, -2, 28, 17.5);
       ctx.restore();
       return true;
