@@ -2673,6 +2673,13 @@
       movingFacilityId=null;
       pendingFacilityRemoveId=null;
       window.EFRHub?.render?.();
+    }else{
+      // 素材不足などで建てられなかったら建設選択を残さない。
+      // 残すと、後で素材が倉庫へ届いた後の空きマスタップで
+      // 建設を押していないのに建ってしまう（2026-12-16 きりあ）。
+      // 建設は素材が払える状態で改めて押した時だけ実行する。
+      selectedFacilityKey=null;
+      window.EFRHub?.render?.();
     }
     return success;
   }

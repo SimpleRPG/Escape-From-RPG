@@ -2128,9 +2128,10 @@
         ? product.materialCost
         : null;
     let planBase=save.stash;
+    let paymentPlan=null;
     if(materialCost&&Object.keys(materialCost).length){
-      const candidate=normalizeStashItems(save.stash);
-      if(!canPayFromStash(candidate,materialCost)){
+      paymentPlan=planMaterialPayment(materialCost);
+      if(!paymentPlan){
         const missing=Object.entries(materialCost)
           .filter(([name,count])=>materialCount(name)<Number(count||0))
           .map(([name,count])=>
@@ -2139,18 +2140,7 @@
         log("素材が不足しているため購入できません："+missing.join("、"));
         return {success:false,reason:"materials",missing};
       }
-      let consumed=true;
-      for(const [name,count] of Object.entries(materialCost)){
-        if(!consumeMaterialFromList(candidate,name,Number(count||0))){
-          consumed=false;
-          break;
-        }
-      }
-      if(!consumed){
-        log("素材の消費に失敗したため購入できません。所持金は消費していません");
-        return {success:false,reason:"materials"};
-      }
-      planBase=candidate;
+      planBase=paymentPlan.stash;
     }
     const plan=planStashAdditions(
       planBase,
@@ -2166,7 +2156,11 @@
     }
 
     // Commit the accepted stash plan and currency change together.
+    // 素材をインベントリから引いた分もここで初めて確定する。
     save.stash.splice(0,save.stash.length,...plan.items);
+    if(paymentPlan&&Array.isArray(a.player?.loot)){
+      a.player.loot.splice(0,a.player.loot.length,...paymentPlan.loot);
+    }
     save.currency=balance-product.price;
 
     // Consume shop stock: slot goods restock after SHOP_RESTOCK_DAYS,
@@ -2485,7 +2479,7 @@
       soldMaterialTotals[name]=(Number(soldMaterialTotals[name])||0)+Math.max(1,Number(plan.item.amount||1));
     }
     for(const [name,amount] of Object.entries(soldMaterialTotals)){
-      if(materialCountIn(stash,name)-amount<reservedCraftMaterialCount(name)){
+      if(materialCountIn(stash,name)+materialCountIn(inventoryItems(),name)-amount<reservedCraftMaterialCount(name)){
         log("製作キューに確保された素材は売却できません: "+name);
         return {success:false,count:0,total:0};
       }
@@ -2677,26 +2671,12 @@
     }
 
     const cost=facilityBuildCost(key);
-    if(!Array.isArray(a.save.stash))a.save.stash=[];
-    const candidate=normalizeStashItems(a.save.stash);
-    if(!canPayFromStash(candidate,cost)){
+    const paymentPlan=planMaterialPayment(cost);
+    if(!paymentPlan){
       log(facility.name+"の建設素材が不足しています");
       return false;
     }
-    for(const [name,count] of Object.entries(cost)){
-      if(!consumeMaterialFromList(candidate,name,count)){
-        log(facility.name+"の建設素材を消費できませんでした");
-        return false;
-      }
-    }
-    try{
-      window.EFRGrid?.layout?.(candidate,storageCapacity());
-    }catch(error){
-      log("倉庫内アイテムの配置を維持できないため建設を中止しました");
-      return false;
-    }
-
-    a.save.stash.splice(0,a.save.stash.length,...candidate);
+    commitMaterialPayment(paymentPlan);
     if(key!=="training"){
       b.facilities[key]=key==="storage"?Math.max(0,Number(b.facilities[key]||0)):Math.max(1,Number(b.facilities[key]||1));
     }
@@ -3023,9 +3003,8 @@
       ?recipe.costAlternatives.filter(cost=>cost&&typeof cost==="object")
       :[];
     if(!alternatives.length)return applyWheelCraftCost(recipe,recipe?.cost||{});
-    const stash=normalizeStashItems(G()?.save?.stash||[]);
     return applyWheelCraftCost(recipe,clone(
-      alternatives.find(cost=>canPayFromStash(stash,cost))||
+      alternatives.find(cost=>canPay(cost))||
       alternatives[0]||
       recipe?.cost||
       {}
@@ -3130,41 +3109,82 @@
     return left===0;
   }
 
-  function canPayFromStash(items,cost){
-    const reserved=queuedCraftReservations();
-    return Object.entries(cost||{}).every(([name,count])=>
-      Math.max(0,materialCountIn(items,name)-(Number(reserved[name])||0))>=Math.max(0,Number(count)||0)
-    );
+  // 拠点での素材支払いは倉庫（stash）とインベントリ（player.loot）の
+  // 合算で判定・消費する（2026-12-16 きりあ：インベントリの
+  // アイテムも使って欲しい）。消費は倉庫を先に使い、足りない分を
+  // インベントリから引く。製作キューの確保分は合算から差し引く。
+  function inventoryItems(){
+    const loot=G()?.player?.loot;
+    return Array.isArray(loot)?loot:[];
   }
 
   function materialCount(n){
     return Math.max(
       0,
-      materialCountIn(G()?.save?.stash||[],n)-reservedCraftMaterialCount(n)
+      materialCountIn(G()?.save?.stash||[],n)+
+      materialCountIn(inventoryItems(),n)-
+      reservedCraftMaterialCount(n)
     );
   }
 
-  function consumeMaterial(n,c){
+  // 支払い計画を候補リスト上で作る。不足・配置不能なら null で、
+  // 何も消費しない。確定は commitMaterialPayment で一括反映する。
+  function planMaterialPayment(cost){
     const a=G();
-    if(!a)return false;
-    return consumeMaterialFromList(a.save.stash||[],n,c);
+    if(!a||!cost||typeof cost!=="object")return null;
+    if(!Array.isArray(a.save.stash))a.save.stash=[];
+    const stashCandidate=normalizeStashItems(a.save.stash);
+    const lootCandidate=clone(inventoryItems());
+    const reserved=queuedCraftReservations();
+    for(const [name,rawCount] of Object.entries(cost)){
+      const count=Math.max(0,Number(rawCount)||0);
+      const available=
+        materialCountIn(stashCandidate,name)+
+        materialCountIn(lootCandidate,name)-
+        (Number(reserved[name])||0);
+      if(available<count)return null;
+      const fromStash=Math.min(
+        count,
+        Math.max(0,materialCountIn(stashCandidate,name)-
+          Math.max(0,(Number(reserved[name])||0)-
+            materialCountIn(lootCandidate,name)))
+      );
+      if(fromStash>0&&
+        !consumeMaterialFromList(stashCandidate,name,fromStash)){
+        return null;
+      }
+      const rest=count-fromStash;
+      if(rest>0&&!consumeMaterialFromList(lootCandidate,name,rest)){
+        return null;
+      }
+    }
+    try{
+      window.EFRGrid?.layout?.(stashCandidate,storageCapacity());
+    }catch(error){
+      return null;
+    }
+    return {stash:stashCandidate,loot:lootCandidate};
+  }
+
+  function commitMaterialPayment(plan){
+    const a=G();
+    if(!a||!plan)return false;
+    if(!Array.isArray(a.save.stash))a.save.stash=[];
+    a.save.stash.splice(0,a.save.stash.length,...plan.stash);
+    if(Array.isArray(a.player?.loot)){
+      a.player.loot.splice(0,a.player.loot.length,...plan.loot);
+    }
+    return true;
+  }
+
+  function consumeMaterial(n,c){
+    return consumeMaterials({[n]:c});
   }
 
   function consumeMaterials(cost){
-    const a=G();
-    if(!a||!cost||typeof cost!=="object")return false;
-    const candidate=normalizeStashItems(a.save.stash||[]);
-    if(!canPayFromStash(candidate,cost))return false;
-    for(const [name,count] of Object.entries(cost)){
-      if(!consumeMaterialFromList(candidate,name,count))return false;
-    }
-    try{
-      window.EFRGrid?.layout?.(candidate,storageCapacity());
-    }catch(error){
-      return false;
-    }
-    a.save.stash.splice(0,a.save.stash.length,...candidate);
-    return true;
+    const plan=planMaterialPayment(cost);
+    if(!plan)return false;
+    return commitMaterialPayment(plan);
   }
 
   function canPay(cost){
@@ -3196,25 +3216,12 @@
     }
 
     const cost=facilityCost(key);
-    const candidate=normalizeStashItems(a.save.stash||[]);
-    if(!canPayFromStash(candidate,cost)){
+    const paymentPlan=planMaterialPayment(cost);
+    if(!paymentPlan){
       log("施設強化に必要な素材が不足しています");
       return false;
     }
-    for(const [name,count] of Object.entries(cost)){
-      if(!consumeMaterialFromList(candidate,name,count)){
-        log("施設強化素材の消費に失敗しました");
-        return false;
-      }
-    }
-    try{
-      window.EFRGrid?.layout?.(candidate,storageCapacity());
-    }catch(error){
-      log("倉庫の配置を維持できないため施設強化を中止しました");
-      return false;
-    }
-
-    a.save.stash.splice(0,a.save.stash.length,...candidate);
+    commitMaterialPayment(paymentPlan);
     b.facilities[key]=lv+1;
     a.persist?.();
     log(f.name+"をLv."+(lv+1)+"へアップグレードしました");
@@ -3317,28 +3324,16 @@
       log("倉庫の強化に必要な所持金が不足しています");
       return false;
     }
-    const candidate=normalizeStashItems(a.save.stash||[]);
-    if(!canPayFromStash(candidate,cost.materials)){
+    const paymentPlan=planMaterialPayment(cost.materials);
+    if(!paymentPlan){
       log("倉庫の強化に必要な素材が不足しています");
       return false;
     }
-    for(const [name,count] of Object.entries(cost.materials)){
-      if(!consumeMaterialFromList(candidate,name,count)){
-        log("倉庫の強化素材の消費に失敗しました");
-        return false;
-      }
-    }
-    try{
-      window.EFRGrid?.layout?.(candidate,storageCapacity());
-    }catch(error){
-      log("倉庫の配置を維持できないため強化を中止しました");
-      return false;
-    }
-    a.save.stash.splice(0,a.save.stash.length,...candidate);
     if(!spendCurrency(cost.currency)){
       log("倉庫の強化に必要な所持金が不足しています");
       return false;
     }
+    commitMaterialPayment(paymentPlan);
     w.level=cost.level;
     a.persist?.();
     a.renderInventory?.();
@@ -4522,10 +4517,7 @@
     if(!hasFacility("research",recipe.level)){log("研究所Lv."+recipe.level+"が必要です");return false}
     if(!hasFacility(recipe.facility,recipe.level)){log((FACILITIES[recipe.facility]?.name||recipe.facility)+" Lv."+recipe.level+"が必要です");return false}
     const cost=recipe.cost||{};
-    if(!canPay(cost)){log("研究に必要な素材が不足しています");return false}
-    for(const [n,c] of Object.entries(cost)){
-      if(!consumeMaterial(n,c)){log("研究素材の消費に失敗しました");return false}
-    }
+    if(!consumeMaterials(cost)){log("研究に必要な素材が不足しています");return false}
     ensureResearch().unlocked[recipe.id]=true;
     a.persist?.();
     window.EFRHub?.render?.();
@@ -4567,7 +4559,7 @@
     const totalCost=Object.fromEntries(Object.entries(cost||{}).map(([material,amount])=>[
       material,Math.max(0,Number(amount)||0)*quantity
     ]));
-    if(!canPayFromStash(normalizeStashItems(a.save.stash||[]),totalCost)){
+    if(!canPay(totalCost)){
       log("素材が不足しています（製作中の確保分を含む）");
       return null;
     }
@@ -4619,15 +4611,11 @@
         :craftRecipeCost(recipe));
 
     // Consume on a private candidate inventory. Nothing is committed until the output fits.
-    const candidateStash=normalizeStashItems(a.save.stash||[]);
-    if(!canPayFromStash(candidateStash,cost)){
+    const paymentPlan=planMaterialPayment(cost);
+    if(!paymentPlan){
       return {ok:false,reason:"materials"};
     }
-    for(const [material,count] of Object.entries(cost)){
-      if(!consumeMaterialFromList(candidateStash,material,count)){
-        return {ok:false,reason:"materials"};
-      }
-    }
+    const candidateStash=paymentPlan.stash;
 
     const result=Array.isArray(recipe)?recipe[2]():recipe.make();
     /* スキルホイールの経済キー: バッチ倍率（生産数の増加。弾薬は専用倍率も重ねる） */
@@ -4682,6 +4670,9 @@
     }
 
     a.save.stash.splice(0,a.save.stash.length,...stashPlan.items);
+    if(Array.isArray(a.player?.loot)){
+      a.player.loot.splice(0,a.player.loot.length,...paymentPlan.loot);
+    }
     if(facility==="alchemy")a.awardJobActionXP?.("alchemyCraft");
     if(facility==="kitchen")a.awardJobActionXP?.("cookDish");
     window.EFRCommissions?.noteAction?.("craft",1);
