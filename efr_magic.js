@@ -648,10 +648,29 @@
           hitInfo
         ) ?? base;
       // 濡れ中の敵への雷は×1.3（連鎖増幅と重なる段取り）。
+      const spellElement=
+        window.EFRWeaponClass?.spellElement?.(spell.id);
       if(
-        window.EFRWeaponClass?.spellElement?.(spell.id)==="lightning" &&
+        spellElement==="lightning" &&
         Number(target.wetTimer||0)>0
       )damage*=1.3;
+      // 強個体魔法使い「属性転換」: 被弾した属性への耐性（×0.4）を
+      // 10秒得て、弱点（×1.4）が炎→氷→雷→炎と回る。
+      if(
+        target.elite &&
+        (target.role==="caster"||target.key==="caster") &&
+        ["fire","ice","lightning"].includes(spellElement)
+      ){
+        if(Number(target.resistTimer||0)>0){
+          if(target.resistElement===spellElement)damage*=.4;
+          else if(target.weakElement===spellElement)damage*=1.4;
+        }
+        const cycle=["fire","ice","lightning"];
+        target.resistElement=spellElement;
+        target.weakElement=
+          cycle[(cycle.indexOf(spellElement)+1)%cycle.length];
+        target.resistTimer=10;
+      }
       const applied=applyMagicDamage(
         target,
         damage,
@@ -999,7 +1018,8 @@
         "blindTimer",
         "regenTimer",
         "wetTimer",
-        "oiledTimer"
+        "oiledTimer",
+        "resistTimer"
       ]){
         const remaining=Number(target[key]||0);
         if(remaining>0){

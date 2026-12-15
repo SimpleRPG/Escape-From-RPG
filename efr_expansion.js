@@ -1897,7 +1897,16 @@
     // 強個体の近接振りは予告が短い（下限0.3秒。回避は可能に保つ）。
     if(Number(e.swingWindup)>0)e.swingWindup=Math.max(.3,e.swingWindup*.8);
     e.r=Math.min(20,(Number(e.r)||15)+3);
-    e.name="強個体・"+(e.name||"敵");
+    // 役割ごとの固有行動。名前は銘を避け「役割名（強個体・行動名）」。
+    const ELITE_ACTIONS={
+      melee:"三連突進",scout:"攪乱",rifle:"号令",
+      sniper:"貫通弾",caster:"属性転換"
+    };
+    e.eliteAction=ELITE_ACTIONS[e.role]||ELITE_ACTIONS[e.key]||null;
+    const baseName=e.name||"敵";
+    e.name=e.eliteAction
+      ? baseName+"（強個体・"+e.eliteAction+"）"
+      : "強個体・"+baseName;
     return e;
   }
 
@@ -2509,7 +2518,7 @@
         const radius=Math.max(.5,Number(projectile.radius)||1.5);
 
         // Resolve the wall first at each substep, so a target behind cover is never hit.
-        if(a.blocked?.({x:nextX,y:nextY,r:radius,cover:true})){
+        if(a.blocked?.({x:nextX,y:nextY,r:radius,cover:true,pierceCover:!!projectile.pierceCover})){
           burst(nextX,nextY,projectile.owner==="enemy"?2:4,"wall");
           remove=true;
           break;
@@ -3403,6 +3412,7 @@
       isBow:false,
       penLevel:opts.penLevel ?? null,
       rider:opts.rider||null,
+      pierceCover:!!opts.pierceCover,
       color:opts.color||"#f16b5b"
     });
   }

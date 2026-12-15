@@ -538,6 +538,7 @@ function resolveEnemyDamage(target,damage,opts){
       target.lungeState=null;
       target.lungeTimer=0;
       target.lungeCooldown=2.5;
+      target.lungeChain=0;
     }
     // 手榴弾の構えも重い一撃で中断できる（突進の予告と同じ規則。
     // 所持は消費せず、再使用まで4秒）。
@@ -6153,8 +6154,10 @@ function blocked(c){
     return true;
   }
 
-  // バリケードは敵・視界・弾を遮るが、設置した側（プレイヤー）は乗り越えられる
+  // バリケードは敵・視界・弾を遮るが、設置した側（プレイヤー）は乗り越えられる。
+  // 貫通弾（pierceCover）はバリケード・木・障害物を貫通する（壁・建物は不可）。
   if(
+    !c.pierceCover &&
     !c.isPlayer &&
     typeof activeBarricades!=="undefined" &&
     activeBarricades.some(w=>rectHitCircle(collision,w))
@@ -6173,7 +6176,7 @@ function blocked(c){
   const treeCoverBonus=c.cover
     ? (window.EFRStealth?.TREE_COVER_RADIUS_BONUS ?? 6)
     : 0;
-  if((world.trees||[]).some(tree=>{
+  if(!c.pierceCover&&(world.trees||[]).some(tree=>{
     if(tree.cut)return false;
     const dx=c.x-tree.x, dy=c.y-tree.y;
     const rr=radius+tree.r+treeCoverBonus;
@@ -6182,7 +6185,7 @@ function blocked(c){
     return true;
   }
 
-  if((world.obstacles||[]).some(o=>{
+  if(!c.pierceCover&&(world.obstacles||[]).some(o=>{
     const dx=c.x-o.x, dy=c.y-o.y, rr=radius+o.r;
     return dx*dx+dy*dy<rr*rr;
   })){
@@ -13972,6 +13975,17 @@ function collectCorpse(corpse){
     Array.isArray(corpse.loot)
   ){
     corpse.efrEliteBonusGranted=true;
+    // 固有行動に対応する行動パーツを低確率で落とす（店では売らない）。
+    if(Math.random()<.25){
+      const partByAction={
+        "三連突進":"accelerate","攪乱":"sine","号令":"trigger",
+        "貫通弾":"pierce","属性転換":"homing"
+      };
+      const partId=partByAction[corpse.eliteAction];
+      const partItem=partId&&
+        window.EFRMagic?.behaviorPartItem?.(partId);
+      if(partItem)addCorpseCarriedItem(corpse,partItem);
+    }
     if(Math.random()<.6){
       const catalog=window.EFRContentExpansion?.catalog||window.EFRCombat;
       const pool=catalog?.materialLootPool?.()||catalog?.materials||[];
@@ -16268,6 +16282,16 @@ function updateEnemyLunge(enemy,dt,spottedPlayer,distanceToPlayer){
     return true;
   }
 
+  if(enemy.lungeState==="exhausted"){
+    // 三連突進の後の息切れ（背後取りの好機）。
+    enemy.lungeTimer=Math.max(0,(Number(enemy.lungeTimer)||0)-dt);
+    if(enemy.lungeTimer<=0){
+      enemy.lungeState=null;
+      enemy.lungeCooldown=2.5;
+    }
+    return true;
+  }
+
   if(enemy.lungeState==="lunge"){
     enemy.lungeTimer=Math.max(0,(Number(enemy.lungeTimer)||0)-dt);
     const step=260*dt;
@@ -16283,9 +16307,54 @@ function updateEnemyLunge(enemy,dt,spottedPlayer,distanceToPlayer){
       enemy.lungeTimer=0;
     }
     if(enemy.lungeTimer<=0){
+      // 強個体略奪者の三連突進: 最大3回連続、2回目以降は
+      // 予告0.25秒。3回後は1.2秒の息切れ。
+      if(enemy.elite&&enemy.key==="melee"){
+        enemy.lungeChain=(Number(enemy.lungeChain)||0)+1;
+        if(enemy.lungeChain<3){
+          enemy.lungeState="telegraph";
+          enemy.lungeTimer=.25;
+          enemy.lungeAngle=Math.atan2(
+            player.y-enemy.y,player.x-enemy.x);
+          return true;
+        }
+        enemy.lungeChain=0;
+        enemy.lungeState="exhausted";
+        enemy.lungeTimer=1.2;
+        return true;
+      }
       enemy.lungeState=null;
       enemy.lungeCooldown=2.5;
     }
+    return true;
+  }
+
+  // 強個体偵察兵「攪乱」: プレイヤーの周囲を周回し、3秒ごとに
+  // 短い突進。方向転換の瞬間（速度が落ちる所）が狙い目。
+  if(
+    enemy.elite&&enemy.key==="scout"&&spottedPlayer&&
+    !enemy.swingState&&distanceToPlayer>=70&&distanceToPlayer<=240
+  ){
+    enemy.orbitTimer=(Number(enemy.orbitTimer)||0)+dt;
+    if(enemy.orbitTimer>=3&&enemy.lungeCooldown<=0){
+      enemy.orbitTimer=0;
+      enemy.lungeState="telegraph";
+      enemy.lungeTimer=.25;
+      enemy.lungeAngle=Math.atan2(
+        player.y-enemy.y,player.x-enemy.x);
+      return true;
+    }
+    const orbitDir=enemy.orbitDir||(enemy.orbitDir=Math.random()<.5?1:-1);
+    const toPlayer=Math.atan2(player.y-enemy.y,player.x-enemy.x);
+    const radial=distanceToPlayer>150?-0.6:distanceToPlayer<110?0.6:0;
+    const moveAngle=toPlayer+orbitDir*(Math.PI/2)+radial;
+    const orbitSpeed=(Number(enemy.speed)||115)*1.25*
+      (0.75+0.25*Math.sin(enemy.orbitTimer*2.1));
+    const nx=enemy.x+Math.cos(moveAngle)*orbitSpeed*dt;
+    const ny=enemy.y+Math.sin(moveAngle)*orbitSpeed*dt;
+    if(!blocked({x:nx,y:ny,r:enemy.r})){enemy.x=nx;enemy.y=ny;}
+    enemy.facingX=Math.cos(toPlayer);
+    enemy.facingY=Math.sin(toPlayer);
     return true;
   }
 
@@ -16313,6 +16382,68 @@ function updateEnemyLunge(enemy,dt,spottedPlayer,distanceToPlayer){
       t:0,
       ttl:.35
     });
+    return true;
+  }
+  return false;
+}
+
+/* 強個体武装兵「号令」: 周囲の敵の検知を即座に最大化し、
+   移動速度+15%を5秒。手榴弾（遮蔽への回答）と役割を分ける。 */
+function updateEliteRally(enemy,dt,spottedPlayer){
+  enemy.rallyCooldown=Math.max(0,(Number(enemy.rallyCooldown)||0)-dt);
+  if(!enemy.elite||enemy.key!=="rifle"||enemy.boss)return false;
+  if(!spottedPlayer||enemy.rallyCooldown>0)return false;
+  const allies=enemies.filter(e=>e&&!e.dead&&e!==enemy&&
+    Math.hypot(e.x-enemy.x,e.y-enemy.y)<=300);
+  if(!allies.length)return false;
+  enemy.rallyCooldown=12;
+  for(const ally of allies){
+    ally.detection=1;
+    ally.alerted=true;
+    ally.alertX=player.x;
+    ally.alertY=player.y;
+    ally.alertConfidence=1;
+    ally.rallyTimer=5;
+  }
+  spawnMeleeFx({
+    kind:"ring",x:enemy.x,y:enemy.y,range:120,
+    color:"#ffd166",t:0,ttl:.4
+  });
+  playHitSound("aggro");
+  logMessage(enemy.name+"の号令！ 周囲の敵が一斉に気づいた");
+  return false;
+}
+
+/* 強個体狙撃兵「貫通弾」: 細い赤線0.8秒の予告の後に、木・
+   薄い遮蔽を貫通する一射（壁・建物は貫通しない）。
+   予告線が見えたら遮蔽ごと位置を変える必要がある。 */
+function updateElitePierce(enemy,dt,spottedPlayer,distanceToPlayer){
+  enemy.pierceCooldown=Math.max(0,(Number(enemy.pierceCooldown)||0)-dt);
+  if(!enemy.elite||enemy.key!=="sniper"||enemy.boss)return false;
+  if(enemy.pierceState==="telegraph"){
+    enemy.pierceTimer=Math.max(0,(Number(enemy.pierceTimer)||0)-dt);
+    enemy.facingX=Math.cos(enemy.pierceAngle);
+    enemy.facingY=Math.sin(enemy.pierceAngle);
+    if(enemy.pierceTimer<=0){
+      enemy.pierceState=null;
+      enemy.pierceCooldown=7;
+      window.EFRCombat?.spawnEnemyShot?.(enemy,enemy.pierceAngle,{
+        damage:24,speed:900,range:620,radius:2.2,
+        pierceCover:true,color:"#ff5a4c"
+      });
+      playHitSound("grenadeThrow");
+    }
+    return true;
+  }
+  if(
+    spottedPlayer&&enemy.pierceCooldown<=0&&
+    distanceToPlayer>=200&&distanceToPlayer<=520&&
+    !enemy.fleeState
+  ){
+    enemy.pierceState="telegraph";
+    enemy.pierceTimer=.8;
+    enemy.pierceAngle=Math.atan2(
+      player.y-enemy.y,player.x-enemy.x);
     return true;
   }
   return false;
@@ -17389,6 +17520,11 @@ function update(dt){
       speed*=1.2;
     }
 
+    if(Number(enemy.rallyTimer||0)>0){
+      enemy.rallyTimer=Math.max(0,Number(enemy.rallyTimer)-dt);
+      speed*=1.15;
+    }
+
     speed*=(window.EFRMagic?.characterSpeedMultiplier?.(enemy)??1);
 
     if(player.inside){
@@ -17504,6 +17640,9 @@ function update(dt){
     // 手榴弾（武装兵・偵察兵）。遮蔽裏・陣取りへの回答。
     const grenadeBusy=!swingBusy&&!lungeBusy&&!fleeBusy&&
       updateEnemyGrenade(enemy,dt,spottedPlayer,d);
+    if(!fleeBusy)updateEliteRally(enemy,dt,spottedPlayer);
+    const pierceBusy=!swingBusy&&!lungeBusy&&!grenadeBusy&&!pierceBusy&&!fleeBusy&&
+      updateElitePierce(enemy,dt,spottedPlayer,d);
 
     if(spottedPlayer){
       if(!enemy.wasSpotted){
@@ -17540,7 +17679,7 @@ function update(dt){
       enemy.facingX=dx/d;
       enemy.facingY=dy/d;
 
-      if(swingBusy||lungeBusy||fleeBusy||grenadeBusy){
+      if(swingBusy||lungeBusy||fleeBusy||grenadeBusy||pierceBusy){
         // 振り・突進・逃走/回復・手榴弾の構え中は通常移動を
         // 止める（方向も固定）。
       }else if(
@@ -17636,7 +17775,7 @@ function update(dt){
 
       if(
         !(enemy.boss&&enemy.bossState==="charging") &&
-        !swingBusy&&!lungeBusy&&!grenadeBusy
+        !swingBusy&&!lungeBusy&&!grenadeBusy&&!pierceBusy
       ){
         enemy.facingX=dx/d;
         enemy.facingY=dy/d;
@@ -17660,7 +17799,7 @@ function update(dt){
         clearBossShotTelegraph(enemy);
       }
 
-      if(!swingBusy&&!lungeBusy&&!grenadeBusy){
+      if(!swingBusy&&!lungeBusy&&!grenadeBusy&&!pierceBusy){
         const alertHandled=updateAlertedEnemy(
           enemy,
           dt,
@@ -20284,6 +20423,29 @@ function draw(){
       ctx.fillStyle="#8a6d2f";
       ctx.beginPath();
       ctx.arc(enemy.x+21,enemy.y+12,3,0,Math.PI*2);
+      ctx.fill();
+    }
+
+    // 貫通弾の予告線（細い赤線）。
+    if(enemy.pierceState==="telegraph"){
+      ctx.strokeStyle="rgba(255,70,50,.75)";
+      ctx.lineWidth=1.5;
+      ctx.beginPath();
+      ctx.moveTo(enemy.x,enemy.y);
+      ctx.lineTo(
+        enemy.x+Math.cos(enemy.pierceAngle)*560,
+        enemy.y+Math.sin(enemy.pierceAngle)*560
+      );
+      ctx.stroke();
+    }
+
+    // 属性転換の耐性表示（属性色の点）。
+    if(Number(enemy.resistTimer||0)>0&&enemy.resistElement){
+      ctx.fillStyle=
+        enemy.resistElement==="fire"?"#ff8a4c":
+        enemy.resistElement==="ice"?"#8fd8ff":"#ffe66b";
+      ctx.beginPath();
+      ctx.arc(enemy.x-21,enemy.y-15,4,0,Math.PI*2);
       ctx.fill();
     }
 
