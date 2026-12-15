@@ -142,6 +142,7 @@
     "デコイ弾":{class:"throwable",effect:"decoy"},
     "火炎瓶":{class:"throwable",effect:"fire"},
     "毒瓶":{class:"throwable",effect:"poison"},
+    "油瓶":{class:"throwable",effect:"oil"},
     "閃光弾":{class:"throwable",effect:"flash"},
     "素手":{class:"unarmed",family:"swing"}
 

@@ -559,6 +559,9 @@
       );
     }
 
+    // 油まみれは足を取られる（油ゾーン退出後も残る）。
+    if(Number(target.oiledTimer||0)>0)multiplier*=.85;
+
     return multiplier;
   }
 
@@ -610,6 +613,24 @@
       (staffModifier()?.frostDurationMult ?? 1);
   }
 
+  /* 燃焼付与の共通規則（状態異常相互作用）:
+     濡れ中は燃焼が不発で濡れだけ消える。油まみれは持続2倍・
+     tick1.5倍。既に燃えていれば上書きしない（force時を除く）。 */
+  function tryApplyBurn(target,duration,tickDamage,source,force){
+    if(!target||target.dead)return false;
+    if(Number(target.burnTimer||0)>0&&!force)return false;
+    if(Number(target.wetTimer||0)>0){
+      target.wetTimer=0;
+      return false;
+    }
+    const oiled=Number(target.oiledTimer||0)>0;
+    target.burnTimer=duration*(oiled?2:1);
+    target.burnDamage=Math.max(1,Math.round(tickDamage*(oiled?1.5:1)));
+    target.burnTick=.5;
+    target.burnSource=source;
+    return true;
+  }
+
   function applySpellEffect(spell,target){
     const g=G();
     if(!target)return;
@@ -619,13 +640,18 @@
       const base=modifyOutgoingDamage(spell.power,g?.player);
       // 装備オプション（杖）: 状況補正とクリティカル
       const hitInfo={};
-      const damage=
+      let damage=
         window.EFREquipmentOptions?.modifyOutgoingHit?.(
           staff,
           target,
           base,
           hitInfo
         ) ?? base;
+      // 濡れ中の敵への雷は×1.3（連鎖増幅と重なる段取り）。
+      if(
+        window.EFRWeaponClass?.spellElement?.(spell.id)==="lightning" &&
+        Number(target.wetTimer||0)>0
+      )damage*=1.3;
       const applied=applyMagicDamage(
         target,
         damage,
@@ -701,20 +727,25 @@
     if(effect==="burn"){
       // 燃焼強化オプション: 時間+1秒・継続ダメージ+50%。
       const mods=weaponMods();
-      target.burnTimer=5+(mods?.burnDurationAdd||0);
-      // power は総量。0.5秒×10tick で割って1tick分にする
-      // （旧仕様は power×10 が総量になり突出していた）。
-      target.burnDamage=Math.max(1,Math.round(
-        Number(spell.power||45)/10*(mods?.burnPowerMult ?? 1)));
-      target.burnTick=.5;
-      target.burnSource="spell";
+      // power は総量。0.5秒×10tick で割って1tick分にする。
+      tryApplyBurn(
+        target,
+        5+(mods?.burnDurationAdd||0),
+        Math.max(1,Math.round(
+          Number(spell.power||45)/10*(mods?.burnPowerMult ?? 1))),
+        "spell",
+        true
+      );
       return;
     }
 
     if(effect==="freeze"){
       // 凍結強化オプションx1.4・氷の杖x1.4（段階6で接続。
       // 旧 freezeBoost 参照は存在しないフィールドで死んでいた）。
-      target.freezeTimer=2*frostMultiplier();
+      // 濡れを消費して凍結+1秒（凍りやすくなる）。
+      const wetBonus=Number(target.wetTimer||0)>0 ? 1 : 0;
+      if(wetBonus)target.wetTimer=0;
+      target.freezeTimer=2*frostMultiplier()+wetBonus;
       return;
     }
 
@@ -820,17 +851,13 @@
     if(target.dead)return;
 
     if(spell.id==="fire"){
-      // 弱いバーン（専用のバーン魔法より短く弱い。燃えていれば上書きしない）
-      if(!(Number(target.burnTimer||0)>0)){
-        // 燃焼強化オプション: 時間+1秒・継続ダメージ+50%
-        // （旧 burnBoost 参照は死んでいた。段階6で接続）。
-        const mods=weaponMods();
-        target.burnTimer=2+(mods?.burnDurationAdd||0);
-        target.burnDamage=Math.round(
-          4*(mods?.burnPowerMult ?? 1));
-        target.burnTick=.5;
-        target.burnSource="weak";
-      }
+      const mods=weaponMods();
+      tryApplyBurn(
+        target,
+        2+(mods?.burnDurationAdd||0),
+        Math.round(4*(mods?.burnPowerMult ?? 1)),
+        "weak"
+      );
       return;
     }
 
@@ -856,12 +883,19 @@
 
     // 属性ライダーの一般化: 同属性の攻撃スペル全般に弱い追加効果。
     const element=window.EFRWeaponClass?.spellElement?.(spell.id);
-    if(element==="fire"&&!(Number(target.burnTimer||0)>0)){
+    if(element==="water"){
+      // 水系スペル命中で濡れ6秒（雷への段取り）。
+      if(!(Number(target.burnTimer||0)>0)){
+        target.wetTimer=Math.max(Number(target.wetTimer||0),6);
+      }
+    }else if(element==="fire"){
       const mods=weaponMods();
-      target.burnTimer=2+(mods?.burnDurationAdd||0);
-      target.burnDamage=Math.round(3*(mods?.burnPowerMult ?? 1));
-      target.burnTick=.5;
-      target.burnSource="weak";
+      tryApplyBurn(
+        target,
+        2+(mods?.burnDurationAdd||0),
+        Math.round(3*(mods?.burnPowerMult ?? 1)),
+        "weak"
+      );
     }else if(element==="ice"&&!(Number(target.slowTimer||0)>0)){
       target.slowTimer=1.5*frostMultiplier();
       target.slowMultiplier=.75;
@@ -878,8 +912,10 @@
     const g=G();
     if(!g || !source)return;
 
-    // 凍っている敵からは広く強く伝播する（氷＝水分のイメージ）
-    const frozen=Number(source.freezeTimer||0)>0;
+    // 凍結中・濡れ中の敵からは広く強く伝播する（重ねがけなし）
+    const frozen=
+      Number(source.freezeTimer||0)>0 ||
+      Number(source.wetTimer||0)>0;
     const reach=frozen ? 170 : 115;
     // 連鎖増幅オプション＋雷の杖（段階6）: 跳躍回数を増やす
     const jumps=(frozen ? 3 : 2)+
@@ -961,7 +997,9 @@
         "defenseDownTimer",
         "attackDownTimer",
         "blindTimer",
-        "regenTimer"
+        "regenTimer",
+        "wetTimer",
+        "oiledTimer"
       ]){
         const remaining=Number(target[key]||0);
         if(remaining>0){
@@ -974,6 +1012,9 @@
           target[key]=Math.max(0,remaining-delta/coldMult);
         }
       }
+
+      // 燃焼中は濡れが即座に乾く。
+      if(Number(target.burnTimer||0)>0)target.wetTimer=0;
 
       const burnRemaining=Math.max(0,Number(target.burnTimer)||0);
 

@@ -579,17 +579,33 @@ function resolveEnemyDamage(target,damage,opts){
     target.lastSeenY=player.y;
   }
 
-  // 砕氷：凍っている敵は受けたダメージの半分を追加で受けて解凍する
+  // 砕け：凍結中の敵への鈍器近接だけが砕ける（×2、ボス×1.5、
+  // 条件クリティカル扱い）。刃物・銃・魔法では凍結は解けない。
+  // 「凍らせたら鈍器に持ち替える」武器2枠の使い分け。
   if(
     target!==player &&
     applied>0 &&
+    opts?.blunt &&
     Number(target.freezeTimer||0)>0 &&
     Number(target.hp||0)>0
   ){
     target.freezeTimer=0;
+    playHitSound("crit");
     applyDamage(
       target,
-      Math.max(6,Math.round(applied*.5))
+      Math.max(6,Math.round(applied*(target.boss?.5:1)))
+    );
+    // 破片: 周囲60pxの敵に8（連鎖しない）。
+    for(const other of enemies){
+      if(!other||other.dead||other===target)continue;
+      if(Math.hypot(other.x-target.x,other.y-target.y)<=60){
+        applyDamage(other,8);
+      }
+    }
+    window.EFRCombat?.burstDir?.(
+      target.x,target.y,
+      Math.atan2(target.y-player.y,target.x-player.x),
+      14,"impact"
     );
   }
 
@@ -6437,6 +6453,7 @@ const INVENTORY_GRID_SPECS=Object.freeze({
   "煙幕弾":[1,1],
   "火炎瓶":[1,1],
   "毒瓶":[1,1],
+  "油瓶":[1,1],
   "閃光弾":[1,1],
   "デコイ弾":[1,1],
   "簡易トラップ":[1,1],
@@ -7593,6 +7610,7 @@ const ITEM_WEIGHT_SPECS=Object.freeze({
   "煙幕弾":0.4,
   "火炎瓶":0.5,
   "毒瓶":0.5,
+  "油瓶":0.5,
   "閃光弾":0.4,
   "デコイ弾":0.4,
   "簡易トラップ":1.2,
@@ -8411,6 +8429,7 @@ const pendingExplosions=[];
 const explosionFlashes=[];
 const activeFireZones=[];
 const activePoisonZones=[];
+const activeOilZones=[];
 const activeDecoys=[];
 const flashFlashes=[];
 
@@ -8467,6 +8486,21 @@ function applyThrowableEffect(item){
       }
     }
     logMessage(item.name+"を投げた。地面が燃え上がった");
+    return true;
+  }
+  if(item.effect==="oil"){
+    const p=throwLandingPoint();
+    const wheelFx=jobWheelEffects();
+    const rainy=["rain","storm"].includes(
+      window.EFRGarden?.weather?.(0)?.id);
+    activeOilZones.push({
+      x:p.x,y:p.y,
+      r:Math.round(64*wheelFx.zoneRadiusMultiplier),
+      // 雨天では油が流れて持続半分。
+      until:performance.now()+(rainy?6000:12000)+wheelFx.zoneDurationAdd,
+      nextTick:0
+    });
+    logMessage(item.name+"を投げた。油が広がった");
     return true;
   }
   if(item.effect==="poison"){
@@ -8542,6 +8576,27 @@ function throwEquippedThrowable(){
   return true;
 }
 
+/* 濡れ状態の付与: 雨天の屋外では常時（最低3秒維持）、
+   川・池・ぬかるみの中では常時、退出後8秒残る。
+   燃焼中は付かない（乾く）。 */
+function updateWetStates(){
+  const rainy=["rain","storm"].includes(
+    window.EFRGarden?.weather?.(0)?.id);
+  const applyWet=(entity,indoor)=>{
+    if(!entity||entity.dead)return;
+    if(Number(entity.burnTimer||0)>0)return;
+    if(wetTerrainAt(entity.x,entity.y)){
+      entity.wetTimer=Math.max(Number(entity.wetTimer||0),8);
+    }else if(rainy&&!indoor){
+      entity.wetTimer=Math.max(Number(entity.wetTimer||0),3);
+    }
+  };
+  applyWet(player,!!player.inside);
+  for(const enemy of enemies){
+    applyWet(enemy,enemy.buildingId!=null);
+  }
+}
+
 function updateThrowables(){
   const now=performance.now();
   for(let i=activeSmokes.length-1;i>=0;i--){
@@ -8556,8 +8611,11 @@ function updateThrowables(){
       for(const enemy of enemies){
         if(!enemy||enemy.dead)continue;
         if(Math.hypot(enemy.x-zone.x,enemy.y-zone.y)>zone.r)continue;
-        enemy.burnTimer=Math.max(Number(enemy.burnTimer||0),1.1);
-        enemy.burnDamage=burnDamage;
+        if(Number(enemy.wetTimer||0)>0){enemy.wetTimer=0;continue;}
+        const oiled=Number(enemy.oiledTimer||0)>0;
+        enemy.burnTimer=Math.max(
+          Number(enemy.burnTimer||0),1.1*(oiled?2:1));
+        enemy.burnDamage=Math.round(burnDamage*(oiled?1.5:1));
         enemy.burnSource="weak";
       }
       if(Math.hypot(player.x-zone.x,player.y-zone.y)<=zone.r){
@@ -8575,6 +8633,38 @@ function updateThrowables(){
         if(Math.hypot(enemy.x-zone.x,enemy.y-zone.y)>zone.r)continue;
         enemy.poisonTimer=Math.max(Number(enemy.poisonTimer||0),2.2);
         enemy.poisonDamage=Math.max(1,Math.round(5*(jobWheelEffects().throwableDamageMultiplier||1)));
+      }
+    }
+  }
+  for(let i=activeOilZones.length-1;i>=0;i--){
+    const zone=activeOilZones[i];
+    if(now>=zone.until){activeOilZones.splice(i,1);continue;}
+    // 着火: 火炎ゾーンが重なるか、燃焼中の敵が入ったら
+    // 大きめの火炎ゾーンに変わる。
+    const ignited=
+      activeFireZones.some(f=>
+        Math.hypot(f.x-zone.x,f.y-zone.y)<=f.r+zone.r) ||
+      enemies.some(e=>e&&!e.dead&&
+        Number(e.burnTimer||0)>0&&
+        Math.hypot(e.x-zone.x,e.y-zone.y)<=zone.r);
+    if(ignited){
+      activeOilZones.splice(i,1);
+      activeFireZones.push({
+        x:zone.x,y:zone.y,r:zone.r,
+        until:now+6000,nextTick:0
+      });
+      logMessage("油に火がついた");
+      continue;
+    }
+    if(now>=zone.nextTick){
+      zone.nextTick=now+500;
+      for(const enemy of enemies){
+        if(!enemy||enemy.dead)continue;
+        if(Math.hypot(enemy.x-zone.x,enemy.y-zone.y)>zone.r)continue;
+        enemy.oiledTimer=Math.max(Number(enemy.oiledTimer||0),6);
+      }
+      if(Math.hypot(player.x-zone.x,player.y-zone.y)<=zone.r){
+        player.oiledTimer=Math.max(Number(player.oiledTimer||0),6);
       }
     }
   }
@@ -8661,6 +8751,20 @@ function drawThrowables(ctx){
       ctx.arc(zone.x+blob[0],zone.y+blob[1],blob[2],0,Math.PI*2);
       ctx.fill();
     }
+    ctx.restore();
+  }
+  for(const zone of activeOilZones){
+    ctx.save();
+    ctx.fillStyle="rgba(60,50,30,.45)";
+    for(const blob of [[0,0,52],[-30,8,34],[30,6,36],[0,-20,30],[4,22,32]]){
+      ctx.beginPath();
+      ctx.arc(zone.x+blob[0],zone.y+blob[1],blob[2],0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.fillStyle="rgba(200,170,90,.18)";
+    ctx.beginPath();
+    ctx.arc(zone.x-10,zone.y-8,18,0,Math.PI*2);
+    ctx.fill();
     ctx.restore();
   }
   for(const zone of activeDecoys){
@@ -9820,6 +9924,7 @@ function itemIconKey(item){
     "煙幕弾":"smokeGrenade",
     "火炎瓶":"molotov",
     "毒瓶":"poisonBottle",
+    "油瓶":"oilBottle",
     "閃光弾":"flashbang",
     "デコイ弾":"decoy",
     "簡易トラップ":"trap",
@@ -15179,6 +15284,7 @@ window.EFRGame={
   get vinePatches(){return vinePatches},
   get activeFireZones(){return activeFireZones},
   get activePoisonZones(){return activePoisonZones},
+  get activeOilZones(){return activeOilZones},
   throwEquippedThrowable,
   registerQuickUseSlot,
   useQuickUseSlot,
@@ -17061,6 +17167,7 @@ function update(dt){
   updateSurvival(dt);
   updateConsumableBuffs(dt);
   window.EFRHooks?.update?.(dt);
+  updateWetStates();
   updateThrowables();
   updateItemChannel(dt);
   updateTraps();
@@ -20061,6 +20168,19 @@ function draw(){
       ctx.fillStyle="#8ee63a";
       ctx.beginPath();
       ctx.arc(enemy.x+21,enemy.y-6,3,0,Math.PI*2);
+      ctx.fill();
+    }
+    if(Number(enemy.wetTimer||0)>0){
+      ctx.fillStyle="#2e6fd8";
+      ctx.beginPath();
+      ctx.arc(enemy.x+21,enemy.y+3,3,0,Math.PI*2);
+      ctx.fill();
+    }
+
+    if(Number(enemy.oiledTimer||0)>0){
+      ctx.fillStyle="#8a6d2f";
+      ctx.beginPath();
+      ctx.arc(enemy.x+21,enemy.y+12,3,0,Math.PI*2);
       ctx.fill();
     }
 

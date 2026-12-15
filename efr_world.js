@@ -53,6 +53,26 @@ function terrainSlowMultiplierAt(x,y){
   return mult;
 }
 
+// 濡れ地形（川・池・ぬかるみ）。橋の上は濡れない。
+function wetTerrainAt(x,y){
+  if(!world)return false;
+  for(const b of (world.bridges||[])){
+    if(x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)return false;
+  }
+  for(const r of (world.rivers||[])){
+    if(x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h)return true;
+  }
+  for(const p of (world.ponds||[])){
+    const dx=x-p.x, dy=y-p.y;
+    if(dx*dx+dy*dy<p.r*p.r)return true;
+  }
+  for(const m of (world.mud||[])){
+    const dx=x-m.x, dy=y-m.y;
+    if(dx*dx+dy*dy<m.r*m.r)return true;
+  }
+  return false;
+}
+
 // --- generateInteriorWalls / generateWorld（game.js より移動） ---
 // 建物内を仕切り壁で割って部屋を作る。小建物2部屋、中建物2〜3部屋、
 // 大建物3〜4部屋。壁にはドア用の56pxの隙間を空ける。

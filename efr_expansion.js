@@ -2698,6 +2698,11 @@
                 reducedDamage,
                 projectile.ownerEntity
               ) ?? reducedDamage;
+            // 濡れ中のプレイヤーは敵の雷に弱い（雨の駆け引き）。
+            if(
+              projectile.element==="lightning" &&
+              Number(target.wetTimer||0)>0
+            )reducedDamage=Math.round(reducedDamage*1.3);
             target.hp-=reducedDamage;
             // 属性ライダー（段階6）: 実際にダメージが通った命中
             // だけに付く（回避オプションで0なら付かない）。持続は
