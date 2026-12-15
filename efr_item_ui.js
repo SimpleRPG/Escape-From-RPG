@@ -411,6 +411,15 @@
         opts.enabled()!==false;
     }
 
+    // 孤児ゴースト掃除：終了イベントを取りこぼしても、
+    // 次のドラッグ開始・ポインタダウンで確実に消す
+    // （2026-12-15 きりあ実機：アイコンが画面上部に浮いて残る）。
+    function sweepGhosts(except){
+      document.querySelectorAll(".efrDragGhost").forEach(el=>{
+        if(el!==except)el.remove();
+      });
+    }
+
     function clearVisuals(st){
       if(st.ghost){
         st.ghost.remove();
@@ -456,8 +465,19 @@
         }
       }
 
+      sweepGhosts(null);
       const ghost=el.cloneNode(true);
       ghost.classList.add("efrDragGhost");
+      ghost.removeAttribute("id");
+      // clone元の配置指定（grid/absolute/transform等）に引きずられず、
+      // ポインタ位置へ固定表示する。見出し・閉じるボタンより
+      // 前面に出しすぎない z-index にし、操作は塞がない
+      // （pointer-events:none）。
+      ghost.style.position="fixed";
+      ghost.style.zIndex="1100";
+      ghost.style.pointerEvents="none";
+      ghost.style.transform="none";
+      ghost.style.margin="0";
       ghost.style.width=`${rect.width}px`;
       ghost.style.height=`${rect.height}px`;
       ghost.style.left=`${rect.left}px`;
@@ -487,6 +507,9 @@
     }
 
     function onPointerDown(event){
+      if(!dragState?.dragging){
+        sweepGhosts(null);
+      }
       if(dragState){
         return;
       }
@@ -521,6 +544,13 @@
     function onPointerMove(event){
       const st=dragState;
       if(!st || event.pointerId!==st.pointerId){
+        return;
+      }
+      // 画面遷移・再描画で元要素が消えたらドラッグを畳む。
+      if(st.dragging && st.source?.element &&
+         !st.source.element.isConnected){
+        dragState=null;
+        finishDrag(st,false,null);
         return;
       }
       if(!st.dragging){
@@ -627,11 +657,31 @@
       finishDrag(st,false,null);
     }
 
+    // 終了イベントを取りこぼす経路（フォーカス喪失・画面遷移・
+    // コンテキストメニュー）でもゴーストを残さない。
+    function cancelActiveDrag(){
+      const st=dragState;
+      dragState=null;
+      if(st?.dragging){
+        finishDrag(st,false,null);
+      }
+      sweepGhosts(null);
+    }
+    function onVisibilityChange(){
+      if(document.hidden)cancelActiveDrag();
+    }
+
     if(opts.listenOnWindow){
       window.addEventListener("pointerdown",onPointerDown,true);
     }else if(root){
       root.addEventListener("pointerdown",onPointerDown);
     }
+    window.addEventListener("blur",cancelActiveDrag);
+    window.addEventListener("pagehide",cancelActiveDrag);
+    window.addEventListener("contextmenu",cancelActiveDrag,true);
+    document.addEventListener(
+      "visibilitychange",onVisibilityChange
+    );
     window.addEventListener(
       "pointermove",onPointerMove,{capture:true,passive:false}
     );
@@ -663,6 +713,15 @@
         window.removeEventListener(
           "pointercancel",onPointerCancel,true
         );
+        window.removeEventListener("blur",cancelActiveDrag);
+        window.removeEventListener("pagehide",cancelActiveDrag);
+        window.removeEventListener(
+          "contextmenu",cancelActiveDrag,true
+        );
+        document.removeEventListener(
+          "visibilitychange",onVisibilityChange
+        );
+        sweepGhosts(null);
         if(dragState){
           clearVisuals(dragState);
           dragState=null;

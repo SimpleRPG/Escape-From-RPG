@@ -252,7 +252,7 @@
     const pools={
       "素材":[],"武器":[],"防具":[],"バッグ":[],"武器パーツ":[],"杖":[],
       "消耗品":[],"投擲":[],"工具":[],"弾薬":[],"設計図":[],"鍵":[],
-      "魔法パーツ":[],"戦利品":[]
+      "魔法パーツ":[],"貴重品":[]
     };
     const push=(category,item)=>{
       if(!item||!item.name)return;
@@ -343,7 +343,7 @@
     }
 
     for(const [name,rarity] of VALUABLES){
-      push("戦利品",{
+      push("貴重品",{
         name,kind:"loot",rarity,slots:1,gridW:1,gridH:1,weight:.5
       });
     }
@@ -355,7 +355,7 @@
   const CATEGORY_QUOTAS=Object.freeze({
     "素材":14,"武器":4,"防具":3,"バッグ":1,"武器パーツ":2,"杖":1,
     "消耗品":6,"投擲":1,"工具":1,"弾薬":6,"設計図":3,"鍵":2,
-    "魔法パーツ":3,"戦利品":2
+    "魔法パーツ":3,"貴重品":2
   });
 
   function listingAmount(item,day){
@@ -623,7 +623,7 @@
     return ({
       material:"素材",ammo:"弾薬",heal:"消耗品",mpRestore:"消耗品",
       weapon:"武器",firearm:"武器",armor:"防具",backpack:"バッグ",
-      weaponPart:"武器パーツ",key:"鍵",blueprint:"設計図",loot:"戦利品",
+      weaponPart:"武器パーツ",key:"鍵",blueprint:"設計図",loot:"貴重品",
       throwable:"投擲",placeable:"設置物",tool:"工具",
       spellPart:"魔法パーツ",behaviorPart:"挙動パーツ",
       pet:"ペット",storageCase:"保管",repair:"修理"

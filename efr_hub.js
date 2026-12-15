@@ -878,7 +878,7 @@
       ammo:"弾薬",
       heal:"医療",
       material:"素材",
-      loot:"戦利品",
+      loot:"貴重品",
       repair:"修理",
       tool:"工具",
       blueprint:"設計図"
@@ -3683,14 +3683,11 @@
 
     const salePanel=storageSellMode
       ? `
-        <div class="hubInfoCard">
-          <strong>売却モード</strong>
-          <p>選択中：${selectedTargets.length}件 / 合計 ${selectedTotal}</p>
-          <div class="hubActions">
-            <button data-action="confirmStorageSell" ${selectedTargets.length?"":"disabled"}>選択したアイテムを売却</button>
-            <button data-action="clearStorageSellSelection" ${selectedTargets.length?"":"disabled"}>選択解除</button>
-            <button data-action="toggleStorageSellMode">終了</button>
-          </div>
+        <div class="hubSellBar">
+          <span class="hubSellBarInfo">💰 ${selectedTargets.length}件 / 合計 ${selectedTotal}</span>
+          <button data-action="confirmStorageSell" ${selectedTargets.length?"":"disabled"}>売却</button>
+          <button data-action="clearStorageSellSelection" ${selectedTargets.length?"":"disabled"}>解除</button>
+          <button data-action="toggleStorageSellMode" aria-label="売却モード終了">✕</button>
         </div>
         <div class="hubSection">
           <h4>動物ケージ・鍵保管</h4>
@@ -3706,11 +3703,16 @@
                       <small>${target.protected?"売却保護中":label}</small>
                       <small>基本価値：${basicValue} / 売却価格：${target.price}</small>
                       <button
+                        type="button"
+                        class="hubSellProtectBtn"
                         data-action="toggleStorageSaleProtection"
                         data-sell-type="${target.source}"
                         data-index="${target.index??""}"
                         data-pet-id="${esc(target.petId||"")}"
-                      >${target.protected?"保護解除":"売却保護"}</button>
+                        title="${target.protected?"売却保護を解除":"売却保護"}"
+                        aria-label="${target.protected?"売却保護を解除":"売却保護"}"
+                        aria-pressed="${target.protected}"
+                      >${target.protected?"🔒":"🔓"}</button>
                       <button
                         data-action="toggleStorageSellTarget"
                         data-sell-type="${target.source}"
@@ -3727,8 +3729,8 @@
         </div>
       `
       : `
-        <div class="hubInfoCard">
-          <button data-action="toggleStorageSellMode">売却モード</button>
+        <div class="hubSellBar">
+          <button data-action="toggleStorageSellMode" title="売却モード" aria-label="売却モード">💰 売却</button>
         </div>
       `;
 
@@ -3760,7 +3762,7 @@
                     ${storageSellMode?`<small>売却価格：${itemSellPrice(item)}</small>`:""}
                   </div>
                   ${storageSellMode
-                    ? `<button data-action="toggleStorageSaleProtection" data-sell-type="stash" data-index="${index}">${protectedState?"保護解除":"売却保護"}</button><button data-action="toggleStorageSellTarget" data-sell-type="stash" data-index="${index}" ${protectedState?"disabled":""}>${protectedState?"保護中":selected?"選択解除":"選択"}</button>`
+                    ? `<button type="button" class="hubSellProtectBtn" data-action="toggleStorageSaleProtection" data-sell-type="stash" data-index="${index}" title="${protectedState?"売却保護を解除":"売却保護"}" aria-label="${protectedState?"売却保護を解除":"売却保護"}" aria-pressed="${protectedState}">${protectedState?"🔒":"🔓"}</button><button data-action="toggleStorageSellTarget" data-sell-type="stash" data-index="${index}" ${protectedState?"disabled":""}>${protectedState?"保護中":selected?"選択解除":"選択"}</button>`
                     : item?.kind==="blueprint"
                       ? `<button data-action="useBlueprint" data-index="${index}">使用</button>`
                       : A()?.isFoodDrinkConsumable?.(item)
@@ -3787,7 +3789,7 @@
           <div class="efrSlotItemBody">
             ${window.EFRItemUI.cellCore(item,{charges:false})}
             ${storageSellMode
-              ? `<small>${protectedState?"売却保護中":selected?"✓ 選択中":"タップして選択"} / 売却価格：${itemSellPrice(item)}</small><button data-action="toggleStorageSaleProtection" data-sell-type="stash" data-index="${index}">${protectedState?"保護解除":"売却保護"}</button>`
+              ? `<small>${protectedState?"🔒":selected?"✓":""} ${itemSellPrice(item)}</small><button type="button" class="hubSellProtectBtn" data-action="toggleStorageSaleProtection" data-sell-type="stash" data-index="${index}" title="${protectedState?"売却保護を解除":"売却保護"}" aria-label="${protectedState?"売却保護を解除":"売却保護"}" aria-pressed="${protectedState}">${protectedState?"🔒":"🔓"}</button>`
               : item?.kind==="blueprint"
                 ? `<button data-action="useBlueprint" data-index="${index}">使用</button>`
                 : A()?.isFoodDrinkConsumable?.(item)
@@ -3814,12 +3816,7 @@
         </div>
         ${salePanel}
         ${grid.html}
-        <p class="hubInfoCard">
-          ${storageSellMode
-            ? "選択した倉庫アイテムはスタック全量が売却されます。装備中のペットは売却対象外です。"
-            : "設計図を使用すると、その設計図に対応するレシピが研究対象として解放されます。"
-          }
-        </p>
+        ${storageSellMode?`<p class="hubInfoCard">スタック全量売却・装備中ペットは対象外</p>`:""}
       </div>
     `;
   }
@@ -5833,7 +5830,7 @@
 
         <section class="hubSection">
           <h3>製作キュー（${queueUnits}回）</h3>
-          <p>時間が進むと上から順に完成します（探索中・睡眠中も進行）。素材は倉庫に確保され、他の製作・研究・強化には使われません。完成品が倉庫に入らない間は止まります。</p>
+          <p>上から順に完成（探索・睡眠中も進行）</p>
           ${queueRows.length?`<div class="hubRecipeGrid">${queueRows.map((job,index)=>{
             const quantity=Math.max(1,Number(job.quantity)||1);
             const costText=Object.entries(job.cost||{}).map(([name,count])=>`${esc(name)} ×${Math.max(0,Number(count)||0)*quantity}`).join(" / ");
@@ -5985,12 +5982,12 @@
         pet:"ペット",
         key:"鍵",
         blueprint:"設計図",
-        loot:"戦利品",
+        loot:"貴重品",
         repair:"修理",
         tool:"工具"
       })[kind]||"その他";
     };
-    const categoryOrder=["素材","弾薬","回復品","武器","防具","バッグ","武器パーツ","ペット","鍵","設計図","戦利品","修理","工具","その他"];
+    const categoryOrder=["素材","弾薬","回復品","武器","防具","バッグ","武器パーツ","ペット","鍵","設計図","貴重品","修理","工具","その他"];
     const availableCategories=new Set(
       mode==="buy"
         ? storeProducts.map(purchaseCategory)
@@ -6197,8 +6194,7 @@
     return `
       <div class="hubSection">
         <h3>整備台・修理・装備改造</h3>
-        <p>強化は成功率制です。失敗時は素材を消費しますが、装備のレベル／レアリティは変化しません。</p>
-        <p>整備台Lv.${limits.level}：分解Lv.1／修理Lv.2／装備強化Lv.3。強化上限はLv.${limits.maxLevel||"未解放"}・レアリティ${limits.maxRarity?rarityLabels[limits.maxRarity]:"未解放"}です（Lv.4：Lv.7/Rare、Lv.5：Lv.10/Legendary）。</p>
+        <p>整備台Lv.${limits.level} / 強化上限 Lv.${limits.maxLevel||"未解放"}・${limits.maxRarity?rarityLabels[limits.maxRarity]:"未解放"}（失敗時は素材消費のみ）</p>
 
         <div class="hubUpgradeGrid">
           ${slots.map(([slot,label])=>{
@@ -6439,7 +6435,6 @@
 
         <div class="hubSection">
           <h3>装備分解（整備台Lv.1）</h3>
-          <p>素材を倉庫へ格納できない場合は分解されません。</p>
           <div class="hubUpgradeGrid">
             ${
               limits.level<1

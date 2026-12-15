@@ -544,6 +544,36 @@
       g.objects=[];
     }
 
+    // ショップ・市場は設備枠から外れた（2026-12-15 きりあ）。
+    // 建設済みオブジェクトは撤去してマスを返し、建設素材は
+    // 倉庫へ返却する。施設Lv（出品枠等）は base.facilities に残る。
+    {
+      const alwaysKeys=Object.entries(window.EFRBaseFacilities||{})
+        .filter(([,facility])=>facility.always)
+        .map(([key])=>key);
+      const removed=g.objects.filter(object=>
+        object?.type==="facility"&&
+        alwaysKeys.includes(String(object.facilityKey||""))
+      );
+      if(removed.length){
+        g.objects=g.objects.filter(object=>!removed.includes(object));
+        if(Array.isArray(a.save.stash)){
+          for(const object of removed){
+            const cost=window.EFRBaseCore
+              ?.facilityBuildCost?.(object.facilityKey)||{};
+            for(const [name,count] of Object.entries(cost)){
+              const amount=Math.max(0,Math.trunc(Number(count)||0));
+              if(!amount)continue;
+              a.save.stash.push({
+                name,kind:"material",amount,rarity:1,
+                value:0,slots:1,gridW:1,gridH:1,weight:1
+              });
+            }
+          }
+        }
+      }
+    }
+
     // Convert previous generic crop items/states without discarding saved progress.
     if(Array.isArray(a.save.stash)){
       for(let i=0;i<a.save.stash.length;i++){
@@ -2569,6 +2599,8 @@
   }
 
   function placeFacility(key,x,y){
+    // ショップ・市場は設備枠に入れない（常時解放）。
+    if(window.EFRBaseFacilities?.[key]?.always)return false;
     const success=Boolean(window.EFRBaseCore?.buildFacility?.(key,Number(x),Number(y)));
     if(success){
       const g=ensureBase();
@@ -2710,6 +2742,7 @@
       .join("");
 
     const facilitySelector=Object.entries(window.EFRBaseFacilities||{})
+      .filter(([,facility])=>!facility.always)
       .map(([key,facility])=>{
         const built=facilityBuilt(key);
         const level=facilityLevel(key);
@@ -3073,7 +3106,6 @@
     const buildSection=buildCell?`
         <section class="hubSection">
           <h3>(${buildCell.x+1}, ${buildCell.y+1})に建てる</h3>
-          <p class="gardenHint">建てるものを選ぶと、このマスに配置されます。</p>
           <h4>拠点施設</h4>
           <div class="gardenBuildOptions gardenFacilityBuildOptions">${facilitySelector}</div>
           <h4>設備</h4>
@@ -3108,11 +3140,11 @@
           <h3>休息</h3>
           <p class="gardenFieldStatus">現在：<span data-efr-clock>${escapeHtml(clockDisplay())}</span></p>
           ${g.objects.some(object=>object?.type==="bed")
-            ? `<p>夜（${SLEEP_EARLIEST_HOUR}時〜）に寝ると朝${WAKE_HOUR}時まで時間が進み、体力が全回復します。畑や製作もその分進みます。</p>
+            ? `<p>夜${SLEEP_EARLIEST_HOUR}時〜朝${WAKE_HOUR}時・体力全回復</p>
                <div class="gardenFieldActions">
                  <button type="button" data-action="gardenSleep">🛏️ 寝る</button>
                </div>`
-            : `<p>ベッドを配置すると、夜に寝て朝まで時間を進められます。</p>`}
+            : `<p>ベッド未配置</p>`}
         </section>
 
         ${(selectedFacilityKey||selectedFacilityObject)?`
@@ -3172,11 +3204,9 @@
           }
         </section>
 
+        ${selectedField?`
         <section class="hubSection gardenFieldManagement">
           <h3>畑の管理</h3>
-          ${
-            selectedField
-              ? `
                 <p class="gardenFieldStatus">
                   畑（${Number(selectedField.x)+1}, ${Number(selectedField.y)+1}） /
                   ${escapeHtml(clockDisplay())}
@@ -3227,10 +3257,8 @@
                             </div>
                           `
                 }
-              `
-              : `<p>畑のマスをタップすると、種まき・水やり・成長状況・収穫を管理できます。</p>`
-          }
         </section>
+        `:""}
 
         ${selectedFarmMachine ? `
           <section class="hubSection gardenFieldManagement">
@@ -3284,10 +3312,9 @@
             <div class="gardenFieldActions"><button type="button" data-action="gardenRemove" data-garden-x="${selectedGreenhouse.x}" data-garden-y="${selectedGreenhouse.y}">温室を撤去</button></div>
           </section>
         ` : ""}
+        ${selectedTree?`
         <section class="hubSection gardenFieldManagement gardenTreeManagement">
           <h3>木の管理</h3>
-          ${selectedTree
-            ? `
               <p class="gardenFieldStatus">
                 木（${Number(selectedTree.x)+1}, ${Number(selectedTree.y)+1}） /
                 ${escapeHtml(clockDisplay())}
@@ -3307,10 +3334,8 @@
                     <button type="button" data-action="gardenRemove" data-garden-x="${selectedTree.x}" data-garden-y="${selectedTree.y}">木を撤去</button>
                   </div>
                 `}
-            `
-            : `<p>木のマスをタップすると、成長状況と伐採操作を管理できます。</p>`
-          }
         </section>
+        `:""}
 
         ${selectedPond ? `
           <section class="hubSection gardenFieldManagement">

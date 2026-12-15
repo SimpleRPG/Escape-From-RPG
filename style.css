@@ -7960,3 +7960,69 @@ body:has(#raidPanel:not(.hidden)) #fpsOverlay{
 #raidPanel .controls > #meleeSpecialBtn::after{
   display:none;
 }
+
+/* 売却UIコンパクト化（2026-12-15 きりあ：売却モード・売却保護ボタンが邪魔）。
+   大きなカード＋全幅ボタンではなく、細い1行バー＋アイコントグルにする。 */
+.hubSellBar{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  margin:6px 0;
+}
+.hubSellBarInfo{
+  flex:1 1 auto;
+  font-size:13px;
+  font-weight:700;
+}
+.hubSellBar button{
+  flex:0 0 auto;
+  min-height:32px;
+  padding:5px 12px;
+  font-size:13px;
+  margin-top:0;
+}
+.hubSellProtectBtn{
+  flex:0 0 auto;
+  min-height:28px;
+  min-width:34px;
+  padding:2px 6px;
+  font-size:14px;
+  line-height:1;
+  margin-top:2px;
+}
+
+/* アイテムカード横並び（2026-12-15 きりあ：右側の余白が気になる。
+   アイコンは端末に応じて見やすく、右に名前・価格）。
+   アイコン付きカード（ショップ購入/売却・市場）は左アイコン＋
+   右テキスト＋右列下部にコンパクトなボタン。アイコン寸法は
+   統一セル寸法 --efr-cell-size に連動させる。 */
+.hubRecipeGrid{
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));
+}
+.hubRecipe:has(>.efrItemIcon){
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  column-gap:10px;
+  row-gap:2px;
+  align-items:start;
+}
+.hubRecipe:has(>.efrItemIcon)>.efrItemIcon{
+  grid-row:1/span 6;
+  width:calc(var(--efr-cell-size)*1.7);
+  height:calc(var(--efr-cell-size)*1.7);
+  min-width:calc(var(--efr-cell-size)*1.7);
+  min-height:calc(var(--efr-cell-size)*1.7);
+}
+.hubRecipe:has(>.efrItemIcon)>strong,
+.hubRecipe:has(>.efrItemIcon)>small{
+  grid-column:2;
+  min-width:0;
+}
+.hubRecipe:has(>.efrItemIcon)>button{
+  grid-column:2;
+  justify-self:start;
+  min-height:32px;
+  padding:5px 14px;
+  font-size:13px;
+  margin-top:4px;
+}

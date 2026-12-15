@@ -19,18 +19,24 @@
         {"加工金属":4,"木材":5,"革":3,"集成材":2,"収納ポーチ":2,"ヒンジ":3,"竹材":2,"補強ストラップ":2,"木製フレーム":2,"金属フレーム":1}
       ]
     },
+    // ショップと市場は初期から解放し、設備枠（拠点グリッド）には
+    // 入れない（2026-12-15 きりあ）。always の施設は建設不要で
+    // 常に利用でき、建設パレットにも出ない。
     shop:{
       name:"ショップ",
       desc:"買い物画面を開く（雑貨屋・武具屋・魔法店・料理屋）",
       max:1,
       unlock:1,
+      always:true,
       cost:[]
     },
     market:{
       name:"市場",
       desc:"相場で売買するフリーマーケット（出品枠は施設Lvで拡張）",
       max:3,
+      // unlock は強化（Lv2以降）の解放条件。利用自体は初期から可能。
       unlock:3,
+      always:true,
       cost:[
         {"木材":8,"金属板":3,"布":4,"革":2,"釘":4},
         {"加工金属":3,"木材":6,"金属部品":3,"綿布":3,"ヒンジ":2,"革":3}
@@ -2561,6 +2567,7 @@
     a.save.base.facilities=Object.assign({
       storage:1,
       shop:1,
+      market:1,
       workbench:1,
       workshop:1,
       maintenance:1,
@@ -2572,6 +2579,7 @@
   }
   function isFacilityBuilt(k){
     if(k==="hand")return true;
+    if(FACILITIES[k]?.always)return true;
     const garden=window.EFRGarden?.ensureBase?.();
     return Boolean(garden?.objects?.some(object=>
       object?.type==="facility"&&String(object.facilityKey||"")===String(k||"")
@@ -2581,7 +2589,14 @@
   function facilityLevel(k){
     if(k==="hand")return 1;
     const b=base();
-    if(!b||!isFacilityBuilt(k))return 0;
+    if(!b)return 0;
+    if(FACILITIES[k]?.always){
+      return Math.max(1,Math.min(
+        Number(FACILITIES[k].max||1),
+        Math.floor(Number(b.facilities?.[k]??1))||1
+      ));
+    }
+    if(!isFacilityBuilt(k))return 0;
     if(k==="training")return 1;
     return Math.max(0,Number(b.facilities?.[k] ?? 1));
   }

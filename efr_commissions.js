@@ -555,7 +555,6 @@
             <div><h3>依頼ボード（中期間）</h3></div>
             <span>設計図の欠片：${fragments} 個</span>
           </div>
-          <p>数日かけて累計で達成する依頼です。期限は${DEADLINE_DAYS}日、切れてもペナルティはありません。</p>
           <div class="hubFacilityActions">
             <button type="button" class="hubPrimary" data-commission-action="exchange" ${fragments < FRAGMENT_EXCHANGE_COST || !unowned ? "disabled" : ""}>欠片${FRAGMENT_EXCHANGE_COST}個 → 未所持の設計図と交換</button>
             <span>${unowned ? `交換可能な設計図：${unowned} 種` : "交換可能な設計図はありません"}</span>

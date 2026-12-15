@@ -4788,8 +4788,8 @@ const saveChance=jobWheelEffects().lockpickChance||0;if(!(saveChance>0&&Math.ran
       Math.random()<0.65
         ?{
           name:"部品",
-          type:"部品",
-          kind:"loot",
+          kind:"material",
+          amount:1,
           value:0,
           slots:1
         }

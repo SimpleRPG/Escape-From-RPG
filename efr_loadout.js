@@ -4679,12 +4679,16 @@
               ${
                 saleMode
                   ? `
-                    <small>${saleProtected?"売却保護中":saleSelected?"✓ 選択中":"タップして選択"} / 売却価格：${Number(saleInfo?.price)||0}</small>
+                    <small>${saleProtected?"🔒":saleSelected?"✓":""} ${Number(saleInfo?.price)||0}</small>
                     <button
+                      type="button"
+                      class="hubSellProtectBtn"
+                      title="売却保護"
+                      aria-label="売却保護"
                       data-action="toggleStorageSaleProtection"
                       data-sell-type="stash"
                       data-index="${originalIndex}"
-                    >${saleProtected?"保護解除":"売却保護"}</button>
+                    >${saleProtected?"🔒":"🔓"}</button>
                   `
                   : item?.kind==="storageCase"
                     ? `<button data-warehouse-action="equip" data-index="${originalIndex}">装着</button>`
@@ -4826,12 +4830,16 @@
                   ${window.EFRItemUI.cellCore(item)}
                   ${saleMode
                     ? `
-                      <small>${saleProtected?"売却保護中":saleSelected?"✓ 選択中":"タップして選択"} / 売却価格：${Number(saleInfo?.price)||0}</small>
+                      <small>${saleProtected?"🔒":saleSelected?"✓":""} ${Number(saleInfo?.price)||0}</small>
                       <button
+                        type="button"
+                        class="hubSellProtectBtn"
+                        title="売却保護"
+                        aria-label="売却保護"
                         data-action="toggleStorageSaleProtection"
                         data-sell-type="case${caseSlot}"
                         data-index="${caseIndex}"
-                      >${saleProtected?"保護解除":"売却保護"}</button>
+                      >${saleProtected?"🔒":"🔓"}</button>
                     `
                     : ""}
                 </div>

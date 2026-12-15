@@ -1060,8 +1060,8 @@ function generateContainerLoot(container){
   }else{
     loot.push({
       name:"部品",
-      type:"部品",
-      kind:"loot",
+      kind:"material",
+      amount:1,
       value:0,
       slots:1
     });
@@ -1193,8 +1193,8 @@ function createPackBonusLootItem(){
   ){
     return {
       name:"部品",
-      type:"部品",
-      kind:"loot",
+      kind:"material",
+      amount:1,
       value:0,
       slots:1
     };
