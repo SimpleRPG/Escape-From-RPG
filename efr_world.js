@@ -240,19 +240,24 @@ function generateWorld(seedOverride){
 
     let door;
 
+    // 扉は閉じた状態で始まる（2026-12-15 きりあ指示）。開閉は
+    // プレイヤーの調べるボタン／敵の経路上の開扉でのみ起き、
+    // 自動では開かない・閉まらない。施錠は door.locked/unlocked。
     if(doorSide==="bottom"){
       door={
         x:x+w/2-24,
         y:y+h-8,
         w:48,
-        h:24
+        h:24,
+        open:false
       };
     }else{
       door={
         x:x+w-8,
         y:y+h/2-24,
         w:24,
-        h:48
+        h:48,
+        open:false
       };
     }
 
@@ -592,7 +597,9 @@ function buildEnemyNavigationGrid(){
     for(let col=0;col<cols;col++){
       const x=(col+.5)*cellSize;
 
-      if(!blocked({x,y,r:15})){
+      // ナビでは未施錠の閉扉を通れる扱いにする（敵が扉前で開けて
+      // 通る。moveEnemyToward の開扉処理が実体）。施錠扉は従来どおり壁。
+      if(!blocked({x,y,r:15,navDoor:true})){
         walkable[row*cols+col]=1;
       }
     }
@@ -642,7 +649,7 @@ function refreshNavigationGridRect(x,y,w,h,margin=30){
     for(let col=minCol;col<=maxCol;col++){
       const cx=(col+.5)*cellSize;
 
-      grid.walkable[row*grid.cols+col]=blocked({x:cx,y:cy,r:15})?0:1;
+      grid.walkable[row*grid.cols+col]=blocked({x:cx,y:cy,r:15,navDoor:true})?0:1;
     }
   }
 

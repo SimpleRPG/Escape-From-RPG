@@ -946,6 +946,26 @@
       // 着地の音＋導火の合図。
       tone(320,.06,"triangle",.035);
       tone(1560,.05,"square",.024,.05);
+    }else if(kind==="doorOpen"||kind==="doorClose"||kind==="doorRattle"){
+      // 扉の開閉。source（扉中心）があれば空間化し、閉扉越しは
+      // spatialize の LOS 判定でこもる。敵が開ける前のガチャ音が
+      // 接近の合図になる。
+      const sp=source&&Number.isFinite(source.x)
+        ? spatialize(source.x,source.y,"footstep")
+        : null;
+      if(sp&&!sp.audible)return;
+      const g=sp?sp.gain:1;
+      if(kind==="doorRattle"){
+        noiseHit(.05,.014*g,900,sp);
+        tone(210,.05,"square",.012*g,.04,sp);
+      }else if(kind==="doorOpen"){
+        noiseHit(.14,.016*g,700,sp);
+        tone(160,.16,"sawtooth",.01*g,0,sp);
+        tone(120,.18,"sawtooth",.008*g,.07,sp);
+      }else{
+        noiseHit(.07,.02*g,500,sp);
+        tone(95,.12,"triangle",.03*g,.02,sp);
+      }
     }
   }
   /* 敵の音（空間化）。見えない敵の存在・方向・近さ・種類が音で

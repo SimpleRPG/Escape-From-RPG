@@ -244,6 +244,17 @@
     return THEME_STYLE[building?.name] || "modern";
   }
 
+  // 扉の開き具合 0（閉）〜1（開）。開閉直後0.25秒だけアニメーションし、
+  // 状態そのものは door.open が正本（自動では変わらない）。
+  function doorOpenAmount(door) {
+    if (!door) return 0;
+    const target = door.open ? 1 : 0;
+    const swingAt = Number(door.swingAt) || 0;
+    if (!swingAt) return target;
+    const progress = Math.min(1, Math.max(0, (performance.now() - swingAt) / 250));
+    return door.open ? progress : 1 - progress;
+  }
+
   function drawNamePlate(ctx, building) {
     ctx.save();
     ctx.font = "bold 12px sans-serif";
@@ -347,11 +358,37 @@
 
     // 扉（manifestのアンカー準拠：door_bottomはrow24が建物最下行、
     // door_rightはcol3が建物最右列、縦中心は扉の中心）
+    // 開いている時は暗い開口部＋蝶番側に寄った扉板で見分ける。
     if (!shutterDrawn) {
+      const openAmount = doorOpenAmount(door);
       if (doorSide === "bottom") {
-        drawImg(ctx, `${dir}door_bottom.svg`, doorCx - 14 * DOT, b.y + b.h - 24 * DOT, 28, 32);
+        const dx = doorCx - 14 * DOT;
+        const dy = b.y + b.h - 24 * DOT;
+        if (openAmount > 0) {
+          ctx.fillStyle = "#14120e";
+          ctx.fillRect(dx, dy, 28 * DOT, 32 * DOT);
+          ctx.fillStyle = "rgba(255,196,96,.14)";
+          ctx.fillRect(dx + 3 * DOT, dy + 26 * DOT, 22 * DOT, 3 * DOT);
+        }
+        ctx.save();
+        ctx.translate(dx, dy);
+        ctx.scale(Math.max(.12, 1 - openAmount * .88), 1);
+        drawImg(ctx, `${dir}door_bottom.svg`, 0, 0, 28, 32);
+        ctx.restore();
       } else {
-        drawImg(ctx, `${dir}door_right.svg`, b.x + b.w - 3 * DOT, doorCy - 18 * DOT, 16, 36);
+        const dx = b.x + b.w - 3 * DOT;
+        const dy = doorCy - 18 * DOT;
+        if (openAmount > 0) {
+          ctx.fillStyle = "#14120e";
+          ctx.fillRect(dx, dy, 16 * DOT, 36 * DOT);
+          ctx.fillStyle = "rgba(255,196,96,.14)";
+          ctx.fillRect(dx + 10 * DOT, dy + 3 * DOT, 3 * DOT, 30 * DOT);
+        }
+        ctx.save();
+        ctx.translate(dx, dy);
+        ctx.scale(1, Math.max(.12, 1 - openAmount * .88));
+        drawImg(ctx, `${dir}door_right.svg`, 0, 0, 16, 36);
+        ctx.restore();
       }
     }
 
@@ -414,6 +451,31 @@
       stripY(ctx, `${dir}interior_gap_v.svg`, b.x + b.w - wallT, gapY, gapH, 6, 16);
     } else {
       stripY(ctx, `${dir}interior_wall_right.svg`, b.x + b.w - wallT, b.y, b.h, 6, 16);
+    }
+
+    // 閉じた扉は開口部を扉板で塞いで見せる（開いていれば隙間のまま）。
+    const openAmount = doorOpenAmount(door);
+    if (openAmount < 1 && door.w && door.h) {
+      ctx.save();
+      ctx.fillStyle = "#5a4632";
+      ctx.strokeStyle = "rgba(20,16,10,.8)";
+      ctx.lineWidth = 1.5;
+      if (doorSide === "bottom") {
+        const gapX = door.x - 4;
+        const gapW = (door.w + 8) * (1 - openAmount);
+        ctx.fillRect(gapX, b.y + b.h - wallT - 2, gapW, wallT + 4);
+        ctx.strokeRect(gapX, b.y + b.h - wallT - 2, gapW, wallT + 4);
+        ctx.fillStyle = "#d8b25e";
+        ctx.fillRect(gapX + gapW - 6, b.y + b.h - wallT + 1, 3, 3);
+      } else {
+        const gapY = door.y - 4;
+        const gapH = (door.h + 8) * (1 - openAmount);
+        ctx.fillRect(b.x + b.w - wallT - 2, gapY, wallT + 4, gapH);
+        ctx.strokeRect(b.x + b.w - wallT - 2, gapY, wallT + 4, gapH);
+        ctx.fillStyle = "#d8b25e";
+        ctx.fillRect(b.x + b.w - wallT + 1, gapY + gapH - 6, 3, 3);
+      }
+      ctx.restore();
     }
 
     drawImg(ctx, `${dir}interior_corner_tl.svg`, b.x, b.y, 6, 6);

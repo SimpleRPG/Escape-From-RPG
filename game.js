@@ -1959,6 +1959,9 @@ function captureRaidSnapshot(){
       doorsUnlocked:(world.buildings||[])
         .filter(building=>building.door?.unlocked)
         .map(building=>building.id),
+      doorsOpen:(world.buildings||[])
+        .filter(building=>building.door?.open)
+        .map(building=>building.id),
       missions:window.EFRMissions?.snapshotRaidState?.()||null,
       pet:window.EFRPet?.snapshotRaidState?.()||null,
       contamination:window.EFRContamination?.snapshotFlags?.()||null,
@@ -2024,6 +2027,9 @@ function applyRaidSnapshot(snap){
   for(const building of world.buildings||[]){
     if(building.door&&(snap.doorsUnlocked||[]).includes(building.id)){
       building.door.unlocked=true;
+    }
+    if(building.door&&(snap.doorsOpen||[]).includes(building.id)){
+      building.door.open=true;
     }
   }
   if((snap.doorsUnlocked||[]).length){
@@ -4771,7 +4777,7 @@ function hasRaidKey(keyType){if(Array.isArray(player.raidKeys)&&player.raidKeys.
 function findKeyToConsume(keyType){let best=null;const consider=(source,ref)=>{const uses=keyUsesLeftOf(ref);if(!best||uses<best.uses||(uses===best.uses&&source==="loot"&&best.source!=="loot"))best={source,ref,uses};};if(Array.isArray(player.loot))for(const item of player.loot)if(isKeyItem(item)&&item.keyType===keyType)consider("loot",item);if(Array.isArray(player.raidKeys))for(const entry of player.raidKeys)if(entry?.keyType===keyType)consider("stored",entry);return best;}
 function consumeKeyUse(found){if(!found)return;const target=found.ref;target.usesLeft=keyUsesLeftOf(target)-1;if(target.usesLeft>0)return;const name=target.name||keyDefinition(target.keyType)?.name||"鍵";if(found.source==="loot"){const i=player.loot.indexOf(target);if(i>=0)player.loot.splice(i,1);}else{if(Array.isArray(save.keys)){const i=save.keys.indexOf(target);if(i>=0)save.keys.splice(i,1);}if(Array.isArray(player.raidKeys)){const i=player.raidKeys.indexOf(target);if(i>=0)player.raidKeys.splice(i,1);}}logMessage(name+"が壊れた");}
 function prepareRaidKeys(){const stored=Array.isArray(save.keys)?save.keys:[];const normalized=stored.map(normalizeStoredKeyEntry).filter(Boolean).slice(0,MAX_PERSISTENT_KEYS);save.keys=normalized;player.raidKeys=normalized.slice();}function assignLockedBuildings(buildings,rng){const ids=Object.keys(KEY_DEFINITIONS);const count=buildings.length?1+Math.floor(rng()*Math.min(3,buildings.length)):0;const pool=buildings.slice();for(let i=0;i<count;i++){const bi=Math.floor(rng()*pool.length);const b=pool.splice(bi,1)[0];const ki=Math.floor(rng()*ids.length);const keyType=ids.splice(ki,1)[0];b.locked=true;b.keyType=keyType;b.door.locked=true;b.door.unlocked=false;}}function unlockBuilding(building){if(!building?.locked)return true;if(building.door.unlocked)return true;const found=findKeyToConsume(building.keyType);if(!found){logMessage((keyDefinition(building.keyType)?.name||"鍵")+"が必要です");return false;}// 鍵師: 鍵を使う開錠で、確率で鍵を消費しない
-const saveChance=jobWheelEffects().lockpickChance||0;if(!(saveChance>0&&Math.random()<saveChance)){consumeKeyUse(found);persist();renderInventory();}building.door.unlocked=true;awardJobActionXP("unlockBuilding");if(world){world.navigationVersion=(Number(world.navigationVersion)||0)+1;refreshNavigationGridRect(building.door.x,building.door.y,building.door.w,building.door.h,30);}logMessage(building.name+"の鍵を開けました");return true;}function addRareKeyLoot(loot){if(Math.random()>=0.015)return;const ids=Object.keys(KEY_DEFINITIONS);const keyType=ids[Math.floor(Math.random()*ids.length)];const key=createKeyItem(keyType);if(key)loot.push(key);}function addLockedAreaLoot(container,loot){
+const saveChance=jobWheelEffects().lockpickChance||0;if(!(saveChance>0&&Math.random()<saveChance)){consumeKeyUse(found);persist();renderInventory();}building.door.unlocked=true;setDoorOpen(building,true,"player");awardJobActionXP("unlockBuilding");if(world){world.navigationVersion=(Number(world.navigationVersion)||0)+1;refreshNavigationGridRect(building.door.x,building.door.y,building.door.w,building.door.h,30);}logMessage(building.name+"の鍵を開けました");return true;}function addRareKeyLoot(loot){if(Math.random()>=0.015)return;const ids=Object.keys(KEY_DEFINITIONS);const keyType=ids[Math.floor(Math.random()*ids.length)];const key=createKeyItem(keyType);if(key)loot.push(key);}function addLockedAreaLoot(container,loot){
   const building=
     world?.buildings?.find(
       b=>b.id===container?.buildingId
@@ -6593,7 +6599,12 @@ function buildingBlocked(c,b){
     h:b.h
   };
 
-  if(!rectHitCircle(c,outer))return false;
+  // 扉は外形の外へ少しはみ出すので、扉矩形への当たりも見る
+  // （弾・視線の点判定が扉中心で漏れないように）。
+  if(
+    !rectHitCircle(c,outer) &&
+    !(b.door && rectHitCircle(c,b.door))
+  )return false;
 
   if(Array.isArray(b.interiorWalls)){
     for(const w of b.interiorWalls){
@@ -6637,10 +6648,73 @@ function buildingBlocked(c,b){
 
   if(pointInRect(c.x,c.y,door)){
     if(b.locked && !b.door.unlocked)return true;
+    // 閉じた扉は移動・視線・弾を遮る（blocked 経由で全部に効く。
+    // 音のこもりも hasLineOfSight 経由で連動する）。例外は敵ナビ
+    // グリッド（navDoor）だけで、敵は扉前で開けてから通る。
+    if(!b.door.open && !c.navDoor)return true;
     return false;
   }
 
   return true;
+}
+
+/* ===== 扉の開閉（2026-12-15 きりあ指示） =====
+ * 扉は閉じた状態で始まり、自動では開かない・閉まらない。
+ * プレイヤーは近づいて調べるボタン（「扉を開ける／閉める」）、
+ * 敵は経路上で扉前に来たら開ける（moveEnemyToward）。
+ * 閉じた扉は buildingBlocked 経由で移動・視線・弾を遮り、
+ * 音は hasLineOfSight 経由でこもる。施錠扉は解錠まで開かない。 */
+function doorCenter(building){
+  const door=building?.door;
+  if(!door)return null;
+  return {x:door.x+door.w/2,y:door.y+door.h/2};
+}
+
+function doorIsLockedShut(building){
+  return !!(building?.locked && !building.door?.unlocked);
+}
+
+// 扉の開閉の実体。音（空間化）と騒音（敵の警戒）を伴う。
+// actor: "player" | "enemy"（騒音半径の差だけ）。
+function setDoorOpen(building,open,actor="player"){
+  const door=building?.door;
+  if(!door)return false;
+  const next=!!open;
+  if(!!door.open===next)return false;
+  if(next && doorIsLockedShut(building))return false;
+  door.open=next;
+  door.swingAt=performance.now();
+  const center=doorCenter(building);
+  playHitSound(next?"doorOpen":"doorClose",1,center);
+  if(center){
+    // 開閉音は近くの敵に聞こえる（閉扉の向こうでは LOS 減衰が掛かる）。
+    emitNoise(center.x,center.y,actor==="enemy"?90:55,"door");
+  }
+  return true;
+}
+
+// 閉める時に扉の真上に誰かいたら閉められない（めり込み防止）。
+function doorOccupied(building){
+  const door=building?.door;
+  if(!door)return false;
+  const inDoor=(x,y)=>
+    x>door.x-6 && x<door.x+door.w+6 &&
+    y>door.y-6 && y<door.y+door.h+6;
+  if(inDoor(player.x,player.y))return true;
+  return enemies.some(enemy=>
+    !enemy.dead && inDoor(enemy.x,enemy.y));
+}
+
+function toggleDoorForPlayer(building){
+  if(!building?.door)return false;
+  if(doorIsLockedShut(building)){
+    return unlockBuilding(building);
+  }
+  if(building.door.open && doorOccupied(building)){
+    logMessage("扉の前に何かいて閉められない");
+    return false;
+  }
+  return setDoorOpen(building,!building.door.open,"player");
 }
 
 function blocked(c){
@@ -14734,18 +14808,19 @@ function nearestInteraction(){
   }
 
   for(const building of world.buildings){
-    if(!building.locked || building.door?.unlocked)continue;
     const door=building.door;
+    if(!door)continue;
     const dx=player.x-(door.x+door.w/2);
     const dy=player.y-(door.y+door.h/2);
     const d=Math.hypot(dx,dy);
-    if(d<48 && d<bestDistance){
+    // 扉は近くのコンテナ等より少し後回し（入口脇の漁りを邪魔しない）。
+    if(d<56 && d+16<bestDistance){
       best={
-        type:"lockedDoor",
+        type:doorIsLockedShut(building)?"lockedDoor":"door",
         target:building,
         distance:d
       };
-      bestDistance=d;
+      bestDistance=d+16;
     }
   }
 
@@ -14911,6 +14986,11 @@ function updateInteraction(){
         : "調査";
   }else if(interactionTarget.type==="lockedDoor"){
     interactBtn.textContent="解錠";
+  }else if(interactionTarget.type==="door"){
+    interactBtn.textContent=
+      interactionTarget.target.door?.open
+        ? "扉を閉める"
+        : "扉を開ける";
   }else if(interactionTarget.type==="container"){
     interactBtn.textContent="調べる";
   }else if(interactionTarget.type==="corpse"){
@@ -14982,6 +15062,12 @@ function interact(){
 
     if(interactionTarget.type==="lockedDoor"){
       unlockBuilding(target);
+      updateInteraction();
+      return;
+    }
+
+    if(interactionTarget.type==="door"){
+      toggleDoorForPlayer(target);
       updateInteraction();
       return;
     }
@@ -16073,6 +16159,10 @@ window.EFRGame={
   enemyCanSeePlayer,
   hasLineOfSight,
   blocked,
+  setDoorOpen,
+  toggleDoorForPlayer,
+  doorIsLockedShut,
+  moveEnemyToward,
   start,
   stopTrainingRuntime,
   finish,
@@ -16179,10 +16269,14 @@ function shareEnemyAlert(source){
     const target=candidates[i].enemy;
     const distance=candidates[i].distance;
 
-    const confidence=Math.max(
+    let confidence=Math.max(
       .35,
       1-distance/ALERT_SHARE_RANGE
     );
+    // 閉扉・壁越しの呼び声は弱まる（騒音の LOS 減衰と対称）。
+    if(!hasLineOfSight(source,target)){
+      confidence*=.55;
+    }
 
     receiveEnemyAlert(
       target,
@@ -16522,12 +16616,87 @@ function updateAlertedEnemy(enemy,dt,speed){
 
 // （efr_world.js へ移動: buildEnemyNavigationGrid / refreshNavigationGridRect / getEnemyNavigationGrid / findEnemyNavigationPath）
 
+/* 敵の扉開閉: 経路上の閉扉は扉前で0.45秒かけて開ける（ガチャ音＋
+ * 開扉音が合図になる。施錠扉は開けられない）。逃走中に扉を
+ * 抜けたら、プレイヤーと反対側になった時点で閉めて足止めする。
+ * それ以外で敵が勝手に閉めることはない。 */
+function doorSideSign(building,x,y){
+  const center=doorCenter(building);
+  if(!center)return 0;
+  const horizontal=building.door.w>=building.door.h;
+  const v=horizontal?y-center.y:x-center.x;
+  return v>0?1:v<0?-1:0;
+}
+
+function nearestClosedDoor(enemy,maxDistance){
+  let best=null;
+  let bestDistance=Infinity;
+  for(const building of world?.buildings||[]){
+    if(!building.door || building.door.open)continue;
+    if(doorIsLockedShut(building))continue;
+    const center=doorCenter(building);
+    const d=Math.hypot(enemy.x-center.x,enemy.y-center.y);
+    if(d<maxDistance && d<bestDistance){
+      best=building;
+      bestDistance=d;
+    }
+  }
+  return best;
+}
+
+// 開扉チャネル中は立ち止まる。true を返したら移動しない。
+function enemyDoorChannelStep(enemy,dt){
+  if(!(Number(enemy.doorChannelTimer)>0))return false;
+  const building=(world?.buildings||[]).find(
+    b=>b.id===enemy.doorChannelBuildingId);
+  const center=building?doorCenter(building):null;
+  if(
+    !building || building.door.open || doorIsLockedShut(building) ||
+    !center ||
+    Math.hypot(enemy.x-center.x,enemy.y-center.y)>64
+  ){
+    enemy.doorChannelTimer=0;
+    enemy.doorChannelBuildingId=null;
+    return false;
+  }
+  enemy.facingX=(center.x-enemy.x)/
+    (Math.hypot(center.x-enemy.x,center.y-enemy.y)||1);
+  enemy.facingY=(center.y-enemy.y)/
+    (Math.hypot(center.x-enemy.x,center.y-enemy.y)||1);
+  enemy.doorChannelTimer-=Math.max(0,Number(dt)||0);
+  if(enemy.doorChannelTimer<=0){
+    enemy.doorChannelTimer=0;
+    enemy.doorChannelBuildingId=null;
+    setDoorOpen(building,true,"enemy");
+  }
+  return true;
+}
+
+function enemyFleeCloseDoor(enemy){
+  if(enemy.fleeState!=="flee" || enemy.boss)return;
+  for(const building of world?.buildings||[]){
+    if(!building.door?.open)continue;
+    const center=doorCenter(building);
+    const d=Math.hypot(enemy.x-center.x,enemy.y-center.y);
+    if(d<40 || d>95)continue;
+    const enemySide=doorSideSign(building,enemy.x,enemy.y);
+    const playerSide=doorSideSign(building,player.x,player.y);
+    if(!enemySide || enemySide===playerSide)continue;
+    if(doorOccupied(building))continue;
+    setDoorOpen(building,false,"enemy");
+    return;
+  }
+}
+
 function moveEnemyToward(enemy,targetX,targetY,speed,dt,goalMode="pursue"){
   const dx=targetX-enemy.x;
   const dy=targetY-enemy.y;
   const distance=Math.hypot(dx,dy)||1;
 
   if(distance<=1)return true;
+
+  if(enemyDoorChannelStep(enemy,dt))return false;
+  enemyFleeCloseDoor(enemy);
 
   enemy.facingX=dx/distance;
   enemy.facingY=dy/distance;
@@ -16622,6 +16791,17 @@ function moveEnemyToward(enemy,targetX,targetY,speed,dt,goalMode="pursue"){
   const nextY=enemy.y+moveY/waypointDistance*step;
 
   if(blocked({x:nextX,y:nextY,r:enemy.r})){
+    // 閉扉が塞いでいるなら開扉チャネルへ（経路は保持する）。
+    // ボスは扉幅より大きく通れないので開けない。
+    if(!enemy.boss && !enemy.trainingDummy){
+      const building=nearestClosedDoor(enemy,52);
+      if(building){
+        enemy.doorChannelBuildingId=building.id;
+        enemy.doorChannelTimer=.45;
+        playHitSound("doorRattle",1,doorCenter(building));
+        return false;
+      }
+    }
     enemy.navigationPath=[];
     enemy.navigationPathIndex=0;
     enemy.navigationRefreshTimer=.12;
@@ -18934,6 +19114,24 @@ function drawBuilding(building){
       building.h-34
     );
 
+    // 室内からも扉の開閉が見えるようにする。
+    if(building.door){
+      ctx.fillStyle=building.door.open?"#14120e":"#5a4632";
+      ctx.fillRect(
+        building.door.x,
+        building.door.y,
+        building.door.w,
+        building.door.h
+      );
+      ctx.strokeStyle="rgba(20,16,10,.8)";
+      ctx.strokeRect(
+        building.door.x,
+        building.door.y,
+        building.door.w,
+        building.door.h
+      );
+    }
+
     ctx.fillStyle="rgba(38,35,31,.26)";
     ctx.fillRect(
       building.x+22,
@@ -18993,9 +19191,12 @@ function drawBuilding(building){
       5
     );
 
-    ctx.fillStyle=building.locked
-      ? "#72544a"
-      : "#d8a23a";
+    // 開いた扉は暗い開口部、閉じた扉は扉板の色で見分ける。
+    ctx.fillStyle=building.door.open
+      ? "#14120e"
+      : building.locked
+        ? "#72544a"
+        : "#d8a23a";
 
     ctx.beginPath();
     ctx.roundRect(
@@ -21688,8 +21889,10 @@ function drawNightDoorMarkers(darkness){
     ctx.roundRect(sx-3,sy-3,sw+6,sh+6,8);
     ctx.fill();
 
-    // 扉本体は昼の描画と同じ配色（内蔵描画の drawBuilding と同色）。
-    ctx.fillStyle=building.locked ? "#72544a" : "#d8a23a";
+    // 扉本体は昼の描画と同じ配色（開いていれば暗い開口部）。
+    ctx.fillStyle=door.open
+      ? "#14120e"
+      : building.locked ? "#72544a" : "#d8a23a";
     ctx.beginPath();
     ctx.roundRect(sx,sy,sw,sh,5);
     ctx.fill();
