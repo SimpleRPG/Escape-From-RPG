@@ -832,19 +832,103 @@
       Number.isFinite(Number(s.x)))||null;
   }
 
+  function canPetFetch(animal){
+    const type=PET_TYPES[animal?.type];
+    return type?.group==="運搬"||animal?.type==="dog";
+  }
+
+  function petFetchEnabled(animal){
+    return canPetFetch(animal)&&animal?.fetchEnabled!==false;
+  }
+
+  function cancelPetFetch(state,dropCarriedAtPet=false){
+    if(!state?.fetchItem)return false;
+    const item=state.fetchItem;
+    if(dropCarriedAtPet&&state.fetchPhase==="return"){
+      const g=G();
+      item.taken=false;
+      item.x=state.x;
+      item.y=state.y;
+      if(g&&!(g.items||[]).includes(item))g.items?.push(item);
+    }
+    state.fetchItem=null;
+    state.fetchPhase=null;
+    state.calmTimer=0;
+    state.fetchWait=Math.max(3,Number(state.fetchWait)||0);
+    return true;
+  }
+
+  function pointSegmentDistance(px,py,ax,ay,bx,by){
+    const dx=bx-ax;
+    const dy=by-ay;
+    const lengthSq=dx*dx+dy*dy;
+    const t=lengthSq
+      ? Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/lengthSq))
+      : 0;
+    return Math.hypot(px-(ax+dx*t),py-(ay+dy*t));
+  }
+
+  function petFetchDangerRadius(g,enemy){
+    let range=280;
+    try{
+      range=Math.max(range,Number(g?.enemyVisionRange?.(enemy))||0);
+    }catch(_){}
+    return range+40;
+  }
+
+  function petFetchPathDangerous(g,state,item){
+    return (g.enemies||[]).some(enemy=>{
+      if(!enemy||enemy.dead)return false;
+      const radius=petFetchDangerRadius(g,enemy);
+      return pointSegmentDistance(
+        enemy.x,enemy.y,state.x,state.y,item.x,item.y
+      )<=radius||pointSegmentDistance(
+        enemy.x,enemy.y,item.x,item.y,g.player.x,g.player.y
+      )<=radius;
+    });
+  }
+
+  function alertedEnemyNearPetFetch(g,state){
+    return (g.enemies||[]).some(enemy=>{
+      if(!enemy||enemy.dead||!enemy.alerted)return false;
+      return Math.hypot(
+        enemy.x-g.player.x,enemy.y-g.player.y
+      )<=420||Math.hypot(
+        enemy.x-state.x,enemy.y-state.y
+      )<=petFetchDangerRadius(g,enemy);
+    });
+  }
+
   /* 運搬: 運搬系＋雑種犬は、戦闘が終わって3秒経つと半径260px
      内で最も価値の高い地面アイテム（素材・回復・弾薬のみ）を
-     1つ咥えて運んでくる。バッグ満杯なら足元に置く。 */
+     1つ咥えて運んでくる。出発前にバッグへ入ることと、往復経路が
+     生存敵の視界距離＋40pxへ入らないことを確認する。往路で敵が
+     警戒したら取りに行くのをやめて通常行動へ戻り、咥えた後の
+     帰路はそのままプレイヤーへ戻る。運搬OFFへ切り替えた場合は
+     往路を中止し、咥えていた物はその場へ置く。バッグが運搬中に
+     埋まった場合だけ、従来通りプレイヤーの足元へ置く。 */
   function updatePetFetch(animal,state,dt){
     const g=G();
     const type=PET_TYPES[animal.type];
-    const canFetch=type?.group==="運搬"||animal.type==="dog";
-    if(!canFetch||animal.command==="wait")return false;
+    if(!canPetFetch(animal))return false;
+    if(animal.fetchEnabled===false){
+      cancelPetFetch(state,true);
+      return false;
+    }
+    if(animal.command==="wait")return false;
 
     if(state.fetchItem){
       const item=state.fetchItem;
       if(state.fetchPhase==="go"){
-        if(item.taken){state.fetchItem=null;return false;}
+        if(item.taken){
+          state.fetchItem=null;
+          state.fetchPhase=null;
+          return false;
+        }
+        if(alertedEnemyNearPetFetch(g,state)){
+          cancelPetFetch(state);
+          return false;
+        }
         movePetToward(item.x,item.y,dt,
           petMoveSpeed(animal,105*(type.speed||1)),state);
         if(Math.hypot(item.x-state.x,item.y-state.y)<=24){
@@ -893,7 +977,11 @@
       if(d>260)continue;
       const score=(Number(item.rarity)||1)*100+
         (Number(item.value)||0)-(Number(item.weight)||0);
-      if(score>bestScore){bestScore=score;best=item;}
+      if(score<=bestScore)continue;
+      if(g.backpackCanFit&&!g.backpackCanFit(item))continue;
+      if(petFetchPathDangerous(g,state,item))continue;
+      bestScore=score;
+      best=item;
     }
     if(!best)return false;
     state.fetchItem=best;
@@ -1672,6 +1760,7 @@
     animal.xp=Math.max(0,Number(animal.xp||0));
     animal.skillPoints=Math.max(0,Number(animal.skillPoints||0));
     animal.command=COMMANDS[animal.command]?animal.command:"follow";
+    animal.fetchEnabled=animal.fetchEnabled!==false;
     animal.downed=!!animal.downed;
 
     animal.skills=Object.assign(
@@ -2100,6 +2189,31 @@
       "への指示："+
       COMMANDS[command].name
     );
+
+    return true;
+  }
+
+  function setFetchEnabled(enabled,petId){
+    if(!isTrainer())return false;
+
+    const pet=
+      getById(petId)||
+      firstEquipped();
+
+    if(!pet||!canPetFetch(pet))return false;
+
+    pet.fetchEnabled=enabled!==false;
+    if(!pet.fetchEnabled){
+      cancelPetFetch(stateFor(pet.id),true);
+    }
+
+    G().persist?.();
+    G().logMessage?.(
+      pet.name+
+      "の運搬："+
+      (pet.fetchEnabled?"ON":"OFF")
+    );
+    renderHud();
 
     return true;
   }
@@ -4301,6 +4415,25 @@
           return;
         }
 
+        const fetchToggle=
+          event.target.closest(
+            "[data-pet-fetch-toggle]"
+          );
+
+        if(fetchToggle){
+          const pet=getById(
+            fetchToggle.dataset.petId
+          );
+          if(pet){
+            setFetchEnabled(
+              pet.fetchEnabled===false,
+              pet.id
+            );
+          }
+          renderHud();
+          return;
+        }
+
         const ability=
           event.target.closest(
             "[data-pet-ability]"
@@ -4346,6 +4479,12 @@
         .map(({animal})=>{
           const state=
             stateFor(animal.id);
+          const fetchButton=canPetFetch(animal)
+            ? `<button
+                  data-pet-id="${animal.id}"
+                  data-pet-fetch-toggle
+                >運搬${animal.fetchEnabled===false?"OFF":"ON"}</button>`
+            : "";
 
           return `
             <div class="efrPetHudCard">
@@ -4379,6 +4518,7 @@
                   data-pet-id="${animal.id}"
                   data-pet-command="wait"
                 >待機</button>
+                ${fetchButton}
                 <button
                   data-pet-id="${animal.id}"
                   data-pet-ability
@@ -4759,6 +4899,9 @@
     skillBoardAvailable,
     setType,
     setCommand,
+    setFetchEnabled,
+    canPetFetch,
+    petFetchEnabled,
     equipAnimal,
     unequipAnimal,
     prepareRaid,

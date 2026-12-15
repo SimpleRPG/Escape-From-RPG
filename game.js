@@ -15332,6 +15332,7 @@ window.EFRGame={
   ammoStackLimit,
   createPackBonusLootItem,
   backpackCanFit,
+  enemyVisionRange,
   refreshBackpackCapacity,
   backpackCapacityForItem,
   backpackCapacityBreakdown,
