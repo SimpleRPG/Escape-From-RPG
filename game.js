@@ -540,6 +540,11 @@ function resolveEnemyDamage(target,damage,opts){
       target.lungeCooldown=2.5;
       target.lungeChain=0;
     }
+    // ペットへの注意は、プレイヤーの大ダメージ・クリットで戻る。
+    if((applied>=25||opts?.crit)&&target.aggroTarget==="pet"){
+      target.aggroTarget=null;
+      target.aggroTimer=0;
+    }
     // 手榴弾の構えも重い一撃で中断できる（突進の予告と同じ規則。
     // 所持は消費せず、再使用まで4秒）。
     if(heavyHit&&target.grenadeState==="windup"){
@@ -16187,23 +16192,36 @@ function updateEnemySwing(enemy,dt,spottedPlayer,distanceToPlayer){
     ? Number(enemy.swingCooldown)
     : .55;
 
+  const petState=
+    enemy.aggroTarget==="pet"&&Number(enemy.aggroTimer||0)>0
+      ? window.EFRPet?.getAggroPetState?.()
+      : null;
+  const swingTarget=petState||player;
+
   if(enemy.swingState==="windup"){
     enemy.facingX=Math.cos(enemy.swingAngle);
     enemy.facingY=Math.sin(enemy.swingAngle);
     enemy.swingTimer=Math.max(0,(Number(enemy.swingTimer)||0)-dt);
     if(enemy.swingTimer<=0){
-      const dx=player.x-enemy.x;
-      const dy=player.y-enemy.y;
+      const dx=swingTarget.x-enemy.x;
+      const dy=swingTarget.y-enemy.y;
       const d=Math.hypot(dx,dy);
       if(
-        d<=range+(Number(player.r)||0)&&
+        d<=range+(Number(swingTarget.r)||12)&&
         angleDifference(enemy.swingAngle,Math.atan2(dy,dx))<=arc/2&&
         (Number(enemy.meleeDamageTimer)||0)<=0&&
-        hasLineOfSight(enemy,player)
+        hasLineOfSight(enemy,swingTarget)
       ){
+        if(petState){
+          // ペット被ダメージは0.6倍（盾役の耐久調整）。
+          petState.hp-=(Number(enemy.contactDamage)||8)*.6;
+          petState.hitPulse=1;
+          enemy.meleeDamageTimer=.65;
+        }else{
         applyEnemyAttackToPlayer(enemy,enemy.contactDamage);
+        }
         // 鈍器は命中時にプレイヤーを押し出す。
-        const knockback=Number(profile?.swing?.knockback)||0;
+        const knockback=petState?0:Number(profile?.swing?.knockback)||0;
         if(knockback>0&&d>0){
           const nx=player.x+dx/d*knockback;
           const ny=player.y+dy/d*knockback;
@@ -16238,14 +16256,18 @@ function updateEnemySwing(enemy,dt,spottedPlayer,distanceToPlayer){
 
   // 開始条件: 発見済みで、振りが届く少し手前まで近づいたとき。
   // 予告中にプレイヤー速度185px/sで扇の外へ出られる余地を残す。
+  const swingDistance=petState
+    ? Math.hypot(petState.x-enemy.x,petState.y-enemy.y)
+    : distanceToPlayer;
   if(
-    spottedPlayer&&
-    distanceToPlayer<=range*.92&&
-    hasLineOfSight(enemy,player)
+    (spottedPlayer||petState)&&
+    swingDistance<=range*.92&&
+    hasLineOfSight(enemy,swingTarget)
   ){
     enemy.swingState="windup";
     enemy.swingTimer=windup;
-    enemy.swingAngle=Math.atan2(player.y-enemy.y,player.x-enemy.x);
+    enemy.swingAngle=Math.atan2(
+      swingTarget.y-enemy.y,swingTarget.x-enemy.x);
     enemy.facingX=Math.cos(enemy.swingAngle);
     enemy.facingY=Math.sin(enemy.swingAngle);
     return true;
@@ -17586,6 +17608,16 @@ function update(dt){
     const spottedPlayer=
       seesPlayer && (enemy.detection||0)>=1;
 
+    // ペットへの注意引きの期限。
+    if(Number(enemy.aggroTimer||0)>0){
+      enemy.aggroTimer=Math.max(0,enemy.aggroTimer-dt);
+      if(enemy.aggroTimer<=0)enemy.aggroTarget=null;
+    }
+    const aggroPet=
+      enemy.aggroTarget==="pet"&&Number(enemy.aggroTimer||0)>0
+        ? window.EFRPet?.getAggroPetState?.()
+        : null;
+
     // 瀕死の逃走/回復: HP25%以下で回復薬があれば離れて回復する。
     // 回復薬は個体ごとに1つ（強個体2つ）。回復中は無防備。
     if(enemy.healCharges===undefined&&!enemy.boss&&!enemy.trainingDummy){
@@ -17641,7 +17673,7 @@ function update(dt){
     const grenadeBusy=!swingBusy&&!lungeBusy&&!fleeBusy&&
       updateEnemyGrenade(enemy,dt,spottedPlayer,d);
     if(!fleeBusy)updateEliteRally(enemy,dt,spottedPlayer);
-    const pierceBusy=!swingBusy&&!lungeBusy&&!grenadeBusy&&!pierceBusy&&!fleeBusy&&
+    const pierceBusy=!swingBusy&&!lungeBusy&&!grenadeBusy&&!fleeBusy&&
       updateElitePierce(enemy,dt,spottedPlayer,d);
 
     if(spottedPlayer){
@@ -17682,6 +17714,15 @@ function update(dt){
       if(swingBusy||lungeBusy||fleeBusy||grenadeBusy||pierceBusy){
         // 振り・突進・逃走/回復・手榴弾の構え中は通常移動を
         // 止める（方向も固定）。
+      }else if(aggroPet){
+        // 注意引き中はペットへ向かう（標的の一般化）。
+        enemy.facingX=(aggroPet.x-enemy.x)/
+          (Math.hypot(aggroPet.x-enemy.x,aggroPet.y-enemy.y)||1);
+        enemy.facingY=(aggroPet.y-enemy.y)/
+          (Math.hypot(aggroPet.x-enemy.x,aggroPet.y-enemy.y)||1);
+        if(Math.hypot(aggroPet.x-enemy.x,aggroPet.y-enemy.y)>34){
+          moveEnemyToward(enemy,aggroPet.x,aggroPet.y,speed,dt,"pet-aggro");
+        }
       }else if(
         enemy.boss &&
         enemy.bossKind!=="brute" &&

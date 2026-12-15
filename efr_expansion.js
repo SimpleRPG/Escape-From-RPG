@@ -2450,7 +2450,13 @@
       return;
     }
 
-    const d=Math.hypot(p.x-e.x,p.y-e.y)||1;
+    // 注意引き中はペットを狙う。
+    const aggroPet=
+      e.aggroTarget==="pet"&&Number(e.aggroTimer||0)>0
+        ? window.EFRPet?.getAggroPetState?.()
+        : null;
+    const aimEntity=aggroPet||p;
+    const d=Math.hypot(aimEntity.x-e.x,aimEntity.y-e.y)||1;
     e.rangedTimer=Math.max(0,(Number(e.rangedTimer)||0)-step);
 
     if(d>Number(profile.range)||e.rangedTimer>0){
@@ -2462,8 +2468,8 @@
       e.aiming=true;
       e.aimTimer=Math.max(0,Number(profile.aimTime)||0);
       e.aimDuration=e.aimTimer;
-      e.aimTargetX=p.x;
-      e.aimTargetY=p.y;
+      e.aimTargetX=aimEntity.x;
+      e.aimTargetY=aimEntity.y;
       e.aimLine=!!profile.aimLine;
       e.chargeTelegraph=!!profile.chargeTelegraph;
       return;
@@ -2660,6 +2666,21 @@
           }
           if(remove)break;
         }else{
+          // 敵弾は注意引き中のペットにも当たる（0.6倍）。
+          const petState=
+            projectile.ownerEntity?.aggroTarget==="pet"
+              ? window.EFRPet?.getAggroPetState?.()
+              : null;
+          if(
+            petState &&
+            Math.hypot(petState.x-nextX,petState.y-nextY)<=14+radius
+          ){
+            petState.hp-=projectile.damage*.6;
+            petState.hitPulse=1;
+            burst(nextX,nextY,3,"hit");
+            remove=true;
+            break;
+          }
           const target=a.player;
           if(target&&Math.hypot(target.x-nextX,target.y-nextY)<=(Number(target.r)||10)+radius){
             const hitSlot=window.EFRDurability?.resolveHitLocation?.()||"chest";

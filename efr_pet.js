@@ -799,6 +799,108 @@
     }
   }
 
+  /* 注意引き: ペットに攻撃された敵は一定時間ペットを狙う。
+     戦闘系は6秒・同時3体、運搬系は4秒・1体、隠密・偵察系は
+     引かない（潜入を邪魔しない／地上の標的にならない）。
+     プレイヤーの大ダメージ（25以上）・背後クリットで戻る
+     （game.js resolveEnemyDamage 側）。 */
+  function petAggroParams(animal){
+    const group=PET_TYPES[animal?.type]?.group;
+    if(group==="戦闘")return {duration:6,cap:3};
+    if(group==="運搬")return {duration:4,cap:1};
+    if(group==="隠密"||group==="偵察")return null;
+    return {duration:4,cap:2};
+  }
+
+  function applyPetAggro(target,animal){
+    const params=petAggroParams(animal);
+    if(!params||!target||target.dead||target.boss)return;
+    const g=G();
+    const current=(g?.enemies||[]).filter(e=>
+      e&&!e.dead&&e!==target&&
+      e.aggroTarget==="pet"&&Number(e.aggroTimer||0)>0
+    ).length;
+    if(current>=params.cap&&target.aggroTarget!=="pet")return;
+    target.aggroTarget="pet";
+    target.aggroTimer=params.duration;
+  }
+
+  function getAggroPetState(){
+    const states=[...(window.EFRPetStates||[])];
+    if(capturedWildPet?.state)states.push(capturedWildPet.state);
+    return states.find(s=>s&&Number(s.hp||0)>0&&
+      Number.isFinite(Number(s.x)))||null;
+  }
+
+  /* 運搬: 運搬系＋雑種犬は、戦闘が終わって3秒経つと半径260px
+     内で最も価値の高い地面アイテム（素材・回復・弾薬のみ）を
+     1つ咥えて運んでくる。バッグ満杯なら足元に置く。 */
+  function updatePetFetch(animal,state,dt){
+    const g=G();
+    const type=PET_TYPES[animal.type];
+    const canFetch=type?.group==="運搬"||animal.type==="dog";
+    if(!canFetch||animal.command==="wait")return false;
+
+    if(state.fetchItem){
+      const item=state.fetchItem;
+      if(state.fetchPhase==="go"){
+        if(item.taken){state.fetchItem=null;return false;}
+        movePetToward(item.x,item.y,dt,
+          petMoveSpeed(animal,105*(type.speed||1)),state);
+        if(Math.hypot(item.x-state.x,item.y-state.y)<=24){
+          item.taken=true;
+          state.fetchPhase="return";
+        }
+        return true;
+      }
+      // return: プレイヤーへ運ぶ
+      movePetToward(g.player.x,g.player.y,dt,
+        petMoveSpeed(animal,105*(type.speed||1)),state);
+      if(Math.hypot(g.player.x-state.x,g.player.y-state.y)<=40){
+        if(g.backpackCanFit?.(item)&&g.addToBackpack?.(item)){
+          g.logMessage?.(animal.name+"が"+(item.name||"アイテム")+"を運んできた");
+        }else{
+          item.taken=false;
+          item.x=g.player.x+18;
+          item.y=g.player.y+18;
+          if(!(g.items||[]).includes(item))g.items?.push(item);
+          g.logMessage?.(animal.name+"が"+(item.name||"アイテム")+"を足元に置いた");
+        }
+        state.fetchItem=null;
+        state.fetchPhase=null;
+        state.fetchWait=3;
+        g.persist?.();
+        g.renderInventory?.();
+      }
+      return true;
+    }
+
+    const alertedNear=(g.enemies||[]).some(e=>e&&!e.dead&&e.alerted&&
+      Math.hypot(e.x-g.player.x,e.y-g.player.y)<=420);
+    if(alertedNear){
+      state.calmTimer=0;
+      return false;
+    }
+    state.calmTimer=(Number(state.calmTimer)||0)+dt;
+    state.fetchWait=Math.max(0,(Number(state.fetchWait)||0)-dt);
+    if(state.calmTimer<3||state.fetchWait>0)return false;
+
+    let best=null,bestScore=-Infinity;
+    for(const item of g.items||[]){
+      if(!item||item.taken)continue;
+      if(!["material","heal","ammo"].includes(item.kind))continue;
+      const d=Math.hypot(item.x-g.player.x,item.y-g.player.y);
+      if(d>260)continue;
+      const score=(Number(item.rarity)||1)*100+
+        (Number(item.value)||0)-(Number(item.weight)||0);
+      if(score>bestScore){bestScore=score;best=item;}
+    }
+    if(!best)return false;
+    state.fetchItem=best;
+    state.fetchPhase="go";
+    return true;
+  }
+
   function updateCapturedWildPet(dt){
     const g=G();
 
@@ -940,6 +1042,7 @@
 
     target.efrPetMarked=true;
     target.efrPetMarkTimer=5;
+    applyPetAggro(target,animal);
 
     capturedWildPet.attackTimer=
       petAttackInterval(animal);
@@ -3325,6 +3428,11 @@
           return;
         }
 
+        // 運搬中は攻撃しない。
+        if(updatePetFetch(animal,state,dt)){
+          return;
+        }
+
         if(
           animal.command==="follow"
         ){
@@ -3457,6 +3565,7 @@
 
             target.efrPetMarked=true;
             target.efrPetMarkTimer=5;
+            applyPetAggro(target,animal);
 
             attackTimers[index]=
               petAttackInterval(animal);
@@ -4627,6 +4736,9 @@
     getState,
     getAnimals,
     getMagicTargets,
+    getAggroPetState,
+    applyPetAggro,
+    updatePetFetch,
     getAnimalById,
     cageAnimals,
     moveAnimalToCageSlot,
