@@ -899,6 +899,27 @@
     return x?.kind==="material";
   }
 
+  // 貴重品も素材として使う（2026-12-15）。使い道のある貴重品は
+  // 詳細モーダルを開き、用途の一文と使い道一覧を出す。
+  const VALUABLE_DESCRIPTIONS={
+    "懐中時計":"精密な歯車機構が生きている。整備台の強化に部品として使えるほか、高く売れる。",
+    "宝石":"魔力をよく通す石。超濃縮魔力剤の材料になるほか、高く売れる。",
+    "金塊":"重い金の延べ棒。市場の拡張に取引保証として使えるほか、高く売れる。",
+    "紋章板":"重厚な紋章入りの板。工房の強化に装甲材として使えるほか、高く売れる。",
+    "大型記録板":"大量の記録が刻まれた板。研究所の強化に記録媒体として使えるほか、高く売れる。",
+    "金箔パネル":"金箔を貼った遮蔽パネル。工作台の強化に使えるほか、高く売れる。",
+    "極秘文書":"秘匿された調合の記録。錬金台の強化に使えるほか、高く売れる。",
+    "記念碑オブジェクト":"拠点に据えるほどの記念碑。敷地の最終拡張に使えるほか、非常に高く売れる。"
+  };
+
+  function isValuableDetailItem(x){
+    return x?.kind==="loot" &&
+      Object.prototype.hasOwnProperty.call(
+        VALUABLE_DESCRIPTIONS,
+        String(x?.name||"")
+      );
+  }
+
   function rarityDetailName(item,rarity){
     if(item?.kind==="weaponPart"){
       return window.EFRBaseParts?.rarityName?.(rarity)||"コモン";
@@ -912,11 +933,15 @@
       return A()?.backpackRarityName?.(rarity)||"コモン";
     }
 
+    if(item?.kind==="loot"){
+      return ["","コモン","アンコモン","レア","エピック","レジェンダリー"][rarity]||"コモン";
+    }
+
     return "コモン";
   }
 
   function openItemDetail(item,source){
-    if(!item || !(isRarityDetailItem(item) || isMaterialDetailItem(item))){
+    if(!item || !(isRarityDetailItem(item) || isMaterialDetailItem(item) || isValuableDetailItem(item))){
       return false;
     }
 
@@ -967,7 +992,7 @@
 
     const item=itemDetailSource?.item;
 
-    if(!modal || !item || !(isRarityDetailItem(item) || isMaterialDetailItem(item))){
+    if(!modal || !item || !(isRarityDetailItem(item) || isMaterialDetailItem(item) || isValuableDetailItem(item))){
       closeItemDetail();
       return;
     }
@@ -1002,6 +1027,13 @@
         `${size[0]}×${size[1]}マス`
       ]
     ];
+
+    if(isValuableDetailItem(item)){
+      rows.push([
+        "説明",
+        VALUABLE_DESCRIPTIONS[String(item.name||"")]
+      ]);
+    }
 
     if(item.kind==="armor"){
       rows.splice(
@@ -1090,7 +1122,7 @@
     }
 
     // 素材の使い道（消費先の一覧。データは efr_material_uses.js）
-    if(isMaterialDetailItem(item)){
+    if(isMaterialDetailItem(item) || isValuableDetailItem(item)){
       const uses=
         window.EFRMaterialUseList?.(itemName(item)) || [];
 

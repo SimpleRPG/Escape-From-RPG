@@ -149,13 +149,9 @@ addUse("高品質金属", "装備の修理", 4);
 {
   const i = garden.indexOf("const GARDEN_UPGRADE_COSTS=");
   const objText = balanced(garden, garden.indexOf("{", i));
-  let tier = 0;
-  for (let j = 0; j < objText.length; j++) {
-    if (objText[j] === "{") {
-      const obj = balanced(objText, j);
-      if (obj.includes('"')) { tier++; for (const mat of costKeys(obj)) addUse(mat, `畑の強化（段階${tier}）`, 5); }
-      j += obj.length - 1;
-    }
+  // キーは到達Lv（2..10）。外側オブジェクト自体を段階として数えない。
+  for (const m of objText.matchAll(/(\d+):Object\.freeze\((\{[^{}]*\})\)/g)) {
+    for (const mat of costKeys(m[2])) addUse(mat, `敷地拡張 Lv.${m[1]}`, 5);
   }
   const typesIdx = garden.indexOf("const TYPES={");
   const typesText = balanced(garden, garden.indexOf("{", typesIdx));
