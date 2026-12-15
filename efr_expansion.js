@@ -735,6 +735,96 @@
     }
     try{C.audio=new (window.AudioContext||window.webkitAudioContext)();C.audioReady=true;}catch{}
   }
+  /* 音の空間化（2026-12-15 ひりつき候補1）: 敵の音に距離減衰・
+     パン・壁こもりを付ける。自分の音は従来どおり（届く範囲は
+     表示しない。静音スキル/サプレッサー/重量は敵側の騒音半径に
+     既に効いているので、プレイヤー側の聞こえには影響させない）。
+     調整ノブ: 基準距離220・聞こえ上限・壁こもりcutoff・同時発音数。 */
+  const SPATIAL_CAPS={gunshot:1200,footstep:320,voice:420,reload:260};
+  const SPATIAL_MAX_VOICES=6;
+  // 音源座標→{gain,pan,cutoff}。上限以遠は audible=false（鳴らさない）。
+  // 天候 weatherMods().noise（雨.7/霧.85/嵐.55）が聞こえ距離に掛かる。
+  // 遮蔽（hasLineOfSight が切れる）では cutoff 900Hz＋gain×0.55
+  // （騒音システム側の confidence×0.55 と対称）。
+  // opts {player,weatherNoise,blocked} は検証用の上書き。
+  function spatialize(x,y,kind="gunshot",opts={}){
+    const a=A();
+    const p=opts.player||a?.player;
+    const baseCap=SPATIAL_CAPS[kind]??SPATIAL_CAPS.gunshot;
+    if(!p||!Number.isFinite(x)||!Number.isFinite(y)){
+      return{gain:1,pan:0,cutoff:20000,distance:0,cap:baseCap,
+        audible:true,blocked:false};
+    }
+    const dx=x-p.x,dy=y-p.y;
+    const distance=Math.hypot(dx,dy);
+    const weather=Number.isFinite(opts.weatherNoise)
+      ? opts.weatherNoise
+      : (a?.weatherMods?.()?.noise??1);
+    const cap=baseCap*Math.max(0,weather);
+    const audible=distance<=cap;
+    let blocked=false;
+    if(typeof opts.blocked==="boolean"){
+      blocked=opts.blocked;
+    }else if(audible&&distance>1&&typeof a?.hasLineOfSight==="function"){
+      // 上限以遠では遮蔽判定自体をしない（性能）。
+      try{blocked=!a.hasLineOfSight({x,y},p);}catch(_){blocked=false;}
+    }
+    let gain=1/(1+Math.pow(distance/220,1.6));
+    if(blocked)gain*=.55;
+    return{
+      gain,
+      pan:Math.max(-.85,Math.min(.85,dx/420)),
+      cutoff:blocked?900:20000,
+      distance,cap,audible,blocked
+    };
+  }
+  // 同時発音は近い順に最大6声。足音はフレーム内の候補を集めて
+  // 近い順に鳴らし、銃声/声/リロード/詠唱はその場で枠を取る。
+  const spatialVoices=[];
+  function claimSpatialVoice(distance,durMs=250){
+    const now=performance.now();
+    for(let i=spatialVoices.length-1;i>=0;i--){
+      if(spatialVoices[i].until<=now)spatialVoices.splice(i,1);
+    }
+    if(spatialVoices.length>=SPATIAL_MAX_VOICES)return false;
+    spatialVoices.push({until:now+durMs,distance});
+    return true;
+  }
+  function resetSpatialVoices(){
+    spatialVoices.length=0;
+    footstepQueue.length=0;
+  }
+  // 空間化した出口: [こもりローパス]→[パン]→destination。
+  // cutoff は0.15秒かけて補間し、屋内/屋外境界の急な切替を避ける。
+  function connectSpatial(node,spatial,startTime){
+    let out=node;
+    if(spatial&&spatial.cutoff<18000){
+      const filter=C.audio.createBiquadFilter();
+      filter.type="lowpass";
+      filter.frequency.setValueAtTime(16000,startTime);
+      filter.frequency.exponentialRampToValueAtTime(
+        Math.max(40,spatial.cutoff),startTime+.15);
+      out.connect(filter);
+      out=filter;
+    }
+    if(spatial&&C.audio.createStereoPanner){
+      const panner=C.audio.createStereoPanner();
+      panner.pan.value=Math.max(-.85,Math.min(.85,spatial.pan||0));
+      out.connect(panner);
+      out=panner;
+    }
+    out.connect(C.audio.destination);
+  }
+  // 敵カテゴリ（2026-12-15確定）: 略奪者=非武装・略奪者・偵察兵、
+  // 武装兵=武装兵・狙撃兵、侵略者=魔法使い。音で聞き分ける軸。
+  function enemyCategory(e){
+    if(!e)return "raider";
+    if(e.boss)return "boss";
+    const key=e.key||e.role;
+    if(key==="caster")return "invader";
+    if(key==="rifle"||key==="sniper")return "armed";
+    return "raider";
+  }
   // 銃声: ノイズの立ち上がり＋低音の胴体＋短い減衰。クラスごとに
   // 長さ・低さ・音量を分け、武器差が音に出るようにする。
   function noiseBuffer(){
@@ -755,7 +845,7 @@
     sniper:{dur:.3,body:65,gain:.075,cutoff:1200},
     bolt:{dur:.26,body:70,gain:.07,cutoff:1400}
   };
-  function gunshot(cls,gainScale=1){
+  function gunshot(cls,gainScale=1,spatial=null){
     if(!C.audioReady||!C.audio)return;
     const prof=GUNSHOT_PROFILE[cls]||GUNSHOT_PROFILE.rifle;
     try{
@@ -770,19 +860,44 @@
       const g=C.audio.createGain();
       g.gain.setValueAtTime(prof.gain*gainScale,t);
       g.gain.exponentialRampToValueAtTime(.0001,t+prof.dur);
-      src.connect(filter);filter.connect(g);g.connect(C.audio.destination);
+      src.connect(filter);filter.connect(g);
+      connectSpatial(g,spatial,t);
       src.start(t);src.stop(t+prof.dur+.02);
     }catch{}
-    tone(prof.body,prof.dur,"sawtooth",prof.gain*.8*gainScale);
+    tone(prof.body,prof.dur,"sawtooth",prof.gain*.8*gainScale,0,spatial);
   }
-  function tone(freq,dur=.06,type="square",gain=.025,delay=0){
+  function tone(freq,dur=.06,type="square",gain=.025,delay=0,spatial=null){
     if(!C.audioReady||!C.audio)return;
-    try{const o=C.audio.createOscillator(),g=C.audio.createGain();o.type=type;o.frequency.value=freq;g.gain.value=gain;o.connect(g);g.connect(C.audio.destination);const t=C.audio.currentTime+Math.max(0,delay);o.start(t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.stop(t+dur);}catch{}
+    try{const o=C.audio.createOscillator(),g=C.audio.createGain();o.type=type;o.frequency.value=freq;g.gain.value=gain;o.connect(g);const t=C.audio.currentTime+Math.max(0,delay);connectSpatial(g,spatial,t);o.start(t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.stop(t+dur);}catch{}
+  }
+  // 衣擦れ等の短いノイズ（侵略者の移動音）。
+  function noiseHit(dur,gain,cutoff,spatial=null,delay=0){
+    if(!C.audioReady||!C.audio)return;
+    try{
+      const t=C.audio.currentTime+Math.max(0,delay);
+      const src=C.audio.createBufferSource();
+      src.buffer=noiseBuffer();
+      const filter=C.audio.createBiquadFilter();
+      filter.type="lowpass";
+      filter.frequency.value=cutoff;
+      const g=C.audio.createGain();
+      g.gain.setValueAtTime(gain,t);
+      g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+      src.connect(filter);filter.connect(g);
+      connectSpatial(g,spatial,t);
+      src.start(t);src.stop(t+dur+.02);
+    }catch{}
   }
   /* ヒットフィードバック音（銃声と同じシンセ）。種類ごとに間引いて
      連射・範囲攻撃で重なり過ぎないようにする。音量は既存の銃声以下。 */
   const hitSoundLastAt={};
-  function playHitSound(kind,scale){
+  function playHitSound(kind,scale,source){
+    // 警戒の声は音源（敵）が渡ればカテゴリ別に空間化する。
+    // 同時発音の上限は spatialVoices 側で持つので間引きは通さない。
+    if(kind==="aggro"&&source&&Number.isFinite(source.x)){
+      playEnemyVoice(source);
+      return;
+    }
     const now=performance.now();
     const gap=(kind==="kill"||kind==="crit")?70:55;
     if(now-(hitSoundLastAt[kind]||0)<gap)return;
@@ -825,6 +940,171 @@
       tone(320,.06,"triangle",.035);
       tone(1560,.05,"square",.024,.05);
     }
+  }
+  /* 敵の音（空間化）。見えない敵の存在・方向・近さ・種類が音で
+     分かるようにする。方向マーカーは出さない（被弾方向インジ
+     ケータが既にあり、最小HUDの線を守る）。ペットの足音は鳴ら
+     さない（自分の連れと敵を誤認させない）。 */
+  const footstepQueue=[];
+  let footstepFlushScheduled=false;
+  // 移動中の敵の足音。game.js moveEnemyToward が0.55秒間隔で呼ぶ
+  // （静止中は呼ばれない＝待ち伏せは音で分からない）。
+  // 巡回速度（speedRatio 0.4〜0.55）は音量半分、警戒中は等倍。
+  function playEnemyFootstep(e,speedRatio){
+    if(!e||e.dead||e.trainingDummy)return false;
+    const p=A()?.player;
+    if(!p)return false;
+    const distance=Math.hypot(e.x-p.x,e.y-p.y);
+    if(distance>SPATIAL_CAPS.footstep)return false;
+    footstepQueue.push({e,speedRatio,distance});
+    if(!footstepFlushScheduled){
+      footstepFlushScheduled=true;
+      setTimeout(()=>{
+        footstepFlushScheduled=false;
+        flushEnemyFootsteps();
+      },0);
+    }
+    return true;
+  }
+  // フレーム内の足音候補を近い順に、同時発音の枠まで鳴らす。
+  function flushEnemyFootsteps(){
+    const queued=footstepQueue.splice(0)
+      .sort((a,b)=>a.distance-b.distance);
+    const played=[];
+    if(!queued.length)return played;
+    ensureAudio();
+    for(const item of queued){
+      const sp=spatialize(item.e.x,item.e.y,"footstep");
+      if(!sp.audible)continue;
+      if(!claimSpatialVoice(sp.distance,180))break;
+      const alerted=item.e.alerted||(Number(item.e.detection)||0)>=1;
+      const vol=item.e.boss||alerted
+        ? 1
+        : ((Number(item.speedRatio)||1)<=.6?.5:.75);
+      const g=sp.gain*vol;
+      const cat=enemyCategory(item.e);
+      if(cat==="boss"){
+        // ボスは大きく低く（接近が音で分かる山場）。
+        tone(42,.14,"sine",.05*g,0,sp);
+        tone(63,.1,"triangle",.035*g,.01,sp);
+      }else if(cat==="invader"){
+        // 侵略者は足音の代わりに衣擦れ＋微かな共鳴。
+        noiseHit(.09,.01*g,1200,sp);
+        tone(660,.18,"sine",.006*g,0,sp);
+        tone(990,.12,"sine",.004*g,.03,sp);
+      }else if(cat==="armed"){
+        // 武装兵はブーツの硬い音（中域・短い）。
+        tone(180,.035,"square",.014*g,0,sp);
+        tone(95,.05,"triangle",.02*g,0,sp);
+      }else{
+        // 略奪者は素足/布の柔らかい音（低め・短い）。
+        tone(70,.05,"triangle",.018*g,0,sp);
+        tone(48,.06,"sine",.013*g,.01,sp);
+      }
+      played.push(sp.distance);
+    }
+    return played;
+  }
+  // 警戒突入の声。カテゴリで音程と波形を分け、セリフは作らない。
+  // 強個体は少し低く大きく、ボスはさらに低く大きい。
+  function playEnemyVoice(e){
+    if(!e||e.dead)return false;
+    ensureAudio();
+    const sp=spatialize(e.x,e.y,"voice");
+    if(!sp.audible||!claimSpatialVoice(sp.distance,450))return false;
+    const f=e.elite?.8:1;
+    const g=sp.gain*(e.elite?1.4:1);
+    const cat=enemyCategory(e);
+    if(cat==="boss"){
+      tone(92,.3,"sawtooth",.05*g,0,sp);
+      tone(65,.38,"triangle",.045*g,.05,sp);
+    }else if(cat==="invader"){
+      // 詠唱の唸り（共鳴する倍音）。
+      tone(196*f,.3,"sine",.03*g,0,sp);
+      tone(294*f,.34,"sine",.022*g,.08,sp);
+      tone(392*f,.3,"sine",.013*g,.16,sp);
+    }else if(cat==="armed"){
+      // 短い号令（2回の短い発声）。
+      tone(330*f,.07,"square",.03*g,0,sp);
+      tone(294*f,.08,"square",.03*g,.09,sp);
+    }else{
+      // 荒い叫び。
+      tone(165*f,.14,"sawtooth",.034*g,0,sp);
+      tone(220*f,.12,"sawtooth",.028*g,.07,sp);
+      tone(110*f,.16,"triangle",.03*g,.02,sp);
+    }
+    return true;
+  }
+  // 敵リロード開始の金属音（プレイヤー側 reloadStart と同型）。
+  // 「今が詰め時」が音で分かる。
+  function playEnemyReload(e){
+    if(!e||e.dead)return false;
+    ensureAudio();
+    const sp=spatialize(e.x,e.y,"reload");
+    if(!sp.audible||!claimSpatialVoice(sp.distance,250))return false;
+    const g=sp.gain;
+    tone(240,.05,"square",.02*g,0,sp);
+    tone(1250,.04,"square",.016*g,.02,sp);
+    tone(820,.05,"square",.013*g,.07,sp);
+    return true;
+  }
+  // 魔法使いの詠唱開始の共鳴。侵略者の接近・攻撃開始が音で分かる。
+  function playEnemyCast(e){
+    if(!e||e.dead)return false;
+    ensureAudio();
+    const sp=spatialize(e.x,e.y,"voice");
+    if(!sp.audible||!claimSpatialVoice(sp.distance,450))return false;
+    const f=e.boss?.6:(e.elite?.8:1);
+    const g=sp.gain*(e.boss?1.6:(e.elite?1.3:1));
+    tone(523*f,.25,"sine",.02*g,0,sp);
+    tone(784*f,.3,"sine",.015*g,.07,sp);
+    tone(1046*f,.22,"sine",.008*g,.14,sp);
+    return true;
+  }
+  // 消音環境への視覚フォールバック: 方向は書かず、聞こえた事実
+  // だけを粗い距離表現でログ1行に残す。12秒に1回まで。
+  let lastGunshotLogAt=0;
+  function maybeGunshotLog(sp){
+    const a=A();
+    if(!a?.running||typeof a.logMessage!=="function")return;
+    const now=performance.now();
+    if(now-lastGunshotLogAt<12000)return;
+    // 近くの銃声は戦闘そのもので分かるので、遠い時（と音が
+    // 鳴っていない時）だけ残す。
+    if(sp.distance<=420&&C.audioReady)return;
+    lastGunshotLogAt=now;
+    a.logMessage(sp.distance>800?"遠くで銃声がした":"銃声がした");
+  }
+  // 敵の発射音。銃声は固定ゲインをやめ空間化し、杖・弓も同じ層に
+  // 乗せる（杖/弓は声の上限420px）。
+  function playEnemyShotSound(e,cls){
+    if(!e)return false;
+    ensureAudio();
+    const bossGain=e.boss?1.3:1;
+    if(cls==="staff"){
+      const sp=spatialize(e.x,e.y,"voice");
+      if(!sp.audible||!claimSpatialVoice(sp.distance,300))return false;
+      tone(660,.12,"sine",.02*sp.gain*bossGain,0,sp);
+      tone(990,.1,"sine",.01*sp.gain*bossGain,.04,sp);
+      return true;
+    }
+    if(cls==="bow"||cls==="crossbow"){
+      const sp=spatialize(e.x,e.y,"voice");
+      if(!sp.audible||!claimSpatialVoice(sp.distance,200))return false;
+      tone(520,.06,"sine",.015*sp.gain*bossGain,0,sp);
+      return true;
+    }
+    const sp=spatialize(e.x,e.y,"gunshot");
+    if(!sp.audible)return false;
+    maybeGunshotLog(sp);
+    if(!claimSpatialVoice(sp.distance,350))return false;
+    gunshot(cls,sp.gain*bossGain,sp);
+    return true;
+  }
+  // 遠距離ボスの発射音（従来は無音だった）。
+  function playEnemyBossShot(e){
+    return playEnemyShotSound(
+      e,e?.role==="caster"?"staff":"rifle");
   }
   /* 攻撃入力の統一入口（段階4）。タッチ（game.js）・パッドR2
      （efr_gamepad.js）・キーボードSpace（game.js）はここへ
@@ -2354,9 +2634,7 @@
     e.lastShotX=targetX;
     e.lastShotY=targetY;
     a?.addScreenShake?.(.7,.08);
-    if(profile.class==="staff")tone(660,.12,"sine",.02);
-    else if(isBow)tone(520,.06,"sine",.015);
-    else gunshot(profile.class,.45);
+    playEnemyShotSound(e,profile.class);
   }
 
   function finishEnemyCycle(e,profile){
@@ -2370,6 +2648,7 @@
       // 空マガジン: リロード中は照準できない。終われば満タン。
       e.reloadTimer=profile.reloadTime;
       e.rangedTimer=0;
+      playEnemyReload(e);
     }else{
       e.rangedTimer=profile.cycleCooldown||1.5;
     }
@@ -2472,6 +2751,8 @@
       e.aimTargetY=aimEntity.y;
       e.aimLine=!!profile.aimLine;
       e.chargeTelegraph=!!profile.chargeTelegraph;
+      // 詠唱開始の共鳴（侵略者の攻撃開始が音で分かる）。
+      if(profile.class==="staff")playEnemyCast(e);
       return;
     }
 
@@ -3448,6 +3729,18 @@
   window.EFRCombat.chargeMoveMult=chargeMoveMult;
   window.EFRCombat.chargeRatio=chargeRatio;
   window.EFRCombat.playHitSound=playHitSound;
+  window.EFRCombat.spatialize=spatialize;
+  window.EFRCombat.SPATIAL_CAPS=SPATIAL_CAPS;
+  window.EFRCombat.enemyCategory=enemyCategory;
+  window.EFRCombat.playEnemyFootstep=playEnemyFootstep;
+  window.EFRCombat.flushEnemyFootsteps=flushEnemyFootsteps;
+  window.EFRCombat.playEnemyVoice=playEnemyVoice;
+  window.EFRCombat.playEnemyReload=playEnemyReload;
+  window.EFRCombat.playEnemyCast=playEnemyCast;
+  window.EFRCombat.playEnemyShotSound=playEnemyShotSound;
+  window.EFRCombat.playEnemyBossShot=playEnemyBossShot;
+  window.EFRCombat.claimSpatialVoice=claimSpatialVoice;
+  window.EFRCombat.resetSpatialVoices=resetSpatialVoices;
   window.EFRCombat.burstDir=burstDir;
   window.EFRCombat.reload=reload;
   window.EFRCombat.cancelReload=cancelReload;

@@ -339,8 +339,8 @@ function screenShakeOffset() {
 }
 
 /* ヒット音は efr_expansion.js のWebAudioシンセ（tone）に集約する。 */
-function playHitSound(kind,scale) {
-  window.EFRCombat?.playHitSound?.(kind,scale);
+function playHitSound(kind,scale,source) {
+  window.EFRCombat?.playHitSound?.(kind,scale,source);
 }
 
 /* 敵の被弾白フラッシュ（描画側は drawEnemySprite）。 */
@@ -16001,13 +16001,19 @@ function moveEnemyToward(enemy,targetX,targetY,speed,dt,goalMode="pursue"){
   enemy.facingX=moveX/waypointDistance;
   enemy.facingY=moveY/waypointDistance;
 
-  // 足音: 一定距離歩くごとに、近くの敵だけ小さく鳴る。
-  enemy.stepAcc=(Number(enemy.stepAcc)||0)+step;
-  if(enemy.stepAcc>=52){
-    enemy.stepAcc=0;
-    if(Math.hypot(player.x-enemy.x,player.y-enemy.y)<300){
-      playHitSound("footstep");
-    }
+  // 足音: 実際に移動した時間で0.55秒間隔（プレイヤー側の移動音と
+  // 同周期）。カテゴリ別の音色・距離/パン/こもり・同時発音の
+  // 近い順6声は efr_expansion.js の空間化層が持つ。静止中は
+  // ここを通らないので無音（待ち伏せは音で分からない）。
+  enemy.stepTimer=
+    (Number.isFinite(enemy.stepTimer)
+      ? enemy.stepTimer
+      : Math.random()*.55)-elapsed;
+  if(enemy.stepTimer<=0){
+    enemy.stepTimer=.55;
+    const baseSpeed=Number(enemy.baseSpeed||enemy.speed)||0;
+    window.EFRCombat?.playEnemyFootstep?.(
+      enemy,baseSpeed>0?speed/baseSpeed:1);
   }
 
   return false;
@@ -16432,7 +16438,7 @@ function updateEliteRally(enemy,dt,spottedPlayer){
     kind:"ring",x:enemy.x,y:enemy.y,range:120,
     color:"#ffd166",t:0,ttl:.4
   });
-  playHitSound("aggro");
+  playHitSound("aggro",1,enemy);
   logMessage(enemy.name+"の号令！ 周囲の敵が一斉に気づいた");
   return false;
 }
@@ -17144,6 +17150,7 @@ function updateBossCombat(enemy,dt,d,speed){
 
 function bossShootAtAngle(enemy,angle,opts){
   window.EFRCombat?.spawnEnemyShot?.(enemy,angle,opts||{});
+  window.EFRCombat?.playEnemyBossShot?.(enemy);
 }
 
 // 遠距離ボスの予告（段階6）: 通常敵と同じ予告言語（固定した
@@ -17213,6 +17220,8 @@ function startBossSummonTelegraph(enemy,spawnFn){
   enemy.bossSummonTelegraph={
     timer:windup,duration:windup,spawnFn
   };
+  // 召喚詠唱の共鳴（ボスは低く大きい）。
+  window.EFRCombat?.playEnemyCast?.(enemy);
 }
 
 function updateBossSummonTelegraph(enemy,dt){
@@ -17682,7 +17691,8 @@ function update(dt){
         enemy.wasSpotted=true;
         // 発見の声: 奇襲される側の合図。近くの敵も呼ばれる
         // （shareEnemyAlert が初回フレームで即時伝播する）。
-        if(d<460)playHitSound("aggro");
+        // カテゴリ別の声を空間化（聞こえ上限は声420px×天候）。
+        playHitSound("aggro",1,enemy);
       }
       enemy.alerted=true;
       enemy.lastSeenX=player.x;
