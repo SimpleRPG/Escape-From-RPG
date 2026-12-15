@@ -339,8 +339,8 @@ function screenShakeOffset() {
 }
 
 /* ヒット音は efr_expansion.js のWebAudioシンセ（tone）に集約する。 */
-function playHitSound(kind) {
-  window.EFRCombat?.playHitSound?.(kind);
+function playHitSound(kind,scale) {
+  window.EFRCombat?.playHitSound?.(kind,scale);
 }
 
 /* 敵の被弾白フラッシュ（描画側は drawEnemySprite）。 */
@@ -17099,17 +17099,25 @@ function update(dt){
       // ゆっくり歩けば静かに近づける（全開では従来どおり70）。
       const armorNoiseMult=
         window.EFREquipmentOptions?.armorNoiseMult?.()??1;
+      // 荷重比で足音が変わる。分母は容量（最低20kg確保済み）。
+      const weightRatio=
+        carriedWeight()/Math.max(1,backpackWeightCapacity());
+      const weightMult=
+        window.EFRStealth?.weightNoiseMultiplier?.(weightRatio)??1;
       emitNoise(
         player.x,
         player.y,
         window.EFRStealth
           ? window.EFRStealth.movementNoiseRadius(
               scale,
-              armorNoiseMult
+              armorNoiseMult,
+              weightMult
             )
-          : 70*armorNoiseMult,
+          : 70*armorNoiseMult*weightMult,
         "movement"
       );
+      // 過積載のときだけ自分の重い足音で知らせる。
+      if(weightRatio>1)playHitSound("footstep",weightMult);
       noiseStepTimer=.55;
     }
   }else{

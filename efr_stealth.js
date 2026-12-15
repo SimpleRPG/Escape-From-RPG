@@ -142,14 +142,27 @@
   /* 移動音の半径。inputScale はスティックの倒し量（0..1）。
      全開で従来どおり70、軽い倒しでは約24まで絞れる。
      防具の騒音倍率はそのまま掛かる。 */
-  function movementNoiseRadius(inputScale,armorNoiseMult){
+  /* 荷重比→移動音倍率。軽装（比0.5以下）は×0.9のご褒美、
+     満載で×1.15、過積載（比1.5以上）で×1.6頭打ち。
+     静音系とは乗算なので、ビルドで代償を相殺できる。 */
+  function weightNoiseMultiplier(ratio){
+    const r=Number(ratio);
+    if(!Number.isFinite(r)||r<=0.5)return 0.9;
+    if(r<=1)return 0.9+(r-0.5)/0.5*0.25;
+    if(r<=1.5)return 1.15+(r-1)/0.5*0.45;
+    return 1.6;
+  }
+
+  function movementNoiseRadius(inputScale,armorNoiseMult,weightMult){
     const scale=clamp01(inputScale);
     if(scale<=0)return 0;
     const armor=Number(armorNoiseMult);
     const mult=Number.isFinite(armor)&&armor>0 ? armor : 1;
+    const weight=Number(weightMult);
+    const wmult=Number.isFinite(weight)&&weight>0 ? weight : 1;
     return MOVEMENT_NOISE_BASE_RADIUS*
       (MOVEMENT_NOISE_MIN_FACTOR+
-        (1-MOVEMENT_NOISE_MIN_FACTOR)*scale)*mult;
+        (1-MOVEMENT_NOISE_MIN_FACTOR)*scale)*mult*wmult;
   }
 
   /* 最後に見た位置の周りで覗く角。接近方向に対して左右後方の
@@ -218,6 +231,7 @@
     bushDetectionGainMultiplier,
     detectionGainRate,
     movementNoiseRadius,
+    weightNoiseMultiplier,
     searchPointsAround,
     scanFacingAngle,
     pickCoverStrafe

@@ -4547,7 +4547,16 @@
       }
     }
 
-    document.getElementById("loadoutMeta").textContent=
+    const loadoutMetaEl=document.getElementById("loadoutMeta");
+    // 荷重比の境（0.5/1.0/1.5）で重量表示の色を変え、足音の
+    // 大きさを数値なしで伝える。
+    const weightRatioMeta=
+      carriedWeight()/Math.max(1,carriedWeightCapacity());
+    loadoutMetaEl.style.color=
+      weightRatioMeta>1.5 ? "#ff7a6b" :
+      weightRatioMeta>1 ? "#ffb35c" :
+      weightRatioMeta>0.5 ? "" : "#9fe8a8";
+    loadoutMetaEl.textContent=
       "重量 "+
       carriedWeight().toFixed(1)+
       " / "+

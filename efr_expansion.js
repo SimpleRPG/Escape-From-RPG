@@ -782,7 +782,7 @@
   /* ヒットフィードバック音（銃声と同じシンセ）。種類ごとに間引いて
      連射・範囲攻撃で重なり過ぎないようにする。音量は既存の銃声以下。 */
   const hitSoundLastAt={};
-  function playHitSound(kind){
+  function playHitSound(kind,scale){
     const now=performance.now();
     const gap=(kind==="kill"||kind==="crit")?70:55;
     if(now-(hitSoundLastAt[kind]||0)<gap)return;
@@ -808,7 +808,8 @@
       tone(240,.05,"square",.025);
       tone(170,.06,"square",.022,.07);
     }else if(kind==="footstep"){
-      tone(85,.04,"triangle",.012);
+      const sc=Math.max(.5,Math.min(2,Number(scale)||1));
+      tone(85/Math.sqrt(sc),.04*sc,"triangle",.012*sc);
     }else if(kind==="aggro"){
       tone(392,.09,"square",.028);
       tone(523,.12,"square",.026,.08);
