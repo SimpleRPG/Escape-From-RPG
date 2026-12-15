@@ -123,6 +123,8 @@ const camera = {
   y: 0
 };
 
+let cameraSmoothAt=0;
+
 function updateCamera(){
   if(!world)return;
 
@@ -132,7 +134,7 @@ function updateCamera(){
   const cx=player.x+(player.facingX||0)*lead;
   const cy=player.y+(player.facingY||0)*lead;
 
-  camera.x = Math.max(
+  const targetX = Math.max(
     0,
     Math.min(
       Math.max(0,WORLD_W-CAMERA_VIEW_W),
@@ -140,13 +142,36 @@ function updateCamera(){
     )
   );
 
-  camera.y = Math.max(
+  const targetY = Math.max(
     0,
     Math.min(
       Math.max(0,WORLD_H-CAMERA_VIEW_H),
       cy-CAMERA_VIEW_H/2
     )
   );
+
+  /*
+   * カメラは目標へ短い時定数で寄せる。照準リードの切替
+   * （30↔72）や近接の踏み込みは目標を一瞬で数十px動かすため、
+   * 硬直追従だと攻撃連打のたびに画面全体が跳ねる。
+   * 出撃直後などの大きなずれは即座に合わせる。
+   */
+  const now=performance.now();
+  const dt=(now-cameraSmoothAt)/1000;
+  cameraSmoothAt=now;
+  const dx=targetX-camera.x;
+  const dy=targetY-camera.y;
+  if(
+    !(dt>0) || dt>.25 ||
+    Math.hypot(dx,dy)>Math.max(CAMERA_VIEW_W,CAMERA_VIEW_H)/2
+  ){
+    camera.x=targetX;
+    camera.y=targetY;
+    return;
+  }
+  const k=1-Math.exp(-dt/.06);
+  camera.x+=dx*k;
+  camera.y+=dy*k;
 }
 
 /*
@@ -301,6 +326,8 @@ const SCREEN_SHAKE_MAX_SECONDS = .35;
 let screenShakeAmp = 0;
 let screenShakeStartAt = 0;
 let screenShakeSeconds = 0;
+let screenShakePhaseX = 0;
+let screenShakePhaseY = 0;
 
 function addScreenShake(amp, seconds) {
   const a = Math.min(
@@ -312,10 +339,13 @@ function addScreenShake(amp, seconds) {
   const now = performance.now();
   const remain =
     screenShakeSeconds - (now - screenShakeStartAt) / 1000;
-  const current = remain > 0 && screenShakeSeconds > 0
-    ? screenShakeAmp * (remain / screenShakeSeconds)
-    : 0;
-  if (a < current) return;
+  /*
+   * 揺れている最中に同等以下の揺れが来ても減衰を最初へ戻さない。
+   * 戻すと連射・連打の間ずっと最大振幅に張り付いて画面が
+   * ガクガクし続ける。強いイベント（爆発・キル等）だけが
+   * 上書きして再開する。
+   */
+  if (remain > 0 && a <= screenShakeAmp) return;
 
   screenShakeAmp = a;
   screenShakeStartAt = now;
@@ -323,18 +353,23 @@ function addScreenShake(amp, seconds) {
     SCREEN_SHAKE_MAX_SECONDS,
     Math.max(.05, Number(seconds) || .15)
   );
+  screenShakePhaseX = Math.random() * Math.PI * 2;
+  screenShakePhaseY = Math.random() * Math.PI * 2;
 }
 
 function screenShakeOffset() {
+  const now = performance.now();
   const remain =
-    screenShakeSeconds -
-    (performance.now() - screenShakeStartAt) / 1000;
+    screenShakeSeconds - (now - screenShakeStartAt) / 1000;
   if (remain <= 0 || screenShakeAmp <= 0) return { x: 0, y: 0 };
 
   const amp = screenShakeAmp * (remain / screenShakeSeconds);
+  // フレームごとの乱数だとオフセット自体が跳ねるため、
+  // 位相の違う正弦で滑らかに揺らす。
+  const t = now / 1000;
   return {
-    x: (Math.random() * 2 - 1) * amp,
-    y: (Math.random() * 2 - 1) * amp
+    x: Math.sin(t * 71 + screenShakePhaseX) * amp,
+    y: Math.sin(t * 83 + screenShakePhaseY) * amp
   };
 }
 
@@ -15102,15 +15137,27 @@ function interact(){
   return execute();
 }
 
+// 先行入力バッファ: クールダウン終盤の押しを1回だけ覚え、
+// 明けた瞬間に実行する。連打は1回分に合流し、モーション途中の
+// 再起動も入力の取りこぼしも起きない。
+let attackBufferUntil=0;
+const ATTACK_BUFFER_WINDOW=.18;
+
 function attack(){
   const run=window.EFRErrorHandler?.run;
 
   const execute=()=>{
   if(
     (!running && !window.EFRTraining?.isActive?.()) ||
-    attackTimer>0 ||
     Number(player.freezeTimer||0)>0
   )return;
+  if(attackTimer>0){
+    if(attackTimer<=ATTACK_BUFFER_WINDOW){
+      attackBufferUntil=performance.now()+ATTACK_BUFFER_WINDOW*1000;
+    }
+    return;
+  }
+  attackBufferUntil=0;
   if(player.casting)return;
   if(player.itemChannel){
     player.itemChannel=null;
@@ -18759,6 +18806,13 @@ function update(dt){
   // タッチ保持に加え、キーボードSpace・パッドR2の保持でも継続する
   // （入力エッジは EFRCombat 側に集約。セミオート等はゲートが止める）。
   if(efrFire.active || window.EFRCombat?.attackHeld?.()){
+    attack();
+  }else if(
+    attackBufferUntil>0 &&
+    performance.now()<=attackBufferUntil &&
+    attackTimer<=0
+  ){
+    attackBufferUntil=0;
     attack();
   }
 

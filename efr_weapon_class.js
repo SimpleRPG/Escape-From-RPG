@@ -748,14 +748,17 @@
   }
 
   // 姿勢の表示時間。クールダウン自体は変えず、見た目だけを
-  // 動きが読み取れる長さまで伸ばす（次攻撃が来たら上書きされる）。
+  // 動きが読み取れる長さまで伸ばす。ただしクールダウンを超えると
+  // 次攻撃がモーション途中で上書きし、振り方向反転と合わせて
+  // 姿勢が跳ねる（連打時のガクガク）ため、表示時間は
+  // クールダウン以内に収める（速い武器では動き自体が速くなる）。
   function playerMeleeMotionDuration(mode,cooldown){
     const cd=Math.max(.05,Number(cooldown)||.35);
     const base=Math.min(.32,Math.max(.12,cd*.55));
     const floor={
       spin:.40,triple:.32,slam:.40,cleave:.45,pull:.36,farmSingle:.34
     }[mode]||0;
-    return Math.max(base,floor);
+    return Math.min(cd,Math.max(base,floor));
   }
 
   function meleeMotionArcOffset(p,amp){
