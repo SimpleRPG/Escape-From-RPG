@@ -4864,10 +4864,18 @@ function generateRaid(resume){
   const outdoorCount=10+Math.floor(rng()*11);
   for(let o=0;o<outdoorCount;o++){
     const spot=openSpot();
-    const type=pickWeightedEntry(outdoorTypes,rng)||"木箱";
+    let type=pickWeightedEntry(outdoorTypes,rng)||"木箱";
+    // 野外ドラム缶の35%は燃料ドラム（撃つと爆発、漁れない）。
+    // 脱出点から200px以内には置かない（脱出中の誘爆事故防止）。
+    const exitCx=exit.x+exit.w/2, exitCy=exit.y+exit.h/2;
+    if(
+      type==="ドラム缶" && rng()<.35 &&
+      Math.hypot(spot.x-exitCx,spot.y-exitCy)>=200
+    )type="燃料ドラム";
     containers.push({
       id:"container-outdoor-"+o,
       type,
+      explosive:type==="燃料ドラム",
       x:spot.x,
       y:spot.y,
       buildingId:null,
@@ -8597,6 +8605,29 @@ function updateWetStates(){
   }
 }
 
+/* 燃料ドラムの起爆。プレイヤーの弾・近接・魔法・爆発・火炎
+   ゾーンだけが起爆源（敵弾では起爆しない）。0.4秒後に
+   r85・中心110・プレイヤー最大35で爆発し、範囲内の他の
+   燃料ドラムは0.15秒ずつずらして誘爆する。 */
+function igniteFuelDrum(container,delayMs=400){
+  if(!container||!container.explosive||container.detonating)return false;
+  container.detonating=true;
+  pendingExplosions.push({
+    x:container.x,y:container.y,r:85,damage:110,playerDamage:35,
+    at:performance.now()+delayMs,barrel:container
+  });
+  return true;
+}
+function igniteFuelDrumAt(x,y){
+  for(const container of containers){
+    if(!container.explosive||container.detonating)continue;
+    if(Math.hypot(container.x-x,container.y-y)<=16){
+      return igniteFuelDrum(container);
+    }
+  }
+  return false;
+}
+
 function updateThrowables(){
   const now=performance.now();
   for(let i=activeSmokes.length-1;i>=0;i--){
@@ -8607,6 +8638,12 @@ function updateThrowables(){
     if(now>=zone.until){activeFireZones.splice(i,1);continue;}
     if(now>=zone.nextTick){
       zone.nextTick=now+500;
+      for(const container of containers){
+        if(container.explosive&&!container.detonating&&
+          Math.hypot(container.x-zone.x,container.y-zone.y)<=zone.r){
+          igniteFuelDrum(container);
+        }
+      }
       const burnDamage=Math.round(6*jobWheelEffects().burnDamageMultiplier);
       for(const enemy of enemies){
         if(!enemy||enemy.dead)continue;
@@ -8689,6 +8726,31 @@ function updateThrowables(){
     if(now<boom.at)continue;
     pendingExplosions.splice(i,1);
     explosionFlashes.push({x:boom.x,y:boom.y,r:boom.r,at:now});
+    // 誘爆: 範囲内の燃料ドラムを0.15秒ずつずらして起爆。
+    {
+      let chainDelay=150;
+      for(const container of containers){
+        if(container===boom.barrel)continue;
+        if(container.explosive&&!container.detonating&&
+          Math.hypot(container.x-boom.x,container.y-boom.y)<=boom.r){
+          if(igniteFuelDrum(container,chainDelay))chainDelay+=150;
+        }
+      }
+    }
+    if(boom.barrel){
+      const idx=containers.indexOf(boom.barrel);
+      if(idx>=0)containers.splice(idx,1);
+      // 残骸から鉄くず1〜2個（撃った代償の小回収）。
+      const scrap=1+Math.floor(Math.random()*2);
+      for(let sIdx=0;sIdx<scrap;sIdx++){
+        items.push({
+          name:"鉄くず",kind:"material",amount:1,rarity:1,value:0,
+          slots:1,x:boom.x+(Math.random()*24-12),
+          y:boom.y+(Math.random()*24-12),
+          buildingId:null,taken:false
+        });
+      }
+    }
     playHitSound("explosion");
     emitNoise(boom.x,boom.y,520,"explosion");
     for(const enemy of enemies){
@@ -8707,7 +8769,7 @@ function updateThrowables(){
     // 爆発の揺れは距離で減衰（被弾した場合は被弾側の方が大きい）。
     const boomShake=Math.max(0,3.5-pd/90);
     if(boomShake>.4)addScreenShake(boomShake,.3);
-    logMessage("手榴弾が爆発した");
+    logMessage(boom.barrel?"燃料ドラムが爆発した":"手榴弾が爆発した");
   }
   for(let i=explosionFlashes.length-1;i>=0;i--){
     if(now-explosionFlashes[i].at>260)explosionFlashes.splice(i,1);
@@ -12678,6 +12740,10 @@ function startLootReveal(source){
 }
 
 function searchContainer(container){
+  if(container.explosive){
+    logMessage("燃料ドラム（撃つと爆発）");
+    return;
+  }
   if(!container.searched){
     container.searched=true;
     generateContainerLoot(container);
@@ -14532,6 +14598,15 @@ function attack(){
     "melee"
   );
 
+  // 近接が燃料ドラムに当たれば起爆する。
+  for(const container of containers){
+    if(!container.explosive||container.detonating)continue;
+    const dx=container.x-player.x, dy=container.y-player.y;
+    if(Math.hypot(dx,dy)>weaponRange+16)continue;
+    if(angleDifference(aimAngle,Math.atan2(dy,dx))>0.9)continue;
+    igniteFuelDrum(container);
+  }
+
   if(!hits.length){
   // 斧類（斧・手斧・戦斧）で木を攻撃すると伐採できる。
   if(weaponClassOf(weapon)==="axe"){
@@ -15285,6 +15360,8 @@ window.EFRGame={
   get activeFireZones(){return activeFireZones},
   get activePoisonZones(){return activePoisonZones},
   get activeOilZones(){return activeOilZones},
+  igniteFuelDrum,
+  igniteFuelDrumAt,
   throwEquippedThrowable,
   registerQuickUseSlot,
   useQuickUseSlot,
@@ -18533,6 +18610,32 @@ function drawContainerSprite(container){
     ctx.stroke();
     ctx.fillStyle="#8f8a76";
     ctx.fillRect(3,-14,4,3);
+  }else if(type==="ドラム缶"||type==="燃料ドラム"){
+    const fuel=type==="燃料ドラム";
+    ctx.fillStyle=searched ? "#4a4a44" : "#5d6658";
+    ctx.strokeStyle="#9aa48e";
+    ctx.lineWidth=1.3;
+    ctx.beginPath();
+    ctx.roundRect(-9,-13,18,26,3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle="rgba(30,34,28,.55)";
+    ctx.beginPath();
+    ctx.moveTo(-9,-6);ctx.lineTo(9,-6);
+    ctx.moveTo(-9,5);ctx.lineTo(9,5);
+    ctx.stroke();
+    if(fuel){
+      // 赤帯＋炎マーク: 漁れるドラム缶と一目で見分ける。
+      ctx.fillStyle="#c0392b";
+      ctx.fillRect(-9,-3,18,6);
+      ctx.fillStyle="#f5b041";
+      ctx.beginPath();
+      ctx.moveTo(0,-11);
+      ctx.lineTo(3,-5);
+      ctx.lineTo(-3,-5);
+      ctx.closePath();
+      ctx.fill();
+    }
   }else if(type===DROPPED_PILE_TYPE){
     // 足元に置いたバッグと荷物の山。くすんだ布色の袋として描く。
     ctx.fillStyle="#7a6748";

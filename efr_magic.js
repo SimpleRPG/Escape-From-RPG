@@ -1289,6 +1289,11 @@ function spawnShot(shot,x,y,angle,preventCasterSpawnHit=false){
       const nextX=p.x+p.vx*step;
       const nextY=p.y+p.vy*step;
 
+      if(g.igniteFuelDrumAt?.(nextX,nextY)){
+        projectiles.splice(i,1);
+        continue;
+      }
+
       if(g.blocked?.({x:nextX,y:nextY,r:5,cover:true})){
         if(p.bouncesLeft>0){
           p.bouncesLeft--;

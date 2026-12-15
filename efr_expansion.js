@@ -2519,6 +2519,15 @@
         projectile.y=nextY;
         projectile.traveled+=stepLength;
 
+        // 燃料ドラムはプレイヤーの弾で起爆（敵弾では起爆しない）。
+        if(
+          projectile.owner==="player" &&
+          a.igniteFuelDrumAt?.(nextX,nextY)
+        ){
+          remove=true;
+          break;
+        }
+
         if(projectile.owner==="player"){
           for(const target of a.enemies||[]){
             if(target.dead)continue;
