@@ -899,7 +899,8 @@
       return;
     }
     const now=performance.now();
-    const gap=(kind==="kill"||kind==="crit")?70:55;
+    const gap=(kind==="kill"||kind==="crit")?70:
+      kind==="breath"?300:55;
     if(now-(hitSoundLastAt[kind]||0)<gap)return;
     hitSoundLastAt[kind]=now;
     ensureAudio();
@@ -925,6 +926,12 @@
     }else if(kind==="footstep"){
       const sc=Math.max(.5,Math.min(2,Number(scale)||1));
       tone(85/Math.sqrt(sc),.04*sc,"triangle",.012*sc);
+    }else if(kind==="breath"){
+      // 自分の荒い呼吸（吸う→吐く）。残量はバーでなくこの
+      // 荒さで伝える。scale は強さ（息切れ1、残量低下時.6）。
+      const sc=Math.max(.4,Math.min(1.2,Number(scale)||1));
+      noiseHit(.26,.022*sc,650,null,0);
+      noiseHit(.32,.017*sc,480,null,.3);
     }else if(kind==="aggro"){
       tone(392,.09,"square",.028);
       tone(523,.12,"square",.026,.08);
@@ -1259,7 +1266,9 @@
       ))*(window.EFRGame?.jobWheelEffects?.()?.spreadMultiplier||1)
       *(window.EFRGame?.weatherMods?.()?.spread||1)
       // 痛み中は照準の拡散が1.5倍になる。
-      *(window.EFRGame?.painSpreadMultiplier?.()||1);
+      *(window.EFRGame?.painSpreadMultiplier?.()||1)
+      // 息切れ中は1.3倍（痛みと乗算で重なる）。
+      *(window.EFRGame?.breathlessSpreadMultiplier?.()||1);
   }
 
   function updateAimStability(dt){

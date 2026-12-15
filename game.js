@@ -567,6 +567,168 @@ function painSpreadMultiplier(){
     : 1;
 }
 
+/* 荷重連動の息切れ（ひりつき候補3、2026-12-15）: ダッシュは足さず
+ * 基準速度185px/sも変えない。荷重比1超で全開移動した時だけ
+ * スタミナが減り、0で息切れになる。軽装の往路は今まで通りで、
+ * 重い復路だけがひりつく。近接の振り・魔法詠唱・照準保持は
+ * 消費しない（消費は移動だけ）。敵にスタミナは持たせない。
+ * レイド内状態のみで、旧セーブ未定義は満タンに正規化する。 */
+const STAMINA_PARAMS=Object.freeze({
+  max:100,
+  drainAtRatio15:12,drainAtRatio2:20,
+  recoverPerSecond:18,recoverDelaySeconds:1,
+  easeThreshold:.6,
+  breathlessClearAt:30,
+  breathlessSpeedMultiplier:.72,
+  breathlessNoiseMultiplier:1.4,
+  breathlessSpreadMultiplier:1.3,
+  lowBreathThreshold:30
+});
+
+function ensureStaminaState(){
+  if(!Number.isFinite(Number(player.stamina))){
+    player.stamina=STAMINA_PARAMS.max;
+  }
+  player.stamina=Math.max(
+    0,Math.min(STAMINA_PARAMS.max,Number(player.stamina))
+  );
+  if(player.breathless===undefined){
+    player.breathless=player.stamina<=0;
+  }
+  if(player.staminaRecoverDelay===undefined){
+    player.staminaRecoverDelay=0;
+  }
+  if(player.breathTimer===undefined)player.breathTimer=0;
+  return player;
+}
+
+// 荷重比。分母は重量→足音（weightNoiseMultiplier）と同じ
+// バックパック重量容量（最低20kg確保済み）。
+function currentLoadRatio(){
+  return carriedWeight()/Math.max(1,backpackWeightCapacity());
+}
+
+/* 消費曲線（毎秒）: 比1以下は0、比1→1.5で0→12、比1.5→2で
+ * 12→20の折れ線補間、比2超は20で頭打ち（重量速度低下の床と
+ * 合わせ、過積載でも息切れが際限なく早まらないようにする）。 */
+function staminaDrainRate(ratio){
+  const r=Number(ratio);
+  if(!Number.isFinite(r)||r<=1)return 0;
+  if(r<=1.5){
+    return (r-1)/.5*STAMINA_PARAMS.drainAtRatio15;
+  }
+  if(r<=2){
+    return STAMINA_PARAMS.drainAtRatio15+
+      (r-1.5)/.5*(
+        STAMINA_PARAMS.drainAtRatio2-
+        STAMINA_PARAMS.drainAtRatio15
+      );
+  }
+  return STAMINA_PARAMS.drainAtRatio2;
+}
+
+/* スタミナ更新。inputScale はスティック倒し量（0..1）。
+ * 倒し量0.6超かつ荷重比1超の移動だけが消費し、消費量は
+ * 倒し量0.6→1で0→全量へ滑らかに増える（全開で曲線どおり）。
+ * 詠唱中は消費しない。回復は倒し量0.6以下（緩める/止まる）
+ * の時だけで、消費を止めてから1秒の遅延後に毎秒18。
+ * opts {loadRatio,casting} は検証用の上書き。 */
+function updateStamina(dt,inputScale,opts={}){
+  ensureStaminaState();
+  const step=Math.max(0,Number(dt)||0);
+  if(step<=0)return player.stamina;
+  const rawScale=Number(inputScale);
+  const scale=Number.isFinite(rawScale)
+    ? Math.max(0,Math.min(1,rawScale))
+    : 0;
+  const ratio=Number.isFinite(Number(opts.loadRatio))
+    ? Number(opts.loadRatio)
+    : currentLoadRatio();
+  const casting=opts.casting!==undefined
+    ? !!opts.casting
+    : !!player.casting;
+  const ease=STAMINA_PARAMS.easeThreshold;
+  const drainRate=(!casting&&scale>ease)
+    ? staminaDrainRate(ratio)*
+      Math.min(1,(scale-ease)/(1-ease))
+    : 0;
+
+  if(drainRate>0){
+    player.stamina=Math.max(0,player.stamina-drainRate*step);
+    player.staminaRecoverDelay=STAMINA_PARAMS.recoverDelaySeconds;
+    if(player.stamina<=0&&!player.breathless){
+      player.breathless=true;
+      player.breathTimer=0;
+      logMessage("息切れした");
+    }
+  }else if(scale<=ease){
+    let recoverTime=step;
+    const delay=Math.max(0,Number(player.staminaRecoverDelay)||0);
+    if(delay>0){
+      const used=Math.min(step,delay);
+      player.staminaRecoverDelay=delay-used;
+      recoverTime=step-used;
+    }
+    if(recoverTime>0){
+      player.stamina=Math.min(
+        STAMINA_PARAMS.max,
+        player.stamina+
+          STAMINA_PARAMS.recoverPerSecond*recoverTime
+      );
+    }
+    // 解除は30まで回復してから（0付近での点滅を避ける）。
+    if(
+      player.breathless&&
+      player.stamina>=STAMINA_PARAMS.breathlessClearAt
+    ){
+      player.breathless=false;
+    }
+  }
+
+  /* 残量はバーで出さず呼吸の荒さで伝える。息切れ中は速く荒く、
+   * 残量30以下で消費中も弱めに荒くなる。 */
+  const roughBreathing=player.breathless||(
+    drainRate>0&&
+    player.stamina<=STAMINA_PARAMS.lowBreathThreshold
+  );
+  if(roughBreathing){
+    player.breathTimer=(Number(player.breathTimer)||0)-step;
+    if(player.breathTimer<=0){
+      playHitSound("breath",player.breathless?1:.6);
+      player.breathTimer=player.breathless?1.05:1.6;
+    }
+  }else{
+    player.breathTimer=0;
+  }
+  return player.stamina;
+}
+
+function resetStamina(){
+  player.stamina=STAMINA_PARAMS.max;
+  player.breathless=false;
+  player.staminaRecoverDelay=0;
+  player.breathTimer=0;
+}
+
+function staminaSpeedMultiplier(){
+  ensureStaminaState();
+  return player.breathless
+    ? STAMINA_PARAMS.breathlessSpeedMultiplier
+    : 1;
+}
+function staminaNoiseMultiplier(){
+  ensureStaminaState();
+  return player.breathless
+    ? STAMINA_PARAMS.breathlessNoiseMultiplier
+    : 1;
+}
+function breathlessSpreadMultiplier(){
+  ensureStaminaState();
+  return player.breathless
+    ? STAMINA_PARAMS.breathlessSpreadMultiplier
+    : 1;
+}
+
 function addBloodTrailDot(x,y,owner){
   bloodTrail.push({x,y,at:performance.now(),owner:owner||"enemy"});
   while(bloodTrail.length>INJURY_PARAMS.bloodTrailCap){
@@ -4986,6 +5148,7 @@ function generateRaid(resume){
   player.poisonTick=1;
   player.blindTimer=0;
   resetInjuries();
+  resetStamina();
   player.undyingUsed=false;
   player.detectionFreezeUntil=0;
   player.meleeChainReady=false;
@@ -15610,6 +15773,7 @@ function finish(success,text){
   save.raidSnapshot=null;
   // 怪我はレイド内の判断材料。帰還で全快する。
   resetInjuries();
+  resetStamina();
 
   hideLootPanel();
   interactBtn.classList.add("hidden");
@@ -15836,6 +16000,15 @@ window.EFRGame={
   playerInjuryNoiseMultiplier,
   enemyInjurySpeedMultiplier,
   painSpreadMultiplier,
+  STAMINA_PARAMS,
+  ensureStaminaState,
+  currentLoadRatio,
+  staminaDrainRate,
+  updateStamina,
+  resetStamina,
+  staminaSpeedMultiplier,
+  staminaNoiseMultiplier,
+  breathlessSpreadMultiplier,
   treatmentKindOf,
   healItemStopsBleeding,
   healItemCuresLeg,
@@ -17893,9 +18066,13 @@ function update(dt){
   if(Math.abs(dx)<.08)dx=0;
   if(Math.abs(dy)<.08)dy=0;
 
+  // 荷重連動の息切れ: 移動入力だけが消費/回復を駆動する。
+  const moveScale=(dx||dy)?Math.min(1,Math.hypot(dx,dy)):0;
+  updateStamina(dt,moveScale);
+
   if(dx || dy){
     const length=Math.hypot(dx,dy);
-    const scale=Math.min(1,length);
+    const scale=moveScale;
 
     /*
      * 移動方向と照準方向を分離する。
@@ -17910,7 +18087,7 @@ function update(dt){
     movePlayer(
       dx/Math.max(1,length)*scale,
       dy/Math.max(1,length)*scale,
-      player.speed*(player.casting?.35:1)*(Number(player.meleeSlowTimer||0)>0?(player.meleeSlowMult||1):1)*(window.EFRCombat?.chargeMoveMult?.()??1)*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*terrainSlowMultiplierAt(player.x,player.y)*playerInjurySpeedMultiplier()*dt
+      player.speed*(player.casting?.35:1)*(Number(player.meleeSlowTimer||0)>0?(player.meleeSlowMult||1):1)*(window.EFRCombat?.chargeMoveMult?.()??1)*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*terrainSlowMultiplierAt(player.x,player.y)*playerInjurySpeedMultiplier()*staminaSpeedMultiplier()*dt
     );
 
     noiseStepTimer-=dt;
@@ -17921,8 +18098,8 @@ function update(dt){
       const armorNoiseMult=
         window.EFREquipmentOptions?.armorNoiseMult?.()??1;
       // 荷重比で足音が変わる。分母は容量（最低20kg確保済み）。
-      const weightRatio=
-        carriedWeight()/Math.max(1,backpackWeightCapacity());
+      // 息切れの消費も同じ荷重比を使う（currentLoadRatio）。
+      const weightRatio=currentLoadRatio();
       const weightMult=
         window.EFRStealth?.weightNoiseMultiplier?.(weightRatio)??1;
       emitNoise(
@@ -17934,7 +18111,7 @@ function update(dt){
               armorNoiseMult,
               weightMult
             )
-          : 70*armorNoiseMult*weightMult)*playerInjuryNoiseMultiplier(),
+          : 70*armorNoiseMult*weightMult)*playerInjuryNoiseMultiplier()*staminaNoiseMultiplier(),
         "movement"
       );
       // 過積載のときだけ自分の重い足音で知らせる。
@@ -20342,7 +20519,9 @@ function updateHudDebuffs(){
     // 負傷は数値を出さない（状態だけ）。
     ["bleeding","出血","#d84a4a",true],
     ["legInjury","脚の怪我","#d8a04a",true],
-    ["painTimer","痛み","#c86ab8",true]
+    ["painTimer","痛み","#c86ab8",true],
+    // 息切れも状態だけ（スタミナバーは出さない）。
+    ["breathless","息切れ","#7ab8d8",true]
   ];
   const chips=[];
   for(const [key,label,color,hideNumber] of defs){
@@ -21264,6 +21443,24 @@ function draw(){
       `rgba(160,60,140,${.05+.05*painPulse})`
     );
     ctx.fillStyle=painGlow;
+    ctx.fillRect(0,0,W,H);
+  }
+
+  // 息切れ: 痛みと同系統の画面端の脈動、色だけ青灰に変える。
+  // 呼吸に合わせて痛みよりゆっくり脈打つ。
+  if(player.breathless){
+    const breathPulse=
+      .5+.5*Math.sin(performance.now()*.0045);
+    const breathGlow=ctx.createRadialGradient(
+      W*.5,H*.5,Math.min(W,H)*.30,
+      W*.5,H*.5,Math.max(W,H)*.72
+    );
+    breathGlow.addColorStop(0,"rgba(90,150,190,0)");
+    breathGlow.addColorStop(
+      1,
+      `rgba(90,150,190,${.04+.04*breathPulse})`
+    );
+    ctx.fillStyle=breathGlow;
     ctx.fillRect(0,0,W,H);
   }
 
