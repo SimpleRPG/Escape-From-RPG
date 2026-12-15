@@ -651,7 +651,9 @@
       item.kind==="weapon" ||
       item.kind==="firearm" ||
       !!item.magicStaff ||
-      window.EFRSpecTables.DETAIL_GEAR_KIND_SET.has(item.kind);
+      window.EFRSpecTables.DETAIL_GEAR_KIND_SET.has(item.kind) ||
+      item.kind==="material" ||
+      !!window.EFRHub?.isValuableDetailItem?.(item);
 
     if(sel.surface!=="case" && hasDetail){
       actions.push(
@@ -1917,7 +1919,9 @@
       }
 
       if(
-        window.EFRSpecTables.DETAIL_GEAR_KIND_SET.has(item.kind)
+        window.EFRSpecTables.DETAIL_GEAR_KIND_SET.has(item.kind) ||
+        item.kind==="material" ||
+        window.EFRHub?.isValuableDetailItem?.(item)
       ){
         window.EFRHub?.openItemDetail?.(item,source);
       }
@@ -2580,7 +2584,9 @@
       if(
         !item ||
         !(
-          window.EFRSpecTables.DETAIL_GEAR_KIND_SET.has(item.kind)
+          window.EFRSpecTables.DETAIL_GEAR_KIND_SET.has(item.kind) ||
+          item.kind==="material" ||
+          window.EFRHub?.isValuableDetailItem?.(item)
         )
       ){
         return null;

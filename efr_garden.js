@@ -478,7 +478,7 @@
       : null;
   }
 
-  let selectedType="field";
+  let selectedType=null;
   let selectedFacilityKey=null;
   let selectedFacilityId=null;
   let selectedEmptyCell=null;
@@ -490,6 +490,7 @@
   let selectedFruitTreeId=null;
   let selectedGreenhouseId=null;
   let selectedPondId=null;
+  let selectedObjectId=null;
   let selectedSeedName=null;
   let selectedFertilizerKey="none";
   let activeExpedition=false;
@@ -557,13 +558,20 @@
       );
       if(removed.length){
         g.objects=g.objects.filter(object=>!removed.includes(object));
-        if(Array.isArray(a.save.stash)){
-          for(const object of removed){
-            const cost=window.EFRBaseCore
-              ?.facilityBuildCost?.(object.facilityKey)||{};
-            for(const [name,count] of Object.entries(cost)){
-              const amount=Math.max(0,Math.trunc(Number(count)||0));
-              if(!amount)continue;
+        if(!Array.isArray(a.save.stash))a.save.stash=[];
+        for(const object of removed){
+          const cost=window.EFRBaseCore
+            ?.facilityBuildCost?.(object.facilityKey)||{};
+          for(const [name,count] of Object.entries(cost)){
+            const amount=Math.max(0,Math.trunc(Number(count)||0));
+            if(!amount)continue;
+            const stack=a.save.stash.find(item=>
+              item&&typeof item==="object"&&
+              item.kind==="material"&&item.name===name
+            );
+            if(stack){
+              stack.amount=Math.max(0,Number(stack.amount)||0)+amount;
+            }else{
               a.save.stash.push({
                 name,kind:"material",amount,rarity:1,
                 value:0,slots:1,gridW:1,gridH:1,weight:1
@@ -1335,6 +1343,9 @@
 
     selectedFruitTreeId=null;
     selectedFarmMachineId=machine.id;
+    selectedPondId=null;
+    selectedGreenhouseId=null;
+    selectedObjectId=null;
     selectedFieldId=null;
     selectedTreeId=null;
     selectedFacilityId=null;
@@ -1353,6 +1364,8 @@
     if(!object||object.type!=="greenhouse")return false;
 
     selectedGreenhouseId=object.id;
+    selectedPondId=null;
+    selectedObjectId=null;
     selectedFruitTreeId=null;
     selectedFarmMachineId=null;
     selectedFieldId=null;
@@ -1739,6 +1752,9 @@
     if(!field||field.type!=="field")return false;
     selectedFruitTreeId=null;
     selectedFieldId=field.id;
+    selectedPondId=null;
+    selectedGreenhouseId=null;
+    selectedObjectId=null;
     selectedTreeId=null;
     selectedFarmMachineId=null;
     selectedFacilityId=null;
@@ -1754,6 +1770,9 @@
     if(!tree||tree.type!=="tree")return false;
     selectedFruitTreeId=null;
     selectedTreeId=tree.id;
+    selectedPondId=null;
+    selectedGreenhouseId=null;
+    selectedObjectId=null;
     selectedFarmMachineId=null;
     selectedFieldId=null;
     selectedFacilityId=null;
@@ -1768,6 +1787,7 @@
     const pond=objectAt(x,y);
     if(!pond||pond.type!=="pond")return false;
     selectedPondId=pond.id;
+    selectedObjectId=null;
     selectedFieldId=null;
     selectedTreeId=null;
     selectedFruitTreeId=null;
@@ -1775,6 +1795,28 @@
     selectedGreenhouseId=null;
     selectedFacilityId=null;
     selectedFacilityKey=null;
+    movingFacilityId=null;
+    pendingFacilityRemoveId=null;
+    window.EFRHub?.render?.();
+    return true;
+  }
+
+  // 花・ベッド・スプリンクラー等、管理画面の無い設置物。
+  // タップ即撤去にせず、選択して撤去ボタンで消す。
+  function selectObject(x,y){
+    const object=objectAt(x,y);
+    if(!object||!TYPES[object.type])return false;
+    selectedObjectId=object.id;
+    selectedType=null;
+    selectedFieldId=null;
+    selectedTreeId=null;
+    selectedFruitTreeId=null;
+    selectedFarmMachineId=null;
+    selectedGreenhouseId=null;
+    selectedPondId=null;
+    selectedFacilityId=null;
+    selectedFacilityKey=null;
+    selectedEmptyCell=null;
     movingFacilityId=null;
     pendingFacilityRemoveId=null;
     window.EFRHub?.render?.();
@@ -1868,6 +1910,9 @@
       return false;
     }
     selectedFruitTreeId=tree.id;
+    selectedPondId=null;
+    selectedGreenhouseId=null;
+    selectedObjectId=null;
     selectedType=null;
     selectedFieldId=null;
     selectedTreeId=null;
@@ -2505,6 +2550,9 @@
       }
       selectedFarmMachineId=null;
       selectedFruitTreeId=null;
+      selectedPondId=null;
+      selectedGreenhouseId=null;
+      selectedObjectId=null;
       selectedType=type;
       selectedFacilityKey=null;
       selectedFacilityId=null;
@@ -2530,10 +2578,13 @@
 
   function selectFacility(key){
     const facility=window.EFRBaseFacilities?.[String(key||"")];
-    if(!facility)return false;
+    if(!facility||facility.always)return false;
     const g=ensureBase();
     if(!g)return false;
     selectedFruitTreeId=null;
+    selectedPondId=null;
+    selectedGreenhouseId=null;
+    selectedObjectId=null;
     const existing=g.objects.find(object=>
       object?.type==="facility"&&String(object.facilityKey||"")===String(key)
     );
@@ -2568,6 +2619,9 @@
     if(!g||!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=g.width||y>=g.height)return false;
     if(objectAt(x,y))return false;
     selectedEmptyCell={x,y};
+    selectedPondId=null;
+    selectedGreenhouseId=null;
+    selectedObjectId=null;
     selectedType=null;
     selectedFacilityKey=null;
     selectedFacilityId=null;
@@ -2586,6 +2640,9 @@
     if(!object||object.type!=="facility")return false;
     selectedFruitTreeId=null;
     selectedFacilityId=object.id;
+    selectedPondId=null;
+    selectedGreenhouseId=null;
+    selectedObjectId=null;
     selectedFacilityKey=null;
     selectedEmptyCell=null;
     selectedType=null;
@@ -2805,7 +2862,7 @@
                     ? "gardenPondSelect"
                     : selectedFacilityKey
                     ? "gardenOccupiedBlocked"
-                    : "gardenRemove")
+                    : "gardenObjectSelect")
             : selectedFacilityKey
               ? "gardenPlaceFacility"
               : "gardenSelectEmptyCell";
@@ -2933,6 +2990,9 @@
       : null;
     const selectedPond=g.objects.find(o=>
       o?.type==="pond"&&o.id===selectedPondId
+    )||null;
+    const selectedObject=g.objects.find(o=>
+      o&&o.id===selectedObjectId&&TYPES[o.type]
     )||null;
     const selectedFruitTree=(
       selectedFieldId===null&&selectedTreeId===null&&
@@ -3132,7 +3192,7 @@
           </div>
           <div>
             <strong>選択中</strong>
-            <span>${escapeHtml(selectedFarmMachineDef?.name||selectedFacilityDef?.name||TYPES[selectedType]?.name||"なし")}</span>
+            <span>${escapeHtml(selectedFarmMachineDef?.name||selectedFacilityDef?.name||(selectedField?"畑":selectedTree?"木":selectedPond?"池":selectedGreenhouse?"温室":selectedFruitTree?(selectedFruitTreeDef?.name||"果樹"):selectedObject?TYPES[selectedObject.type].name:selectedEmptyCell?"空きマス":TYPES[selectedType]?.name||"なし"))}</span>
           </div>
         </section>
 
@@ -3342,7 +3402,7 @@
             <h3>池の管理</h3>
             <p class="gardenFieldStatus">設置位置（${Number(selectedPond.x)+1}, ${Number(selectedPond.y)+1}）</p>
             ${!hasBaseFishingRod()
-              ? `<p>釣り竿を持っていないと釣りができません。作業台で作れます。</p>`
+              ? `<p>釣り竿を持っていないと釣りができません。工作台で作れます。</p>`
               : baseFishing
                 ? baseFishing.phase==="bite"
                   ? `<p>！ アタリが来た！今すぐタップ！</p>`
@@ -3353,6 +3413,16 @@
                 ? `<button type="button" data-action="gardenPondFish">${baseFishing.phase==="bite"?"❗ 今だ！":"やめる"}</button>`
                 : `<button type="button" data-action="gardenPondFish" ${hasBaseFishingRod()?"":"disabled"}>🎣 釣りをする</button>`}
               <button type="button" data-action="gardenRemove" data-garden-x="${selectedPond.x}" data-garden-y="${selectedPond.y}">池を撤去</button>
+            </div>
+          </section>
+        ` : ""}
+
+        ${selectedObject ? `
+          <section class="hubSection gardenFieldManagement">
+            <h3>${escapeHtml(TYPES[selectedObject.type].name)}の管理</h3>
+            <p class="gardenFieldStatus">設置位置（${Number(selectedObject.x)+1}, ${Number(selectedObject.y)+1}）</p>
+            <div class="gardenFieldActions">
+              <button type="button" data-action="gardenRemove" data-garden-x="${selectedObject.x}" data-garden-y="${selectedObject.y}">${escapeHtml(TYPES[selectedObject.type].name)}を撤去</button>
             </div>
           </section>
         ` : ""}
@@ -3429,6 +3499,7 @@
     collectFarmMachine,
     selectGreenhouse,
     selectPond,
+    selectObject,
     pondFishAction,
     startBreeding,
     startCrossBreeding,

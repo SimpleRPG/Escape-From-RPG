@@ -690,10 +690,12 @@
       <div class="hubShopCategorySwitch" role="group" aria-label="市場カテゴリ">
         ${categoryButtons}
       </div>
-      <input type="search" data-market-search placeholder="アイテム名で検索" value="${esc(query)}">
-      <button type="button" data-action="marketSort">
-        並び替え：${sortMode==="ratio"?"相場比順":"価格順"}
-      </button>
+      <div class="hubCraftTools">
+        <input type="search" data-market-search placeholder="アイテム名で検索" value="${esc(query)}">
+        <button type="button" data-action="marketSort">
+          並び替え：${sortMode==="ratio"?"相場比順":"価格順"}
+        </button>
+      </div>
       ${detailListing?`
         <div class="hubInfoCard">
           <strong>${esc(detailListing.item.name)}</strong>

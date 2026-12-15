@@ -196,7 +196,8 @@
         item.kind==="armor" ||
         item.kind==="backpack" ||
         item.kind==="weaponPart" ||
-        item.kind==="material"
+        item.kind==="material" ||
+        window.EFRHub?.isValuableDetailItem?.(item)
       )
     ){
       return null;

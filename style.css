@@ -8026,3 +8026,18 @@ body:has(#raidPanel:not(.hidden)) #fpsOverlay{
   font-size:13px;
   margin-top:4px;
 }
+
+/* 拠点監査修正（2026-12-15）: セル内ボタン切れ・無装飾入力・
+   ケース欄未定義・カード内h4/p余白・無効ボタンの見た目 */
+.efrHubWindow .hubSellProtectBtn{min-height:24px;min-width:24px;padding:1px 3px;font-size:12px}
+.efrSlotItemBody>button{min-height:24px;padding:1px 4px;font-size:11px;margin-top:1px;max-width:100%}
+.efrHubWindow .efrSlotCell{min-height:0}
+input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 10px;border:1px solid rgba(151,201,186,.25);border-radius:10px;background:rgba(22,42,50,.86);color:#e8f2ec;font-size:16px}
+.hubRecipeActions input[type="number"]{min-height:38px;border:1px solid rgba(151,201,186,.25);border-radius:8px;background:rgba(22,42,50,.86);color:#e8f2ec}
+.hubFacilityCard h4,.hubFacilityCard p,.hubRecipe h4,.hubRecipe p{margin:0}
+.loadoutCase{border:1px solid var(--efr-hub-border,rgba(151,201,186,.16));border-radius:10px;padding:8px;margin-top:8px}
+.loadoutCaseHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.loadoutCaseHead h4{margin:0}
+.loadoutWarehouseInfoRow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.efrHubWindow button:disabled{opacity:.45;cursor:not-allowed}
+.hubCraftTools input{min-width:0}

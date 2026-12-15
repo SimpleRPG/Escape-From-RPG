@@ -518,7 +518,8 @@
       medical:"craft",
       research:"research",
       training:"training",
-      kitchen:"craft"
+      kitchen:"craft",
+      alchemy:"craft"
     }[key] || null;
   }
 
@@ -2330,7 +2331,7 @@
         return;
       }
 
-      if(isRarityDetailItem(item) || isMaterialDetailItem(item)){
+      if(isRarityDetailItem(item) || isMaterialDetailItem(item) || isValuableDetailItem(item)){
         itemDetailLongPress=false;
 
         clearTimeout(itemDetailTimer);
@@ -3385,6 +3386,14 @@
         return;
       }
 
+      if(type==="gardenObjectSelect"){
+        window.EFRGarden?.selectObject?.(
+          Number(action.dataset.gardenX),
+          Number(action.dataset.gardenY)
+        );
+        return;
+      }
+
       if(type==="gardenPondSelect"){
         window.EFRGarden?.selectPond?.(
           Number(action.dataset.gardenX),
@@ -3672,7 +3681,7 @@
             <div>
               <h3>運用施設</h3>
             </div>
-            <span>BASE · Lv.${Number(base.level||1)} / ${facilityCount} FACILITIES</span>
+            <span>拠点Lv.${Number(base.level||1)}・施設${facilityCount}件</span>
           </div>
           <div class="facilityGrid hubFacilityHomeGrid">
             ${renderFacilities()}
@@ -3710,7 +3719,7 @@
       0
     );
     const extraTargets=saleTargets.filter(target=>
-      target.source!=="stash"
+      target.source==="pet"||target.source==="key"
     );
 
     const salePanel=storageSellMode
@@ -4104,7 +4113,7 @@
         <h4>料理人</h4>
         <p>料理に特化したクラスです。調理台での素材コストが1割引きになり、作った料理の回復量・満腹回復が上がります。包丁は初期装備でもらえます。</p>
         <h4>釣り</h4>
-        <p>釣り竿（作業台で作成）を持って、川や池のそばで「🎣 釣りをする」を押します。アタリ（！）が出たらすぐにタップして釣り上げます。</p>
+        <p>釣り竿（工作台で作成）を持って、川や池のそばで「🎣 釣りをする」を押します。アタリ（！）が出たらすぐにタップして釣り上げます。</p>
         <p>餌がなくても釣れますが、コイやフナなどのありふれた魚しか釣れず、アタリまで少し時間がかかります。練り餌（小麦粉から作成）やミミズ（木材から作成）を使うとアタリが早く、レアな魚も釣れやすくなります。川ではコイ・アユ・ヤマメ・ウナギ・ニジマス、池ではフナ・ブラックバス・ナマズが釣れます。黄金魚はどこでもごくまれに釣れます。レアな魚がかかると「！！ 大物のアタリだ！」と分かります。拠点の池でも釣れます。釣った魚は料理の材料になります。</p>
         <h4>時間・季節</h4>
         <p>時間は拠点でも探索中でも流れます。夜にベッドで寝ると朝まで進み、畑や製作もその分進みます。季節ごとに育つ作物が変わるので、切り替わり前の収穫を忘れずに。</p>
@@ -4113,7 +4122,7 @@
         <h4>杖の属性</h4>
         <p>杖の属性は入っている魔法で決まります。炎の杖は爆発範囲が広く、氷の杖は凍結・鈍足が長く、雷の杖は連鎖が1つ増え、無属性の杖は消費MPが1割引きになります。</p>
         <h4>市場</h4>
-        <p>拠点Lv.3で建設できます。相場は日替わりで変動し、買いすぎると上がり、売りすぎると下がります。出品手数料は相場価格で5%、高く付けるほど上がり、返金されません。出品は7日で期限切れとなり、売れなければ倉庫へ戻ります。</p>
+        <p>初期から利用でき、強化は拠点Lv.3で解放されます。相場は日替わりで変動し、買いすぎると上がり、売りすぎると下がります。出品手数料は相場価格で5%、高く付けるほど上がり、返金されません。出品は7日で期限切れとなり、売れなければ倉庫へ戻ります。</p>
       </div>
       </div>
     `;
@@ -6510,12 +6519,15 @@
       const missing=names
         .map(name=>({name,lack:Number(cost[name]||0)-materialCount(name)}))
         .filter(m=>m.lack>0);
+      const locked=Number(ensureBase()?.level||1)<Number(f.unlock||1);
       rows.push({
         key,
         name:String(f?.name||key),
         lv,
         nextLv:lv+1,
-        ready:missing.length===0,
+        locked,
+        unlock:Number(f.unlock||1),
+        ready:missing.length===0&&!locked,
         missing,
         lackTotal:missing.reduce((sum,m)=>sum+m.lack,0)
       });
@@ -6547,7 +6559,9 @@
             <strong class="efrWishlistPreviewProgress">
               ${row.ready
                 ? `<em class="ready">強化できます</em>`
-                : row.missing.map(m=>`${esc(m.name)} あと${m.lack}`).join("・")}
+                : row.locked
+                  ? `拠点Lv.${row.unlock}で強化解放`
+                  : row.missing.map(m=>`${esc(m.name)} あと${m.lack}`).join("・")}
             </strong>
           </div>
         `).join("")}
@@ -6881,6 +6895,7 @@
     isStorageSellSelected,
     openWeaponDetail,
     openItemDetail,
+    isValuableDetailItem,
     openPetDetail
   };
 
