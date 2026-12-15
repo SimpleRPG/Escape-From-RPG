@@ -812,6 +812,17 @@
     }else if(kind==="aggro"){
       tone(392,.09,"square",.028);
       tone(523,.12,"square",.026,.08);
+    }else if(kind==="grenadeWarn"){
+      // ピンを抜く金属音。敵が手榴弾を構えた合図。
+      tone(1560,.05,"square",.03);
+      tone(2090,.07,"square",.026,.06);
+    }else if(kind==="grenadeThrow"){
+      tone(700,.1,"sine",.02);
+      tone(1050,.12,"sine",.016,.07);
+    }else if(kind==="grenadeLand"){
+      // 着地の音＋導火の合図。
+      tone(320,.06,"triangle",.035);
+      tone(1560,.05,"square",.024,.05);
     }
   }
   /* 攻撃入力の統一入口（段階4）。タッチ（game.js）・パッドR2

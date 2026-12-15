@@ -284,6 +284,12 @@ let attackFlash = 0;
 let noiseStepTimer = 0;
 const noiseEvents = [];
 
+// プレイヤーの陣取り検知: 同じ場所（半径44px）に留まり続けた秒数。
+// 敵の手榴弾（遮蔽裏・陣取りへの回答）の発動条件に使う。
+let playerCampTimer = 0;
+let playerCampAnchorX = null;
+let playerCampAnchorY = null;
+
 /*
  * 画面シェイク：オーバーレイではなくワールド全体（カメラ変換）に掛ける。
  * 振幅はワールド単位（画面上はCAMERA_ZOOM倍）。酔い防止に振幅6・
@@ -532,6 +538,13 @@ function resolveEnemyDamage(target,damage,opts){
       target.lungeState=null;
       target.lungeTimer=0;
       target.lungeCooldown=2.5;
+    }
+    // 手榴弾の構えも重い一撃で中断できる（突進の予告と同じ規則。
+    // 所持は消費せず、再使用まで4秒）。
+    if(heavyHit&&target.grenadeState==="windup"){
+      target.grenadeState=null;
+      target.grenadeTimer=0;
+      target.grenadeCooldown=4;
     }
     const stopSeconds=diminishedHitStop(
       hitStopForDamage(applied,killedNow),
@@ -8578,6 +8591,11 @@ function updateThrowables(){
   }
   for(let i=pendingExplosions.length-1;i>=0;i--){
     const boom=pendingExplosions[i];
+    // 敵の手榴弾は着地で一度鳴る（導火の合図）。
+    if(boom.enemyGrenade&&!boom.landed&&now>=boom.landAt){
+      boom.landed=true;
+      playHitSound("grenadeLand");
+    }
     if(now<boom.at)continue;
     pendingExplosions.splice(i,1);
     explosionFlashes.push({x:boom.x,y:boom.y,r:boom.r,at:now});
@@ -8593,7 +8611,7 @@ function updateThrowables(){
     const pd=Math.hypot(player.x-boom.x,player.y-boom.y);
     if(pd<=boom.r){
       const falloff=1-0.5*(pd/boom.r);
-      const applied=applyDamage(player,Math.max(1,Math.round(30*falloff)));
+      const applied=applyDamage(player,Math.max(1,Math.round((Number(boom.playerDamage)||30)*falloff)));
       if(applied>0)notePlayerDamageDirection(boom.x,boom.y,applied);
     }
     // 爆発の揺れは距離で減衰（被弾した場合は被弾側の方が大きい）。
@@ -8683,6 +8701,51 @@ function drawThrowables(ctx){
     ctx.beginPath();
     ctx.arc(flash.x,flash.y,Math.max(0,flash.r*t+6),0,Math.PI*2);
     ctx.stroke();
+    ctx.restore();
+  }
+  // 敵の手榴弾: 着弾円（爆発範囲そのまま）を投げた瞬間から出し、
+  // 飛行中は放物線、着地後は導火に合わせて内側の輪が縮む。
+  for(const boom of pendingExplosions){
+    if(!boom.enemyGrenade)continue;
+    const flightT=Math.max(0,Math.min(1,
+      (now-boom.thrownAt)/Math.max(1,boom.landAt-boom.thrownAt)));
+    const fuseT=Math.max(0,Math.min(1,
+      (boom.at-now)/Math.max(1,boom.at-boom.landAt)));
+    ctx.save();
+    ctx.fillStyle="rgba(255,90,60,"+(0.10+0.10*(1-fuseT))+")";
+    ctx.beginPath();
+    ctx.arc(boom.x,boom.y,boom.r,0,Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle="rgba(255,120,70,.85)";
+    ctx.lineWidth=2;
+    ctx.setLineDash([7,6]);
+    ctx.beginPath();
+    ctx.arc(boom.x,boom.y,boom.r,0,Math.PI*2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if(now>=boom.landAt){
+      ctx.strokeStyle="rgba(255,200,120,.9)";
+      ctx.beginPath();
+      ctx.arc(boom.x,boom.y,Math.max(2,boom.r*fuseT),0,Math.PI*2);
+      ctx.stroke();
+      ctx.fillStyle="#3d4a35";
+      ctx.beginPath();
+      ctx.arc(boom.x,boom.y,5,0,Math.PI*2);
+      ctx.fill();
+    }else{
+      const gx=boom.fromX+(boom.x-boom.fromX)*flightT;
+      const gy=boom.fromY+(boom.y-boom.fromY)*flightT-
+        Math.sin(flightT*Math.PI)*46;
+      ctx.fillStyle="#3d4a35";
+      ctx.beginPath();
+      ctx.arc(gx,gy,5,0,Math.PI*2);
+      ctx.fill();
+      ctx.strokeStyle="rgba(255,180,90,.7)";
+      ctx.lineWidth=1.5;
+      ctx.beginPath();
+      ctx.arc(gx,gy,8,0,Math.PI*2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 }
@@ -16072,6 +16135,129 @@ function updateEnemyLunge(enemy,dt,spottedPlayer,distanceToPlayer){
   return false;
 }
 
+// 敵の手榴弾: 武装兵・偵察兵だけが持つ、遮蔽裏と陣取りへの回答。
+// プレイヤーの位置を把握していて（発見中、または警戒確信度が高い）、
+// 視線が切れているか同じ場所に陣取っているときに投げる。構え0.7秒
+// （重い一撃で中断可、突進の予告と同じ規則）→放物線で飛んで着弾円を
+// 表示→着地後1.05秒で爆発。動けば避けられる圧力で、不可避ダメージ
+// にはしない。所持は個体ごとに2個（強個体3個）、同時進行（構え＋
+// 飛行・導火中）は全体で2つまでで、部隊の絨毯爆撃を防ぐ。
+const ENEMY_GRENADE_WINDUP=.7;
+const ENEMY_GRENADE_FLIGHT_MS=750;
+const ENEMY_GRENADE_FUSE_MS=1050;
+const ENEMY_GRENADE_RADIUS=75;
+const ENEMY_GRENADE_PLAYER_DAMAGE=34;
+const ENEMY_GRENADE_ENEMY_DAMAGE=45;
+const ENEMY_GRENADE_COOLDOWN=9;
+const ENEMY_GRENADE_MAX_ACTIVE=2;
+
+function enemyGrenadeActiveCount(){
+  let count=pendingExplosions.filter(boom=>boom.enemyGrenade).length;
+  for(const e of enemies){
+    if(e&&!e.dead&&e.grenadeState==="windup")count++;
+  }
+  return count;
+}
+
+function updateEnemyGrenade(enemy,dt,spottedPlayer,distanceToPlayer){
+  enemy.grenadeCooldown=Math.max(
+    0,(Number(enemy.grenadeCooldown)||0)-dt);
+  if(enemy.boss||enemy.trainingDummy)return false;
+  if(enemy.key!=="rifle"&&enemy.key!=="scout")return false;
+  if(enemy.weaponProfile?.category!=="ranged")return false;
+  if(enemy.grenadeCharges===undefined){
+    enemy.grenadeCharges=enemy.elite?3:2;
+  }
+
+  if(enemy.grenadeState==="windup"){
+    enemy.facingX=Math.cos(enemy.grenadeAngle);
+    enemy.facingY=Math.sin(enemy.grenadeAngle);
+    enemy.grenadeTimer=Math.max(
+      0,(Number(enemy.grenadeTimer)||0)-dt);
+    if(enemy.grenadeTimer<=0){
+      enemy.grenadeState=null;
+      enemy.grenadeCharges=Math.max(0,enemy.grenadeCharges-1);
+      enemy.grenadeCooldown=ENEMY_GRENADE_COOLDOWN;
+      const now=performance.now();
+      pendingExplosions.push({
+        x:enemy.grenadeTargetX,
+        y:enemy.grenadeTargetY,
+        r:ENEMY_GRENADE_RADIUS,
+        damage:ENEMY_GRENADE_ENEMY_DAMAGE,
+        playerDamage:ENEMY_GRENADE_PLAYER_DAMAGE,
+        enemyGrenade:true,
+        fromX:enemy.x,
+        fromY:enemy.y,
+        thrownAt:now,
+        landAt:now+ENEMY_GRENADE_FLIGHT_MS,
+        at:now+ENEMY_GRENADE_FLIGHT_MS+ENEMY_GRENADE_FUSE_MS
+      });
+      playHitSound("grenadeThrow");
+    }
+    return true;
+  }
+
+  if(enemy.grenadeCharges<=0||enemy.grenadeCooldown>0)return false;
+  if(Number(enemy.reloadTimer||0)>0)return false;
+  if(
+    Number(enemy.freezeTimer||0)>0||
+    Number(enemy.blindTimer||0)>0
+  )return false;
+  if(enemy.fleeState||enemy.swingState||enemy.lungeState)return false;
+
+  // 位置把握: 発見中か、警戒確信度が高い（最後の位置が新しい）。
+  const knowsPosition=spottedPlayer||
+    (enemy.alerted&&Number(enemy.alertConfidence||0)>=.75);
+  if(!knowsPosition)return false;
+  const targetX=spottedPlayer
+    ? player.x
+    : (enemy.lastSeenX??enemy.alertX);
+  const targetY=spottedPlayer
+    ? player.y
+    : (enemy.lastSeenY??enemy.alertY);
+  if(!Number.isFinite(targetX)||!Number.isFinite(targetY))return false;
+  const targetDistance=Math.hypot(
+    targetX-enemy.x,targetY-enemy.y);
+  if(targetDistance<150||targetDistance>360)return false;
+
+  // 遮蔽裏（視線が切れている）か、陣取り中だけが対象。
+  // 煙幕で姿を消して留まるのも遮蔽裏として扱う（最後の位置へ
+  // 投げるので、煙の中で動けば外れる）。
+  const behindCover=!hasLineOfSight(enemy,player);
+  const camping=playerCampTimer>=2.2;
+  if(!behindCover&&!camping)return false;
+  if(enemyGrenadeActiveCount()>=ENEMY_GRENADE_MAX_ACTIVE)return false;
+
+  // 着弾点は把握位置に少しの誤差。留まれば当たるが、構えと
+  // 着弾円を見て動けば外れる。
+  const spread=18;
+  enemy.grenadeTargetX=Math.max(30,Math.min(WORLD_W-30,
+    targetX+(Math.random()*2-1)*spread));
+  enemy.grenadeTargetY=Math.max(30,Math.min(WORLD_H-30,
+    targetY+(Math.random()*2-1)*spread));
+  enemy.grenadeState="windup";
+  enemy.grenadeTimer=ENEMY_GRENADE_WINDUP;
+  enemy.grenadeAngle=Math.atan2(
+    enemy.grenadeTargetY-enemy.y,
+    enemy.grenadeTargetX-enemy.x);
+  enemy.facingX=Math.cos(enemy.grenadeAngle);
+  enemy.facingY=Math.sin(enemy.grenadeAngle);
+  spawnMeleeFx({
+    kind:"arc",
+    x:enemy.x,
+    y:enemy.y,
+    angle:enemy.grenadeAngle,
+    range:64,
+    spread:.4,
+    color:"#ffb347",
+    t:0,
+    ttl:ENEMY_GRENADE_WINDUP
+  });
+  playHitSound("grenadeWarn");
+  logMessage((enemy.name||"敵")+"が手榴弾を構えた");
+  return true;
+}
+
 // 遠距離の横移動: 射撃直後（strafePending）と、プレイヤーが近づきすぎた
 // ときに、プレイヤーに対して横方向へ短く位置を変える。照準中は動かない
 // （予告扇の固定を崩さない）。戻り値 true の間は通常の接近/後退を止める。
@@ -16932,6 +17118,18 @@ function update(dt){
 
   player.inside=currentBuilding();
 
+  // 陣取り検知: 44px以上動いたら起点を移して数え直す。
+  if(
+    playerCampAnchorX===null||
+    Math.hypot(player.x-playerCampAnchorX,player.y-playerCampAnchorY)>44
+  ){
+    playerCampAnchorX=player.x;
+    playerCampAnchorY=player.y;
+    playerCampTimer=0;
+  }else{
+    playerCampTimer+=dt;
+  }
+
   processNoiseEvents();
 
   for(const enemy of enemies){
@@ -17111,6 +17309,9 @@ function update(dt){
     // 近接突進（略奪者・偵察兵）。振り中は開始しない。
     const lungeBusy=!swingBusy&&!fleeBusy&&
       updateEnemyLunge(enemy,dt,spottedPlayer,d);
+    // 手榴弾（武装兵・偵察兵）。遮蔽裏・陣取りへの回答。
+    const grenadeBusy=!swingBusy&&!lungeBusy&&!fleeBusy&&
+      updateEnemyGrenade(enemy,dt,spottedPlayer,d);
 
     if(spottedPlayer){
       if(!enemy.wasSpotted){
@@ -17147,8 +17348,9 @@ function update(dt){
       enemy.facingX=dx/d;
       enemy.facingY=dy/d;
 
-      if(swingBusy||lungeBusy||fleeBusy){
-        // 振り・突進・逃走/回復中は通常移動を止める（方向も固定）。
+      if(swingBusy||lungeBusy||fleeBusy||grenadeBusy){
+        // 振り・突進・逃走/回復・手榴弾の構え中は通常移動を
+        // 止める（方向も固定）。
       }else if(
         enemy.boss &&
         enemy.bossKind!=="brute" &&
@@ -17242,7 +17444,7 @@ function update(dt){
 
       if(
         !(enemy.boss&&enemy.bossState==="charging") &&
-        !swingBusy&&!lungeBusy
+        !swingBusy&&!lungeBusy&&!grenadeBusy
       ){
         enemy.facingX=dx/d;
         enemy.facingY=dy/d;
@@ -17266,7 +17468,7 @@ function update(dt){
         clearBossShotTelegraph(enemy);
       }
 
-      if(!swingBusy&&!lungeBusy){
+      if(!swingBusy&&!lungeBusy&&!grenadeBusy){
         const alertHandled=updateAlertedEnemy(
           enemy,
           dt,
