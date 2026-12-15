@@ -541,13 +541,15 @@
     {name:"5.56mm 焼夷弾",facility:"workshop",level:5,cost:{"火薬":3,"高品質金属":1,"化学薬品":2},make:()=>({name:"5.56mm 焼夷弾",kind:"ammo",ammoType:"5.56mm",ammoLevel:5,ammoKind:"INC",ammoUnitWeight:.016,amount:8,weight:.128,slots:1})},
     {name:"9mm RIP弾",facility:"workshop",level:3,cost:{"火薬":2,"鉄くず":1,"鉛鉱石":1},make:()=>({name:"9mm RIP弾",kind:"ammo",ammoType:"9mm",ammoLevel:3,ammoKind:"RIP",ammoUnitWeight:.009,amount:10,weight:.09,slots:1})},
     {name:".308 徹甲弾",facility:"workshop",level:5,cost:{"火薬":3,"高品質金属":2,"タングステン鉱石":1},make:()=>({name:".308 徹甲弾",kind:"ammo",ammoType:".308",ammoLevel:5,ammoKind:"AP",ammoUnitWeight:.034,amount:6,weight:.204,slots:1})},
-    {name:"応急包帯",facility:"medical",level:1,researchable:false,cost:{"布":2,"医療素材":1,"接着剤":1},make:()=>({name:"応急包帯",kind:"heal",value:25,useSeconds:1,weight:.4,slots:1})},
+    {name:"応急包帯",facility:"medical",level:1,researchable:false,cost:{"布":2,"医療素材":1,"接着剤":1},description:"HPを25回復し、出血を止める。",make:()=>({name:"応急包帯",kind:"heal",value:25,useSeconds:1,weight:.4,slots:1,gridW:1,gridH:1,description:"HP回復25＋止血"})},
+    {name:"止血帯",facility:"medical",level:1,researchable:false,cost:{"布":2,"医療テープ":1},description:"2.5秒かけて出血だけを止める。回復はしない。",make:()=>({name:"止血帯",kind:"heal",value:0,treatment:"bleed",useSeconds:2.5,weight:.2,slots:1,gridW:1,gridH:1,description:"止血のみ（2.5秒）"})},
+    {name:"副木",facility:"medical",level:2,researchable:false,cost:{"木材":1,"布":1},description:"3秒かけて脚の怪我を治す。",make:()=>({name:"副木",kind:"heal",value:0,treatment:"leg",useSeconds:3,weight:.4,slots:1,gridW:1,gridH:1,description:"脚の怪我を治す（3秒）"})},
     {name:"医療キット",facility:"medical",level:2,cost:{"布":2,"医療素材":2,"接着剤":1,"縫合糸":1},make:()=>({name:"医療キット",kind:"heal",value:50,useSeconds:1.5,weight:.6,slots:1})},
     {name:"高性能医療キット",facility:"medical",level:3,cost:{"布":2,"医療素材":3,"接着剤":2,"滅菌パック":1},make:()=>({name:"高性能医療キット",kind:"heal",value:75,useSeconds:2,weight:.8,slots:1})},
     {name:"戦闘用メディキット",facility:"medical",level:4,cost:{"布":3,"医療素材":4,"接着剤":2,"プラスチック":1},make:()=>({name:"戦闘用メディキット",kind:"heal",value:100,useSeconds:2.5,weight:1,slots:1})},
     {name:"完全回復剤",facility:"medical",level:5,cost:{"布":3,"医療素材":5,"接着剤":3,"プラスチック":2,"化学試薬セット":1,"輸液セット":1},make:()=>({name:"完全回復剤",kind:"heal",value:150,useSeconds:3,weight:1.2,slots:1})},
     {name:"再生薬",facility:"medical",level:4,cost:{"変異核":1,"試薬":1,"医療素材":2},description:"HPとMPを全回復する。変異核の力を借りた最上位の薬。",make:()=>({name:"再生薬",kind:"heal",value:999,mpRestore:999,weight:.8,slots:1,gridW:1,gridH:2,description:"HPとMPを全回復する"})},
-    {name:"興奮剤",facility:"medical",level:2,cost:{"化学薬品":1,"医療素材":1,"ビタミン原末":1},description:"60秒間、移動速度が30%上昇する。",make:()=>({name:"興奮剤",kind:"heal",value:0,foodBuff:{name:"興奮",speedMultiplier:1.3,duration:60},weight:.3,slots:1,description:"60秒間、移動速度+30%"})},
+    {name:"興奮剤",facility:"medical",level:2,cost:{"化学薬品":1,"医療素材":1,"ビタミン原末":1},description:"60秒間、移動速度が30%上昇する。痛みを解除し60秒予防する。",make:()=>({name:"興奮剤",kind:"heal",value:0,foodBuff:{name:"興奮",speedMultiplier:1.3,duration:60},weight:.3,slots:1,description:"60秒間、移動速度+30%・痛み解除"})},
     {name:"錬成：高品質金属",facility:"alchemy",level:1,researchable:false,cost:{"鉄くず":5},description:"鉄くず5個を高品質金属1個に錬成する。",make:()=>materialItem("高品質金属")},
     {name:"錬成：加工金属",facility:"alchemy",level:2,researchable:false,cost:{"高品質金属":3},description:"高品質金属3個を加工金属1個に錬成する。",make:()=>materialItem("加工金属")},
     {name:"錬成：精密機械部品",facility:"alchemy",level:2,researchable:false,cost:{"金属部品":2,"鉄くず":2},description:"金属部品と鉄くずから精密機械部品1個を錬成する。",make:()=>materialItem("精密機械部品")},
@@ -973,7 +975,7 @@
   const SHOP_BASIC_RECIPE_NAMES=Object.freeze([
     "矢","9mm弾","12ゲージ弾","5.56mm弾","7.62mm弾",
     ".45ACP弾",".308弾","12ゲージ・スラッグ弾","12ゲージ・バックショット弾","ボルト",
-    "応急包帯","微量魔力薬","ランタン",
+    "応急包帯","止血帯","微量魔力薬","ランタン",
     "夜視の薬","耐毒の薬","軽身の薬","興奮剤"
   ]);
 

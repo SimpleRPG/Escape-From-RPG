@@ -416,6 +416,320 @@ function applyDamage(target,damage,opts){
   return applied;
 }
 
+/* 体の壊れ方（ひりつき候補2、2026-12-15）: 出血・脚の怪我・痛み。
+ * 部位HPは持たず単一プールのまま状態だけ部位に紐付ける。
+ * レイド内状態のみで、脱出・帰還・出撃開始でリセットする。
+ * 旧セーブ／未定義フィールドは ensureInjuryState で「無し」に正規化。 */
+const INJURY_PARAMS=Object.freeze({
+  bleedMinDamage:8,bleedChance:.35,
+  bleedHeavyDamage:16,bleedHeavyChance:.60,
+  bleedTickSeconds:2,bleedMaxTotal:20,
+  legMinDamage:12,legChance:.50,
+  legSpeedMultiplier:.78,legNoiseMultiplier:1.25,
+  painSeconds:20,painSpreadMultiplier:1.5,painGuardSeconds:60,
+  enemyLegMinDamage:16,enemyLegChance:.35,
+  enemyLegSpeedMultiplier:.8,
+  bloodTrailCap:200,bloodTrailLifeMs:45000,bloodTrailStepPx:26
+});
+const bloodTrail=[];
+let bloodTrailSenseTimer=0;
+
+function ensureInjuryState(entity){
+  if(!entity||typeof entity!=="object")return entity;
+  if(entity.bleeding===undefined)entity.bleeding=false;
+  if(entity.bleedTick===undefined)entity.bleedTick=0;
+  if(entity.bleedTotal===undefined)entity.bleedTotal=0;
+  if(entity.legInjury===undefined)entity.legInjury=false;
+  if(entity.painTimer===undefined)entity.painTimer=0;
+  if(entity.painGuardTimer===undefined)entity.painGuardTimer=0;
+  return entity;
+}
+
+// 出血するのは弾・刃物・爆発だけ。鈍器・魔法は出血しない。
+// 防具で止められた分（penetrated=false）も出血しない。
+function bleedChanceFor(damage,kind,penetrated=true){
+  if(!penetrated)return 0;
+  if(kind!=="bullet"&&kind!=="blade"&&kind!=="explosion")return 0;
+  const dmg=Number(damage)||0;
+  if(dmg>=INJURY_PARAMS.bleedHeavyDamage)return INJURY_PARAMS.bleedHeavyChance;
+  if(dmg>=INJURY_PARAMS.bleedMinDamage)return INJURY_PARAMS.bleedChance;
+  return 0;
+}
+
+// 侵略者（魔法系統）は出血しない。
+function isInvaderEnemy(entity){
+  return !!entity&&entity!==player&&(
+    entity.key==="caster"||
+    entity.role==="caster"||
+    entity.weaponProfile?.class==="staff"
+  );
+}
+
+function startBleeding(entity){
+  ensureInjuryState(entity);
+  if(!entity||entity.bleeding||entity.dead)return false;
+  if(isInvaderEnemy(entity))return false;
+  entity.bleeding=true;
+  entity.bleedTick=INJURY_PARAMS.bleedTickSeconds;
+  entity.bleedTotal=0;
+  entity._bleedDropX=entity.x;
+  entity._bleedDropY=entity.y;
+  if(entity===player)logMessage("出血している");
+  return true;
+}
+
+function stopBleeding(entity,reason){
+  if(!entity?.bleeding)return false;
+  entity.bleeding=false;
+  entity.bleedTick=0;
+  if(entity===player){
+    logMessage(reason==="clot"?"血が固まった":"止血した");
+  }
+  return true;
+}
+
+function cureLegInjury(entity){
+  if(!entity?.legInjury)return false;
+  entity.legInjury=false;
+  if(entity===player)logMessage("脚の怪我が治った");
+  return true;
+}
+
+// プレイヤー被弾の負傷抽選。damage は実際に通った量。
+function rollPlayerInjury(opts={}){
+  ensureInjuryState(player);
+  const out={bleeding:false,leg:false,pain:false};
+  const dmg=Number(opts.damage)||0;
+  if(dmg<=0||Number(player.hp||0)<=0)return out;
+  const rng=typeof opts.rng==="function"?opts.rng:Math.random;
+  const chance=bleedChanceFor(dmg,opts.kind,opts.penetrated!==false);
+  if(chance>0&&!player.bleeding&&rng()<chance){
+    out.bleeding=startBleeding(player);
+  }
+  if(
+    opts.hitSlot==="legs"&&
+    dmg>=INJURY_PARAMS.legMinDamage&&
+    !player.legInjury&&
+    rng()<INJURY_PARAMS.legChance
+  ){
+    player.legInjury=true;
+    out.leg=true;
+    logMessage("脚を怪我した");
+  }
+  if(
+    (opts.hitSlot==="head"||dmg>=20)&&
+    !(Number(player.painGuardTimer||0)>0)
+  ){
+    player.painTimer=INJURY_PARAMS.painSeconds;
+    out.pain=true;
+  }
+  return out;
+}
+
+// 敵側は簡易版: 部位抽選が無いので、出血は同じ閾値、
+// 脚は鈍器以外の大ダメージで確率（ボスは脚を怪我しない）。
+function rollEnemyInjury(enemy,opts={}){
+  const out={bleeding:false,leg:false};
+  if(!enemy||enemy.dead||enemy.trainingDummy)return out;
+  ensureInjuryState(enemy);
+  const dmg=Number(opts.damage)||0;
+  if(dmg<=0||Number(enemy.hp||0)<=0)return out;
+  const rng=typeof opts.rng==="function"?opts.rng:Math.random;
+  const chance=bleedChanceFor(dmg,opts.kind,opts.penetrated!==false);
+  if(chance>0&&!enemy.bleeding&&rng()<chance){
+    out.bleeding=startBleeding(enemy);
+  }
+  if(
+    !enemy.boss&&
+    !enemy.legInjury&&
+    dmg>=INJURY_PARAMS.enemyLegMinDamage&&
+    (opts.kind==="bullet"||opts.kind==="blade"||opts.kind==="explosion")&&
+    rng()<INJURY_PARAMS.enemyLegChance
+  ){
+    enemy.legInjury=true;
+    out.leg=true;
+  }
+  return out;
+}
+
+function playerInjurySpeedMultiplier(){
+  return player.legInjury?INJURY_PARAMS.legSpeedMultiplier:1;
+}
+function playerInjuryNoiseMultiplier(){
+  return player.legInjury?INJURY_PARAMS.legNoiseMultiplier:1;
+}
+function enemyInjurySpeedMultiplier(enemy){
+  return enemy?.legInjury?INJURY_PARAMS.enemyLegSpeedMultiplier:1;
+}
+function painSpreadMultiplier(){
+  return Number(player.painTimer||0)>0
+    ? INJURY_PARAMS.painSpreadMultiplier
+    : 1;
+}
+
+function addBloodTrailDot(x,y,owner){
+  bloodTrail.push({x,y,at:performance.now(),owner:owner||"enemy"});
+  while(bloodTrail.length>INJURY_PARAMS.bloodTrailCap){
+    bloodTrail.shift();
+  }
+}
+
+// 警戒中の敵が辿る血痕の補正先: 近くの最新のプレイヤー血痕から
+// 痕跡の向きへ少し先を指す。無ければ null。
+function bloodTrailCorrection(enemy){
+  if(!enemy)return null;
+  const now=performance.now();
+  let newest=null;
+  let previous=null;
+  for(const dot of bloodTrail){
+    if(dot.owner!=="player")continue;
+    if(now-dot.at>INJURY_PARAMS.bloodTrailLifeMs)continue;
+    if(Math.hypot(dot.x-enemy.x,dot.y-enemy.y)>300)continue;
+    previous=newest;
+    newest=dot;
+  }
+  if(!newest)return null;
+  if(previous){
+    const dx=newest.x-previous.x;
+    const dy=newest.y-previous.y;
+    const d=Math.hypot(dx,dy);
+    if(d>4){
+      return {x:newest.x+dx/d*60,y:newest.y+dy/d*60};
+    }
+  }
+  return {x:newest.x,y:newest.y};
+}
+
+function updateInjuries(dt){
+  const step=Math.max(0,Number(dt)||0);
+  ensureInjuryState(player);
+  if(Number(player.painTimer||0)>0){
+    player.painTimer=Math.max(0,player.painTimer-step);
+  }
+  if(Number(player.painGuardTimer||0)>0){
+    player.painGuardTimer=Math.max(0,player.painGuardTimer-step);
+  }
+
+  const now=performance.now();
+  for(let i=bloodTrail.length-1;i>=0;i--){
+    if(now-bloodTrail[i].at>INJURY_PARAMS.bloodTrailLifeMs){
+      bloodTrail.splice(i,1);
+    }
+  }
+
+  const entities=[player,...enemies];
+  for(const entity of entities){
+    if(!entity||entity.dead||!entity.bleeding)continue;
+    entity.bleedTick=(Number(entity.bleedTick)||0)-step;
+    while(entity.bleeding&&entity.bleedTick<=0){
+      entity.bleedTick+=INJURY_PARAMS.bleedTickSeconds;
+      if(entity===player){
+        // 出血死はしない。HP1で止まり、累計上限で血が固まる。
+        if(Number(player.hp||0)>1){
+          player.hp-=1;
+          player.bleedTotal=(Number(player.bleedTotal)||0)+1;
+          if(player.bleedTotal>=INJURY_PARAMS.bleedMaxTotal){
+            stopBleeding(player,"clot");
+          }
+        }
+      }else{
+        entity.bleedTotal=(Number(entity.bleedTotal)||0)+1;
+        resolveEnemyDamage(entity,1,{dot:true,bleedTick:true});
+        if(entity.dead)break;
+        if(entity.bleedTotal>=INJURY_PARAMS.bleedMaxTotal){
+          stopBleeding(entity,"clot");
+        }
+      }
+    }
+    // 移動中だけ血痕が点々と残る。
+    if(entity.bleeding&&!entity.dead){
+      const lastX=Number(entity._bleedDropX);
+      const lastY=Number(entity._bleedDropY);
+      if(
+        !Number.isFinite(lastX)||
+        Math.hypot(entity.x-lastX,entity.y-lastY)>=
+          INJURY_PARAMS.bloodTrailStepPx
+      ){
+        addBloodTrailDot(
+          entity.x,entity.y,entity===player?"player":"enemy"
+        );
+        entity._bleedDropX=entity.x;
+        entity._bleedDropY=entity.y;
+      }
+    }
+  }
+
+  // 未警戒の敵は血痕で即警戒にはならない。検知の床が上がるだけ。
+  bloodTrailSenseTimer-=step;
+  if(running&&bloodTrailSenseTimer<=0){
+    bloodTrailSenseTimer=.5;
+    const fresh=bloodTrail.filter(dot=>
+      dot.owner==="player"&&now-dot.at<=30000
+    );
+    if(fresh.length){
+      for(const enemy of enemies){
+        if(!enemy||enemy.dead||enemy.alerted)continue;
+        const near=fresh.some(dot=>
+          Math.hypot(dot.x-enemy.x,dot.y-enemy.y)<=90
+        );
+        if(near){
+          enemy.detection=Math.max(Number(enemy.detection)||0,.35);
+        }
+      }
+    }
+  }
+}
+
+function resetInjuries(){
+  ensureInjuryState(player);
+  player.bleeding=false;
+  player.bleedTick=0;
+  player.bleedTotal=0;
+  player.legInjury=false;
+  player.painTimer=0;
+  player.painGuardTimer=0;
+  bloodTrail.length=0;
+  bloodTrailSenseTimer=0;
+}
+
+function drawBloodTrail(drawCtx){
+  if(!bloodTrail.length)return;
+  const now=performance.now();
+  drawCtx.save();
+  for(const dot of bloodTrail){
+    const age=now-dot.at;
+    if(age>INJURY_PARAMS.bloodTrailLifeMs)continue;
+    const alpha=.55*(1-age/INJURY_PARAMS.bloodTrailLifeMs);
+    drawCtx.fillStyle="rgba(150,30,30,"+alpha.toFixed(3)+")";
+    drawCtx.beginPath();
+    drawCtx.arc(dot.x,dot.y,2.6,0,Math.PI*2);
+    drawCtx.fill();
+  }
+  drawCtx.restore();
+}
+
+// 治療アイテムの役割。止血帯＝止血のみ、副木＝脚のみ。
+// 応急包帯・包帯・止血剤・救急キットは回復に止血が相乗りし、
+// 脚を治せる回復アイテムは救急キットだけ（包帯では治らない）。
+function treatmentKindOf(item){
+  if(item?.treatment==="bleed"||item?.treatment==="leg"){
+    return item.treatment;
+  }
+  if(item?.name==="止血帯")return "bleed";
+  if(item?.name==="副木")return "leg";
+  return null;
+}
+function healItemStopsBleeding(item){
+  return ["応急包帯","包帯","止血剤","救急キット"].includes(item?.name);
+}
+function healItemCuresLeg(item){
+  return item?.name==="救急キット";
+}
+function meleeInjuryKind(weapon){
+  const cls=window.EFRWeaponClass?.weaponClassInfo?.(weapon)?.class;
+  return cls==="blunt"?"blunt":cls==="staff"?"magic":"blade";
+}
+
 // ヒットストップ：命中した瞬間に世界を一瞬止めて手応えを作る（2026-11-22）
 let hitStopSeconds=0;
 function addHitStop(seconds){
@@ -568,7 +882,7 @@ function resolveEnemyDamage(target,damage,opts){
     else if(opts?.feedback)playHitSound(opts.feedback);
   }
 
-  if(target!==player && running){
+  if(target!==player && running && !opts?.bleedTick){
     target.detection=1;
     target.alerted=true;
     target.alertX=player.x;
@@ -613,6 +927,21 @@ function resolveEnemyDamage(target,damage,opts){
       Math.atan2(target.y-player.y,target.x-player.x),
       14,"impact"
     );
+  }
+
+  // 敵の出血・脚の怪我（簡易版）。種別が明示された直接ダメージだけ。
+  if(
+    target!==player &&
+    applied>0 &&
+    !opts?.dot &&
+    opts?.injury &&
+    Number(target.hp||0)>0
+  ){
+    rollEnemyInjury(target,{
+      damage:applied,
+      kind:opts.injury,
+      penetrated:opts.penetrated!==false
+    });
   }
 
   if(Number(target.hp||0)<=0 && !target.dead){
@@ -4656,6 +4985,7 @@ function generateRaid(resume){
   player.poisonDamage=1;
   player.poisonTick=1;
   player.blindTimer=0;
+  resetInjuries();
   player.undyingUsed=false;
   player.detectionFreezeUntil=0;
   player.meleeChainReady=false;
@@ -6504,6 +6834,8 @@ const INVENTORY_GRID_SPECS=Object.freeze({
 
   // HP回復
   "応急包帯":[1,1],
+  "止血帯":[1,1],
+  "副木":[1,1],
   "医療キット":[1,2],
   "高性能医療キット":[2,2],
   "戦闘用メディキット":[2,2],
@@ -7655,6 +7987,8 @@ const ITEM_WEIGHT_SPECS=Object.freeze({
   "大型バックパック":4.0,
 
   "応急包帯":0.4,
+  "止血帯":0.2,
+  "副木":0.4,
   "医療キット":0.6,
   "高性能医療キット":0.8,
   "戦闘用メディキット":1.0,
@@ -7932,6 +8266,36 @@ function itemUseSeconds(item){
 }
 
 function startItemChannel(index,item){
+  // 止血帯・副木は回復量を持たない治療専用チャンネル。
+  const treatment=treatmentKindOf(item);
+  if(treatment){
+    ensureInjuryState(player);
+    if(treatment==="bleed"&&!player.bleeding){
+      logMessage("出血していない");
+      return true;
+    }
+    if(treatment==="leg"&&!player.legInjury){
+      logMessage("脚は怪我していない");
+      return true;
+    }
+    if(player.itemChannel)return true;
+    player.itemChannel={
+      item,
+      kind:"treatment",
+      treatment,
+      seconds:running?itemUseSeconds(item):0,
+      total:itemUseSeconds(item),
+      lastHp:player.hp,
+      lastBleedTotal:Number(player.bleedTotal)||0
+    };
+    if(!running){
+      finishItemChannel();
+    }else{
+      logMessage(item.name+"を使っている…");
+    }
+    return true;
+  }
+
   const max=itemPoolMax(item);
   if(max<=0)return false;
   if(item.charges===undefined)item.charges=max;
@@ -7944,14 +8308,19 @@ function startItemChannel(index,item){
 
   const isMp=item.kind==="mpRestore";
   const missing=isMp ? player.maxMP-player.mp : player.maxHp-player.hp;
-  if(missing<=0){
+  // HP満タンでも、止血・脚治療の相乗りがあるなら使える。
+  const treatsInjury=!isMp&&(
+    (healItemStopsBleeding(item)&&player.bleeding)||
+    (healItemCuresLeg(item)&&player.legInjury)
+  );
+  if(missing<=0&&!treatsInjury){
     logMessage(isMp?"MPは満タンです":"HPは満タンです");
     return true;
   }
 
   if(!running){
     // 拠点では即時使用
-    player.itemChannel={item,kind:isMp?"mp":"heal",seconds:0,total:0,lastHp:player.hp};
+    player.itemChannel={item,kind:isMp?"mp":"heal",seconds:0,total:0,lastHp:player.hp,lastBleedTotal:Number(player.bleedTotal)||0};
     finishItemChannel();
     return true;
   }
@@ -7962,7 +8331,8 @@ function startItemChannel(index,item){
     kind:isMp?"mp":"heal",
     seconds:itemUseSeconds(item),
     total:itemUseSeconds(item),
-    lastHp:player.hp
+    lastHp:player.hp,
+    lastBleedTotal:Number(player.bleedTotal)||0
   };
   logMessage(item.name+"を使っている…");
   return true;
@@ -7976,6 +8346,16 @@ function finishItemChannel(){
   const item=channel.item;
   const index=player.loot.indexOf(item);
   if(index<0)return;
+
+  if(channel.kind==="treatment"){
+    if(channel.treatment==="bleed")stopBleeding(player);
+    if(channel.treatment==="leg")cureLegInjury(player);
+    consumeOneInventoryItem(index);
+    awardJobActionXP("useHealItem");
+    persist();
+    renderInventory();
+    return;
+  }
 
   const max=itemPoolMax(item);
   if(max<=0)return;
@@ -7994,7 +8374,16 @@ function finishItemChannel(){
     );
   }
 
-  if(healed>0){
+  // 回復への相乗り: 包帯・救急キット等は止血、救急キットは脚も治す。
+  let treated=false;
+  if(channel.kind==="heal"){
+    if(healItemStopsBleeding(item)&&stopBleeding(player))treated=true;
+    if(healItemCuresLeg(item)&&cureLegInjury(player))treated=true;
+    // 回復ゼロで治療だけに使った分はアイテムを消費する。
+    if(treated&&healed<=0)item.charges=0;
+  }
+
+  if(healed>0||treated){
     if(isPotionItem(item))awardJobActionXP("usePotion");
     if(channel.kind==="heal")awardJobActionXP("useHealItem");
   }
@@ -8020,12 +8409,18 @@ function updateItemChannel(dt){
   const channel=player.itemChannel;
   if(!channel)return;
 
-  if(player.hp<channel.lastHp){
+  // 出血のtickはチャンネルを中断しない（被弾だけが中断する）。
+  const bleedDrop=Math.max(
+    0,
+    (Number(player.bleedTotal)||0)-(Number(channel.lastBleedTotal)||0)
+  );
+  if(player.hp<channel.lastHp-bleedDrop){
     player.itemChannel=null;
     logMessage("ダメージを受けて使用を中断した");
     return;
   }
   channel.lastHp=player.hp;
+  channel.lastBleedTotal=Number(player.bleedTotal)||0;
 
   channel.seconds-=dt;
   if(channel.seconds<=0)finishItemChannel();
@@ -8766,13 +9161,20 @@ function updateThrowables(){
       const d=Math.hypot(enemy.x-boom.x,enemy.y-boom.y);
       if(d>boom.r)continue;
       const falloff=1-0.5*(d/boom.r);
-      resolveEnemyDamage(enemy,Math.round(boom.damage*falloff),{explosion:true});
+      resolveEnemyDamage(enemy,Math.round(boom.damage*falloff),{explosion:true,injury:"explosion"});
     }
     const pd=Math.hypot(player.x-boom.x,player.y-boom.y);
     if(pd<=boom.r){
       const falloff=1-0.5*(pd/boom.r);
       const applied=applyDamage(player,Math.max(1,Math.round((Number(boom.playerDamage)||30)*falloff)));
-      if(applied>0)notePlayerDamageDirection(boom.x,boom.y,applied);
+      if(applied>0){
+        rollPlayerInjury({
+          damage:applied,
+          kind:"explosion",
+          hitSlot:window.EFRDurability?.resolveHitLocation?.()||"chest"
+        });
+        notePlayerDamageDirection(boom.x,boom.y,applied);
+      }
     }
     // 爆発の揺れは距離で減衰（被弾した場合は被弾側の方が大きい）。
     const boomShake=Math.max(0,3.5-pd/90);
@@ -9160,6 +9562,10 @@ function useInventoryItem(index){
     return useLanternItem(index,item);
   }
 
+  if(treatmentKindOf(item)){
+    return startItemChannel(index,item);
+  }
+
   if(itemPoolMax(item)>0){
     return startItemChannel(index,item);
   }
@@ -9219,6 +9625,13 @@ function useInventoryItem(index){
   if(canDrink)player.water=survivalClamp(player.water+waterRestore);
 
   const appliedBuffNames=[];
+  // 興奮剤は鎮痛を兼ねる: 痛みを即解除し、60秒予防する。
+  if(item.name==="興奮剤"){
+    ensureInjuryState(player);
+    player.painTimer=0;
+    player.painGuardTimer=INJURY_PARAMS.painGuardSeconds;
+    appliedBuffNames.push("痛み解除・予防");
+  }
   if(foodBuff){
     player.foodBuff=foodBuff;
     appliedBuffNames.push("食料効果："+foodBuff.name);
@@ -10251,6 +10664,8 @@ function itemIconKey(item){
     "飲料水":"mat_bottle_14",
 
     "応急包帯":"bandage",
+    "止血帯":"bandage",
+    "副木":"wood",
     "医療キット":"kit_medical",
     "高性能医療キット":"medkitPro",
     "戦闘用メディキット":"combatMedkit",
@@ -14794,7 +15209,8 @@ function attack(){
         flinch:pattern?.flinch,
         bossFlinch:pattern?.bossFlinch,
         mitigationIgnore:pattern?.mitigationIgnore,
-        blunt:pattern?.class==="blunt"
+        blunt:pattern?.class==="blunt",
+        injury:pattern?.class==="blunt"?"blunt":"blade"
       }
     );
 
@@ -14933,7 +15349,7 @@ function useMeleeSpecial(){
     const hitResult=resolveEnemyDamage(
       e,
       window.EFRMagic?.modifyOutgoingDamage?.(optDmg,player) ?? optDmg,
-      {crit:!!hitInfo.crit,feedback:"melee"}
+      {crit:!!hitInfo.crit,feedback:"melee",injury:meleeInjuryKind(weapon)}
     );
     window.EFREquipmentOptions?.afterOutgoingHit?.(
       weapon,
@@ -15085,7 +15501,7 @@ function processMeleeCombo(dt){
     const comboResult=resolveEnemyDamage(
       target,
       window.EFRMagic?.modifyOutgoingDamage?.(optDmg,player) ?? optDmg,
-      {crit:!!hitInfo.crit,feedback:"melee"}
+      {crit:!!hitInfo.crit,feedback:"melee",injury:meleeInjuryKind(weapon)}
     );
     window.EFREquipmentOptions?.afterOutgoingHit?.(
       weapon,
@@ -15192,6 +15608,8 @@ function finish(success,text){
   running=false;
   save.raidActive=false;
   save.raidSnapshot=null;
+  // 怪我はレイド内の判断材料。帰還で全快する。
+  resetInjuries();
 
   hideLootPanel();
   interactBtn.classList.add("hidden");
@@ -15401,6 +15819,26 @@ window.EFRGame={
   updateBossCombat:(enemy,dt,d,speed)=>updateBossCombat(enemy,dt,Number(d)||1,Number(speed)||0),
   updateRangedBossCombat:(enemy,dt,d,speed)=>updateRangedBossCombat(enemy,dt,Number(d)||1,Number(speed)||0),
   applyEnemyAttackToPlayer:(enemy,raw)=>applyEnemyAttackToPlayer(enemy,raw),
+  INJURY_PARAMS,
+  ensureInjuryState,
+  bleedChanceFor,
+  isInvaderEnemy,
+  startBleeding,
+  stopBleeding,
+  cureLegInjury,
+  rollPlayerInjury,
+  rollEnemyInjury,
+  updateInjuries,
+  resetInjuries,
+  bloodTrailCorrection,
+  get bloodTrail(){return bloodTrail},
+  playerInjurySpeedMultiplier,
+  playerInjuryNoiseMultiplier,
+  enemyInjurySpeedMultiplier,
+  painSpreadMultiplier,
+  treatmentKindOf,
+  healItemStopsBleeding,
+  healItemCuresLeg,
   notePlayerDamageDirection:(x,y,amount)=>notePlayerDamageDirection(x,y,amount),
   gainPlayerXP,
   gainJobXP,
@@ -15778,6 +16216,27 @@ function updateAlertedEnemy(enemy,dt,speed){
     enemy.facingX=Math.cos(angle);
     enemy.facingY=Math.sin(angle);
     return true;
+  }
+
+  // 警戒中の敵は血痕を辿れる: 近くの最新の血痕で探索先を補正する。
+  enemy._bloodSenseTimer=(Number(enemy._bloodSenseTimer)||0)-dt;
+  if(enemy._bloodSenseTimer<=0){
+    enemy._bloodSenseTimer=.5;
+    const correction=bloodTrailCorrection(enemy);
+    if(
+      correction&&
+      Math.hypot(correction.x-enemy.alertX,correction.y-enemy.alertY)>24
+    ){
+      enemy.alertX=correction.x;
+      enemy.alertY=correction.y;
+      enemy.alertConfidence=Math.max(
+        Number(enemy.alertConfidence)||0,.6
+      );
+      enemy.searchPhase="approach";
+      enemy.searchPoints=null;
+      enemy.searchIndex=0;
+      enemy.searchScanElapsed=0;
+    }
   }
 
   const dx=enemy.alertX-enemy.x;
@@ -16802,6 +17261,20 @@ function applyEnemyAttackToPlayer(enemy,rawDamage){
     ) ?? incomingDamage;
 
   player.hp-=incomingDamage;
+  // 刃物クラスだけ出血する。鈍器・素手・ボスのモーション・
+  // 魔法使いの接触は出血しない（脚・痛みは部位と量で判定）。
+  const enemyClass=enemy.weaponProfile?.class;
+  rollPlayerInjury({
+    damage:incomingDamage,
+    kind:["dagger","sword","axe","spear","katana","greatsword","special"]
+      .includes(enemyClass)
+      ? "blade"
+      : enemyClass==="staff"
+        ? "magic"
+        : "blunt",
+    hitSlot,
+    penetrated:outgoingDamage>(hitReduction-bluntIgnore)
+  });
   notePlayerDamageDirection(enemy.x,enemy.y,incomingDamage);
 
   window.EFRDurability?.damageArmor?.(
@@ -17409,6 +17882,7 @@ function update(dt){
   window.EFRHooks?.update?.(dt);
   updateWetStates();
   updateThrowables();
+  updateInjuries(dt);
   updateItemChannel(dt);
   updateTraps();
   window.EFRPet?.update?.(dt);
@@ -17436,7 +17910,7 @@ function update(dt){
     movePlayer(
       dx/Math.max(1,length)*scale,
       dy/Math.max(1,length)*scale,
-      player.speed*(player.casting?.35:1)*(Number(player.meleeSlowTimer||0)>0?(player.meleeSlowMult||1):1)*(window.EFRCombat?.chargeMoveMult?.()??1)*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*terrainSlowMultiplierAt(player.x,player.y)*dt
+      player.speed*(player.casting?.35:1)*(Number(player.meleeSlowTimer||0)>0?(player.meleeSlowMult||1):1)*(window.EFRCombat?.chargeMoveMult?.()??1)*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*terrainSlowMultiplierAt(player.x,player.y)*playerInjurySpeedMultiplier()*dt
     );
 
     noiseStepTimer-=dt;
@@ -17454,13 +17928,13 @@ function update(dt){
       emitNoise(
         player.x,
         player.y,
-        window.EFRStealth
+        (window.EFRStealth
           ? window.EFRStealth.movementNoiseRadius(
               scale,
               armorNoiseMult,
               weightMult
             )
-          : 70*armorNoiseMult*weightMult,
+          : 70*armorNoiseMult*weightMult)*playerInjuryNoiseMultiplier(),
         "movement"
       );
       // 過積載のときだけ自分の重い足音で知らせる。
@@ -17558,6 +18032,8 @@ function update(dt){
     }
 
     speed*=(window.EFRMagic?.characterSpeedMultiplier?.(enemy)??1);
+    // 脚の怪我: 追跡も逃走も遅くなる（flee はこの speed を使う）。
+    speed*=enemyInjurySpeedMultiplier(enemy);
 
     if(player.inside){
       if(
@@ -17668,6 +18144,8 @@ function update(dt){
             enemy.maxHp,
             enemy.hp+Math.ceil(enemy.maxHp*.35)
           );
+          // 敵の回復は止血を兼ねる（自前の止血はしない）。
+          stopBleeding(enemy);
           enemy.fleeState=null;
         }
       }
@@ -19292,6 +19770,20 @@ function drawItemSprite(item){
 }
 
 function drawEnemySprite(enemy){
+  // 脚の怪我: 引きずる歩行として体をわずかに傾ける。
+  if(enemy.legInjury&&!enemy.dead){
+    ctx.save();
+    ctx.translate(enemy.x,enemy.y);
+    ctx.rotate(Math.sin(performance.now()*.008)*.12);
+    ctx.translate(-enemy.x,-enemy.y);
+    drawEnemySpriteFlash(enemy);
+    ctx.restore();
+    return;
+  }
+  drawEnemySpriteFlash(enemy);
+}
+
+function drawEnemySpriteFlash(enemy){
   // 被弾白フラッシュ：ドット絵／従来描画のどちらでも効くよう、
   // 本体描画全体に明度フィルタを掛け、白い楕円を重ねる。
   const flashRemain=(Number(enemy.hitFlashUntil)||0)-performance.now();
@@ -19846,12 +20338,21 @@ function updateHudDebuffs(){
     ["slowTimer","鈍足","#a8b8e8"],
     ["defenseDownTimer","防御低下","#e88a8a"],
     ["attackDownTimer","攻撃低下","#d8b46e"],
-    ["blindTimer","盲目","#bdbdbd"]
+    ["blindTimer","盲目","#bdbdbd"],
+    // 負傷は数値を出さない（状態だけ）。
+    ["bleeding","出血","#d84a4a",true],
+    ["legInjury","脚の怪我","#d8a04a",true],
+    ["painTimer","痛み","#c86ab8",true]
   ];
   const chips=[];
-  for(const [key,label,color] of defs){
+  for(const [key,label,color,hideNumber] of defs){
     const t=Number(player[key]||0);
-    if(t>0)chips.push({label:label+" "+Math.ceil(t)+"s",color});
+    if(t>0){
+      chips.push({
+        label:hideNumber?label:label+" "+Math.ceil(t)+"s",
+        color
+      });
+    }
   }
   const zone=window.EFRContamination?.playerZoneType?.();
   if(zone){
@@ -20141,6 +20642,7 @@ function draw(){
     ctx.strokeRect(t.x+1,t.y+1,t.w-2,t.h-2);
   }
   drawTerrain(ctx);
+  drawBloodTrail(ctx);
   drawThrowables(ctx);
   drawTraps(ctx);
   drawBarricades(ctx);
@@ -20745,6 +21247,23 @@ function draw(){
     );
 
     ctx.fillStyle=warning;
+    ctx.fillRect(0,0,W,H);
+  }
+
+  // 痛み: 画面端がわずかに脈打つ（被弾方向と同系統の控えめな表現）。
+  if(Number(player.painTimer||0)>0){
+    const painPulse=
+      .5+.5*Math.sin(performance.now()*.006);
+    const painGlow=ctx.createRadialGradient(
+      W*.5,H*.5,Math.min(W,H)*.30,
+      W*.5,H*.5,Math.max(W,H)*.72
+    );
+    painGlow.addColorStop(0,"rgba(160,60,140,0)");
+    painGlow.addColorStop(
+      1,
+      `rgba(160,60,140,${.05+.05*painPulse})`
+    );
+    ctx.fillStyle=painGlow;
     ctx.fillRect(0,0,W,H);
   }
 

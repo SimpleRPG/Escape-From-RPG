@@ -1257,7 +1257,9 @@
         currentFloorState,
         effectiveState
       ))*(window.EFRGame?.jobWheelEffects?.()?.spreadMultiplier||1)
-      *(window.EFRGame?.weatherMods?.()?.spread||1);
+      *(window.EFRGame?.weatherMods?.()?.spread||1)
+      // 痛み中は照準の拡散が1.5倍になる。
+      *(window.EFRGame?.painSpreadMultiplier?.()||1);
   }
 
   function updateAimStability(dt){
@@ -2868,7 +2870,20 @@
             const result=a.resolveEnemyDamage?.(
               target,
               optDamage,
-              {penLevel:projectile.penLevel,ammoKind:projectile.ammoKind,crit:!!hitInfo.crit}
+              {
+                penLevel:projectile.penLevel,
+                ammoKind:projectile.ammoKind,
+                crit:!!hitInfo.crit,
+                injury:"bullet",
+                // 防具で完全に止められた弾（すり抜け0%）は出血しない。
+                penetrated:
+                  projectile.penLevel==null||
+                  (a.enemyGearReduction?.(target)||0)<=0||
+                  window.EFRWeaponClass.armorPenetrationRatio(
+                    projectile.penLevel,
+                    a.enemyArmorProtectionLevel?.(target)||0
+                  )>0
+              }
             );
 
             // 焼夷弾: 命中に燃焼を付与する（3秒、毎秒4ダメージ相当）。
@@ -2976,7 +2991,7 @@
             // 8%鈍器・最低1 →魔法（防御バフ/バリア）→食事・
             // スキル%→オプション%。杖弾は penLevel なしで従来どおり
             // 軽減を引き、代わりに属性ライダーが付く。
-            const baseIncomingDamage=
+            const penResult=
               projectile.penLevel!=null
                 ? window.EFRWeaponClass.penetratedArmorDamage(
                     Number(outgoingDamage||1),
@@ -2984,8 +2999,11 @@
                     projectile.penLevel,
                     window.EFRDurability
                       ?.getArmorProtectionLevel?.(hitSlot)||0
-                  ).damage
-                : Math.max(1,Number(outgoingDamage||1)-armorReduction);
+                  )
+                : null;
+            const baseIncomingDamage=penResult
+              ? penResult.damage
+              : Math.max(1,Number(outgoingDamage||1)-armorReduction);
             const incomingDamage=window.EFRMagic?.modifyIncomingDamage?.(
               target,
               baseIncomingDamage
@@ -3024,6 +3042,21 @@
               Number(target.wetTimer||0)>0
             )reducedDamage=Math.round(reducedDamage*1.3);
             target.hp-=reducedDamage;
+            // 体の壊れ方: 弾は出血しうる。杖弾（魔法）は出血しない。
+            // 防具で止められた分（すり抜け0%）も出血しない。
+            a.rollPlayerInjury?.({
+              damage:reducedDamage,
+              kind:
+                projectile.penLevel!=null||projectile.isBow
+                  ? "bullet"
+                  : projectile.weaponClass==="staff"||
+                      projectile.element||
+                      projectile.rider
+                    ? "magic"
+                    : "bullet",
+              hitSlot,
+              penetrated:penResult?penResult.ratio>0:true
+            });
             // 属性ライダー（段階6）: 実際にダメージが通った命中
             // だけに付く（回避オプションで0なら付かない）。持続は
             // 重ね掛けせず上限で切る。表示は既存のデバフチップ。
@@ -3758,6 +3791,7 @@
   window.EFRCombat.spawnEnemyShot=spawnEnemyShot;
   window.EFRCombat.enemyCombat=enemyCombat;
   window.EFRCombat.aimProfile=aimProfile;
+  window.EFRCombat.currentSpread=currentSpread;
   window.EFRCombat.weaponProjectileSpeed=weaponProjectileSpeed;
   window.EFRCombat.BOSS_KINDS=BOSS_KINDS;
   window.EFRCombat.BOSS_TYPES=BOSS_TYPES;

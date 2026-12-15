@@ -462,10 +462,9 @@
         }else if(m.status.type === "slow" && !(Number(target.slowTimer || 0) > 0)){
           target.slowTimer = 2.5;
           target.slowMultiplier = .5;
-        }else if(m.status.type === "bleed" && !(Number(target.poisonTimer || 0) > 0)){
-          target.poisonTimer = 4;
-          target.poisonDamage = Math.max(1, Math.round(amount * .08));
-          target.poisonTick = 1;
+        }else if(m.status.type === "bleed"){
+          // 裂傷は実体の出血（DoT＋血痕）。侵略者は出血しない。
+          g?.startBleeding?.(target);
         }
       }
     }
