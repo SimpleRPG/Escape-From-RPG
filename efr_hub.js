@@ -2810,8 +2810,8 @@
         return;
       }
 
-      if(type==="gardenFacilitySelectionCancel"){
-        window.EFRGarden?.select?.("field");
+      if(type==="gardenFacilitySelectionCancel"||type==="gardenSelectionClear"){
+        window.EFRGarden?.clearSelection?.();
         return;
       }
 

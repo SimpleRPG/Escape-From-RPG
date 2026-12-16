@@ -2576,6 +2576,35 @@
     return window.EFRBaseCore?.facilityBuildCost?.(key)||{};
   }
 
+  // 選択解除（2026-12-17 きりあ）: 施設等の選択を全部外す。
+  // 休息・敷地拡張は選択が無い時だけ出す。
+  function clearSelection(){
+    selectedType=null;
+    selectedFacilityKey=null;
+    selectedFacilityId=null;
+    selectedEmptyCell=null;
+    movingFacilityId=null;
+    pendingFacilityRemoveId=null;
+    selectedFieldId=null;
+    selectedTreeId=null;
+    selectedFarmMachineId=null;
+    selectedFruitTreeId=null;
+    selectedGreenhouseId=null;
+    selectedPondId=null;
+    selectedObjectId=null;
+    window.EFRHub?.render?.();
+    return true;
+  }
+
+  function hasSelection(){
+    return Boolean(
+      selectedType||selectedFacilityKey||selectedFacilityId||
+      selectedEmptyCell||selectedFieldId||selectedTreeId||
+      selectedFarmMachineId||selectedFruitTreeId||
+      selectedGreenhouseId||selectedPondId||selectedObjectId
+    );
+  }
+
   function selectFacility(key){
     const facility=window.EFRBaseFacilities?.[String(key||"")];
     if(!facility||facility.always)return false;
@@ -2618,6 +2647,13 @@
     x=Number(x); y=Number(y);
     if(!g||!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=g.width||y>=g.height)return false;
     if(objectAt(x,y))return false;
+    // 同じ空きマス再タップ、または施設選択中の空きマスタップは選択解除。
+    if(
+      (selectedEmptyCell&&selectedEmptyCell.x===x&&selectedEmptyCell.y===y)||
+      selectedFacilityId||selectedFacilityKey
+    ){
+      return clearSelection();
+    }
     selectedEmptyCell={x,y};
     selectedPondId=null;
     selectedGreenhouseId=null;
@@ -2638,6 +2674,10 @@
   function selectFacilityObject(x,y){
     const object=objectAt(x,y);
     if(!object||object.type!=="facility")return false;
+    // 選択中の施設を再タップしたら選択解除。
+    if(selectedFacilityId===object.id&&!movingFacilityId){
+      return clearSelection();
+    }
     selectedFruitTreeId=null;
     selectedFacilityId=object.id;
     selectedPondId=null;
@@ -3203,6 +3243,7 @@
           </div>
         </section>
 
+        ${hasSelection()?"":`
         <section class="hubSection gardenSleepSection">
           <h3>休息</h3>
           <p class="gardenFieldStatus">現在：<span data-efr-clock>${escapeHtml(clockDisplay())}</span></p>
@@ -3213,6 +3254,7 @@
                </div>`
             : `<p>ベッド未配置</p>`}
         </section>
+        `}
 
         ${(selectedFacilityKey||selectedFacilityObject)?`
           <section class="hubSection gardenFieldManagement gardenFacilityManagement">
@@ -3235,6 +3277,7 @@
                      <button type="button" data-action="gardenFacilityMove">${movingFacilityId===selectedFacilityObject.id?"移動中":"配置変更"}</button>
                      ${movingFacilityId===selectedFacilityObject.id?`<button type="button" data-action="gardenFacilityMoveCancel">移動をキャンセル</button>`:""}
                      <button type="button" data-action="gardenFacilityRemoveRequest">撤去</button>
+                     <button type="button" data-action="gardenSelectionClear">選択解除</button>
                    </div>`}
             `:`
               <p>${escapeHtml(selectedFacilityDef?.desc||"")}</p>
@@ -3247,6 +3290,7 @@
           </section>
         `:""}
 
+        ${hasSelection()?"":`
         <section class="hubSection efrGardenUpgrade">
           <h3>拠点の敷地を拡張</h3>
           <p class="gardenHint">
@@ -3270,6 +3314,7 @@
               : `<p class="gardenMaxLevel">最大レベルに到達しました。</p>`
           }
         </section>
+        `}
 
         ${selectedField?`
         <section class="hubSection gardenFieldManagement">
@@ -3490,6 +3535,8 @@
     selectFacility,
     selectEmptyCell,
     selectFacilityObject,
+    clearSelection,
+    hasSelection,
     startFacilityMove,
     cancelFacilityMove,
     moveSelectedFacility,
