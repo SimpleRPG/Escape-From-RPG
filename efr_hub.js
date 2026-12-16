@@ -20,6 +20,7 @@
   let shopStore="雑貨屋";
   let craftQuery="";
   let craftOnlyCraftable=false;
+  let craftFacility="";
   // 倉庫グリッドの単一選択は共通層の選択ストア（段4）へ寄せる。
   // 面は出撃準備と同じ "stash"（同じ倉庫グリッドのため）。
   function storageGridSelGet(){
@@ -2931,6 +2932,12 @@
         return;
       }
 
+      if(type==="setCraftFacility"){
+        craftFacility=String(action.dataset.facility||"");
+        render();
+        return;
+      }
+
       if(type==="setShopStore"){
         shopStore=String(action.dataset.store||"雑貨屋");
         shopCategory="all";
@@ -5645,140 +5652,156 @@
 
   function renderCraft(){
     const queueRows=window.EFRBaseCore?.craftingQueue?.()||[];
-    const hasHandRecipes=(window.EFRContentExpansion?.__recipes||[]).some(r=>r?.facility==="hand");
-    if(!hasHandRecipes&&!["workbench","workshop","medical","kitchen"].some(facilityBuilt)&&!queueRows.length)return renderFacilityUnavailable("workbench");
     const x=X();
-    const a=A();
     const recipes=x?.recipes || [];
-    const orderedRecipes=[...recipes].sort((l,r)=>(r?.facility==="hand"?1:0)-(l?.facility==="hand"?1:0));
     const queueUnits=queueRows.reduce((sum,job)=>sum+Math.max(1,Number(job.quantity)||1),0);
-
     const available=name=>materialCount(name);
+    const workbenchBuilt=facilityBuilt("workbench");
+
+    // 台ごとに分ける。未建設の台のレシピは出さない。
+    // 斧・ナイフ（手元）は工作台が建つまで「手元」、建ったら工作台へ移す。
+    // 元レシピ（工作台の斧・工房のナイフ）は手元版と重複するので常に出さない。
+    const groupOf=r=>{
+      const facility=String(r?.facility||"workbench");
+      if(facility==="hand")return workbenchBuilt?"workbench":"hand";
+      return facility;
+    };
+    const visible=recipes.filter(r=>{
+      const name=String(r?.name||"");
+      if((name==="斧"||name==="ナイフ")&&r?.facility!=="hand")return false;
+      if(r?.facility==="hand")return true;
+      return facilityBuilt(String(r?.facility||""));
+    });
+
+    const groupOrder=["hand","workbench","workshop","kitchen","medical","alchemy"];
+    const groups=[];
+    for(const key of groupOrder){
+      const list=visible.filter(r=>groupOf(r)===key);
+      if(list.length)groups.push({key,list});
+    }
+    for(const r of visible){
+      const key=groupOf(r);
+      if(!groups.some(g=>g.key===key)){
+        groups.push({key,list:visible.filter(v=>groupOf(v)===key)});
+      }
+    }
+    if(!groups.length&&!queueRows.length)return renderFacilityUnavailable("workbench");
+    if(!groups.some(g=>g.key===craftFacility)){
+      craftFacility=groups[0]?.key||"";
+    }
+    const activeGroup=groups.find(g=>g.key===craftFacility);
+
+    const recipeState=r=>{
+      const id=String(r?.id||"");
+      const defaultCost=r?.cost||{};
+      const costOptions=Array.isArray(r?.costAlternatives)&&r.costAlternatives.length
+        ?r.costAlternatives
+        :[defaultCost];
+      const cost=costOptions.find(option=>
+        Object.entries(option||{}).every(([n,c])=>available(n)>=c)
+      )||costOptions[0]||defaultCost;
+      const facility=String(r?.facility||"workbench");
+      const level=Number(r?.level||1);
+      const materialsOk=costOptions.some(option=>
+        Object.entries(option||{}).every(([n,c])=>available(n)>=c)
+      );
+      const facilityOk=facility==="hand"||
+        (facilityBuilt(facility)&&facilityLevel(facility)>=level);
+      const researchOk=r?.researchable===false||Boolean(x?.isResearched?.(r));
+      const canCraft=Boolean(id)&&researchOk&&materialsOk&&facilityOk;
+      const status=!id
+        ? "レシピID不正"
+        : !researchOk
+          ? "未研究"
+          : !facilityOk
+            ? (facilities()[facility]?.name||facility)+" Lv."+level+"が必要"
+            : !materialsOk
+              ? "素材不足"
+              : "";
+      return {id,cost,facility,level,canCraft,status};
+    };
+
+    const craftableCount=list=>list.filter(r=>recipeState(r).canCraft).length;
+
+    const tabs=groups.map(g=>{
+      const label=g.key==="hand"
+        ? "手元"
+        : (facilities()[g.key]?.name||g.key)+
+          (facilityLevel(g.key)>0?" Lv."+facilityLevel(g.key):"");
+      const ready=craftableCount(g.list);
+      return `<button type="button" data-action="setCraftFacility" data-facility="${esc(g.key)}" class="${g.key===craftFacility?"active":""}" aria-pressed="${g.key===craftFacility}">${esc(label)} <span>${g.list.length}</span>${ready?`<em>●${ready}</em>`:""}</button>`;
+    }).join("");
+
+    const rows=(activeGroup?.list||[])
+      .map(r=>({r,st:recipeState(r)}))
+      .sort((a,b)=>
+        (b.st.canCraft?1:0)-(a.st.canCraft?1:0)||
+        a.st.level-b.st.level||
+        String(a.r?.name||"").localeCompare(String(b.r?.name||""),"ja")
+      )
+      .map(({r,st})=>{
+        const displayName=recipeDisplayName(String(r?.name||""));
+        const wished=wishlistRecipeAdded(st.id);
+        const chips=Object.entries(st.cost).map(([n,c])=>{
+          const owned=available(n);
+          return `<span class="hubCraftChip${owned<c?" lack":""}">${esc(n)} ×${c}<i>${owned}</i></span>`;
+        }).join("")||`<span class="hubCraftChip">素材なし</span>`;
+        const duration=window.EFRBaseCore?.formatCraftHours?.(
+          window.EFRBaseCore?.craftDurationForRecipe?.(st.id)
+        )||"";
+        const icon=A()?.itemIconMarkup?.({name:displayName},true)||"";
+        return `
+          <div class="hubRecipe hubCraftRow${st.canCraft?" ready":""}" data-craft-card data-craftable="${st.canCraft?1:""}" data-search="${esc((displayName+" "+Object.keys(st.cost).join(" ")).toLowerCase())}">
+            ${icon}
+            <div class="hubCraftMain">
+              <div class="hubCraftName">
+                <strong>${esc(displayName)}</strong>
+                <span>Lv.${st.level}${duration?" · 約"+esc(duration):""}</span>
+                <button type="button" class="hubCraftWish${wished?" on":""}" data-action="wishlistRecipe" data-recipe-id="${esc(st.id)}" title="${wished?"欲しいもの解除":"欲しいものに追加"}" aria-label="${wished?"欲しいもの解除":"欲しいものに追加"}">${wished?"★":"☆"}</button>
+              </div>
+              <div class="hubCraftCost">${chips}${st.status?`<span class="hubRecipeStatus">${esc(st.status)}</span>`:""}</div>
+            </div>
+            <div class="hubCraftActions">
+              <input type="number" data-craft-quantity min="1" max="99" value="1" inputmode="numeric" aria-label="回数">
+              <button type="button" data-action="craftQueueAdd" data-recipe-id="${esc(st.id)}" ${st.canCraft?"":"disabled"}>キュー</button>
+              <button type="button" data-action="craft" data-recipe-id="${esc(st.id)}" ${st.canCraft?"":"disabled"}>製作</button>
+            </div>
+          </div>`;
+      }).join("");
 
     return `
-      <div class="hubSection">
+      <div class="hubSection hubCraftSection">
         <h3>クラフト</h3>
-
-        <section class="hubSection">
-          <h3>製作キュー（${queueUnits}回）</h3>
-          <p>上から順に完成（探索・睡眠中も進行）</p>
-          ${queueRows.length?`<div class="hubRecipeGrid">${queueRows.map((job,index)=>{
+        ${queueRows.length?`
+        <section class="hubCraftQueue">
+          <h4>製作キュー（${queueUnits}回）</h4>
+          ${queueRows.map((job,index)=>{
             const quantity=Math.max(1,Number(job.quantity)||1);
-            const costText=Object.entries(job.cost||{}).map(([name,count])=>`${esc(name)} ×${Math.max(0,Number(count)||0)*quantity}`).join(" / ");
             const recipe=recipes.find(entry=>entry?.id===job.recipeId||entry?.name===job.name);
             const facilityKey=String(recipe?.facility||"");
             const requiredLevel=Math.max(1,Math.floor(Number(recipe?.level)||1));
-            const facilityName=String(facilities()[facilityKey]?.name||facilityKey||"担当設備");
+            const facilityName=facilityKey==="hand"?"手元":String(facilities()[facilityKey]?.name||facilityKey||"担当設備");
             const facilityStatus=!recipe
-              ? "レシピ不明（予約解除が必要）"
-              : !facilityBuilt(facilityKey)
+              ? "レシピ不明"
+              : facilityKey!=="hand"&&!facilityBuilt(facilityKey)
                 ? facilityName+"が未設置"
-                : facilityLevel(facilityKey)<requiredLevel
+                : facilityKey!=="hand"&&facilityLevel(facilityKey)<requiredLevel
                   ? facilityName+" Lv."+requiredLevel+"が必要"
-                  : "利用可能";
-            return `<div class="hubRecipe">
-              <strong>${index+1}. ${esc(recipeDisplayName(job.name))} ×${quantity}回</strong>
+                  : "";
+            return `<div class="hubCraftQueueRow">
+              <span>${index+1}. ${esc(recipeDisplayName(job.name))} ×${quantity}</span>
               <small data-craft-remaining-id="${esc(job.id)}">残り約${esc(window.EFRBaseCore?.formatCraftHours?.(job.remainingHours)||"")}</small>
-              <small>確保中の素材：${costText||"なし"}</small>
-              <small>設備：${esc(facilityStatus)}</small>
-              <button data-action="craftQueueCancel" data-queue-index="${index}">取り消し</button>
+              ${facilityStatus?`<small class="hubRecipeStatus">${esc(facilityStatus)}</small>`:""}
+              <button type="button" data-action="craftQueueCancel" data-queue-index="${index}">取り消し</button>
             </div>`;
-          }).join("")}</div>`:`<p>製作中のものはありません。</p>`}
-        </section>
-
+          }).join("")}
+        </section>`:""}
+        <div class="hubCraftTabs" role="group" aria-label="台">${tabs}</div>
         <div class="hubCraftTools">
           <input type="search" data-craft-search placeholder="レシピ名・素材名で検索" value="${esc(craftQuery)}">
           <button type="button" data-action="craftToggleCraftable" class="${craftOnlyCraftable?"active":""}">作れるものだけ</button>
         </div>
-        <div class="hubRecipeGrid">
-          ${orderedRecipes.map(r=>{
-            const id=String(r?.id||"");
-            const name=String(r?.name||"");
-            const displayName=recipeDisplayName(name);
-            const defaultCost=r?.cost||{};
-            const costOptions=Array.isArray(r?.costAlternatives)&&r.costAlternatives.length
-              ?r.costAlternatives
-              :[defaultCost];
-            const cost=costOptions.find(option=>
-              Object.entries(option||{}).every(([n,c])=>available(n)>=c)
-            )||costOptions[0]||defaultCost;
-            const facility=String(r?.facility||"workbench");
-            const level=Number(r?.level||1);
-            const facilityDef=facilities()[facility];
-
-            const currentFacilityLevel=facilityLevel(facility);
-
-            const materialsOk=costOptions.some(option=>
-              Object.entries(option||{}).every(([n,c])=>available(n)>=c)
-            );
-
-            const facilityIsBuilt=facilityBuilt(facility);
-            const facilityOk=facilityIsBuilt&&currentFacilityLevel>=level;
-
-            const researched=
-              Boolean(x?.isResearched?.(r));
-
-            const researchRequired=r?.researchable!==false;
-            const researchOk=!researchRequired||researched;
-            const canCraft=
-              Boolean(id)&&researchOk&&materialsOk&&facilityOk;
-
-            const status=
-              !id
-                ? "レシピID不正"
-                : !researchOk
-                  ? "未研究"
-                  : !facilityIsBuilt
-                    ? (facilityDef?.name||facility)+"が未建設"
-                    : !facilityOk
-                      ? (facilityDef?.name||facility)+" Lv."+level+"が必要"
-                      : !materialsOk
-                      ? "素材不足"
-                      : "製作可能";
-
-            const missingText=!materialsOk
-              ? Object.entries(cost).filter(([n,c])=>available(n)<c).map(([n,c])=>`${n} あと${c-available(n)}`).join(" / ")
-              : "";
-            return `
-              <div class="hubRecipe" data-craft-card data-craftable="${canCraft?1:""}" data-search="${esc((displayName+" "+Object.keys(cost).join(" ")+" "+(facilityDef?.name||facility)).toLowerCase())}">
-                <div class="hubRecipeHead">
-                  <strong>${esc(displayName)}</strong>
-                  <button
-                    data-action="wishlistRecipe"
-                    data-recipe-id="${esc(id)}">
-                    ${wishlistRecipeAdded(id)?"欲しいもの解除":"欲しいものに追加"}
-                  </button>
-                </div>
-                ${r.description?`<small>${esc(r.description)}</small>`:""}
-                ${facility==="hand"?"":`<small>設備：${esc(facilityDef?.name||facility)} Lv.${level}</small>`}
-                <small>
-                  ${Object.entries(cost)
-                    .map(([n,c])=>`${esc(n)} ×${c}（使用可能 ${available(n)}）`)
-                    .join(" / ")}
-                </small>
-                <small>所要時間：約${esc(window.EFRBaseCore?.formatCraftHours?.(window.EFRBaseCore?.craftDurationForRecipe?.(id))||"")}</small>
-                ${canCraft?"":`<small class="hubRecipeStatus">${esc(status)}${missingText?`：${esc(missingText)}`:""}</small>`}
-                <div class="hubRecipeActions">
-                  <label>回数
-                    <input type="number" data-craft-quantity min="1" max="99" value="1" inputmode="numeric" ${facilityIsBuilt?"":"disabled"}>
-                  </label>
-                  <button
-                    data-action="craftQueueAdd"
-                    data-recipe-id="${esc(id)}"
-                    ${canCraft?"":"disabled"}>
-                    キューに追加
-                  </button>
-                  <button
-                    data-action="${facilityIsBuilt?"craft":"facilityPlace"}"
-                    data-key="${esc(facility)}"
-                    data-recipe-id="${esc(id)}"
-                    ${canCraft||!facilityIsBuilt?"":"disabled"}>
-                    ${facilityIsBuilt?"製作開始":(facilityDef?.name||facility)+"を拠点に建設"}
-                  </button>
-                </div>
-              </div>`;
-          }).join("")}
-        </div>
+        <div class="hubCraftList">${rows||`<p>この台で作れるものはありません。</p>`}</div>
       </div>
     `;
   }

@@ -716,7 +716,7 @@
           ))}${gridSizeSuffix(detailListing.item)}</small>
           ${historySvg(detailListing.item,day,state)}
         </div>`:""}
-      <div class="hubRecipeGrid">
+      <div class="hubCraftList">
         ${visible.length?visible.map(entry=>{
           const item=entry.item;
           const amount=item.kind==="material"||item.kind==="ammo"||
@@ -726,16 +726,19 @@
           const enough=money>=entry.price;
           const canStore=Boolean(B()?.canAddStashItems?.([item]));
           return `
-            <div class="hubRecipe">
+            <div class="hubRecipe hubMarketRow">
               ${window.EFRItemIcons?.markup?.(item,true)||""}
-              <strong>${esc(item.name)}</strong>
-              <small>${esc(entry.category)}${amount>1?" / ×"+amount:""} / ${esc(entry.seller)}</small>
-              <small>価格：${entry.price}（相場比${ratio}%）${gridSizeSuffix(item)}</small>
-              <button type="button" data-action="marketBuy" data-listing-id="${esc(entry.id)}"
-                ${enough&&canStore?"":"disabled"}>
-                ${canStore?(enough?"購入":"所持金不足"):"倉庫満杯"}
-              </button>
-              <button type="button" data-action="marketDetail" data-item-key="${esc(itemKey(item))}">価格履歴</button>
+              <div class="hubCraftMain">
+                <div class="hubCraftName"><strong>${esc(item.name)}</strong><span>${esc(entry.category)}${amount>1?" ×"+amount:""}</span></div>
+                <div class="hubMarketMeta">価格：${entry.price}（相場比${ratio}%）${gridSizeSuffix(item)} · ${esc(entry.seller)}</div>
+              </div>
+              <div class="hubMarketActions">
+                <button type="button" data-action="marketBuy" data-listing-id="${esc(entry.id)}"
+                  ${enough&&canStore?"":"disabled"}>
+                  ${canStore?(enough?"購入":"所持金不足"):"倉庫満杯"}
+                </button>
+                <button type="button" data-action="marketDetail" data-item-key="${esc(itemKey(item))}">履歴</button>
+              </div>
             </div>`;
         }).join(""):`<p class="hubShopEmpty">出品がありません。</p>`}
       </div>`;
@@ -746,16 +749,19 @@
       const ratio=reference>0?listing.price/reference:1;
       const daysLeft=Math.max(0,listing.expiresDay-day);
       return `
-        <div class="hubRecipe">
+        <div class="hubRecipe hubMarketRow">
           ${window.EFRItemIcons?.markup?.(listing.item,true)||""}
-          <strong>${esc(listing.item.name)}</strong>
-          <small>出品価格：${listing.price}（相場比${Math.round(ratio*100)}%）${gridSizeSuffix(listing.item)}</small>
-          <small>${listing.returnPending
-            ? "期限切れ・倉庫へ返却待ち"
-            : "残り"+daysLeft+"日 / 1日の売却目安"+Math.round(sellProbability(ratio)*100)+"%"}</small>
-          <button type="button" data-action="marketCancel" data-listing-id="${esc(listing.id)}">
-            ${listing.returnPending?"倉庫へ戻す":"取り下げる"}
-          </button>
+          <div class="hubCraftMain">
+            <div class="hubCraftName"><strong>${esc(listing.item.name)}</strong></div>
+            <div class="hubMarketMeta">出品価格：${listing.price}（相場比${Math.round(ratio*100)}%）${gridSizeSuffix(listing.item)} · ${listing.returnPending
+              ? "期限切れ・返却待ち"
+              : "残り"+daysLeft+"日 / 売却目安"+Math.round(sellProbability(ratio)*100)+"%/日"}</div>
+          </div>
+          <div class="hubMarketActions">
+            <button type="button" data-action="marketCancel" data-listing-id="${esc(listing.id)}">
+              ${listing.returnPending?"戻す":"取り下げ"}
+            </button>
+          </div>
         </div>`;
     }).join(""):`<p class="hubShopEmpty">出品中のアイテムはありません。</p>`;
 
@@ -794,23 +800,26 @@
     const sellSection=`
       <section class="hubSection">
         <h4>出品中（${mine.length}/${slots}枠）</h4>
-        <div class="hubRecipeGrid">${mineCards}</div>
+        <div class="hubCraftList">${mineCards}</div>
       </section>
       ${draftPanel}
       <section class="hubSection">
         <h4>倉庫から出品</h4>
-        <div class="hubRecipeGrid">
+        <div class="hubCraftList">
           ${targets.length?targets.map(({index,item})=>{
             const amount=item.kind==="material"||item.kind==="ammo"
               ? Math.max(1,Number(item.amount||1)) : 1;
             return `
-              <div class="hubRecipe">
+              <div class="hubRecipe hubMarketRow">
                 ${window.EFRItemIcons?.markup?.(item,true)||""}
-                <strong>${esc(item.name)}</strong>
-                <small>${esc(categoryOf(item))}${amount>1?" / ×"+amount:""}</small>
-                <small>相場：${referencePrice(item,day,state)}${gridSizeSuffix(item)}</small>
-                <button type="button" data-action="marketDraft" data-stash-index="${index}"
-                  ${mine.length<slots?"":"disabled"}>出品する</button>
+                <div class="hubCraftMain">
+                  <div class="hubCraftName"><strong>${esc(item.name)}</strong><span>${esc(categoryOf(item))}${amount>1?" ×"+amount:""}</span></div>
+                  <div class="hubMarketMeta">相場：${referencePrice(item,day,state)}${gridSizeSuffix(item)}</div>
+                </div>
+                <div class="hubMarketActions">
+                  <button type="button" data-action="marketDraft" data-stash-index="${index}"
+                    ${mine.length<slots?"":"disabled"}>出品</button>
+                </div>
               </div>`;
           }).join(""):`<p class="hubShopEmpty">出品できるアイテムがありません。</p>`}
         </div>
@@ -819,9 +828,9 @@
     return `
       <div class="hubSection">
         <h3>市場</h3>
-        <div class="hubInfoCard">
-          <strong>所持金：${money}</strong>
-          <small>市場Lv.${level} / 出品枠 ${mine.length}/${slots}</small>
+        <div class="hubMarketHead">
+          <span>所持金 <b>${money}</b></span>
+          <span>市場Lv.${level} · 出品枠 ${mine.length}/${slots}</span>
         </div>
         <div class="hubShopModeSwitch" role="group" aria-label="購入と出品の切り替え">
           <button type="button" data-action="marketMode" data-mode="buy"
