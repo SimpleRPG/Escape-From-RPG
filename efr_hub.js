@@ -158,6 +158,16 @@
     );
   }
 
+  // 価格の後ろに出すグリッド占有サイズ（例: " / 2×3マス"）。
+  // 寸法の正本は EFRGrid.size（game.js inventoryGridSize）。
+  function gridSizeSuffix(item){
+    if(!item)return "";
+    const size=window.EFRGrid?.size?.(item);
+    const w=Math.max(1,Math.floor(Number(size?.[0]??item.gridW)||1));
+    const h=Math.max(1,Math.floor(Number(size?.[1]??item.gridH)||1));
+    return " / "+w+"×"+h+"マス";
+  }
+
   function sellStashItem(index){
     return Boolean(
       window.EFRBaseCore?.sellStashItem?.(index)
@@ -5894,7 +5904,7 @@
                         ${item?window.EFRItemIcons?.markup?.(item,true)||"":""}
                         <strong>${esc(product.name)}</strong>
                         <small>${esc(purchaseCategory(product))}${amount>1?" / ×"+amount:""}</small>
-                        ${product.placeholder?"":`<small>購入価格：${Number(product.price||0)}</small>`}
+                        ${product.placeholder?"":`<small>購入価格：${Number(product.price||0)}${gridSizeSuffix(item)}</small>`}
                         ${materialLine}
                         ${stockLine}
                         <button type="button" data-action="purchaseShopProduct" data-product-id="${esc(product.id)}" ${!product.placeholder&&product.stock!==0&&enoughMoney&&canStore&&materialsOk?"":"disabled"}>${buttonLabel}</button>
@@ -5914,7 +5924,7 @@
                         ${window.EFRItemIcons?.markup?.(item,true)||""}
                         <strong>${esc(target.label)}</strong>
                         <small>${esc(saleCategory(item))}${amount>1?" / ×"+amount:""}${sourceLabel}</small>
-                        <small>${target.protected?"売却保護中 / ":""}売却価格：${Number(target.price||0)}</small>
+                        <small>${target.protected?"売却保護中 / ":""}売却価格：${Number(target.price||0)}${gridSizeSuffix(item)}</small>
                         <button type="button" class="hubSellProtectBtn" data-action="toggleStorageSaleProtection" data-sell-type="${target.source}" data-index="${target.index??""}" data-pet-id="${esc(target.petId||"")}" title="${target.protected?"売却保護を解除":"売却保護"}" aria-label="${target.protected?"売却保護を解除":"売却保護"}" aria-pressed="${target.protected}">${target.protected?"🔒":"🔓"}</button>
                         <button type="button" data-action="sellShopTarget" data-target-key="${esc(target.key)}" ${target.protected?"disabled":""}>${target.protected?"売却保護中":"売却"}</button>
                       </div>

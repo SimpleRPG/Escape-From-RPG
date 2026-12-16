@@ -220,6 +220,7 @@ function makeWorld(saveOverrides = {}) {
     typeof state.pressure === "object" &&
     Number.isFinite(state.lastDay));
   check("render works on old save", typeof market.render() === "string");
+  check("price line shows grid size", /価格：\d+（相場比\d+%） \/ \d+×\d+マス/.test(market.render()));
 }
 
 console.log(failures === 0 ? "ALL PASS" : failures + " FAIL");

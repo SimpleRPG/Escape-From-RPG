@@ -71,6 +71,16 @@
   }
   function log(msg){G()?.logMessage?.(msg)}
 
+  // 価格の後ろに出すグリッド占有サイズ（例: " / 2×3マス"）。
+  // 寸法の正本は EFRGrid.size（game.js inventoryGridSize）。
+  function gridSizeSuffix(item){
+    if(!item)return "";
+    const size=window.EFRGrid?.size?.(item);
+    const w=Math.max(1,Math.floor(Number(size?.[0]??item.gridW)||1));
+    const h=Math.max(1,Math.floor(Number(size?.[1]??item.gridH)||1));
+    return " / "+w+"×"+h+"マス";
+  }
+
   // Same FNV-1a as shopHash in efr_base_integration.js.
   function hash(text){
     let h=2166136261;
@@ -703,7 +713,7 @@
             Number(B()?.itemUnitBaseValue?.(detailListing.item)||0)*
             baseMultiplier(itemKey(detailListing.item),rarityOf(detailListing.item),day)*
             pressureFactor(state,itemKey(detailListing.item))
-          ))}</small>
+          ))}${gridSizeSuffix(detailListing.item)}</small>
           ${historySvg(detailListing.item,day,state)}
         </div>`:""}
       <div class="hubRecipeGrid">
@@ -720,7 +730,7 @@
               ${window.EFRItemIcons?.markup?.(item,true)||""}
               <strong>${esc(item.name)}</strong>
               <small>${esc(entry.category)}${amount>1?" / ×"+amount:""} / ${esc(entry.seller)}</small>
-              <small>価格：${entry.price}（相場比${ratio}%）</small>
+              <small>価格：${entry.price}（相場比${ratio}%）${gridSizeSuffix(item)}</small>
               <button type="button" data-action="marketBuy" data-listing-id="${esc(entry.id)}"
                 ${enough&&canStore?"":"disabled"}>
                 ${canStore?(enough?"購入":"所持金不足"):"倉庫満杯"}
@@ -739,7 +749,7 @@
         <div class="hubRecipe">
           ${window.EFRItemIcons?.markup?.(listing.item,true)||""}
           <strong>${esc(listing.item.name)}</strong>
-          <small>出品価格：${listing.price}（相場比${Math.round(ratio*100)}%）</small>
+          <small>出品価格：${listing.price}（相場比${Math.round(ratio*100)}%）${gridSizeSuffix(listing.item)}</small>
           <small>${listing.returnPending
             ? "期限切れ・倉庫へ返却待ち"
             : "残り"+daysLeft+"日 / 1日の売却目安"+Math.round(sellProbability(ratio)*100)+"%"}</small>
@@ -762,7 +772,7 @@
       return `
         <div class="hubInfoCard">
           <strong>${esc(item.name)} を出品</strong>
-          <small>相場：${reference} / ショップ買取：${Number(B()?.itemSellPrice?.(item)||0)}</small>
+          <small>相場：${reference} / ショップ買取：${Number(B()?.itemSellPrice?.(item)||0)}${gridSizeSuffix(item)}</small>
           <div>
             ${[-100,-10,-1,1,10,100].map(step=>`
               <button type="button" data-action="marketPriceStep" data-step="${step}">
@@ -770,7 +780,7 @@
               </button>`).join("")}
             <button type="button" data-action="marketPriceMarket">相場に合わせる</button>
           </div>
-          <small>出品価格：${draft.price}（相場比${Math.round(ratio*100)}%）</small>
+          <small>出品価格：${draft.price}（相場比${Math.round(ratio*100)}%）${gridSizeSuffix(item)}</small>
           <small>手数料：${fee}（${Math.round(feeRate(ratio)*100)}%、返金なし）</small>
           <small>1日の売却目安：${Math.round(sellProbability(ratio)*100)}% / 期限${EXPIRY_DAYS}日</small>
           <button type="button" data-action="marketList"
@@ -798,7 +808,7 @@
                 ${window.EFRItemIcons?.markup?.(item,true)||""}
                 <strong>${esc(item.name)}</strong>
                 <small>${esc(categoryOf(item))}${amount>1?" / ×"+amount:""}</small>
-                <small>相場：${referencePrice(item,day,state)}</small>
+                <small>相場：${referencePrice(item,day,state)}${gridSizeSuffix(item)}</small>
                 <button type="button" data-action="marketDraft" data-stash-index="${index}"
                   ${mine.length<slots?"":"disabled"}>出品する</button>
               </div>`;
