@@ -8060,7 +8060,10 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
 .hubCraftActions button[data-action="craft"]{grid-column:1/span 2}
 
 /* 市場：クラフトと同じ高密度行（2026-12-17 きりあ） */
-.hubMarketHead{display:flex;justify-content:space-between;gap:8px;padding:6px 2px;font-size:13px;color:#cfe3da}
+/* 所持金/市場Lv行はスクロールで半分切れた状態にならないよう
+   コンテンツ上端に貼り付ける（2026-12-17 実機で上下が切れて見えた） */
+.hubMarketHead{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 2px;font-size:13px;line-height:1.5;color:#cfe3da;background:#12161d}
+.hubMarketHead span{white-space:nowrap}
 .hubMarketRow{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 8px;border-radius:10px}
 .hubMarketRow>.efrItemIcon{width:40px;height:40px;min-width:40px;min-height:40px}
 .hubMarketMeta{font-size:12px;color:#a9c4bb;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
