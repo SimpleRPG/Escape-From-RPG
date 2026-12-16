@@ -2909,6 +2909,14 @@ button:disabled{
   min-height:0;
 }
 
+/* 倉庫は初期200マス（Lv.10で560マス）あるため、グリッド内部で
+   スクロールさせて画面全体が縦に伸び切らないようにする。
+   セル寸法は共有の --efr-cell-size のまま。 */
+#loadoutStash .efrSlotGrid{
+  max-height:calc(var(--efr-cell-size) * 16);
+  overflow:auto;
+}
+
 @media(max-width:700px){
   .efrSlotGrid{
     padding:0;
