@@ -172,76 +172,29 @@
     };
   }
 
-  const FARM_COMPOST_VARIANTS=[
-    {crop:"小麦",compost:"堆肥（小麦）"},
-    {crop:"ニンジン",compost:"堆肥（ニンジン）"},
-    {crop:"ジャガイモ",compost:"堆肥（ジャガイモ）"},
-    {crop:"トマト",compost:"堆肥（トマト）"},
-    {crop:"トウモロコシ",compost:"堆肥（トウモロコシ）"},
-    {crop:"イチゴ",compost:"堆肥（イチゴ）"},
-    {crop:"キャベツ",compost:"堆肥（キャベツ）"},
-    {crop:"メロン",compost:"堆肥（メロン）"},
-    {crop:"ブルーベリー",compost:"堆肥（ブルーベリー）"},
-    {crop:"カボチャ",compost:"堆肥（カボチャ）"},
-    {crop:"ナス",compost:"堆肥（ナス）"},
-    {crop:"クランベリー",compost:"堆肥（クランベリー）"},
-    {crop:"ブルージャズ",compost:"堆肥（ブルージャズ）"},
-    {crop:"カリフラワー",compost:"堆肥（カリフラワー）"},
-    {crop:"コーヒー豆",compost:"堆肥（コーヒー豆）"},
-    {crop:"ニンニク",compost:"堆肥（ニンニク）"},
-    {crop:"サヤエンドウ",compost:"堆肥（サヤエンドウ）"},
-    {crop:"ケール",compost:"堆肥（ケール）"},
-    {crop:"パースニップ",compost:"堆肥（パースニップ）"},
-    {crop:"ルバーブ",compost:"堆肥（ルバーブ）"},
-    {crop:"チューリップ",compost:"堆肥（チューリップ）"},
-    {crop:"玄米",compost:"堆肥（玄米）"},
-    {crop:"ホップ",compost:"堆肥（ホップ）"},
-    {crop:"トウガラシ",compost:"堆肥（トウガラシ）"},
-    {crop:"ポピー",compost:"堆肥（ポピー）"},
-    {crop:"ラディッシュ",compost:"堆肥（ラディッシュ）"},
-    {crop:"赤キャベツ",compost:"堆肥（赤キャベツ）"},
-    {crop:"スターフルーツ",compost:"堆肥（スターフルーツ）"},
-    {crop:"サマースパングル",compost:"堆肥（サマースパングル）"},
-    {crop:"サマースクワッシュ",compost:"堆肥（サマースクワッシュ）"},
-    {crop:"ヒマワリ",compost:"堆肥（ヒマワリ）"},
-    {crop:"アマランサス",compost:"堆肥（アマランサス）"},
-    {crop:"アーティチョーク",compost:"堆肥（アーティチョーク）"},
-    {crop:"ビーツ",compost:"堆肥（ビーツ）"},
-    {crop:"チンゲンサイ",compost:"堆肥（チンゲンサイ）"},
-    {crop:"ブロッコリー",compost:"堆肥（ブロッコリー）"},
-    {crop:"フェアリーローズ",compost:"堆肥（フェアリーローズ）"},
-    {crop:"ブドウ",compost:"堆肥（ブドウ）"},
-    {crop:"サツマイモ",compost:"堆肥（サツマイモ）"},
-    {crop:"パウダーメロン",compost:"堆肥（パウダーメロン）"},
-    {crop:"古代のフルーツ",compost:"堆肥（古代のフルーツ）"},
-    {crop:"サボテンフルーツ",compost:"堆肥（サボテンフルーツ）"},
-    {crop:"パイナップル",compost:"堆肥（パイナップル）"},
-    {crop:"スイートジェムベリー",compost:"堆肥（スイートジェムベリー）"},
-    {crop:"タロイモの根",compost:"堆肥（タロイモの根）"},
-    {crop:"茶葉",compost:"堆肥（茶葉）"},
-    {crop:"大根",compost:"堆肥（大根）"},
-    {crop:"白菜",compost:"堆肥（白菜）"},
-    {crop:"ほうれん草",compost:"堆肥（ほうれん草）"},
-    {crop:"ネギ",compost:"堆肥（ネギ）"},
+  // 堆肥は作物別に分けず1種に統一（2026-12-17）。どの収穫物2個からでも作れる。
+  const FARM_COMPOST_CROPS=[
+    "小麦","ニンジン","ジャガイモ","トマト","トウモロコシ",
+    "イチゴ","キャベツ","メロン","ブルーベリー","カボチャ",
+    "ナス","クランベリー","ブルージャズ","カリフラワー","コーヒー豆",
+    "ニンニク","サヤエンドウ","ケール","パースニップ","ルバーブ",
+    "チューリップ","玄米","ホップ","トウガラシ","ポピー",
+    "ラディッシュ","赤キャベツ","スターフルーツ","サマースパングル","サマースクワッシュ",
+    "ヒマワリ","アマランサス","アーティチョーク","ビーツ","チンゲンサイ",
+    "ブロッコリー","フェアリーローズ","ブドウ","サツマイモ","パウダーメロン",
+    "古代のフルーツ","サボテンフルーツ","パイナップル","スイートジェムベリー","タロイモの根",
+    "茶葉","大根","白菜","ほうれん草","ネギ"
   ];
 
-  const FARM_COMPOST_RECIPES=FARM_COMPOST_VARIANTS.map(({crop,compost})=>({
-    name:compost,
+  const FARM_COMPOST_RECIPES=[{
+    name:"堆肥",
     facility:"workbench",
     level:1,
     researchable:false,
-    cost:{[crop]:2},
-    make:()=>materialItem(compost,.25,1)
-  }));
-
-  const FARM_GROWTH_FERTILIZER_COSTS=FARM_COMPOST_VARIANTS.map(({compost})=>({
-    [compost]:1,
-    "木材":1
-  }));
-  const FARM_QUALITY_FERTILIZER_COSTS=FARM_COMPOST_VARIANTS.map(({compost})=>({
-    [compost]:1,
-    "トマト":1
-  }));
+    cost:{[FARM_COMPOST_CROPS[0]]:2},
+    costAlternatives:FARM_COMPOST_CROPS.map(crop=>({ [crop]:2 })),
+    make:()=>materialItem("堆肥",.25,1)
+  }];
 
   const FARM_FERTILIZER_RECIPES=[
     {
@@ -249,8 +202,7 @@
       facility:"workbench",
       level:1,
       researchable:false,
-      cost:FARM_GROWTH_FERTILIZER_COSTS[0],
-      costAlternatives:FARM_GROWTH_FERTILIZER_COSTS,
+      cost:{"堆肥":1,"木材":1},
       make:()=>({...materialItem("成長肥料",.25,1),amount:2})
     },
     {
@@ -258,8 +210,7 @@
       facility:"workbench",
       level:1,
       researchable:false,
-      cost:FARM_QUALITY_FERTILIZER_COSTS[0],
-      costAlternatives:FARM_QUALITY_FERTILIZER_COSTS,
+      cost:{"堆肥":1,"トマト":1},
       make:()=>({...materialItem("品質肥料",.25,1),amount:2})
     }
   ];
