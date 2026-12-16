@@ -4,15 +4,15 @@
   const G=()=>window.EFRGame;
 
   const CLASS={
-    melee:{name:"近接",desc:"近接戦闘に特化"},
+    melee:{name:"戦士",desc:"近接戦闘に特化"},
     gunner:{name:"銃士",desc:"銃器運用に特化"},
     rogue:{name:"盗賊",desc:"機動・探索に特化"},
     mage:{name:"魔術師",desc:"魔法運用に特化（MP回復）"},
     support:{name:"支援",desc:"回復・支援に特化"},
     alchemist:{name:"錬金術師",desc:"ポーションの使用に特化"},
-    trainer:{name:"調教師",desc:"ペットとの連携に特化"},
+    trainer:{name:"ペット好き",desc:"ペットとの連携に特化"},
     farmer:{name:"農家",desc:"農具・採取・栽培に特化"},
-    fisher:{name:"漁師",desc:"釣りに特化"},
+    fisher:{name:"釣り人",desc:"釣りに特化"},
     cook:{name:"料理人",desc:"料理に特化"}
   };
 
@@ -1974,7 +1974,7 @@ function clearProjectiles(){
     if(baseClass){
       baseClass.textContent=
         CLASS[g.save.player?.classId]?.name ||
-        "Melee / 近接";
+        "戦士";
     }
   }
 
@@ -3361,7 +3361,7 @@ function clearProjectiles(){
 
       wrap.innerHTML=
         '<strong>クラス</strong> '+
-        '<span id="efrBaseClass">Melee / 近接</span> '+
+        '<span id="efrBaseClass">戦士</span> '+
         '<button id="efrBaseClassButton">変更</button>';
 
       basePanel.appendChild(wrap);

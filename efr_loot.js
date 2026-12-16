@@ -1231,8 +1231,8 @@ const FISHING_CATCH_TABLE=Object.freeze({
     "ミミズ":[["魚",.45],["フナ",.20],["ブラックバス",.20],["ナマズ",.10],["黄金魚",.05]]
   }
 });
-/* 漁師の職業補正とホイール効果をまとめて読む。
-   漁師：待ち時間×0.7・猶予×1.5、素の魚なら1回だけ振り直す。
+/* 釣り人の職業補正とホイール効果をまとめて読む。
+   釣り人：待ち時間×0.7・猶予×1.5、素の魚なら1回だけ振り直す。
    ホイール：待ち時間倍率・猶予倍率・もう1匹確率・レア追加1匹。 */
 function fishingClassMods(){
   const save=window.EFRGame?.save;
@@ -1276,7 +1276,7 @@ function rollFishingCatchDetailed(baitName,waterKind){
     return table[table.length-1][0];
   };
   let name=rollOnce();
-  // 漁師：素の魚なら1回だけ振り直す（レアが出やすくなる）。
+  // 釣り人：素の魚なら1回だけ振り直す（レアが出やすくなる）。
   if(name==="魚"&&fishingClassMods().rerollCommon)name=rollOnce();
   const rarity=Number(window.EFRCombat?.materialRarity?.(name)||1);
   return {name,rarity,big:rarity>=3};

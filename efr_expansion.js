@@ -2738,7 +2738,7 @@
     }
 
     if(!profile||profile.category!=="ranged"){
-      // 近接クラス（または武器なし）は game.js の予告振りが担当。
+      // 戦士クラス（または武器なし）は game.js の予告振りが担当。
       clearEnemyAim(e);
       e.burstLeft=0;
       return;

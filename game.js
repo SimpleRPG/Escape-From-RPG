@@ -1201,7 +1201,7 @@ function resolveEnemyDamage(target,damage,opts){
 
 let activeWeaponSlot = 1;
 
-/* 二刀流ペア（近接職）のランタイム状態。
+/* 二刀流ペア（戦士）のランタイム状態。
    pairNextSlot: 次に振る手の武器スロット番号（主手＝アクティブ枠から交互）。
    pairCdBySlot: スロットごとの残りクールダウン（手ごとに独立した間隔）。 */
 let pairNextSlot = 1;
@@ -5543,7 +5543,7 @@ function equippedWeapon(slot=activeWeaponSlot){
   return result;
 }
 
-/* ===== 二刀流（近接職の武器スロット1+2ペア運用） =====
+/* ===== 二刀流（戦士の武器スロット1+2ペア運用） =====
    片手／両手の分類は既存データ（武器名の型）から決める。両手武器は
    原則ペア不可で、近接・連撃キーストーン「絶技」の解放フラグ
    dualWieldTwoHanded を持つ場合だけ両手武器を含むペアが成立する。
@@ -5919,7 +5919,7 @@ function equipItem(item){
 
   if(item.kind==="pet"){
     if(save.player?.classId!=="trainer"){
-      logMessage("ペットを装備できるのは調教師だけです");
+      logMessage("ペットを装備できるのはペット好きだけです");
       return false;
     }
 
@@ -15750,7 +15750,7 @@ function useMeleeSpecial(){
 
   player.meleeSpecialCds=player.meleeSpecialCds||{};
   const wheelFx=jobWheelEffects();
-  // 絶技（近接キーストーン）: ヒットした必殺技は、次回だけクールダウンなしで撃てる
+  // 絶技（戦士キーストーン）: ヒットした必殺技は、次回だけクールダウンなしで撃てる
   if(wheelFx.meleeChain && specialHitAwarded && !player.meleeChainReady){
     player.meleeChainReady=true;
     player.meleeSpecialCds[spec.kind]=0;
@@ -15758,7 +15758,7 @@ function useMeleeSpecial(){
     player.meleeChainReady=false;
     player.meleeSpecialCds[spec.kind]=spec.cd*wheelFx.meleeSpecialCdMultiplier;
   }
-  // 残影（近接キーストーン）: 技の直後2秒は検知が溜まらない
+  // 残影（戦士キーストーン）: 技の直後2秒は検知が溜まらない
   if(wheelFx.detectionFreezeOnSpecial)player.detectionFreezeUntil=performance.now()+2000;
   consumeMeleeDurability();
   emitNoise(
@@ -17046,7 +17046,7 @@ function applyEnemySeparation(dt){
 // 戻り値 true の間は通常移動を止める。
 function updateEnemySwing(enemy,dt,spottedPlayer,distanceToPlayer){
   if(enemy.boss)return false;
-  // 近接クラス（短剣は速い単発の振り。コンボにはしない）または
+  // 戦士クラス（短剣は速い単発の振り。コンボにはしない）または
   // 武器なしの敵が予告振りを使う。遠距離クラスは射撃側が担当。
   const profile=enemy.weaponProfile;
   if(profile&&profile.category!=="melee")return false;

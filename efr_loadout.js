@@ -3807,7 +3807,7 @@
     if(item.kind==="pet"){
       if(G().save.player?.classId!=="trainer"){
         G().logMessage?.(
-          "ペットを装備できるのは調教師だけです"
+          "ペットを装備できるのはペット好きだけです"
         );
         return false;
       }
@@ -4170,7 +4170,7 @@
 
     if(G().save.player?.classId!=="trainer"){
       G().logMessage?.(
-        "ペットを装備できるのは調教師だけです"
+        "ペットを装備できるのはペット好きだけです"
       );
       return false;
     }

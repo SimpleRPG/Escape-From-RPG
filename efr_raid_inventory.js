@@ -393,7 +393,7 @@
       window.EFRMagic?.CLASS?.[
         g.save?.player?.classId
       ]?.name ||
-      "Melee / 近接";
+      "戦士";
 
     const creditsValue=
       window.EFRMissions?.getRaidCredits?.() ?? 0;
