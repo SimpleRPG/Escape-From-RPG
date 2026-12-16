@@ -1583,18 +1583,6 @@
   }
 
   function loadoutFrame(pad, events) {
-    // 拠点の売却モード中はグリッドのタップ規則が変わるため、
-    // パッドのグリッド操作は閉じる操作だけに留める。
-    if (window.EFRHub?.isStorageSellMode?.()) {
-      if (
-        events.down.includes(BTN.CIRCLE) ||
-        events.down.includes(BTN.OPTIONS)
-      ) {
-        window.EFRLoadout?.close?.();
-      }
-      clearGridHighlightOnly();
-      return;
-    }
     gridFrame("loadout", pad, events);
   }
 

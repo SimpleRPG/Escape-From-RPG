@@ -167,15 +167,6 @@
   };
 
   /*
-   * 複数選択（段4の multi モード）。
-   *
-   * 拠点の売却選択は「キー文字列の集合」が実体だったため、
-   * 集合そのものを共有ストアとして持ち、各画面が同じ Set を
-   * 参照する形で取り込む（中身のキー形式は従来どおり）。
-   */
-  const sellSelection=new Set();
-
-  /*
    * 面アダプタ登録簿（段5・段7）。
    *
    * 面は { id, kind:"grid"|"list", items(...) } を登録する。
@@ -734,7 +725,6 @@
     activationGate,
     cellCore,
     selection,
-    sellSelection,
     registerSurface,
     surface,
     surfaceItems,

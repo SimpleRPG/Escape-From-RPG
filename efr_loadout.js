@@ -498,14 +498,6 @@
       bar.innerHTML="";
     };
 
-    if(
-      inlineHost &&
-      window.EFRHub?.isStorageSellMode?.()
-    ){
-      hide();
-      return;
-    }
-
     const sel=selGet();
 
     if(!loadoutSelectionValid(sel)){
@@ -977,7 +969,6 @@
     tap(
       panel.querySelector("#loadoutClear"),
       ()=>{
-        if(inlineHost && window.EFRHub?.isStorageSellMode?.())return;
         const loot=G().player.loot||[];
         if(!loot.length)return;
         const result=window.EFRBaseCore?.addStashItems?.(
@@ -2604,7 +2595,6 @@
     panel.addEventListener(
       "pointerdown",
       event=>{
-        if(inlineHost && window.EFRHub?.isStorageSellMode?.())return;
         const target=
           event.target.closest(
             ".loadoutSlot,.efrSlotItem,.efrPetCageCard,.loadoutKeySlot"
@@ -2720,10 +2710,7 @@
         suppressOn:"active",
         retargetOnUp:true,
         offsetFromStart:true,
-        enabled:()=>!(
-          inlineHost &&
-          window.EFRHub?.isStorageSellMode?.()
-        ),
+        enabled:()=>true,
         sourceAt:target=>{
           const slotEl=
             target?.closest?.(".loadoutSlot");
@@ -2801,10 +2788,7 @@
         capturePointer:true,
         suppressOn:"active",
         retargetOnUp:true,
-        enabled:()=>!(
-          inlineHost &&
-          window.EFRHub?.isStorageSellMode?.()
-        ),
+        enabled:()=>true,
         sourceAt:target=>{
           if(!target?.closest || target.closest("button")){
             return null;
@@ -3052,13 +3036,10 @@
       event=>{
         clearTimeout(weaponLongPressTimer);
         weaponLongPressTimer=null;
-        if(inlineHost && (
-          (
-            window.EFRHub?.isStorageSellMode?.() &&
-            !event.target.closest("#loadoutFilters [data-filter]")
-          ) ||
+        if(
+          inlineHost &&
           event.target.closest("#loadoutStash [data-action]")
-        )){
+        ){
           return;
         }
 
@@ -3087,13 +3068,10 @@
     panel.addEventListener(
       "click",
       event=>{
-        if(inlineHost && (
-          (
-            window.EFRHub?.isStorageSellMode?.() &&
-            !event.target.closest("#loadoutFilters [data-filter]")
-          ) ||
+        if(
+          inlineHost &&
           event.target.closest("#loadoutStash [data-action]")
-        )){
+        ){
           return;
         }
         if(
@@ -4368,12 +4346,6 @@
     function render(){
     ensure();
     G().refreshBackpackCapacity?.();
-    const inlinePanel=document.getElementById("efrLoadoutPanel");
-    inlinePanel?.classList.toggle(
-      "efrStorageSellMode",
-      Boolean(inlineHost && window.EFRHub?.isStorageSellMode?.())
-    );
-
     const saveData=G().save;
     const storedKeys=Array.isArray(saveData.keys)?saveData.keys:[];
     document.getElementById("loadoutKeys").innerHTML=
@@ -4662,19 +4634,6 @@
         (item,filteredIndex)=>{
           const entry=stashEntries[filteredIndex];
           const originalIndex=entry.index;
-          const saleMode=Boolean(
-            inlineHost && window.EFRHub?.isStorageSellMode?.()
-          );
-          const saleInfo=saleMode
-            ? window.EFRHub?.storageSellInfo?.(originalIndex)
-            : null;
-          const saleProtected=Boolean(
-            saleInfo?.protected || item?.sellProtected===true
-          );
-          const saleSelected=Boolean(
-            saleInfo &&
-            window.EFRHub?.isStorageSellSelected?.(saleInfo.key)
-          );
 
           return `
             <div
@@ -4683,20 +4642,7 @@
             >
               ${window.EFRItemUI.cellCore(item)}
               ${
-                saleMode
-                  ? `
-                    <small>${saleProtected?"🔒":saleSelected?"✓":""} ${Number(saleInfo?.price)||0}</small>
-                    <button
-                      type="button"
-                      class="hubSellProtectBtn"
-                      title="売却保護"
-                      aria-label="売却保護"
-                      data-action="toggleStorageSaleProtection"
-                      data-sell-type="stash"
-                      data-index="${originalIndex}"
-                    >${saleProtected?"🔒":"🔓"}</button>
-                  `
-                  : item?.kind==="storageCase"
+                item?.kind==="storageCase"
                     ? `<button data-warehouse-action="equip" data-index="${originalIndex}">装着</button>`
                     : inlineHost && item?.kind==="blueprint"
                     ? `<button data-action="useBlueprint" data-index="${originalIndex}">使用</button>`
@@ -4720,19 +4666,6 @@
         (stashEntries.length
           ? ""
           : `<p class="loadoutEmptyNote">探索で持ち帰った物はここに入ります。</p>`);
-
-      if(inlineHost && window.EFRHub?.isStorageSellMode?.()){
-        document.querySelectorAll("#loadoutStash .efrSlotItem").forEach(element=>{
-          const target=window.EFRHub?.storageSellInfo?.(
-            Number(element.dataset.gridItemIndex)
-          );
-          const selected=Boolean(
-            target &&
-            window.EFRHub?.isStorageSellSelected?.(target.key)
-          );
-          element.classList.toggle("efrSelected",selected);
-        });
-      }
 
       if(grid.changed){
         save();
@@ -4816,41 +4749,11 @@
           const caseGrid=window.EFRGrid.render(
             caseItems,
             spec.cells,
-            (item,caseIndex)=>{
-              const saleMode=Boolean(
-                inlineHost && window.EFRHub?.isStorageSellMode?.()
-              );
-              const saleInfo=saleMode
-                ? window.EFRHub?.storageCaseSellInfo?.(caseSlot,caseIndex)
-                : null;
-              const saleProtected=Boolean(
-                saleInfo?.protected || item?.sellProtected===true
-              );
-              const saleSelected=Boolean(
-                saleInfo &&
-                window.EFRHub?.isStorageSellSelected?.(saleInfo.key)
-              );
-
-              return `
+            (item,caseIndex)=>`
                 <div class="efrSlotItemBody">
                   ${window.EFRItemUI.cellCore(item)}
-                  ${saleMode
-                    ? `
-                      <small>${saleProtected?"🔒":saleSelected?"✓":""} ${Number(saleInfo?.price)||0}</small>
-                      <button
-                        type="button"
-                        class="hubSellProtectBtn"
-                        title="売却保護"
-                        aria-label="売却保護"
-                        data-action="toggleStorageSaleProtection"
-                        data-sell-type="case${caseSlot}"
-                        data-index="${caseIndex}"
-                      >${saleProtected?"🔒":"🔓"}</button>
-                    `
-                    : ""}
                 </div>
-              `;
-            },
+              `,
             {layout:false,fixedColumns:spec.cols}
           );
           caseGridHtml=caseGrid.html;
@@ -4875,22 +4778,6 @@
       casesHost.innerHTML=slotCount
         ? sections.join("")
         : `<p class="loadoutEmptyNote">ケース装着枠は倉庫Lv.2で解放されます。</p>`;
-
-      if(inlineHost && window.EFRHub?.isStorageSellMode?.()){
-        casesHost.querySelectorAll(".efrSlotItem").forEach(element=>{
-          const box=element.closest("[data-case-slot]");
-          if(!box)return;
-          const target=window.EFRHub?.storageCaseSellInfo?.(
-            Number(box.dataset.caseSlot),
-            Number(element.dataset.gridItemIndex)
-          );
-          const selected=Boolean(
-            target &&
-            window.EFRHub?.isStorageSellSelected?.(target.key)
-          );
-          element.classList.toggle("efrSelected",selected);
-        });
-      }
     }
 
     const loot=G().player.loot || [];

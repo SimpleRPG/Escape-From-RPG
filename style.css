@@ -1666,12 +1666,6 @@ button:active{
   margin-top:5px;
 }
 
-.hubRecipe.efrSellSelected,
-.hubItem.efrSellSelected{
-  border-color:var(--efr-gold);
-  box-shadow:0 0 0 1px rgba(216,162,58,.24) inset;
-}
-
 .hubActions{
   display:flex;
   gap:6px;
@@ -5397,9 +5391,6 @@ body{
 #efrLoadoutPanel.efrLoadoutInline #loadoutStart{
   display:none!important;
 }
-#efrLoadoutPanel.efrLoadoutInline.efrStorageSellMode #loadoutClear{
-  display:none!important;
-}
 #efrLoadoutPanel.efrLoadoutInline .loadoutFoot{
   justify-content:flex-end;
   margin-top:8px;
@@ -7961,26 +7952,8 @@ body:has(#raidPanel:not(.hidden)) #fpsOverlay{
   display:none;
 }
 
-/* 売却UIコンパクト化（2026-12-15 きりあ：売却モード・売却保護ボタンが邪魔）。
-   大きなカード＋全幅ボタンではなく、細い1行バー＋アイコントグルにする。 */
-.hubSellBar{
-  display:flex;
-  align-items:center;
-  gap:6px;
-  margin:6px 0;
-}
-.hubSellBarInfo{
-  flex:1 1 auto;
-  font-size:13px;
-  font-weight:700;
-}
-.hubSellBar button{
-  flex:0 0 auto;
-  min-height:32px;
-  padding:5px 12px;
-  font-size:13px;
-  margin-top:0;
-}
+/* 売却保護はショップ売却一覧のアイコントグル（倉庫の売却モードは
+   2026-12-17きりあ決定で廃止、売却はショップ／市場のみ）。 */
 .hubSellProtectBtn{
   flex:0 0 auto;
   min-height:28px;

@@ -20,11 +20,6 @@
   let shopStore="雑貨屋";
   let craftQuery="";
   let craftOnlyCraftable=false;
-  let storageSellMode=false;
-  // 売却の複数選択は共通層の共有 Set（段4の multi モード）。
-  let storageSellSelection=
-    window.EFRItemUI?.sellSelection || new Set();
-
   // 倉庫グリッドの単一選択は共通層の選択ストア（段4）へ寄せる。
   // 面は出撃準備と同じ "stash"（同じ倉庫グリッドのため）。
   function storageGridSelGet(){
@@ -308,11 +303,6 @@
       });
     });
 
-    const validKeys=new Set(targets.filter(target=>!target.protected).map(target=>target.key));
-    for(const key of storageSellSelection){
-      if(!validKeys.has(key))storageSellSelection.delete(key);
-    }
-
     return targets;
   }
 
@@ -322,7 +312,6 @@
     const i=Number(index);
     let target=null;
     let label="";
-    let selectionKey="";
 
     if(!save){
       return;
@@ -360,7 +349,6 @@
         target=item;
         label=itemName(item);
       }
-      selectionKey=storageSellTargetKey("stash",i);
     }else if(source==="pet"){
       const id=String(petId||"");
       target=(Array.isArray(save.animals)?save.animals:[])
@@ -371,7 +359,6 @@
         return;
       }
       label=String(target.name||target.type||"ペット");
-      selectionKey=storageSellTargetKey("pet",null,id);
     }else if(source==="key"){
       const keyEntry=Array.isArray(save.keys)?save.keys[i]:null;
       const keyType=typeof keyEntry==="string" ? keyEntry : String(keyEntry?.keyType||"");
@@ -393,7 +380,6 @@
       save.protectedKeyTypes=willProtect
         ? [...new Set([...protectedTypes,keyType])]
         : protectedTypes.filter(type=>type!==keyType);
-      storageSellSelection.delete(storageSellTargetKey("key",i));
       a.persist?.();
       a.logMessage?.(
         (STORAGE_KEY_NAMES[keyType]||keyType)+
@@ -428,7 +414,6 @@
       }
 
       label=itemName(target);
-      selectionKey=storageSellTargetKey(source,i);
     }else{
       return;
     }
@@ -438,73 +423,12 @@
     }
 
     target.sellProtected=target.sellProtected!==true;
-    storageSellSelection.delete(selectionKey);
     a.persist?.();
     a.logMessage?.(
       label+
       (target.sellProtected ? "を売却保護しました" : "の売却保護を解除しました")
     );
     render();
-  }
-
-  function toggleStorageSellTarget(source,index,petId){
-    const key=storageSellTargetKey(source,index,petId);
-    const target=storageSellTargets().find(item=>item.key===key);
-    if(!target || target.protected){
-      A()?.logMessage?.(
-        target?.protected
-          ? "売却保護中のアイテムは選択できません"
-          : "このアイテムは現在売却対象にできません"
-      );
-      render();
-      return;
-    }
-
-    if(storageSellSelection.has(key)){
-      storageSellSelection.delete(key);
-    }else{
-      storageSellSelection.add(key);
-    }
-    render();
-  }
-
-  function endStorageSellMode(){
-    storageSellMode=false;
-    storageSellSelection.clear();
-    storageGridSelSet(null);
-  }
-
-  async function confirmStorageSell(){
-    const targets=storageSellTargets();
-    const selected=targets.filter(target=>
-      !target.protected && storageSellSelection.has(target.key)
-    );
-    const total=selected.reduce((sum,target)=>sum+target.price,0);
-
-    if(!selected.length||total<=0){
-      A()?.logMessage?.("売却するアイテムを選択してください");
-      render();
-      return;
-    }
-
-    if(!(await window.EFRConfirm("売却しますか？","選択した"+selected.length+"件を売却します。\n合計："+total,"売却する")))return;
-
-    const request=selected.map(target=>({
-      source:target.source,
-      index:target.index,
-      petId:target.petId,
-      keyType:target.item?.keyType,
-      item:(target.source==="stash"||/^case\d+$/.test(target.source))
-        ? target.item
-        : undefined
-    }));
-
-    endStorageSellMode();
-    const result=window.EFRBaseCore?.sellSelectedStorageItems?.(request);
-    if(!result?.success){
-      A()?.logMessage?.("選択対象に変更があったため売却を中止しました");
-      render();
-    }
   }
 
   function facilityTab(key){
@@ -2243,9 +2167,6 @@
         tap(
           button,
           ()=>{
-            if(button.dataset.tab!=="storage"){
-              endStorageSellMode();
-            }
             tab=button.dataset.tab;
             render();
             resetHubScroll();
@@ -2274,11 +2195,6 @@
 
     panel.addEventListener("pointerdown",e=>{
       if(e.target.closest("#efrLoadoutPanel.efrLoadoutInline"))return;
-      if(
-        tab==="storage" &&
-        storageSellMode &&
-        document.getElementById("efrHubContent")?.contains(e.target)
-      )return;
 
       const petCard=
         e.target.closest(
@@ -2599,59 +2515,6 @@
 
           return;
         }
-      }
-
-      if(
-        tab==="storage" &&
-        storageSellMode &&
-        document.getElementById("efrHubContent")?.contains(e.target)
-      ){
-        const action=e.target.closest("[data-action]");
-        if(action){
-          const type=action.dataset.action;
-          if(type==="toggleStorageSellMode"){
-            endStorageSellMode();
-            render();
-          }else if(type==="toggleStorageSaleProtection"){
-            toggleStorageSaleProtection(
-              action.dataset.sellType,
-              Number(action.dataset.index),
-              action.dataset.petId
-            );
-          }else if(type==="toggleStorageSellTarget"){
-            toggleStorageSellTarget(
-              action.dataset.sellType,
-              Number(action.dataset.index),
-              action.dataset.petId
-            );
-          }else if(type==="clearStorageSellSelection"){
-            storageSellSelection.clear();
-            render();
-          }else if(type==="confirmStorageSell"){
-            confirmStorageSell();
-          }
-          return;
-        }
-
-        const itemEl=e.target.closest(".efrSlotItem");
-        const caseBox=itemEl?.closest?.("[data-case-slot]");
-        if(itemEl && caseBox){
-          toggleStorageSellTarget(
-            "case"+caseBox.dataset.caseSlot,
-            Number(itemEl.dataset.gridItemIndex)
-          );
-          return;
-        }
-        if(itemEl && (
-          itemEl.closest("#loadoutStash") ||
-          !document.getElementById("efrLoadoutMount")
-        )){
-          toggleStorageSellTarget(
-            "stash",
-            Number(itemEl.dataset.gridItemIndex)
-          );
-        }
-        return;
       }
 
       if(
@@ -3023,11 +2886,12 @@
         return;
       }
 
-      if(type==="toggleStorageSellMode"){
-        storageSellMode=true;
-        storageSellSelection.clear();
-        storageGridSelSet(null);
-        render();
+      if(type==="toggleStorageSaleProtection"){
+        toggleStorageSaleProtection(
+          action.dataset.sellType,
+          Number(action.dataset.index),
+          action.dataset.petId
+        );
         return;
       }
 
@@ -3639,7 +3503,6 @@
       event=>{
         if(
           event.target.closest("#efrLoadoutPanel.efrLoadoutInline") &&
-          !storageSellMode &&
           !event.target.closest("#loadoutStash [data-action]")
         )return;
         panelActivationGate.stamp();
@@ -3654,7 +3517,6 @@
       event=>{
         if(
           event.target.closest("#efrLoadoutPanel.efrLoadoutInline") &&
-          !storageSellMode &&
           !event.target.closest("#loadoutStash [data-action]")
         )return;
         if(!panelActivationGate.check("click")){
@@ -3710,75 +3572,9 @@
     const a=A();
     const stash=Array.isArray(a?.save?.stash)?a.save.stash:[];
     const capacity=storageCapacity();
-    const saleTargets=storageSellTargets();
-    const selectedTargets=saleTargets.filter(target=>
-      !target.protected && storageSellSelection.has(target.key)
-    );
-    const selectedTotal=selectedTargets.reduce(
-      (sum,target)=>sum+target.price,
-      0
-    );
-    const extraTargets=saleTargets.filter(target=>
-      target.source==="pet"||target.source==="key"
-    );
-
-    const salePanel=storageSellMode
-      ? `
-        <div class="hubSellBar">
-          <span class="hubSellBarInfo">💰 ${selectedTargets.length}件 / 合計 ${selectedTotal}</span>
-          <button data-action="confirmStorageSell" ${selectedTargets.length?"":"disabled"}>売却</button>
-          <button data-action="clearStorageSellSelection" ${selectedTargets.length?"":"disabled"}>解除</button>
-          <button data-action="toggleStorageSellMode" aria-label="売却モード終了">✕</button>
-        </div>
-        <div class="hubSection">
-          <h4>動物ケージ・鍵保管</h4>
-          <div class="hubRecipeGrid">
-            ${extraTargets.length
-              ? extraTargets.map(target=>{
-                  const selected=!target.protected&&storageSellSelection.has(target.key);
-                  const label=target.source==="pet"?"動物ケージ":"鍵（永続鍵保管）";
-                  const basicValue=Number(window.EFRBaseCore?.itemBasicValue?.(target.item)||0);
-                  return `
-                    <div class="hubRecipe${selected?" efrSellSelected":""}">
-                      <strong>${esc(target.label)}</strong>
-                      <small>${target.protected?"売却保護中":label}</small>
-                      <small>基本価値：${basicValue} / 売却価格：${target.price}</small>
-                      <button
-                        type="button"
-                        class="hubSellProtectBtn"
-                        data-action="toggleStorageSaleProtection"
-                        data-sell-type="${target.source}"
-                        data-index="${target.index??""}"
-                        data-pet-id="${esc(target.petId||"")}"
-                        title="${target.protected?"売却保護を解除":"売却保護"}"
-                        aria-label="${target.protected?"売却保護を解除":"売却保護"}"
-                        aria-pressed="${target.protected}"
-                      >${target.protected?"🔒":"🔓"}</button>
-                      <button
-                        data-action="toggleStorageSellTarget"
-                        data-sell-type="${target.source}"
-                        data-index="${target.index??""}"
-                        data-pet-id="${esc(target.petId||"")}"
-                        ${target.protected?"disabled":""}
-                      >${target.protected?"保護中":selected?"選択解除":"選択"}</button>
-                    </div>
-                  `;
-                }).join("")
-              : `<p>選択できるペット・保管鍵はありません。</p>`
-            }
-          </div>
-        </div>
-      `
-      : `
-        <div class="hubSellBar">
-          <button data-action="toggleStorageSellMode" title="売却モード" aria-label="売却モード">💰 売却</button>
-        </div>
-      `;
-
     if(window.EFRLoadout?.mountInline){
       return `
         <div class="hubSection efrStorageWorkspace">
-          ${salePanel}
           <div id="efrLoadoutMount" class="efrLoadoutMount"></div>
         </div>
       `;
@@ -3788,23 +3584,15 @@
       return `
         <div class="hubSection">
           <h3>倉庫内容</h3>
-          ${salePanel}
           <div class="hubStorage">
             ${stash.map((item,index)=>{
-              const protectedState=item?.kind==="pet"
-                ? Boolean(a?.save?.animals?.find(animal=>String(animal?.id||"")===String(item.petId||""))?.sellProtected===true)
-                : item?.sellProtected===true;
-              const selected=!protectedState&&storageSellSelection.has("stash:"+index);
               return `
-                <div class="hubItem${selected?" efrSellSelected":""}">
+                <div class="hubItem">
                   <div>
                     <strong>${esc(itemName(item))}</strong>
                     <small>${esc(kindName(item))} / ${item?.slots||1}スロット</small>
-                    ${storageSellMode?`<small>売却価格：${itemSellPrice(item)}</small>`:""}
                   </div>
-                  ${storageSellMode
-                    ? `<button type="button" class="hubSellProtectBtn" data-action="toggleStorageSaleProtection" data-sell-type="stash" data-index="${index}" title="${protectedState?"売却保護を解除":"売却保護"}" aria-label="${protectedState?"売却保護を解除":"売却保護"}" aria-pressed="${protectedState}">${protectedState?"🔒":"🔓"}</button><button data-action="toggleStorageSellTarget" data-sell-type="stash" data-index="${index}" ${protectedState?"disabled":""}>${protectedState?"保護中":selected?"選択解除":"選択"}</button>`
-                    : item?.kind==="blueprint"
+                  ${item?.kind==="blueprint"
                       ? `<button data-action="useBlueprint" data-index="${index}">使用</button>`
                       : A()?.isFoodDrinkConsumable?.(item)
                         ? `<button data-action="useStashConsumable" data-index="${index}">使用</button>`
@@ -3822,16 +3610,10 @@
       stash,
       capacity,
       (item,index)=>{
-        const protectedState=item?.kind==="pet"
-          ? Boolean(a?.save?.animals?.find(animal=>String(animal?.id||"")===String(item.petId||""))?.sellProtected===true)
-          : item?.sellProtected===true;
-        const selected=!protectedState&&storageSellSelection.has("stash:"+index);
         return `
           <div class="efrSlotItemBody">
             ${window.EFRItemUI.cellCore(item,{charges:false})}
-            ${storageSellMode
-              ? `<small>${protectedState?"🔒":selected?"✓":""} ${itemSellPrice(item)}</small><button type="button" class="hubSellProtectBtn" data-action="toggleStorageSaleProtection" data-sell-type="stash" data-index="${index}" title="${protectedState?"売却保護を解除":"売却保護"}" aria-label="${protectedState?"売却保護を解除":"売却保護"}" aria-pressed="${protectedState}">${protectedState?"🔒":"🔓"}</button>`
-              : item?.kind==="blueprint"
+            ${item?.kind==="blueprint"
                 ? `<button data-action="useBlueprint" data-index="${index}">使用</button>`
                 : A()?.isFoodDrinkConsumable?.(item)
                   ? `<button data-action="useStashConsumable" data-index="${index}">使用</button>`
@@ -3855,9 +3637,7 @@
           </div>
           <strong>マス式倉庫</strong>
         </div>
-        ${salePanel}
         ${grid.html}
-        ${storageSellMode?`<p class="hubInfoCard">スタック全量売却・装備中ペットは対象外</p>`:""}
       </div>
     `;
   }
@@ -6135,6 +5915,7 @@
                         <strong>${esc(target.label)}</strong>
                         <small>${esc(saleCategory(item))}${amount>1?" / ×"+amount:""}${sourceLabel}</small>
                         <small>${target.protected?"売却保護中 / ":""}売却価格：${Number(target.price||0)}</small>
+                        <button type="button" class="hubSellProtectBtn" data-action="toggleStorageSaleProtection" data-sell-type="${target.source}" data-index="${target.index??""}" data-pet-id="${esc(target.petId||"")}" title="${target.protected?"売却保護を解除":"売却保護"}" aria-label="${target.protected?"売却保護を解除":"売却保護"}" aria-pressed="${target.protected}">${target.protected?"🔒":"🔓"}</button>
                         <button type="button" data-action="sellShopTarget" data-target-key="${esc(target.key)}" ${target.protected?"disabled":""}>${target.protected?"売却保護中":"売却"}</button>
                       </div>
                     `;
@@ -6714,28 +6495,6 @@
     };
   }
 
-  function storageSellInfo(index){
-    return storageSellTargets().find(target=>
-      target.source==="stash" &&
-      Number(target.index)===Number(index)
-    )||null;
-  }
-
-  function storageCaseSellInfo(caseSlot,index){
-    return storageSellTargets().find(target=>
-      target.source==="case"+Number(caseSlot) &&
-      Number(target.index)===Number(index)
-    )||null;
-  }
-
-  function isStorageSellSelected(key){
-    return storageSellSelection.has(String(key||""));
-  }
-
-  function isStorageSellMode(){
-    return storageSellMode;
-  }
-
   function refreshStats(){
     const a=A();
     const stats=document.getElementById("efrHubStats");
@@ -6801,23 +6560,14 @@
         mount && window.EFRLoadout?.mountInline?.(mount)
       );
 
-      if(inlineMounted){
-        // inline 時は選択の実体は出撃準備側（共有ストア）と
-        // 売却選択が持ち、ここでは売却ハイライトだけを重ねる。
-        content.querySelectorAll("#loadoutStash .efrSlotItem").forEach(element=>{
-          const index=Number(element.dataset.gridItemIndex);
-          const selected=storageSellMode &&
-            storageSellSelection.has("stash:"+index);
-          element.classList.toggle("efrSelected",Boolean(selected));
-        });
-      }else{
+      if(!inlineMounted){
         const gridSelIndex=storageGridSelIndex();
         content.querySelectorAll(".efrSlotItem").forEach(element=>{
           const index=Number(element.dataset.gridItemIndex);
-          const selected=storageSellMode
-            ? storageSellSelection.has("stash:"+index)
-            : gridSelIndex===index;
-          element.classList.toggle("efrSelected",Boolean(selected));
+          element.classList.toggle(
+            "efrSelected",
+            gridSelIndex===index
+          );
         });
       }
     }
@@ -6853,7 +6603,6 @@
 
   function open(requestedTab="garden"){
     ensure();
-    endStorageSellMode();
     hubMode=requestedTab==="character"?"status":"base";
     tab=["garden","base","storage","craft","shop","market","upgrade","research","wishlist","character","commissions"].includes(requestedTab)
       ? requestedTab
@@ -6873,7 +6622,6 @@
   }
 
   function close(){
-    endStorageSellMode();
     window.EFRLoadout?.unmountInline?.();
     panel?.classList.add("hidden");
   }
@@ -6889,10 +6637,6 @@
     renderFacilityNeedsPreview,
     storageCapacity,
     refreshStats,
-    isStorageSellMode,
-    storageSellInfo,
-    storageCaseSellInfo,
-    isStorageSellSelected,
     openWeaponDetail,
     openItemDetail,
     isValuableDetailItem,
