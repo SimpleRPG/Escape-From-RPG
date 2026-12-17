@@ -21,7 +21,9 @@
     },
     // ショップと市場は初期から解放し、設備枠（拠点グリッド）には
     // 入れない（2026-12-15 きりあ）。always の施設は建設不要で
-    // 常に利用でき、建設パレットにも出ない。
+    // 常に利用でき、建設パレットにも出ない。レベル・強化も無く、
+    // 施設タブの一覧にも出さない（2026-12-17 きりあ）。利用は
+    // 上部ナビ（物資：ショップ／市場）から。
     shop:{
       name:"ショップ",
       desc:"買い物画面を開く（雑貨屋・武具屋・魔法店・料理屋）",
@@ -32,15 +34,11 @@
     },
     market:{
       name:"市場",
-      desc:"相場で売買するフリーマーケット（出品枠は施設Lvで拡張）",
-      max:3,
-      // unlock は強化（Lv2以降）の解放条件。利用自体は初期から可能。
-      unlock:3,
+      desc:"相場で売買するフリーマーケット",
+      max:1,
+      unlock:1,
       always:true,
-      cost:[
-        {"木材":8,"金属板":3,"布":4,"革":2,"釘":4},
-        {"加工金属":3,"木材":6,"金属部品":3,"綿布":3,"ヒンジ":2,"革":3,"金塊":2}
-      ]
+      cost:[]
     },
     workbench:{
       name:"工作台",
@@ -138,6 +136,8 @@
     cost:[]
   };
 
+  // shop / market は建設対象外（always）。旧セーブで配置済みだった
+  // オブジェクトを撤去する際の素材返却にだけ使うため残す。
   const FACILITY_BUILD_COSTS=Object.freeze({
     storage:Object.freeze({}),
     shop:Object.freeze({"木材":2,"鉄くず":1}),
@@ -977,7 +977,7 @@
   // 「貴重品もなにかの素材にして」）。消費は名前一致なので kind は
   // loot（貴重品カテゴリ）のまま。割当は消費先ごとに分散し、
   // 希少なので必須量は1〜2個、後半の強化・レシピに置く：
-  // 懐中時計→整備台Lv4×2 / 宝石→超濃縮魔力剤×1 / 金塊→市場Lv3×2 /
+  // 懐中時計→整備台Lv4×2 / 宝石→超濃縮魔力剤×1 / 金塊→売却専用（市場レベル廃止） /
   // 紋章板→工房Lv5×1 / 大型記録板→研究所Lv4×1 / 金箔パネル→工作台Lv5×1 /
   // 極秘文書→錬金台Lv5×1 / 記念碑オブジェクト→敷地拡張Lv10×1
   // （efr_garden.js）。装備強化は失敗時に素材が消えるため入れない。
@@ -3147,8 +3147,8 @@
     const b=base();
     const f=FACILITIES[key];
     if(!a||!b||!f)return false;
-    if(key==="training"){
-      log("訓練場は強化対象外です");
+    if(key==="training"||f.always){
+      log(f.name+"は強化対象外です");
       return false;
     }
     if(!isFacilityBuilt(key)){
@@ -3181,7 +3181,7 @@
 
   function facilityCost(key){
     const f=FACILITIES[key];
-    if(!f||!isFacilityBuilt(key))return {};
+    if(!f||f.always||!isFacilityBuilt(key))return {};
     const lv=facilityLevel(key);
     if(lv>=Number(f.max||0))return {};
     return clone(f.cost?.[lv-1]||{});

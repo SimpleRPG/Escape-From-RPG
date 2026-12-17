@@ -20,7 +20,7 @@ const integration = read("efr_base_integration.js");
 const garden = read("efr_garden.js");
 
 const FACILITY_NAMES = {
-  storage: "倉庫", shop: "ショップ", workbench: "工作台", workshop: "工房",
+  storage: "倉庫", shop: "ショップ", market: "市場", workbench: "工作台", workshop: "工房",
   maintenance: "整備台", medical: "医療設備", kitchen: "調理台",
   research: "研究所", alchemy: "錬金台", training: "訓練場", hand: "手作業",
 };
@@ -48,13 +48,22 @@ function balanced(src, startIdx) {
 
 // ---- クラフトレシピ ----
 let recipeCount = 0;
-for (const m of integration.matchAll(/\{name:"([^"]+)",facility:"([a-z]+)",level:(\d+),(?:researchable:(?:true|false),)?cost:(\{[^{}]*\})/g)) {
+for (const m of integration.matchAll(/\{\s*name:"([^"]+)",\s*facility:"([a-z]+)",\s*level:(\d+),\s*(?:researchable:(?:true|false),\s*)?cost:(\{[^{}]*\})/g)) {
   const [, product, facility, level, cost] = m;
   const fac = FACILITY_NAMES[facility] || facility;
   for (const mat of costKeys(cost)) {
     addUse(mat, `クラフト：${product}（${fac} Lv.${level}）`, 1);
   }
   recipeCount++;
+}
+
+// 堆肥は costAlternatives（収穫物50種どれでも×2）で作るため、
+// 上の cost 解析では素材が拾えない。作物一覧から使い道を足す。
+{
+  const cropsBlock = integration.match(/const FARM_COMPOST_CROPS=\[(.*?)\];/s)?.[1] || "";
+  for (const m of cropsBlock.matchAll(/"([^"]+)"/g)) {
+    addUse(m[1], "クラフト：堆肥（工作台 Lv.1）", 1);
+  }
 }
 
 // ---- 施設コスト ----
@@ -102,7 +111,11 @@ const alchemySlice = integration.slice(integration.indexOf("FACILITIES.alchemy={
   }
   facilities.alchemy = { name: nameM[1], costs };
 }
+// ショップ・市場は初期解放・レベル無し（always）。建設・強化の
+// 使い道として出さない。
+const ALWAYS_FACILITIES = new Set(["shop", "market"]);
 for (const [key, f] of Object.entries(facilities)) {
+  if (ALWAYS_FACILITIES.has(key)) continue;
   f.costs.forEach((cost, i) => {
     // facilityCost(): storage は cost[lv]（Lv0起点）、他は cost[lv-1]（Lv1起点）
     const target = key === "storage" ? i + 1 : i + 2;
@@ -114,6 +127,7 @@ for (const [key, f] of Object.entries(facilities)) {
   const idx = integration.indexOf("const FACILITY_BUILD_COSTS=");
   const objText = balanced(integration, integration.indexOf("{", idx));
   for (const m of objText.matchAll(/(\w+):Object\.freeze\((\{[^{}]*\})\)/g)) {
+    if (ALWAYS_FACILITIES.has(m[1])) continue;
     const fac = FACILITY_NAMES[m[1]] || m[1];
     for (const mat of costKeys(m[2])) addUse(mat, `${fac}の建設`, 2);
   }

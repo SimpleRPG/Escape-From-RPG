@@ -1,7 +1,8 @@
 /* EFR flea market （市場） 2026-12-11
  * Design (Kiria-approved, ~/workspace/efr_market_design.md):
- * - Facility "market", unlock hub Lv3, tab next to ショップ in 物資 group.
- *   Facility upgrades expand player listing slots: Lv1=3, Lv2=5, Lv3=8.
+ * - Market is unlocked from the start with no facility level
+ *   (2026-12-17 Kiria); tab next to ショップ in 物資 group.
+ *   Player listing slots are fixed at 8 (the former Lv3 cap).
  * - NPC listings are deterministic from the date hash (same FNV-1a pattern
  *   as the shop): same day = same listings, reload-safe. Only bought
  *   listing ids are stored, as a per-day diff.
@@ -27,7 +28,7 @@
   const X=()=>window.EFRContentExpansion;
   const B=()=>window.EFRBaseCore;
 
-  const LISTING_SLOTS_BY_LEVEL=Object.freeze([0,3,5,8]);
+  const LISTING_SLOTS=8;
   const EXPIRY_DAYS=7;
   const HISTORY_DAYS=14;
   const PRESSURE_DECAY=0.7;
@@ -118,11 +119,8 @@
     return state;
   }
 
-  function facilityLevel(){
-    return Number(B()?.facilityLevel?.("market")??0);
-  }
   function listingSlots(){
-    return LISTING_SLOTS_BY_LEVEL[Math.min(3,Math.max(0,facilityLevel()))]||0;
+    return LISTING_SLOTS;
   }
 
   function itemKey(item){
@@ -488,7 +486,7 @@
     if(!a||!state)return false;
     reconcile();
     if(state.listings.length>=listingSlots()){
-      log("出品枠が埋まっています（市場Lv."+facilityLevel()+"で"+listingSlots()+"枠）");
+      log("出品枠が埋まっています（"+listingSlots()+"枠）");
       return false;
     }
     const stash=Array.isArray(a.save.stash)?a.save.stash:[];
@@ -671,7 +669,6 @@
     const state=marketState();
     const day=today();
     const money=Number(B()?.currency?.()||0);
-    const level=facilityLevel();
     const slots=listingSlots();
     const listings=npcListings(day).filter(entry=>!entry.bought);
     const categories=["all",...Object.keys(CATEGORY_QUOTAS)
@@ -830,7 +827,7 @@
         <h3>市場</h3>
         <div class="hubMarketHead">
           <span>所持金 <b>${money}</b></span>
-          <span>市場Lv.${level} · 出品枠 ${mine.length}/${slots}</span>
+          <span>出品枠 ${mine.length}/${slots}</span>
         </div>
         <div class="hubShopModeSwitch" role="group" aria-label="購入と出品の切り替え">
           <button type="button" data-action="marketMode" data-mode="buy"

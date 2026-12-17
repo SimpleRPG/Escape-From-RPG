@@ -740,7 +740,10 @@
   }
 
   function renderFacilities(){
+    // ショップ・市場（always）はレベル無し・初期解放のため
+    // 施設一覧に出さない（2026-12-17 きりあ）。入口は上部ナビ。
     const cards=Object.entries(facilities())
+      .filter(([,f])=>!f.always)
       .map(([key,f])=>{
         const state=facilityUpgradeState(key);
         const built=facilityBuilt(key);
@@ -840,7 +843,7 @@
   const VALUABLE_DESCRIPTIONS={
     "懐中時計":"精密な歯車機構が生きている。整備台の強化に部品として使えるほか、高く売れる。",
     "宝石":"魔力をよく通す石。超濃縮魔力剤の材料になるほか、高く売れる。",
-    "金塊":"重い金の延べ棒。市場の拡張に取引保証として使えるほか、高く売れる。",
+    "金塊":"重い金の延べ棒。高く売れる。",
     "紋章板":"重厚な紋章入りの板。工房の強化に装甲材として使えるほか、高く売れる。",
     "大型記録板":"大量の記録が刻まれた板。研究所の強化に記録媒体として使えるほか、高く売れる。",
     "金箔パネル":"金箔を貼った遮蔽パネル。工作台の強化に使えるほか、高く売れる。",
@@ -3550,7 +3553,7 @@
     const base=ensureBase();
     if(!a||!base)return "";
 
-    const facilityCount=Object.keys(facilities()).length;
+    const facilityCount=Object.values(facilities()).filter(f=>!f.always).length;
     const gardenSize=window.EFRGarden?.sizeLabel?.()||"6 × 4";
 
     return `
@@ -6326,6 +6329,7 @@
     if(!core?.facilities||!core?.facilityCost)return [];
     const rows=[];
     for(const [key,f] of Object.entries(core.facilities)){
+      if(f.always)continue;
       const cost=core.facilityCost(key)||{};
       const names=Object.keys(cost);
       if(!names.length)continue;
