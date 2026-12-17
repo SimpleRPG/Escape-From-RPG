@@ -53,5 +53,29 @@ check("cap 0 unlocks at maintenance Lv.3 for both kinds",
   maintenanceUnlockLevel("level", 6) === 4 &&
   maintenanceUnlockLevel("rarity", 3) === 4);
 
+// 修理（2026-12-18 きりあ「修理押しても反応ない」）：条件不足でも
+// 押せるボタンにせず、無効ボタンに理由を出す。結果はハブ内に出す
+// （logMessage の表示先 #status はハブ全画面の裏で見えない）。
+const base = readFileSync(join(ROOT, "efr_base_integration.js"), "utf8");
+check("repairInfo is the single source of repair conditions",
+  base.includes("function repairInfo(slot)") &&
+  base.includes("x.repairInfo=repairInfo") &&
+  base.includes('reason:"修理は整備台Lv.2が必要"') &&
+  base.includes("修理素材不足（鉄くず/高品質金属 "));
+check("repair button shows reason when blocked, cost when usable",
+  hub.includes("function repairButtonHtml(slot)") &&
+  hub.includes("esc(info.reason)") &&
+  hub.includes("修理（鉄くず/高品質金属×${info.cost}）") &&
+  upgrade.includes("repairButtonHtml(slot)"));
+check("repair result is shown inside the hub, not only in #status",
+  hub.includes('id="efrHubNotice"') &&
+  hub.includes("function showHubNotice(message)") &&
+  hub.includes('showHubNotice("修理しました")') &&
+  hub.includes("showHubNotice(infoBefore.reason)"));
+check("detail modals show repair button with reason instead of hiding it",
+  !hub.includes('facilityLevel("maintenance")>=2') &&
+  hub.includes("repairButtonHtml(itemDetailSource.slot)") &&
+  hub.includes("repairButtonHtml(weaponDetailSource.slot)"));
+
 console.log(`\nupgrade_ui_smoke: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

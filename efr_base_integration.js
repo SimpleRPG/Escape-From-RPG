@@ -3779,13 +3779,30 @@
     return true;
   }
 
+  // 修理できるか・費用・できない理由。表示側（整備台・詳細）が
+  // ボタンに条件を出すための正本。理由はここで一元化する。
+  function repairInfo(slot){
+    const a=G(),w=a?.save?.equipment?.[slot];
+    if(!a||!w)return {needed:false,cost:0,have:0,canRepair:false,reason:"装備がありません"};
+    const max=Number(w.maxDurability||w.durability||100),cur=Number(w.durability??max);
+    const cost=Math.max(1,Math.ceil((max-cur)/35));
+    const have=materialCount("鉄くず")+materialCount("高品質金属");
+    if(cur>=max)return {needed:false,cost:0,have,canRepair:false,reason:"修理は必要ありません"};
+    if(!isFacilityBuilt("maintenance"))
+      return {needed:true,cost,have,canRepair:false,reason:"整備台が未建設です"};
+    if(facilityLevel("maintenance")<2)
+      return {needed:true,cost,have,canRepair:false,reason:"修理は整備台Lv.2が必要"};
+    if(have<cost)
+      return {needed:true,cost,have,canRepair:false,reason:"修理素材不足（鉄くず/高品質金属 "+have+"/"+cost+"）"};
+    return {needed:true,cost,have,canRepair:true,reason:""};
+  }
+
   function repair(slot){
     const a=G(),w=a?.save?.equipment?.[slot];if(!a||!w)return false;
-    if(!hasFacility("maintenance",2))return false;
-    const max=Number(w.maxDurability||w.durability||100),cur=Number(w.durability??max);
-    if(cur>=max){log("修理は必要ありません");return false}
-    const cost=Math.max(1,Math.ceil((max-cur)/35));
-    if(materialCount("鉄くず")+materialCount("高品質金属")<cost){log("修理素材が不足しています");return false}
+    const info=repairInfo(slot);
+    if(!info.canRepair){log(info.reason);return false}
+    const max=Number(w.maxDurability||w.durability||100);
+    const cost=info.cost;
     const high=Math.min(materialCount("高品質金属"),cost),scrap=cost-high;
     if(high&&!consumeMaterial("高品質金属",high))return false;
     if(scrap&&!consumeMaterial("鉄くず",scrap))return false;
@@ -4886,6 +4903,7 @@
     x.research=research;
     x.useBlueprint=useBlueprint;
     x.repair=repair;
+    x.repairInfo=repairInfo;
     x.upgradeWeaponLevel=upgradeWeaponLevel;
     x.upgradeWeaponRarity=upgradeWeaponRarity;
     x.upgradeWeaponPartRarity=upgradeWeaponPartRarity;

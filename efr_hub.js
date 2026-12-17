@@ -127,6 +127,38 @@
     return Boolean(window.EFRBaseCore?.isFacilityBuilt?.(key));
   }
 
+  // ハブ内のお知らせ。logMessage の表示先（トップバーの
+  // #status）はハブ全画面オーバーレイの裏で見えないため、
+  // ハブ内の操作結果・失敗理由はここに出す。
+  let hubNoticeTimer=null;
+  function showHubNotice(message){
+    const el=panel?.querySelector("#efrHubNotice");
+    if(!el)return;
+    el.textContent=String(message||"");
+    el.hidden=!message;
+    clearTimeout(hubNoticeTimer);
+    if(message){
+      hubNoticeTimer=setTimeout(()=>{
+        el.hidden=true;
+        el.textContent="";
+      },4000);
+    }
+  }
+
+  // 修理ボタンの表示（整備台・詳細共通）。条件不足は無効ボタンに
+  // 理由を出し、押せる時は費用を出す。押しても無反応、を作らない。
+  function repairButtonHtml(slot){
+    const info=X()?.repairInfo?.(slot);
+    if(!info)return "";
+    if(!info.needed){
+      return `<button data-action="repair" data-slot="${esc(slot)}" disabled>修理不要</button>`;
+    }
+    if(!info.canRepair){
+      return `<button data-action="repair" data-slot="${esc(slot)}" disabled>${esc(info.reason)}</button>`;
+    }
+    return `<button data-action="repair" data-slot="${esc(slot)}">修理（鉄くず/高品質金属×${info.cost}）</button>`;
+  }
+
   // 表示専用名：手元レシピの内部名はレシピIDの元になるため変更できない。
   // 画面に出す名前では「（手元）」を落とす。
   function recipeDisplayName(name){
@@ -1252,30 +1284,16 @@
     // 装備中アイテムの詳細からは整備台と同じ修理へ直接届くように
     // する（出撃準備の装備枠から開いた場合を含む）。実処理は整備台
     // のボタンと同じ X().repair(slot) で、費用計算・素材消費・
-    // 保存は全て共通。表示条件も整備台に合わせる（バッグは対象外、
-    // 整備台Lv.2未満では出さない）。
+    // 保存は全て共通。条件不足（整備台Lv.2未満・素材不足）でも
+    // ボタンは出し、無効ボタンに理由を表示する（バッグは対象外）。
     const repairAvailable=
       itemDetailSource?.type==="equipment" &&
       item.kind!=="backpack" &&
-      Number(item.maxDurability||0)>0 &&
-      facilityLevel("maintenance")>=2;
+      Number(item.maxDurability||0)>0;
 
-    const repairNeeded=
-      repairAvailable &&
-      Number(item.durability??item.maxDurability)
-        < Number(item.maxDurability);
-
-    const repairButtonHtml=
+    const repairBtn=
       repairAvailable
-        ? `
-          <button
-            type="button"
-            data-action="repair"
-            data-slot="${esc(itemDetailSource.slot)}"
-            ${repairNeeded?"":"disabled"}>
-            ${repairNeeded?"修理":"修理不要"}
-          </button>
-        `
+        ? repairButtonHtml(itemDetailSource.slot)
         : "";
 
     // アイテムパワー（IP）：装備中と競合するスロットがあれば差分も出す。
@@ -1370,7 +1388,7 @@
             `).join("")}
           </div>
 
-          ${repairButtonHtml}
+          ${repairBtn}
         </div>
       </div>
     `;
@@ -2035,27 +2053,15 @@
     ];
 
     // アイテム詳細と同じ修理導線（整備台と共通の X().repair）。
+    // 条件不足でも無効ボタンに理由を出す。
     const repairAvailable=
       weaponDetailSource?.type==="equipment" &&
       weapon.kind!=="backpack" &&
-      Number(weapon.maxDurability||0)>0 &&
-      facilityLevel("maintenance")>=2;
+      Number(weapon.maxDurability||0)>0;
 
-    const repairNeeded=
-      repairAvailable &&
-      Number(weapon.durability??weapon.maxDurability)
-        < Number(weapon.maxDurability);
-
-    const repairButtonHtml=
+    const repairBtn=
       repairAvailable
-        ? `
-          <button
-            data-action="repair"
-            data-slot="${esc(weaponDetailSource.slot)}"
-            ${repairNeeded?"":"disabled"}>
-            ${repairNeeded?"修理":"修理不要"}
-          </button>
-        `
+        ? repairButtonHtml(weaponDetailSource.slot)
         : "";
 
     // アイテムパワー（IP）：見出しの比較はIPの差分で行う。
@@ -2146,7 +2152,7 @@
         ${staff ? (weaponDetailStaffTab==="edit" ? bodyHtml : `
         <div class="hubSection">
           ${bodyHtml}
-          ${(ipStatHtml||repairButtonHtml||stats.some(([label])=>label==="オプション")) ? `
+          ${(ipStatHtml||repairBtn||stats.some(([label])=>label==="オプション")) ? `
           <div class="efrStaffDetailExtras">
             ${ipStatHtml}
             ${stats.filter(([label])=>label==="オプション").map(([label,value])=>`
@@ -2155,7 +2161,7 @@
                 <strong>${esc(value)}</strong>
               </div>
             `).join("")}
-            ${repairButtonHtml}
+            ${repairBtn}
           </div>` : ""}
         </div>
         `) : `
@@ -2170,7 +2176,7 @@
             `).join("")}
           </div>
 
-          ${repairButtonHtml}
+          ${repairBtn}
         </div>
 
         <div class="hubSection">
@@ -2205,6 +2211,7 @@
           <div>
             <h2 id="efrHubTitle">拠点</h2>
             <p id="efrHubStats"></p>
+            <p id="efrHubNotice" class="efrHubNotice" hidden></p>
             <p data-efr-clock></p>
           </div>
           <button id="efrHubClose">閉じる</button>
@@ -3274,7 +3281,16 @@
       }
 
       if(type==="repair"){
+        const infoBefore=X()?.repairInfo?.(slot);
         const repaired=X()?.repair?.(slot);
+
+        // 結果はハブ内に出す（logMessage の表示先はハブの裏で
+        // 見えないため、押しても無反応に見えていた）。
+        if(repaired){
+          showHubNotice("修理しました");
+        }else if(infoBefore?.reason){
+          showHubNotice(infoBefore.reason);
+        }
 
         // 詳細モーダルから修理した場合は、開いているモーダルの
         // 耐久表示と出撃準備の装備枠をその場で更新する。
@@ -6534,11 +6550,6 @@
                 ? `${x.durability??x.maxDurability}/${x.maxDurability}`
                 : "耐久値なし";
 
-            const needsRepair=
-              x.maxDurability &&
-              Number(x.durability??x.maxDurability)
-                < Number(x.maxDurability);
-
             const isWeapon=
               x.kind==="weapon" ||
               x.kind==="firearm";
@@ -6644,18 +6655,7 @@
 
                 <small>${durability}</small>
 
-                ${
-                  !isBackpack
-                    ? `
-                      <button
-                        data-action="repair"
-                        data-slot="${slot}"
-                        ${needsRepair?"":"disabled"}>
-                        ${needsRepair?"修理":"修理不要"}
-                      </button>
-                    `
-                    : ""
-                }
+                ${!isBackpack ? repairButtonHtml(slot) : ""}
 
                 ${
                   isProgressionTarget

@@ -4944,6 +4944,11 @@ body{
   line-height:1.6;
   opacity:1;
 }
+.efrHubHeader p.efrHubNotice{
+  color:#ffd98a;
+  font-size:13px;
+  font-weight:700;
+}
 .efrHubHeader button{
   flex:0 0 auto;
   min-height:40px;
