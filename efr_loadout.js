@@ -2065,11 +2065,23 @@
               ?.equippedCase?.(Number(caseBox.dataset.caseSlot))
               ?.items || [];
           const caseItem=caseItems[index];
+          const caseSlot=Number(caseBox.dataset.caseSlot);
 
-          if(caseItem){
+          // 選択中のアイテムをもう一度タップしたら選択解除
+          // （2026-12-17 きりあ。解除経路が移動・転送成功時
+          // しか無く、選び直す以外に外せなかった）。
+          const wasSelected=
+            !!caseItem &&
+            selGet()?.surface==="case" &&
+            selGet()?.caseSlot===caseSlot &&
+            selGet()?.item===caseItem;
+
+          if(wasSelected){
+            selSet(null);
+          }else if(caseItem){
             selSet({
               surface:"case",
-              caseSlot:Number(caseBox.dataset.caseSlot),
+              caseSlot,
               item:caseItem
             });
           }
@@ -2084,7 +2096,9 @@
               el.classList.remove("efrSelected");
             });
 
-          gridItem.classList.add("efrSelected");
+          if(!wasSelected && caseItem){
+            gridItem.classList.add("efrSelected");
+          }
         }
 
         const container=
@@ -2101,13 +2115,22 @@
               ? (G().save.stash || [])
               : (G().player.loot || []);
           const tappedItem=surfaceItems[index];
+          const surface=
+            container.id==="loadoutStash"
+              ? "stash"
+              : "carry";
 
-          if(tappedItem){
+          // 選択中のアイテムをもう一度タップしたら選択解除。
+          const wasSelected=
+            !!tappedItem &&
+            selGet()?.surface===surface &&
+            selGet()?.item===tappedItem;
+
+          if(wasSelected){
+            selSet(null);
+          }else if(tappedItem){
             selSet({
-              surface:
-                container.id==="loadoutStash"
-                  ? "stash"
-                  : "carry",
+              surface,
               item:tappedItem
             });
           }
@@ -2122,7 +2145,9 @@
               el.classList.remove("efrSelected");
             });
 
-          gridItem.classList.add("efrSelected");
+          if(!wasSelected && tappedItem){
+            gridItem.classList.add("efrSelected");
+          }
         }
 
         return;

@@ -2551,14 +2551,22 @@
             Number.isInteger(index) &&
             stash[index]
           ){
-            storageGridSelSet(stash[index]);
+            // 選択中のアイテムをもう一度タップしたら選択解除
+            // （2026-12-17 きりあ）。
+            const wasSelected=
+              storageGridSelIndex()===index;
+
+            storageGridSelSet(
+              wasSelected ? null : stash[index]
+            );
 
             panel
               .querySelectorAll(".efrSlotItem")
               .forEach(el=>{
                 el.classList.toggle(
                   "efrSelected",
-                  Number(el.dataset.gridItemIndex)===index
+                  !wasSelected &&
+                    Number(el.dataset.gridItemIndex)===index
                 );
               });
           }
