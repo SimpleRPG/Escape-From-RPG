@@ -3788,10 +3788,11 @@
     const cost=Math.max(1,Math.ceil((max-cur)/35));
     const have=materialCount("鉄くず")+materialCount("高品質金属");
     if(cur>=max)return {needed:false,cost:0,have,canRepair:false,reason:"修理は必要ありません"};
-    if(!isFacilityBuilt("maintenance"))
-      return {needed:true,cost,have,canRepair:false,reason:"整備台が未建設です"};
-    if(facilityLevel("maintenance")<2)
-      return {needed:true,cost,have,canRepair:false,reason:"修理は整備台Lv.2が必要"};
+    // 整備台条件は強化と同じ形（未建設でも「整備台Lv.2が必要」）。
+    // levelBlocked は表示側が無効ボタンにするための印。素材不足は
+    // 強化と同じく押せる形にし、理由は押した時のお知らせで出す。
+    if(!isFacilityBuilt("maintenance")||facilityLevel("maintenance")<2)
+      return {needed:true,cost,have,canRepair:false,levelBlocked:true,reason:"修理は整備台Lv.2が必要"};
     if(have<cost)
       return {needed:true,cost,have,canRepair:false,reason:"修理素材不足（鉄くず/高品質金属 "+have+"/"+cost+"）"};
     return {needed:true,cost,have,canRepair:true,reason:""};

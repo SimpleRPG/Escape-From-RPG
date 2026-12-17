@@ -145,18 +145,20 @@
     }
   }
 
-  // 修理ボタンの表示（整備台・詳細共通）。条件不足は無効ボタンに
-  // 理由を出し、押せる時は費用を出す。押しても無反応、を作らない。
+  // 修理ボタンの表示（整備台・詳細共通）。強化と同じ形に揃える：
+  // 整備台条件は無効ボタンに「修理は整備台Lv.2が必要」、押せる時は
+  // ボタンは「修理」だけにして費用は下の小さい表示に出す。素材不足
+  // も強化と同じく押せる形で、理由は押した時のお知らせで出す。
   function repairButtonHtml(slot){
     const info=X()?.repairInfo?.(slot);
     if(!info)return "";
     if(!info.needed){
       return `<button data-action="repair" data-slot="${esc(slot)}" disabled>修理不要</button>`;
     }
-    if(!info.canRepair){
+    if(info.levelBlocked){
       return `<button data-action="repair" data-slot="${esc(slot)}" disabled>${esc(info.reason)}</button>`;
     }
-    return `<button data-action="repair" data-slot="${esc(slot)}">修理（鉄くず/高品質金属×${info.cost}）</button>`;
+    return `<button data-action="repair" data-slot="${esc(slot)}">修理</button><small>鉄くず/高品質金属 ×${info.cost}</small>`;
   }
 
   // 表示専用名：手元レシピの内部名はレシピIDの元になるため変更できない。

@@ -53,19 +53,22 @@ check("cap 0 unlocks at maintenance Lv.3 for both kinds",
   maintenanceUnlockLevel("level", 6) === 4 &&
   maintenanceUnlockLevel("rarity", 3) === 4);
 
-// 修理（2026-12-18 きりあ「修理押しても反応ない」）：条件不足でも
-// 押せるボタンにせず、無効ボタンに理由を出す。結果はハブ内に出す
-// （logMessage の表示先 #status はハブ全画面の裏で見えない）。
+// 修理（2026-12-18 きりあ「修理押しても反応ない」「Lv2が必要なら
+// 強化とかと同じように」）：整備台条件は強化と同じく無効ボタンに
+// 理由、費用はボタン下の小さい表示、素材不足は押せる形で理由は
+// お知らせ。結果はハブ内に出す（#status はハブ全画面の裏）。
 const base = readFileSync(join(ROOT, "efr_base_integration.js"), "utf8");
 check("repairInfo is the single source of repair conditions",
   base.includes("function repairInfo(slot)") &&
   base.includes("x.repairInfo=repairInfo") &&
   base.includes('reason:"修理は整備台Lv.2が必要"') &&
   base.includes("修理素材不足（鉄くず/高品質金属 "));
-check("repair button shows reason when blocked, cost when usable",
+check("repair button matches upgrade form: level reason disabled, cost small below",
   hub.includes("function repairButtonHtml(slot)") &&
+  hub.includes("info.levelBlocked") &&
   hub.includes("esc(info.reason)") &&
-  hub.includes("修理（鉄くず/高品質金属×${info.cost}）") &&
+  hub.includes(">修理</button><small>鉄くず/高品質金属 ×${info.cost}</small>") &&
+  base.includes("levelBlocked:true") &&
   upgrade.includes("repairButtonHtml(slot)"));
 check("repair result is shown inside the hub, not only in #status",
   hub.includes('id="efrHubNotice"') &&
