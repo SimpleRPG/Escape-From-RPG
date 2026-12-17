@@ -2959,3 +2959,15 @@ button:active{
   );
   max-width:none;
 }
+
+/* レイド詳細アイコンの絵を枠いっぱいに（2026-12-17 きりあ）。
+   枠30pxに対して1マス品の絵が19pxしか出ていなかった。
+   拠点一覧側（style.css）と同じく縦横比は保って広げる。 */
+#inventoryPanel.efrRaidInventoryModal
+.raidDetailMain .efrItemIcon img{
+  width:100%;
+  height:100%;
+  max-width:100%;
+  max-height:100%;
+  object-fit:contain;
+}

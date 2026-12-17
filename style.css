@@ -8084,3 +8084,31 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
 .hubShopCategorySwitch{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 .hubShopCategorySwitch::-webkit-scrollbar{display:none}
 .hubShopCategorySwitch button{flex:0 0 auto;white-space:nowrap}
+
+/* 一覧・詳細アイコンの絵を枠いっぱいに（2026-12-17 きりあ：
+   クラフト一覧で枠に対して中の絵が小さい）。
+   img寸法は占有マス×19pxで決まるため、1マス品（弾・素材）は
+   40px枠の中に19pxしか出ず余白だらけだった。一覧・詳細では
+   占有比（縦横比）は保ったまま枠いっぱいに広げる。グリッド内
+   （.efrSlotGrid/.efrLootGrid）は既に全面表示で対象外。 */
+.hubCraftRow>.efrItemIcon img,
+.hubMarketRow>.efrItemIcon img,
+.hubRecipe:has(>.efrItemIcon)>.efrItemIcon img,
+.efrStatusEquipIcon .efrItemIcon img,
+.loadoutEquipmentIcon>.efrItemIcon img,
+.efrItemDetailIcon .efrItemIcon img,
+.efrItemStripMain .efrItemIcon img{
+  width:100%;
+  height:100%;
+  max-width:100%;
+  max-height:100%;
+  object-fit:contain;
+}
+/* 詳細・情報バーは枠自体が絵の寸法任せで、1マス品は19px四方に
+   なっていた。最低寸法を与えて上の枠いっぱい表示を効かせる。
+   大きい占有の武器は従来寸法のまま（containで縦横比維持）。 */
+.efrItemDetailIcon .efrItemIcon,
+.efrItemStripMain .efrItemIcon{
+  min-width:44px;
+  min-height:44px;
+}
