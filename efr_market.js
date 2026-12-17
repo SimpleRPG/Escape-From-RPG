@@ -723,7 +723,7 @@
           const enough=money>=entry.price;
           const canStore=Boolean(B()?.canAddStashItems?.([item]));
           return `
-            <div class="hubRecipe hubMarketRow">
+            <div class="hubRecipe hubMarketRow" data-item-info-name="${esc(item.name)}" data-item-info-kind="${esc(item.kind||"")}">
               ${window.EFRItemIcons?.markup?.(item,true)||""}
               <div class="hubCraftMain">
                 <div class="hubCraftName"><strong>${esc(item.name)}</strong><span>${esc(entry.category)}${amount>1?" ×"+amount:""}</span></div>
@@ -746,7 +746,7 @@
       const ratio=reference>0?listing.price/reference:1;
       const daysLeft=Math.max(0,listing.expiresDay-day);
       return `
-        <div class="hubRecipe hubMarketRow">
+        <div class="hubRecipe hubMarketRow" data-item-info-name="${esc(listing.item.name)}" data-item-info-kind="${esc(listing.item.kind||"")}">
           ${window.EFRItemIcons?.markup?.(listing.item,true)||""}
           <div class="hubCraftMain">
             <div class="hubCraftName"><strong>${esc(listing.item.name)}</strong></div>
@@ -807,7 +807,7 @@
             const amount=item.kind==="material"||item.kind==="ammo"
               ? Math.max(1,Number(item.amount||1)) : 1;
             return `
-              <div class="hubRecipe hubMarketRow">
+              <div class="hubRecipe hubMarketRow" data-item-info-name="${esc(item.name)}" data-item-info-kind="${esc(item.kind||"")}">
                 ${window.EFRItemIcons?.markup?.(item,true)||""}
                 <div class="hubCraftMain">
                   <div class="hubCraftName"><strong>${esc(item.name)}</strong><span>${esc(categoryOf(item))}${amount>1?" ×"+amount:""}</span></div>
@@ -824,7 +824,7 @@
 
     return `
       <div class="hubSection">
-        <h3>市場</h3>
+        <h3>市場 <small>長押しで詳細</small></h3>
         <div class="hubMarketHead">
           <span>所持金 <b>${money}</b></span>
           <span>出品枠 ${mine.length}/${slots}</span>

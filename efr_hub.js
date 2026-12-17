@@ -61,6 +61,13 @@
   let itemDetailTimer=null;
   let itemDetailLongPress=false;
 
+  // 一覧カードの長押し情報表示（data-item-info-name）。
+  // 成立直後のタップ抑止は時刻で持ち、指を離すのが遅くても
+  // 次のタップを食わないようにする。
+  let itemInfoTimer=null;
+  let itemInfoStart=null;
+  let itemInfoSuppressTapUntil=0;
+
   let petDetailTimer=null;
   let petDetailLongPress=false;
   let petDetailId=null;
@@ -816,11 +823,20 @@
       backpack:"バッグ",
       ammo:"弾薬",
       heal:"医療",
+      mpRestore:"魔力回復",
+      throwable:"投擲",
+      placeable:"設置物",
+      spellPart:"魔法パーツ",
+      behaviorPart:"挙動パーツ",
+      weaponPart:"武器パーツ",
+      key:"鍵",
       material:"素材",
       loot:"貴重品",
       repair:"修理",
       tool:"工具",
-      blueprint:"設計図"
+      blueprint:"設計図",
+      pet:"ペット",
+      storageCase:"保管ケース"
     }[k] || "アイテム";
   }
 
@@ -857,6 +873,158 @@
         VALUABLE_DESCRIPTIONS,
         String(x?.name||"")
       );
+  }
+
+  // 一覧（クラフト／ショップ／市場など）の長押し詳細用。
+  // カスタムや操作は出さず、説明と使い道だけの読み取り専用表示
+  // （2026-12-17 きりあ）。個別説明が無い品は分類ごとの一文で代用し、
+  // 素材としての使い道は efr_material_uses.js の一覧を出す。
+  const KIND_DESCRIPTIONS={
+    weapon:"近接・射撃用の武器。装備してレイドで使う。",
+    firearm:"銃器。対応する弾薬を消費して射撃する。パーツのカスタムは出撃準備の長押しから。",
+    armor:"防具。装備すると受けるダメージを軽減する。",
+    backpack:"バッグ。レイドで持ち帰れる容量が増える。",
+    ammo:"銃器の弾薬。対応する銃で消費する。",
+    heal:"医療品。使うと体力を回復する。",
+    mpRestore:"使うと魔力を回復する。",
+    throwable:"投げて使う消耗品。敵に当てて効果を発揮する。",
+    placeable:"拠点や畑に設置して使う。",
+    spellPart:"魔法の杖に組み込む魔法パーツ。",
+    behaviorPart:"魔法の杖の挙動を決めるパーツ。",
+    weaponPart:"銃器に取り付けるパーツ。取り付けは出撃準備の長押しから。",
+    key:"施錠された扉やコンテナを開ける鍵。使うと回数が減る。",
+    material:"クラフトや施設の強化などに使う素材。",
+    loot:"高く売れる貴重品。",
+    repair:"装備の修理に使う。",
+    tool:"作業や探索で使う工具。",
+    blueprint:"研究すると対応するレシピが作れるようになる設計図。",
+    pet:"拠点で飼う動物。出撃に連れて行ける。",
+    storageCase:"アイテムをまとめて保管できるケース。"
+  };
+
+  function itemInfoDescription(name,kind){
+    if(
+      Object.prototype.hasOwnProperty.call(
+        VALUABLE_DESCRIPTIONS,
+        String(name||"")
+      )
+    ){
+      return VALUABLE_DESCRIPTIONS[String(name||"")];
+    }
+
+    return KIND_DESCRIPTIONS[String(kind||"")] || "";
+  }
+
+  // 名前と分類だけから開く情報表示。実アイテムを持たない一覧
+  // （レシピ・商品・出品）でも同じ形で出せるよう、占有や重量など
+  // 個体依存の値は出さない。
+  function openItemInfo(name,kind){
+    const itemNameText=String(name||"").trim();
+
+    if(!itemNameText){
+      return false;
+    }
+
+    const modal=document.getElementById(
+      "efrItemDetailModal"
+    );
+
+    if(!modal){
+      return false;
+    }
+
+    itemDetailSource={
+      type:"info",
+      item:{name:itemNameText,kind:String(kind||"")}
+    };
+
+    if(modal.parentElement!==document.body){
+      document.body.appendChild(modal);
+    }
+
+    const description=
+      itemInfoDescription(itemNameText,kind);
+
+    const uses=
+      window.EFRMaterialUseList?.(itemNameText) || [];
+
+    const MAX_USE_ROWS=10;
+
+    const rows=[
+      ...(kind
+        ? [["分類",kindName({kind})]]
+        : []),
+      ...(description
+        ? [["説明",description]]
+        : []),
+      ...(uses.length
+        ? uses
+            .slice(0,MAX_USE_ROWS)
+            .map(label=>["使い道",label])
+        : [["使い道","素材としての使い道なし"]]),
+      ...(uses.length>MAX_USE_ROWS
+        ? [["使い道",`他${uses.length-MAX_USE_ROWS}件`]]
+        : [])
+    ];
+
+    modal.innerHTML=`
+      <div
+        class="efrWeaponDetailWindow"
+        style="
+          max-width:520px;
+          width:calc(100% - 24px);
+          max-height:90vh;
+          overflow:auto;
+        "
+      >
+        <header class="efrHubHeader">
+          <div>
+            <h2>${esc(itemNameText)}</h2>
+            <p>${kind?esc(kindName({kind})):"アイテム"}</p>
+          </div>
+          <button
+            type="button"
+            data-action="itemDetailClose"
+          >閉じる</button>
+        </header>
+
+        <div class="hubInfoCard">
+          <div style="
+            display:flex;
+            align-items:center;
+            gap:12px;
+            margin-bottom:10px;
+          ">
+            <span
+              aria-hidden="true"
+              class="efrItemDetailIcon"
+            >${
+              window.EFRItemIcons?.markup?.(
+                {name:itemNameText,kind:String(kind||"")},
+                true
+              )||""
+            }</span>
+            <strong>
+              ${esc(itemNameText)}
+            </strong>
+          </div>
+
+          <div class="weaponDetailStats">
+            ${rows.map(([label,value])=>`
+              <div class="weaponDetailStat">
+                <span>${esc(label)}</span>
+                <strong>${esc(value)}</strong>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+
+    modal.classList.remove("hidden");
+    modal.setAttribute("aria-hidden","false");
+
+    return true;
   }
 
   function rarityDetailName(item,rarity){
@@ -2164,6 +2332,11 @@
           ){
             event.preventDefault();
             event.stopPropagation();
+            // 長押し成立直後のタップ抑止で「閉じる」を
+            // 食わないようにする。
+            if(action.dataset.action==="itemDetailClose"){
+              itemInfoSuppressTapUntil=0;
+            }
             handlePanelTap(event);
           }
         }
@@ -2233,6 +2406,43 @@
         return;
       }
 
+      // 一覧カードの長押し＝説明・使い道だけの情報表示。
+      // ボタン・入力欄の上では始めない（購入・製作などの
+      // タップと競合させない）。スクロールで指が動いたら
+      // pointermove 側で取り消す。
+      const infoCard=
+        e.target.closest("[data-item-info-name]");
+
+      if(
+        infoCard &&
+        !e.target.closest(
+          "button,input,select,textarea,a"
+        )
+      ){
+        clearTimeout(itemInfoTimer);
+
+        itemInfoStart={
+          pointerId:e.pointerId,
+          x:e.clientX,
+          y:e.clientY
+        };
+
+        const infoName=
+          infoCard.dataset.itemInfoName;
+        const infoKind=
+          infoCard.dataset.itemInfoKind || "";
+
+        itemInfoTimer=setTimeout(()=>{
+          itemInfoTimer=null;
+          itemInfoStart=null;
+          itemInfoSuppressTapUntil=
+            Date.now()+700;
+          openItemInfo(infoName,infoKind);
+        },550);
+
+        return;
+      }
+
       const itemEl=e.target.closest(".efrSlotItem");
 
       if(!itemEl)return;
@@ -2279,22 +2489,36 @@
       }
     });
 
-    panel.addEventListener("pointerup",()=>{
+    const clearDetailTimers=()=>{
       clearTimeout(weaponDetailTimer);
       clearTimeout(itemDetailTimer);
       clearTimeout(petDetailTimer);
-    });
+      clearTimeout(itemInfoTimer);
+      itemInfoTimer=null;
+      itemInfoStart=null;
+    };
 
-    panel.addEventListener("pointercancel",()=>{
-      clearTimeout(weaponDetailTimer);
-      clearTimeout(itemDetailTimer);
-      clearTimeout(petDetailTimer);
-    });
+    panel.addEventListener("pointerup",clearDetailTimers);
 
-    panel.addEventListener("pointerleave",()=>{
-      clearTimeout(weaponDetailTimer);
-      clearTimeout(itemDetailTimer);
-      clearTimeout(petDetailTimer);
+    panel.addEventListener("pointercancel",clearDetailTimers);
+
+    panel.addEventListener("pointerleave",clearDetailTimers);
+
+    // スクロール・ドラッグで指が動いたら長押しを取り消す
+    // （一覧をスクロールしている最中に詳細が開かないように）。
+    panel.addEventListener("pointermove",e=>{
+      if(
+        itemInfoStart &&
+        e.pointerId===itemInfoStart.pointerId &&
+        Math.hypot(
+          e.clientX-itemInfoStart.x,
+          e.clientY-itemInfoStart.y
+        )>12
+      ){
+        clearTimeout(itemInfoTimer);
+        itemInfoTimer=null;
+        itemInfoStart=null;
+      }
     });
 
     // スキルホイールのドラッグパン。セクターフォーカスで拡大すると
@@ -2454,6 +2678,11 @@
 
       if(petDetailLongPress){
         petDetailLongPress=false;
+        return;
+      }
+
+      if(Date.now()<itemInfoSuppressTapUntil){
+        itemInfoSuppressTapUntil=0;
         return;
       }
 
@@ -5601,7 +5830,7 @@
         addTotal(cost);
 
         return `
-          <article class="efrWishlistCard">
+          <article class="efrWishlistCard" data-item-info-name="${esc(recipeDisplayName(recipe.name))}">
             <div class="efrWishlistCardHead">
               <div>
                 <strong>${esc(recipeDisplayName(recipe.name))}</strong>
@@ -5629,7 +5858,7 @@
                 );
 
                 return `
-                  <div class="efrWishlistRow">
+                  <div class="efrWishlistRow" data-item-info-name="${esc(name)}" data-item-info-kind="material">
                     <span>${esc(name)}</span>
                     <strong>
                       ${count} / ${owned}
@@ -5697,7 +5926,7 @@
                   );
 
                   return `
-                    <div class="efrWishlistRow">
+                    <div class="efrWishlistRow" data-item-info-name="${esc(name)}" data-item-info-kind="material">
                       <span>${esc(name)}</span>
                       <strong>
                         ${count} / ${owned}
@@ -5732,7 +5961,7 @@
       );
 
       return `
-        <div class="efrWishlistAggregateRow">
+        <div class="efrWishlistAggregateRow" data-item-info-name="${esc(name)}" data-item-info-kind="material">
           <span>${esc(name)}</span>
           <strong>
             ${count} / ${owned}
@@ -5751,7 +5980,7 @@
       const registered=wishlistRecipeAdded(id);
 
       return `
-        <div class="efrWishlistAddRow">
+        <div class="efrWishlistAddRow" data-item-info-name="${esc(recipeDisplayName(recipe?.name||""))}">
           <div>
             <strong>${esc(recipeDisplayName(recipe?.name||""))}</strong>
             ${recipe?.facility==="hand"?"":`<small>
@@ -5795,7 +6024,7 @@
       }
 
       return `
-        <div class="efrWishlistAddRow efrWishlistEquipmentRow">
+        <div class="efrWishlistAddRow efrWishlistEquipmentRow" data-item-info-name="${esc(itemName(item))}" data-item-info-kind="${esc(item.kind||"")}">
           <div>
             <strong>${esc(label)} / ${esc(itemName(item))}</strong>
             <small>
@@ -5827,7 +6056,7 @@
 
     return `
       <div class="hubSection">
-        <h3>欲しいもの</h3>
+        <h3>欲しいもの <small>長押しで詳細</small></h3>
 
         <section class="efrWishlistSummary">
           <div>
@@ -5987,7 +6216,7 @@
         )||"";
         const icon=A()?.itemIconMarkup?.({name:displayName},true)||"";
         return `
-          <div class="hubRecipe hubCraftRow${st.canCraft?" ready":""}" data-craft-card data-craftable="${st.canCraft?1:""}" data-search="${esc((displayName+" "+Object.keys(st.cost).join(" ")).toLowerCase())}">
+          <div class="hubRecipe hubCraftRow${st.canCraft?" ready":""}" data-craft-card data-craftable="${st.canCraft?1:""}" data-item-info-name="${esc(displayName)}" data-search="${esc((displayName+" "+Object.keys(st.cost).join(" ")).toLowerCase())}">
             ${icon}
             <div class="hubCraftMain">
               <div class="hubCraftName">
@@ -6007,7 +6236,7 @@
 
     return `
       <div class="hubSection hubCraftSection">
-        <h3>クラフト</h3>
+        <h3>クラフト <small>長押しで詳細</small></h3>
         ${queueRows.length?`
         <section class="hubCraftQueue">
           <h4>製作キュー（${queueUnits}回）</h4>
@@ -6106,7 +6335,7 @@
 
     return `
       <div class="hubSection">
-        <h3>ショップ</h3>
+        <h3>ショップ <small>長押しで詳細</small></h3>
         <div class="hubInfoCard">
           <strong>所持金：${money}</strong>
         </div>
@@ -6159,7 +6388,7 @@
                         ? "在庫切れ"
                         : canStore?(enoughMoney?(materialsOk?"購入":"素材不足"):"所持金不足"):"倉庫満杯";
                     return `
-                      <div class="hubRecipe">
+                      <div class="hubRecipe" data-item-info-name="${esc(product.name)}" data-item-info-kind="${esc(item?.kind||"")}">
                         ${item?window.EFRItemIcons?.markup?.(item,true)||"":""}
                         <strong>${esc(product.name)}</strong>
                         <small>${esc(purchaseCategory(product))}${amount>1?" / ×"+amount:""}</small>
@@ -6179,7 +6408,7 @@
                       : 1;
                     const sourceLabel=target.source==="pet"?" / 動物ケージ":target.source==="key"?" / 永続鍵保管":"";
                     return `
-                      <div class="hubRecipe">
+                      <div class="hubRecipe" data-item-info-name="${esc(itemName(item))}" data-item-info-kind="${esc(item?.kind||"")}">
                         ${window.EFRItemIcons?.markup?.(item,true)||""}
                         <strong>${esc(target.label)}</strong>
                         <small>${esc(saleCategory(item))}${amount>1?" / ×"+amount:""}${sourceLabel}</small>
@@ -6205,7 +6434,7 @@
 
     return `
       <div class="hubSection">
-        <h3>研究所</h3>
+        <h3>研究所 <small>長押しで詳細</small></h3>
         <div class="hubRecipeGrid">
           ${recipes.filter(r=>r?.researchable!==false && x?.isResearchAvailable?.(r)).map(r=>{
             const id=String(r?.id||"");
@@ -6241,7 +6470,7 @@
                         : "研究する";
 
             return `
-              <div class="hubRecipe">
+              <div class="hubRecipe" data-item-info-name="${esc(recipeDisplayName(r?.name||""))}">
                 <strong>${esc(r?.name||"")}</strong>
                 <small>研究所 Lv.${level} / ${esc(facilities()[r?.facility]?.name||r?.facility)} Lv.${level}</small>
                 <small>${Object.entries(cost)
@@ -6919,6 +7148,7 @@
     refreshStats,
     openWeaponDetail,
     openItemDetail,
+    openItemInfo,
     isValuableDetailItem,
     openPetDetail
   };

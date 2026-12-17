@@ -526,7 +526,7 @@
             ? `<button type="button" class="hubPrimary" data-commission-action="deliver" data-id="${esc(entry.id)}">納品する（所持 ${core?.materialCount?.(entry.materialName) ?? 0}）</button>`
             : "";
           return `
-          <article class="hubFacilityCard">
+          <article class="hubFacilityCard"${entry.materialName ? ` data-item-info-name="${esc(entry.materialName)}" data-item-info-kind="material"` : ""}>
             <h4>${esc(entry.label)}</h4>
             <p>進捗 ${entry.progress} / ${entry.target} ・ 残り ${daysLeft(entry)} 日</p>
             <p>報酬：${entry.rewardCredits} クレジット ＋ 設計図の欠片 ×${entry.rewardFragments}</p>
@@ -539,7 +539,7 @@
       : "<p>受注中の依頼はありません。</p>";
 
     const offersHtml = board.offers.map(offer => `
-      <article class="hubFacilityCard">
+      <article class="hubFacilityCard"${offer.materialName ? ` data-item-info-name="${esc(offer.materialName)}" data-item-info-kind="material"` : ""}>
         <h4>${esc(offer.label)}</h4>
         <p>報酬：${offer.rewardCredits} クレジット ＋ 設計図の欠片 ×${offer.rewardFragments} ・ 期限 ${DEADLINE_DAYS} 日</p>
         <div class="hubFacilityActions">
