@@ -4154,7 +4154,7 @@
         <h4>杖の属性</h4>
         <p>杖の属性は入っている魔法で決まります。炎の杖は爆発範囲が広く、氷の杖は凍結・鈍足が長く、雷の杖は連鎖が1つ増え、無属性の杖は消費MPが1割引きになります。</p>
         <h4>市場</h4>
-        <p>初期から利用でき、強化は拠点Lv.3で解放されます。相場は日替わりで変動し、買いすぎると上がり、売りすぎると下がります。出品手数料は相場価格で5%、高く付けるほど上がり、返金されません。出品は7日で期限切れとなり、売れなければ倉庫へ戻ります。</p>
+        <p>初期から利用できます。相場は日替わりで変動し、買いすぎると上がり、売りすぎると下がります。出品手数料は相場価格で5%、高く付けるほど上がり、返金されません。出品は7日で期限切れとなり、売れなければ倉庫へ戻ります。</p>
       </div>
       </div>
     `;
@@ -5440,7 +5440,7 @@
     };
   }
 
-  function wishlistUpgradeControls(slot,item){
+  function wishlistUpgradeControls(slot,item,showHints=true){
     const isWeapon=
       item?.kind==="weapon"||
       item?.kind==="firearm";
@@ -5494,7 +5494,7 @@
 
     const savedLevelTarget=Number(levelEntry?.target||0);
     const savedRarityTarget=Number(rarityEntry?.target||0);
-    const levelHint=hasLevel&&levelCap<10&&(
+    const levelHint=showHints&&hasLevel&&levelCap<10&&(
       levelTarget>=levelCap||savedLevelTarget>levelCap
     )
       ? "Lv目標は整備台Lv."+maintenanceUnlockLevel(
@@ -5502,7 +5502,7 @@
           savedLevelTarget>levelCap?savedLevelTarget:levelCap+1
         )+"で上限解放"
       : "";
-    const rarityHint=(isWeapon||isArmor||isBackpack)&&rarityCap<5&&(
+    const rarityHint=showHints&&(isWeapon||isArmor||isBackpack)&&rarityCap<5&&(
       rarityTarget>=rarityCap||savedRarityTarget>rarityCap
     )
       ? "レア度目標は整備台Lv."+maintenanceUnlockLevel(
@@ -6352,23 +6352,18 @@
               ? (X()?.equipmentUpgradeChance?.("rarity",rarity+1)??null)
               : null;
 
+            // 解放条件は無効ボタン側にだけ出す。素材コストは強化できる時だけ。
             const levelCost=
-              hasLevel && levelMax===0
-                ? "整備台Lv.3で解放"
-                : hasLevel && level<levelMax
+              hasLevel && level<levelMax
                 ? (
                     isArmor
                       ? formatUpgradeCost(X()?.armorLevelCost?.(level+1,x)||{})
                       : formatUpgradeCost(X()?.weaponLevelCost?.(level+1,x)||{})
                   )
-                : hasLevel
-                  ? (level>=10?"Lv.最大":"上限（整備台強化で解放）")
-                  : "";
+                : "";
 
             const rarityCost=
-              isProgressionTarget && rarityMax===0
-                ? "整備台Lv.3で解放"
-                : isProgressionTarget && rarity<rarityMax
+              isProgressionTarget && rarity<rarityMax
                 ? (
                     isArmor
                       ? formatUpgradeCost(X()?.armorRarityCost?.(rarity+1,x)||{})
@@ -6376,7 +6371,23 @@
                         ? formatUpgradeCost(X()?.backpackRarityCost?.(rarity+1,x)||{})
                         : formatUpgradeCost(X()?.weaponRarityCost?.(rarity+1,x)||{})
                   )
-                : (rarity>=5?"レア度最大":"上限（整備台強化で解放）");
+                : "";
+
+            const levelButtonLabel=
+              level<levelMax
+                ? "Lv."+(level+1)+"へ"
+                : level>=10
+                  ? "Lv.最大"
+                  : "Lv強化は整備台Lv."+
+                    maintenanceUnlockLevel("level",levelMax+1)+"が必要";
+
+            const rarityButtonLabel=
+              rarity<rarityMax
+                ? "レア度"+(rarity+1)+"へ"
+                : rarity>=5
+                  ? "レア度最大"
+                  : "レア度強化は整備台Lv."+
+                    maintenanceUnlockLevel("rarity",rarityMax+1)+"が必要";
 
             return `
               <div class="hubUpgrade">
@@ -6389,7 +6400,7 @@
                       <small>
                         ${
                           hasLevel
-                            ? `Lv.${level}/${levelMax||"未解放"} / `
+                            ? `Lv.${level}${levelMax?"/"+levelMax:""} / `
                             : ""
                         }${esc(rarityName)}
                         ${
@@ -6428,12 +6439,10 @@
                               data-kind="${isArmor?"armor":"weapon"}"
                               data-slot="${slot}"
                               ${level<levelMax?"":"disabled"}>
-                              ${level<levelMax?"Lv."+(level+1)+"へ":levelMax===0?"整備台Lv.3が必要":"上限Lv."+levelMax}
+                              ${esc(levelButtonLabel)}
                             </button>
 
-                            <small>
-                              ${esc(levelCost)}
-                            </small>
+                            ${levelCost?`<small>${esc(levelCost)}</small>`:""}
                             ${levelChance!==null?`<small>成功率 ${levelChance}%（失敗時は素材消費）</small>`:""}
                           `
                           : ""
@@ -6444,15 +6453,13 @@
                         data-kind="${isBackpack?"backpack":isArmor?"armor":"weapon"}"
                         data-slot="${slot}"
                         ${rarity<rarityMax?"":"disabled"}>
-                        ${rarity<rarityMax?"レア度"+(rarity+1)+"へ":rarityMax===0?"整備台Lv.3が必要":rarity>=5?"レア度最大":"上限（整備台強化で解放）"}
+                        ${esc(rarityButtonLabel)}
                       </button>
 
-                      <small>
-                        ${esc(rarityCost)}
-                      </small>
+                      ${rarityCost?`<small>${esc(rarityCost)}</small>`:""}
                       ${rarityChance!==null?`<small>成功率 ${rarityChance}%（失敗時は素材消費）</small>`:""}
 
-                      ${wishlistUpgradeControls(slot,x)}
+                      ${wishlistUpgradeControls(slot,x,false)}
                     `
                     : `
                       <small>この装備はLv/レア度改造の対象外です</small>
@@ -6480,7 +6487,10 @@
               );
               const max=rarity>=rarityMax;
               const target=rarity+1;
-              const capLabel=rarity>=5?"レア度最大":rarityMax===0?"整備台Lv.3が必要":"上限（整備台強化で解放）";
+              const capLabel=rarity>=5
+                ? "レア度最大"
+                : "レア度強化は整備台Lv."+
+                  maintenanceUnlockLevel("rarity",rarityMax+1)+"が必要";
               const cost=max
                 ? null
                 : X()?.weaponRarityCost?.(target,part)||{};
@@ -6489,7 +6499,7 @@
                 : (X()?.equipmentUpgradeChance?.("rarity",target)??null);
 
               const costText=max
-                ? capLabel
+                ? ""
                 : formatUpgradeCost(cost);
 
               return `
@@ -6512,7 +6522,7 @@
                     ${max?capLabel:"レア度"+target+"へ"}
                   </button>
 
-                  <small>${esc(costText)}</small>
+                  ${costText?`<small>${esc(costText)}</small>`:""}
                   ${chance!==null?`<small>成功率 ${chance}%（失敗時は素材消費）</small>`:""}
                 </div>
               `;
