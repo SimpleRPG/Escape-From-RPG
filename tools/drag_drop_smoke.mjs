@@ -99,6 +99,42 @@ check("bag move and unequip still carry cells",
   /type:"bagMove",\s*cell:/.test(game) &&
   game.includes("unequipEquipmentToBag(\n      source.slot,\n      target.cell\n    )"));
 
+// --- drag everywhere wiring (2026-12-17 inventory) ---
+// Loadout: grid key item -> key slot drag stores the key (tap replay).
+const loadout = read("efr_loadout.js");
+check("loadout drag target includes key slot",
+  loadout.includes('".loadoutKeySlot[data-key-index]"') &&
+  loadout.includes("return {element:keySlotEl,keySlotEl};"));
+check("loadout key slot drop replays key slot tap",
+  loadout.includes(
+    "handlePanelTapCore({target:target.keySlotEl});"));
+// Hub: pet cage + storage fallback grid drag engine exists and
+// delegates to the same move/swap functions as tap.
+const hub = read("efr_hub.js");
+check("hub drag engine covers cage and storage fallback",
+  hub.includes("const hubDragEngine=") &&
+  hub.includes('surface:"hubCage"') &&
+  hub.includes('surface:"hubStash"'));
+check("hub cage drop delegates to swap/move",
+  hub.includes("window.EFRPet?.swapAnimals?.(") &&
+  hub.includes("window.EFRPet?.moveAnimalToSlot?.("));
+check("hub storage drop delegates to moveWithinGrid",
+  hub.includes("window.EFRItemOps?.moveWithinGrid?.("));
+check("hub suppresses tap replay after drag",
+  (hub.match(/hubDragEngine\?\.suppressActive\(\)/g) || []).length >= 2);
+check("hub cage tap re-renders (no dead renderHub call)",
+  !hub.includes("renderHub"));
+// Touch: drag tiles must not hand vertical pans to the scroller.
+const style = read("style.css");
+const petCss = read("efr_pet.css");
+check("loadout/hub drag tiles have touch-action none",
+  /#efrLoadoutPanel \.efrSlotItem,[\s\S]*?touch-action:none;/.test(style) &&
+  style.includes("#efrLoadoutPanel .loadoutKeySlot,") &&
+  style.includes("#efrHubPanel .efrSlotItem,"));
+check("cage card touch-action is none (not pan-y)",
+  !petCss.includes("touch-action:pan-y") &&
+  /\.efrPetCageCard\{[\s\S]*?touch-action:none;/.test(petCss));
+
 // --- cache busting: game.js changed 2026-12-12 carries a fresh version ---
 const index = read("index.html");
 const m = index.match(/game\.js\?v=(\d{8})-(\d+)/);

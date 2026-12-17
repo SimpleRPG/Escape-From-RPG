@@ -250,7 +250,8 @@
   background:rgba(255,255,255,.035);
   user-select:none;
   -webkit-user-select:none;
-  touch-action:pan-y;
+  /* ケージ内ドラッグ（移動・入れ替え）のためスクロールへ渡さない */
+  touch-action:none;
 }
 
 .efrPetCageCard.equipped{

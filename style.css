@@ -3955,6 +3955,17 @@ button:disabled{
   cursor:pointer;
 }
 
+/* ドラッグ対象タイルはスクロールと競合させない（レイド面と同作法。
+   これが無いと縦ドラッグがパネルスクロールに奪われ pointercancel
+   でドラッグが畳まれる）。 */
+#efrLoadoutPanel .efrSlotItem,
+#efrLoadoutPanel .loadoutSlot,
+#efrLoadoutPanel .loadoutKeySlot,
+#efrHubPanel .efrSlotItem,
+.efrPetCageCard{
+  touch-action:none;
+}
+
 .efrPetCageCard.efrSelected{
   outline:2px solid rgba(216,162,58,.82);
   outline-offset:-2px;

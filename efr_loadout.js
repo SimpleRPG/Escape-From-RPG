@@ -2968,6 +2968,17 @@
             return {element:slotEl,slotEl};
           }
 
+          // 鍵枠も落とし先にする（グリッドの鍵アイテムを
+          // ドラッグで保管する。タップ保管の再演）。
+          const keySlotEl=
+            el.closest(
+              ".loadoutKeySlot[data-key-index]"
+            );
+
+          if(keySlotEl && panel.contains(keySlotEl)){
+            return {element:keySlotEl,keySlotEl};
+          }
+
           return null;
         },
         onBegin:state=>{
@@ -3050,6 +3061,15 @@
           if(target.slotEl){
             // 装備枠への落下は装備枠タップの再演。
             handlePanelTapCore({target:target.slotEl});
+            updateCompareStrip();
+            renderLoadoutDetailBar();
+            return;
+          }
+
+          if(target.keySlotEl){
+            // 鍵枠への落下は鍵枠タップの再演（選択中の
+            // 鍵アイテムを保管する。埋まった枠では何もしない）。
+            handlePanelTapCore({target:target.keySlotEl});
             updateCompareStrip();
             renderLoadoutDetailBar();
           }

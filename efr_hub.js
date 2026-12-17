@@ -2488,7 +2488,7 @@
               slotIndex
             );
             petCageSelPetId=null;
-            renderHub?.();
+            render();
           }
 
           return;
@@ -2512,19 +2512,19 @@
               petId
             );
             petCageSelPetId=null;
-            renderHub?.();
+            render();
             return;
           }
 
           if(petCageSelPetId===petId){
             petCageSelPetId=null;
-            renderHub?.();
+            render();
             return;
           }
 
           if(petId){
             petCageSelPetId=petId;
-            renderHub?.();
+            render();
           }
 
           return;
@@ -3526,6 +3526,218 @@
       return handlePanelTapCore(e);
     };
 
+    // ハブ側グリッドのドラッグ（共通エンジン）。
+    // 出撃準備パネル内蔵時はロードアウト側エンジンが担うため、
+    // ここはハブ固有の2面だけを持つ:
+    //   - ペットタブの動物ケージ（移動／入れ替え）
+    //   - 倉庫フォールバックグリッド（ロードアウト mount が
+    //     無い時だけ出る倉庫内の移動）
+    // 落下の実処理はタップ側と同じ関数へ委譲する。
+    const hubDragEngine=
+      window.EFRItemUI?.createDragEngine?.({
+        root:panel,
+        capturePointer:true,
+        suppressOn:"active",
+        retargetOnUp:true,
+        sourceAt:target=>{
+          if(
+            !target?.closest ||
+            target.closest("button") ||
+            target.closest(
+              "#efrLoadoutPanel.efrLoadoutInline"
+            )
+          ){
+            return null;
+          }
+
+          if(tab==="pet"){
+            const card=
+              target.closest(
+                ".efrPetCageCard[data-pet-id]"
+              );
+
+            if(!card || !panel.contains(card)){
+              return null;
+            }
+
+            return {
+              element:card,
+              surface:"hubCage",
+              petId:String(card.dataset.petId||"")
+            };
+          }
+
+          if(tab==="storage"){
+            const itemEl=
+              target.closest(".efrSlotItem");
+
+            if(
+              !itemEl ||
+              !panel.contains(itemEl) ||
+              itemEl.closest("[data-case-slot]")
+            ){
+              return null;
+            }
+
+            const index=
+              Number(itemEl.dataset.gridItemIndex);
+            const item=A()?.save?.stash?.[index];
+
+            return item
+              ? {
+                  element:itemEl,
+                  surface:"hubStash",
+                  index,
+                  item
+                }
+              : null;
+          }
+
+          return null;
+        },
+        targetAt:(x,y,source)=>{
+          const el=
+            document.elementFromPoint?.(x,y);
+
+          if(!el?.closest){
+            return null;
+          }
+
+          if(source.surface==="hubCage"){
+            const card=
+              el.closest(
+                ".efrPetCageCard[data-pet-id]"
+              );
+
+            if(card && panel.contains(card)){
+              return {
+                element:card,
+                cagePetId:
+                  String(card.dataset.petId||""),
+                cageSlot:
+                  Number(card.dataset.cageSlot)
+              };
+            }
+
+            const slot=
+              el.closest(".efrPetCageSlot");
+
+            if(slot && panel.contains(slot)){
+              return {
+                element:slot,
+                cageSlot:
+                  Number(slot.dataset.cageSlot)
+              };
+            }
+
+            return null;
+          }
+
+          const cell=el.closest(".efrSlotCell");
+
+          if(
+            cell &&
+            panel.contains(cell) &&
+            !cell.closest("[data-case-slot]") &&
+            !cell.closest("#efrLoadoutPanel")
+          ){
+            return {element:cell,cell};
+          }
+
+          return null;
+        },
+        onBegin:state=>{
+          // 長押し詳細とは競合させない。
+          clearTimeout(petDetailTimer);
+          petDetailTimer=null;
+          petDetailLongPress=false;
+          clearTimeout(weaponDetailTimer);
+          weaponDetailTimer=null;
+          weaponDetailLongPress=false;
+          clearTimeout(itemDetailTimer);
+          itemDetailTimer=null;
+          itemDetailLongPress=false;
+
+          const source=state.source;
+
+          if(source.surface==="hubCage"){
+            petCageSelPetId=source.petId;
+          }else{
+            storageGridSelSet(source.item);
+          }
+
+          panel
+            .querySelectorAll(
+              ".efrPetCageCard,.efrSlotItem"
+            )
+            .forEach(el=>{
+              el.classList.remove("efrSelected");
+            });
+
+          state.source.element.classList.add(
+            "efrSelected"
+          );
+        },
+        drop:(source,target)=>{
+          if(!target){
+            return;
+          }
+
+          if(source.surface==="hubCage"){
+            let done=false;
+
+            if(
+              target.cagePetId &&
+              target.cagePetId!==source.petId
+            ){
+              done=
+                window.EFRPet?.swapAnimals?.(
+                  source.petId,
+                  target.cagePetId
+                );
+            }else if(
+              Number.isInteger(target.cageSlot)
+            ){
+              done=
+                window.EFRPet?.moveAnimalToSlot?.(
+                  source.petId,
+                  target.cageSlot
+                );
+            }
+
+            if(done){
+              petCageSelPetId=null;
+              render();
+            }
+
+            return;
+          }
+
+          const a=A();
+          const index=storageGridSelIndex();
+
+          if(!a || index===null){
+            return;
+          }
+
+          const moved=
+            window.EFRItemOps?.moveWithinGrid?.(
+              a.save.stash||[],
+              storageCapacity(),
+              index,
+              Number(target.cell.dataset.gridCellX),
+              Number(target.cell.dataset.gridCellY)
+            );
+
+          if(moved){
+            a.persist?.();
+            storageGridSelSet(null);
+            render();
+            a.renderInventory?.();
+          }
+        }
+      });
+
     panel.addEventListener(
       "pointerup",
       event=>{
@@ -3533,6 +3745,13 @@
           event.target.closest("#efrLoadoutPanel.efrLoadoutInline") &&
           !event.target.closest("#loadoutStash [data-action]")
         )return;
+        // ドラッグ直後の pointerup／click はタップとして
+        // 処理しない（落下先で選択・移動を再演しない）。
+        if(hubDragEngine?.suppressActive()){
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
         panelActivationGate.stamp();
         event.preventDefault();
         handlePanelTap(event);
@@ -3547,6 +3766,11 @@
           event.target.closest("#efrLoadoutPanel.efrLoadoutInline") &&
           !event.target.closest("#loadoutStash [data-action]")
         )return;
+        if(hubDragEngine?.suppressActive()){
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
         if(!panelActivationGate.check("click")){
           return;
         }
@@ -4868,7 +5092,7 @@
               <p>所持 ${animals.length}/${petApi.MAX_ANIMALS}</p>
             </div>
           </div>
-          <small>タップで選択・移動、長押しで詳細</small>
+          <small>ドラッグ／タップで移動・入れ替え、長押しで詳細</small>
         </div>
 
         ${
@@ -4960,8 +5184,9 @@
       <div class="hubSection hubInfoCard">
         <strong>ペットの管理</strong>
         <p>
-          ペットをタップで選んで空きマスをタップすると移動、
-          別のペットをタップすると入れ替えができます。
+          ペットを空きマスへドラッグすると移動、
+          別のペットへドラッグすると入れ替えができます。
+          タップで選んで空きマスや別のペットをタップしても同じです。
           長押しすると個体詳細を開けます。
         </p>
       </div>
