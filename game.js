@@ -12457,7 +12457,8 @@ function renderItemStrip(){
   `;
 
   strip.classList.remove("hidden");
-  efrEnsureVisibleInPanel(strip);
+  // 選択のたびにスクロールしない（タップで画面が飛ぶため）。
+  // ストリップはパネル下端のflex固定で常に見える。
 }
 
 const itemStripEl=

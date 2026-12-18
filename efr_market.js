@@ -897,7 +897,7 @@
     // Restore focus to the search box after re-render.
     const input=document.querySelector("[data-market-search]");
     if(input){
-      input.focus();
+      input.focus({preventScroll:true});
       const end=input.value.length;
       try{input.setSelectionRange(end,end)}catch(error){}
     }

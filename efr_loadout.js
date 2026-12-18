@@ -907,7 +907,7 @@
         presetRenamingIndex=index;
         lastPresetResult=null;
         renderPresets();
-        panel.querySelector(".loadoutPresetNameInput")?.focus();
+        panel.querySelector(".loadoutPresetNameInput")?.focus({preventScroll:true});
       }else if(action==="renameCommit"){
         const input=panel.querySelector(".loadoutPresetNameInput");
         renamePreset(index,input?.value||"");

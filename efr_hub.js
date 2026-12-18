@@ -7042,9 +7042,16 @@
     const title=document.getElementById("efrHubTitle");
     if(title)title.textContent=hubMode==="status"?"ステータス":"拠点";
 
-    panel.querySelectorAll("[data-tab]").forEach(b=>{
+    panel.querySelectorAll(".efrHubTabs [data-tab]").forEach(b=>{
       b.classList.toggle("active",b.dataset.tab===tab);
-      if(b.dataset.tab===tab)b.scrollIntoView?.({inline:"center",block:"nearest"});
+      // タブ帯の横寄せだけ行う。scrollIntoViewは縦にも寄せて、
+      // 深い位置で操作した時に画面が上へ飛ぶため使わない。
+      if(tabChanged&&b.dataset.tab===tab){
+        const bar=b.parentElement;
+        if(bar&&bar.scrollWidth>bar.clientWidth){
+          bar.scrollLeft=Math.max(0,b.offsetLeft-(bar.clientWidth-b.offsetWidth)/2);
+        }
+      }
     });
 
     const content=document.getElementById("efrHubContent");
