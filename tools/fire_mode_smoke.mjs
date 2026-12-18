@@ -1,7 +1,7 @@
 // Player fire-mode + input-edge smoke test (stage 4).
 // Usage: node tools/fire_mode_smoke.mjs
 // Drives the pure attack-input tracker and fire gate in
-// efr_weapon_class.js (semi = one shot per press, burst = 3,
+// efr_weapon_class.js (semi/pump = fire on release, burst = 3,
 // full-auto repeats, press buffering) and checks the wiring /
 // dead-hook connections in the browser sources.
 import { readFileSync } from "node:fs";
@@ -80,42 +80,55 @@ check("smg moving-spread floor lowered for run-and-gun",
     input.state(2300).lastHeldMs === 300);
 }
 
-// --- gate: semi one shot per press, hold does not repeat ---
+// --- gate: semi fires on release, not press (Kiria 2026-12-18) ---
 {
   const input = WC.createAttackInput();
   const gate = WC.createFireGate();
   const semi = modeOf("ハンドガン");
   input.press("touch", 0);
-  const first = gate.begin(semi, input.state(0), 0);
-  gate.shotFired(semi, input.state(0));
-  check("semi fires once per press; holding does not repeat",
-    first === true &&
+  check("semi does not fire on press or while held",
+    gate.begin(semi, input.state(0), 0) === false &&
     gate.begin(semi, input.state(500), 500) === false &&
-    gate.begin(semi, input.state(2000), 2000) === false);
+    gate.hasPending(semi, input.state(500), 500) === false);
+  input.release("touch", 600);
+  check("semi fires on release",
+    gate.hasPending(semi, input.state(600), 600) === true &&
+    gate.begin(semi, input.state(600), 600) === true);
+  gate.shotFired(semi, input.state(600));
+  check("semi does not repeat after release consumed",
+    gate.begin(semi, input.state(700), 700) === false);
+  input.press("touch", 1000);
+  input.release("touch", 1100);
+  check("semi fires again on next release",
+    gate.begin(semi, input.state(1100), 1100) === true);
+  gate.shotFailed(input.state(1100));
+  check("failed shot (empty mag) consumes the release",
+    gate.begin(semi, input.state(1150), 1150) === false);
+  const pump = modeOf("ショットガン");
+  input.press("touch", 2000);
+  const pumpHeld = gate.begin(pump, input.state(2000), 2000);
   input.release("touch", 2100);
-  input.press("touch", 2200);
-  check("semi fires again on the next press",
-    gate.begin(semi, input.state(2200), 2200) === true);
-  gate.shotFailed(input.state(2200));
-  check("failed shot (empty mag) consumes the press",
-    gate.begin(semi, input.state(2250), 2250) === false);
+  check("pump also fires on release, not press",
+    pumpHeld === false &&
+    gate.begin(pump, input.state(2100), 2100) === true);
 }
 
-// --- gate: press buffering window ---
+// --- gate: release buffering window ---
 {
   const input = WC.createAttackInput();
   const gate = WC.createFireGate();
   const semi = modeOf("マークスマンライフル");
   input.press("pad", 0);
   input.release("pad", 60);
-  check("tap during cooldown is buffered for 250ms",
-    gate.hasPending(input.state(200), 200) === true &&
+  check("release during cooldown is buffered for 250ms",
+    gate.hasPending(semi, input.state(200), 200) === true &&
     gate.begin(semi, input.state(200), 200) === true);
   gate.shotFired(semi, input.state(200));
   input.press("pad", 1000);
-  check("press older than the buffer window expires unfired",
+  input.release("pad", 1100);
+  check("release older than the buffer window expires unfired",
     gate.begin(semi, input.state(1400), 1400) === false &&
-    gate.hasPending(input.state(1400), 1400) === false);
+    gate.hasPending(semi, input.state(1400), 1400) === false);
 }
 
 // --- gate: burst = exactly 3, finishes after release ---

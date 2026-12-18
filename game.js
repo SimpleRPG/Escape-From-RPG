@@ -23573,8 +23573,8 @@ document.addEventListener("keydown",event=>{
       efrAim.active = true;
       efrAim.pointerId = event.pointerId;
 
-      // セミオートは押した瞬間に現在の照準へ1発。ドラッグ照準は
-      // そのまま続けられ、次のタップ／保持連射に効く（段階4）。
+      // 単発銃は離した時に撃つ（きりあ2026-12-18）。押している間
+      // ドラッグで照準を合わせ、離した瞬間の照準へ1発。
       window.EFRCombat?.attackPress?.("touch");
       attack();
     },

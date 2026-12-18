@@ -1036,9 +1036,10 @@
   // 決める状態機械。クールダウン自体は呼び出し側（attackTimer）が
   // 持ち、ここはエッジ消費とバースト残数だけを持つ。
   //  - auto: 常に通す（保持リピートはクールダウン任せ）。
-  //  - semi/pump/charge開始: 未消費の press エッジが bufferMs 以内
-  //    のときだけ通す。クールダウン中に押しても 250ms は先行入力
-  //    として残り、離した後でもその窓内なら1発出る。
+  //  - semi/pump（単発銃）: 押した時ではなく離した時に撃つ
+  //    （きりあ2026-12-18）。未消費の release エッジが bufferMs
+  //    以内のときだけ通す。保持中は通さない。
+  //  - charge開始: 未消費の press エッジが bufferMs 以内。
   //  - burst: press で burstCount 発を予約し、離しても撃ち切る。
   // shotFired() は次発までの間隔上書き（バースト間隔/ポンプ等、
   // 無ければ null=武器クールダウン）を返し、shotFailed() は
@@ -1047,6 +1048,7 @@
 
   function createFireGate(){
     let consumedPressSeq=0;
+    let consumedReleaseSeq=0;
     let burstLeft=0;
     let burstPressSeq=0;
     return {
@@ -1054,6 +1056,16 @@
         if(!modeInfo)return true;
         if(modeInfo.mode==="auto")return true;
         if(modeInfo.mode==="burst"&&burstLeft>0)return true;
+        if(modeInfo.mode==="semi"||modeInfo.mode==="pump"){
+          if(inputState?.held)return false;
+          const rseq=inputState?.releaseSeq||0;
+          if(rseq<=consumedReleaseSeq)return false;
+          if((Number(now)||0)-(inputState?.lastReleaseAt||0)>FIRE_PRESS_BUFFER_MS){
+            consumedReleaseSeq=rseq;
+            return false;
+          }
+          return true;
+        }
         const seq=inputState?.pressSeq||0;
         if(seq<=consumedPressSeq)return false;
         if((Number(now)||0)-(inputState?.pressAt||0)>FIRE_PRESS_BUFFER_MS){
@@ -1078,6 +1090,10 @@
           consumedPressSeq,
           inputState?.pressSeq||0
         );
+        consumedReleaseSeq=Math.max(
+          consumedReleaseSeq,
+          inputState?.releaseSeq||0
+        );
         return null;
       },
       shotFailed(inputState){
@@ -1085,6 +1101,10 @@
         consumedPressSeq=Math.max(
           consumedPressSeq,
           inputState?.pressSeq||0
+        );
+        consumedReleaseSeq=Math.max(
+          consumedReleaseSeq,
+          inputState?.releaseSeq||0
         );
       },
       // 武器切替・リロード開始などで現在の押しを無効化する。
@@ -1095,9 +1115,22 @@
           consumedPressSeq,
           inputState?.pressSeq||0
         );
+        consumedReleaseSeq=Math.max(
+          consumedReleaseSeq,
+          inputState?.releaseSeq||0
+        );
       },
-      hasPending(inputState,now){
+      hasPending(modeInfo,inputState,now){
         if(burstLeft>0)return true;
+        // 旧呼び出し hasPending(state,now) 互換
+        if(inputState===undefined||typeof inputState==="number"){
+          now=inputState;inputState=modeInfo;modeInfo=null;
+        }
+        if(modeInfo?.mode==="semi"||modeInfo?.mode==="pump"){
+          if(inputState?.held)return false;
+          return (inputState?.releaseSeq||0)>consumedReleaseSeq&&
+            (Number(now)||0)-(inputState?.lastReleaseAt||0)<=FIRE_PRESS_BUFFER_MS;
+        }
         const seq=inputState?.pressSeq||0;
         return seq>consumedPressSeq&&
           (Number(now)||0)-(inputState?.pressAt||0)<=FIRE_PRESS_BUFFER_MS;

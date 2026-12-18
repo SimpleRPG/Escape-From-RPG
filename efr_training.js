@@ -458,8 +458,8 @@
       ?.addEventListener("click",()=>{
         // セミオート等は入力エッジが要るので合成pressを送る（段階4）。
         window.EFRCombat?.attackPress?.("training");
-        g.attack?.();
         window.EFRCombat?.attackRelease?.("training");
+        g.attack?.();
         update();
       });
 
@@ -467,12 +467,12 @@
       .querySelector("[data-training-fire]")
       ?.addEventListener("click",()=>{
         window.EFRCombat?.attackPress?.("training");
+        window.EFRCombat?.attackRelease?.("training");
         if(window.EFRContentExpansion?.fire){
           window.EFRContentExpansion.fire();
         }else{
           g.attack?.();
         }
-        window.EFRCombat?.attackRelease?.("training");
         update();
       });
 

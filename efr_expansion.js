@@ -1613,7 +1613,7 @@
     if(C.reloadState)return false;
     if(w.kind!=="firearm")return a.attack();
 
-    // 射撃モード（段階4）: semi/pump は1押し1発、burst は1押し
+    // 射撃モード（段階4）: semi/pump は離して1発、burst は1押し
     // 3点、auto は保持連射。保持中の繰り返し呼び出しはゲートが
     // 静かに弾く（弾切れログの連打も止まる）。
     const modeInfo=window.EFRWeaponClass?.playerFireMode?.(w);
@@ -3126,7 +3126,9 @@
     // 先行入力（クールダウン中の押し）とバーストの撃ち切りは
     // 保持が終わっていてもここで進める（段階4）。
     if(
-      fireGate().hasPending(attackInputState(),performance.now()) &&
+      fireGate().hasPending(
+        window.EFRWeaponClass?.playerFireMode?.(a.equippedWeapon?.()),
+        attackInputState(),performance.now()) &&
       a.equippedWeapon?.()?.kind==="firearm"
     ){
       fire();

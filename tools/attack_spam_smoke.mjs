@@ -63,13 +63,14 @@ check("melee motion duration <= cooldown (no mid-motion restart)",
     `times=${attackTimes.map(t => t.toFixed(2)).join(",")}`);
 }
 
-// --- fire gate: semi-auto spam presses do not exceed one shot per press
+// --- fire gate: semi-auto spam releases do not exceed one shot per press
 // window, and a buffered press fires once after cooldown ---
 {
   const gate = WC.createFireGate();
   const mode = { mode: "semi" };
   let seq = 0, shots = 0;
-  const state = () => ({ pressSeq: seq, pressAt: seq * 30 });
+  const state = () => ({ held:false, pressSeq: seq, pressAt: seq * 30,
+    releaseSeq: seq, lastReleaseAt: seq * 30 });
   // 10 presses in 300ms while cooldown blocks firing: only the latest
   // press inside the buffer window may fire, exactly once.
   for (let i = 0; i < 10; i++) seq++;
