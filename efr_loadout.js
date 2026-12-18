@@ -2077,6 +2077,20 @@
             selGet()?.caseSlot===caseSlot &&
             selGet()?.item===caseItem;
 
+          // 素早いダブルタップ＝即移動（ケース→持込、入らなければ倉庫）。
+          // ゆっくりした再タップは従来どおり選択解除。判定は
+          // 1回目のタップから記録するため毎回呼ぶ。
+          const caseDoubleTap=
+            !!caseItem &&
+            window.EFRItemUI?.doubleTap?.("case",caseItem);
+
+          if(wasSelected && caseDoubleTap){
+            if(!autoPlaceSelection("loadoutCarry")){
+              autoPlaceSelection("loadoutStash");
+            }
+            return;
+          }
+
           if(wasSelected){
             selSet(null);
           }else if(caseItem){
@@ -2126,6 +2140,22 @@
             !!tappedItem &&
             selGet()?.surface===surface &&
             selGet()?.item===tappedItem;
+
+          // 素早いダブルタップ＝反対側へ即移動
+          // （倉庫→持込／持込→倉庫）。ゆっくりした再タップは
+          // 従来どおり選択解除。判定は1回目から記録する。
+          const itemDoubleTap=
+            !!tappedItem &&
+            window.EFRItemUI?.doubleTap?.(surface,tappedItem);
+
+          if(wasSelected && itemDoubleTap){
+            autoPlaceSelection(
+              surface==="stash"
+                ? "loadoutCarry"
+                : "loadoutStash"
+            );
+            return;
+          }
 
           if(wasSelected){
             selSet(null);

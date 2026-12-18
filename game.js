@@ -13070,6 +13070,27 @@ function bindInventoryGridEvents(){
         Number.isInteger(index) &&
         player.loot[index]
       ){
+        // 素早いダブルタップ＝開いているルートへ即戻し
+        // （2026-12-18 きりあ）。ルート未開放時は選択のみ。
+        const bagItem=player.loot[index];
+        const wasSelected=
+          itemStripSelectionGet()?.surface==="bag" &&
+          itemStripSelectionGet()?.item===bagItem;
+        const bagDoubleTap=
+          window.EFRItemUI?.doubleTap?.("bag",bagItem);
+
+        if(
+          wasSelected &&
+          bagDoubleTap &&
+          openContainer &&
+          Array.isArray(openContainer.loot)
+        ){
+          if(returnBagItemToLootSource(bagItem)){
+            clearItemStripSelection();
+          }
+          return;
+        }
+
         setItemStripSelection({
           surface:"bag",
           item:player.loot[index],
@@ -13107,6 +13128,25 @@ function bindInventoryGridEvents(){
         Number.isInteger(index) &&
         player.loot[index]
       ){
+        const bagItem=player.loot[index];
+        const wasSelected=
+          itemStripSelectionGet()?.surface==="bag" &&
+          itemStripSelectionGet()?.item===bagItem;
+        const bagDoubleTap=
+          window.EFRItemUI?.doubleTap?.("bag",bagItem);
+
+        if(
+          wasSelected &&
+          bagDoubleTap &&
+          openContainer &&
+          Array.isArray(openContainer.loot)
+        ){
+          if(returnBagItemToLootSource(bagItem)){
+            clearItemStripSelection();
+          }
+          return;
+        }
+
         setItemStripSelection({
           surface:"bag",
           item:player.loot[index],
@@ -13317,6 +13357,25 @@ if(equipmentSlotsEl){
       }
 
       const equipped=save.equipment?.[slot];
+
+      // 素早いダブルタップ＝バッグへ即外し（出撃準備側と同じ作法）。
+      const equipDoubleTap=
+        !!equipped &&
+        window.EFRItemUI?.doubleTap?.("equip:"+slot,equipped);
+
+      if(
+        equipped &&
+        equipDoubleTap &&
+        slot!=="backpack" &&
+        slotSelection?.surface==="equip" &&
+        slotSelection.slot===slot
+      ){
+        if(unequipEquipmentToBag(slot,null)){
+          clearItemStripSelection();
+        }
+        renderInventory();
+        return;
+      }
 
       const nextEquipSlot=
         equipped &&
@@ -14074,6 +14133,23 @@ function renderLootPanel(){
   // タイルで共用）。
   const bindLootTileSelection=(el,item)=>{
     el.addEventListener("click",()=>{
+      // 素早いダブルタップ＝バッグへ即回収（2026-12-18 きりあ）。
+      // 1回目は選択、ゆっくりした再タップは選択のまま。
+      const wasSelected=
+        itemStripSelectionGet()?.surface==="loot" &&
+        itemStripSelectionGet()?.item===item;
+      const lootDoubleTap=
+        window.EFRItemUI?.doubleTap?.("loot",item);
+
+      if(wasSelected && lootDoubleTap){
+        if(collectLootItemFromSource(item)){
+          clearItemStripSelection();
+        }else{
+          renderItemStrip();
+        }
+        return;
+      }
+
       setItemStripSelection({
         surface:"loot",
         item

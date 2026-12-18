@@ -18,6 +18,34 @@
 
   const DEDUPE_WINDOW_MS=400;
 
+  /*
+   * ダブルタップ即移動の判定（2026-12-18 きりあ）。
+   * 同じ面の同じ品を素早く2回タップしたら true。
+   * 1回目は選択、2回目（320ms以内）が即移動。ゆっくりした
+   * 再タップは従来どおり選択解除になるため、ここでは
+   * 「素早い2回目」だけを拾う。移動が成立したら記録を消し、
+   * 次のタップが誤って3回目扱いにならないようにする。
+   */
+  const DOUBLE_TAP_MS=320;
+  let lastItemTap=null;
+
+  function doubleTap(surface,item){
+    const now=Date.now();
+
+    if(
+      lastItemTap &&
+      lastItemTap.surface===surface &&
+      lastItemTap.item===item &&
+      now-lastItemTap.at<=DOUBLE_TAP_MS
+    ){
+      lastItemTap=null;
+      return true;
+    }
+
+    lastItemTap={surface,item,at:now};
+    return false;
+  }
+
   function isObject(value){
     return !!value && typeof value==="object";
   }
@@ -723,6 +751,8 @@
 
   window.EFRItemUI={
     activationGate,
+    doubleTap,
+    DOUBLE_TAP_MS,
     cellCore,
     selection,
     registerSurface,
