@@ -3,7 +3,7 @@
   "use strict";
   const A = () => window.EFRGame;
   const C = window.EFRCombat = {
-    particles: [], trails: [], projectiles: [], impacts: [], texts: [],
+    particles: [], projectiles: [], impacts: [], texts: [],
     aim: {accuracy:1, moveSpeed:0, moveInput:0, spreadState:0, weaponName:null},
     audio: null, audioReady: false, populatedSeed: null, lastShot: 0,
     reloadState: null,
@@ -3129,8 +3129,8 @@
     addWorldLoot();
     for(const e of a.enemies)enemyCombat(e,dt);
     for(const p of C.particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.93;p.vy*=.93;p.life-=dt}
-    for(const t of C.trails)t.life-=dt;for(const t of C.texts){t.y-=22*dt;t.life-=dt}
-    C.particles=C.particles.filter(p=>p.life>0);C.trails=C.trails.filter(t=>t.life>0);C.texts=C.texts.filter(t=>t.life>0);
+    for(const t of C.texts){t.y-=22*dt;t.life-=dt}
+    C.particles=C.particles.filter(p=>p.life>0);C.texts=C.texts.filter(t=>t.life>0);
   }
   function draw(){
     const a=A();if(!a?.world)return;const ctx=a.ctx;
@@ -3378,7 +3378,6 @@
       ctx.restore();
     }
 
-    for(const t of C.trails){ctx.globalAlpha=Math.max(0,t.life/t.max);ctx.strokeStyle=t.hit?"#ffd36a":"#ddd";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(t.x1,t.y1);ctx.lineTo(t.x2,t.y2);ctx.stroke();ctx.lineWidth=1;ctx.globalAlpha=1}
     for(const q of C.projectiles){
       ctx.strokeStyle=q.color||"#ffe49a";
       ctx.lineWidth=q.isBow?2:1.6;
