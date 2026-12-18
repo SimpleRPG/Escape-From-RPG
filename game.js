@@ -2645,13 +2645,14 @@ function backpackProgressionCapacity(item){
       5,
       Math.max(1,Math.floor(Number(item.rarity)||1))
     );
-    return maskData.caps[rarity-1];
+    // 1x1化に合わせ一回り減らす（20→12, 30→18, 42→25, 64→38, 96→58）
+    return Math.max(1,Math.round(maskData.caps[rarity-1]*0.6));
   }
 
   return Math.max(
     0,
     Math.round(
-      base*
+      base*0.6*
       backpackRarityMultiplier(item.rarity)
     )
   );
@@ -5671,7 +5672,7 @@ function backpackCapacityParts(item){
   window.EFRMagic?.applyClassPlayerBonuses?.(classState,save);
 
   return {
-    base:hasBackpack ? 0 : 9,
+    base:hasBackpack ? 0 : 6, // ポケットも一回り減らした（旧9）
     backpack:Math.max(0,Number(backpack.capacity||0)),
     skillBonus:Math.max(
       0,
@@ -7442,6 +7443,10 @@ const INVENTORY_GRID_SPECS=Object.freeze({
 });
 
 function inventoryGridSpec(item){
+  // 2026-12-18: 全アイテム1x1（スマホの分かりやすさ優先）。
+  // 大きさの差はバッグ・倉庫の容量とレア度・重さで付ける。
+  // 旧仕様は backup/grid-sizes-20261218 ブランチ・タグへ退避済み。
+  return [1,1];
   if(typeof item==="string")item={name:item,kind:"material"};
   if(!item||typeof item!=="object")return [1,1];
   const key=String(item?.name || item?.type || "");
@@ -7511,16 +7516,9 @@ function inventoryGridSpec(item){
 function inventoryGridSize(item){
   const [w,h]=inventoryGridSpec(item);
 
-  if(
-    item &&
-    typeof item==="object" &&
-    (
-      !Number.isFinite(Number(item.gridW)) ||
-      !Number.isFinite(Number(item.gridH))
-    )
-  ){
-    item.gridW=w;
-    item.gridH=h;
+  if(item && typeof item==="object"){
+    item.gridW=1;
+    item.gridH=1;
   }
 
   // slotsは既存のクラフト・容量・互換処理で使用されるため、

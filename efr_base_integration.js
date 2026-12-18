@@ -3240,7 +3240,7 @@
   }
 
   function warehouseBaseCapacity(){
-    return 200+(warehouseLevel()-1)*40;
+    return 120+(warehouseLevel()-1)*24; // 1x1化に合わせ一回り減らした（旧200+40/Lv）
   }
 
   function warehouseSlotCount(){

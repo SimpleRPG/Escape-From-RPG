@@ -121,43 +121,43 @@ setBonuses({});
 {
   const item = smallCommon();
   const breakdown = C.backpackCapacityBreakdown(item);
-  check("small common backpack capacity is 20",
-    breakdown.backpack === 20, JSON.stringify(breakdown));
+  check("small common backpack capacity is 12",
+    breakdown.backpack === 12, JSON.stringify(breakdown));
   check("pocket base is disabled while a backpack is equipped",
     breakdown.base === 0, JSON.stringify(breakdown));
   check("no bonuses in screenshot case", breakdown.bonus === 0);
-  check("total carry capacity is backpack-only 20",
-    breakdown.target === 20 && breakdown.total === 20,
+  check("total carry capacity is backpack-only 12",
+    breakdown.target === 12 && breakdown.total === 12,
     JSON.stringify(breakdown));
   check("shape cell count matches displayed total",
     C.backpackCarryShape(item).count === breakdown.total);
   check("capacity-for-item matches pre-armor target",
-    C.backpackCapacityForItem(item) === 20);
+    C.backpackCapacityForItem(item) === 12);
 }
 
 // No backpack: pocket only.
 {
   const breakdown = C.backpackCapacityBreakdown(null);
-  check("no backpack leaves pocket 9",
-    breakdown.base === 9 &&
+  check("no backpack leaves pocket 6",
+    breakdown.base === 6 &&
     breakdown.backpack === 0 &&
-    breakdown.total === 9,
+    breakdown.total === 6,
     JSON.stringify(breakdown));
 }
 
 // equippedBackpack() dummy ("バックパックなし") counts as no backpack:
-// pocket 9 stays, and is not treated as an equipped bag.
+// pocket 6 stays, and is not treated as an equipped bag.
 {
   const dummy = {
     name: "バックパックなし", baseCapacity: 0, capacity: 0,
     kind: "backpack", slotType: "backpack", slots: 0, rarity: 1,
   };
   const breakdown = C.backpackCapacityBreakdown(dummy);
-  check("no-backpack dummy keeps pocket 9",
-    breakdown.base === 9 && breakdown.total === 9,
+  check("no-backpack dummy keeps pocket 6",
+    breakdown.base === 6 && breakdown.total === 6,
     JSON.stringify(breakdown));
-  check("no-backpack dummy shape is pocket 3x3 = 9",
-    C.backpackCarryShape(dummy).count === 9);
+  check("no-backpack dummy shape is pocket 3x2 = 6",
+    C.backpackCarryShape(dummy).count === 6);
 }
 
 // Existing saves: capacity drops by 9, so the one-time repack migration
@@ -186,23 +186,23 @@ setBonuses({
     breakdown.armorBonus === 2 &&
     breakdown.bonus === 7,
     JSON.stringify(breakdown));
-  check("bonus target is 20 + 7 = 27 (no pocket base)",
-    breakdown.target === 27, JSON.stringify(breakdown));
+  check("bonus target is 12 + 7 = 19 (no pocket base)",
+    breakdown.target === 19, JSON.stringify(breakdown));
   check("breakdown sums to shape total",
     breakdown.base + breakdown.backpack + breakdown.bonus +
       breakdown.shapeAdjustment === breakdown.total,
     JSON.stringify(breakdown));
 }
 
-// Armor storage alone: target 22, shape is exactly 22 cells
+// Armor storage alone: target 14, shape is exactly 14 cells
 // (2026-12-13: no gap row / bottom-pocket band / shape rounding).
 setBonuses({ armorBonus: 2 });
 {
   const breakdown = C.backpackCapacityBreakdown(smallCommon());
   check("armor storage bonus enters shape target",
-    breakdown.target === 22, JSON.stringify(breakdown));
+    breakdown.target === 14, JSON.stringify(breakdown));
   check("shape count equals capacity exactly, no adjustment",
-    breakdown.total === 22 && breakdown.shapeAdjustment === 0,
+    breakdown.total === 14 && breakdown.shapeAdjustment === 0,
     JSON.stringify(breakdown));
 }
 
@@ -228,7 +228,7 @@ setBonuses({ armorBonus: 2 });
           rarity, slots: 4,
         };
         const shape = C.backpackCarryShape(item);
-        const want = mask.caps[rarity - 1] + armorBonus;
+        const want = Math.max(1, Math.round(mask.caps[rarity - 1] * 0.6)) + armorBonus;
         if (!uniform(shape, mask.cols, want))
           bad.push(`${name} r${rarity} +${armorBonus}: ` +
             `${shape.cols}x${shape.rows}=${shape.count} want ${want}`);
@@ -240,21 +240,21 @@ setBonuses({ armorBonus: 2 });
 
   setBonuses({});
   const pocket = C.backpackCarryShape(null);
-  check("no backpack shape is pocket 3x3 = 9",
-    uniform(pocket, 3, 9), JSON.stringify({ ...pocket, cells: [...pocket.cells] }));
+  check("no backpack shape is pocket 3x2 = 6",
+    uniform(pocket, 3, 6), JSON.stringify({ ...pocket, cells: [...pocket.cells] }));
   const unregistered = C.backpackCarryShape({
     name: "未登録バッグ", kind: "backpack", slotType: "backpack",
     baseCapacity: 10, capacity: 10, rarity: 1, gridCols: 4, slots: 4,
   });
   check("unregistered bag shape is exact rectangle at its columns",
-    uniform(unregistered, 4, 10),
+    uniform(unregistered, 4, 6),
     JSON.stringify({ ...unregistered, cells: [...unregistered.cells] }));
   // Screenshot case shape: small bag = 5 cols, 20 cells, 4 rows
   // (pocket base disabled, so not 29 cells / 6 rows).
   const small = C.backpackCarryShape(smallCommon());
-  check("small backpack grid is 5 cols x 4 rows, 20 cells",
-    small.cols === 5 && small.rows === 4 && small.count === 20 &&
-    uniform(small, 5, 20));
+  check("small backpack grid is 5 cols x 3 rows, 12 cells",
+    small.cols === 5 && small.rows === 3 && small.count === 12 &&
+    uniform(small, 5, 12));
 }
 
 // No pocket frames: uneven 2/1/2-column frames over the cells are gone
