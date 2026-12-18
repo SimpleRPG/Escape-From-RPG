@@ -429,8 +429,8 @@
 
     strip.innerHTML=sections;
     strip.hidden=false;
-    // 比較ストリップがパネルの可視範囲外に出ていたら寄せる。
-    window.EFREnsureVisible?.(strip);
+    // 選択のたびに下へスクロールしない（タップで画面が飛ぶため）。
+    // 比較と詳細バーは下端ドックに張り付いて常に見える。
   }
 
   // 選択の妥当性（詳細バー用）。面ごとに「その品が今も面に
@@ -848,9 +848,10 @@
           <div id="loadoutPresetResult" class="loadoutPresetResult" hidden></div>
         </section>
 
-        <div id="loadoutCompare" class="loadoutCompare" hidden></div>
-
-        <div id="loadoutDetailBar" class="loadoutDetailBar" hidden></div>
+        <div class="loadoutSelectionDock">
+          <div id="loadoutCompare" class="loadoutCompare" hidden></div>
+          <div id="loadoutDetailBar" class="loadoutDetailBar" hidden></div>
+        </div>
 
         <div class="loadoutFoot">
           <button id="loadoutClear">持込を全解除</button>

@@ -6864,10 +6864,12 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 /* 詳細バー（段4）: 選択中アイテムの情報と操作をパネル下端に
  * 集約する。グリッドがスクロールしても操作ゾーンが親指の
  * 届く位置に残るよう sticky で下端へ張り付ける。 */
-.loadoutDetailBar{
+.loadoutSelectionDock{
   position:sticky;
   bottom:0;
   z-index:5;
+}
+.loadoutDetailBar{
   margin-top:8px;
   background:var(--efr-bg-2);
   border:1px solid var(--efr-panel);
