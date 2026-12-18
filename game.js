@@ -124,15 +124,16 @@ const camera = {
 };
 
 let cameraSmoothAt=0;
+let cameraLead=30;
 
 function updateCamera(){
   if(!world)return;
 
   // 照準方向リード: 狙っている方向へ視界を少し寄せる。
   // 照準中は強く、通常移動では弱く。
-  const lead=(efrAim.active||efrLook.active)?72:30;
-  const cx=player.x+(player.facingX||0)*lead;
-  const cy=player.y+(player.facingY||0)*lead;
+  const leadTarget=(efrAim.active||efrLook.active)?72:30;
+  const cx=player.x+(player.facingX||0)*cameraLead;
+  const cy=player.y+(player.facingY||0)*cameraLead;
 
   const targetX = Math.max(
     0,
@@ -169,6 +170,7 @@ function updateCamera(){
     camera.y=targetY;
     return;
   }
+  cameraLead+=(leadTarget-cameraLead)*(1-Math.exp(-dt/.12));
   const k=1-Math.exp(-dt/.06);
   camera.x+=dx*k;
   camera.y+=dy*k;
@@ -1232,12 +1234,29 @@ const efrLook = {
   originY: 0
 };
 
+// 照準は目標だけ受け取り、向き自体は update() のフレーム同期で寄せる。
+// pointermove 即時反映だと、起点8px付近では指1pxで角度が約7度跳び、
+// 照準線・視野扇形・カメラリードがまとめてがくがくする（2026-12-18）。
+const efrAimTarget={x:1,y:0,active:false};
 function efrSetAim(x, y){
   const d = Math.hypot(x, y);
   if(d < 0.001)return;
-
-  player.facingX = x / d;
-  player.facingY = y / d;
+  efrAimTarget.x=x/d;
+  efrAimTarget.y=y/d;
+  efrAimTarget.active=true;
+}
+function efrSmoothFacing(dt){
+  if(!efrAimTarget.active)return;
+  const cur=Math.atan2(player.facingY,player.facingX);
+  const tgt=Math.atan2(efrAimTarget.y,efrAimTarget.x);
+  let diff=tgt-cur;
+  while(diff>Math.PI)diff-=Math.PI*2;
+  while(diff<-Math.PI)diff+=Math.PI*2;
+  const k=1-Math.exp(-Math.max(0,dt)/.035);
+  const a=cur+diff*k;
+  player.facingX=Math.cos(a);
+  player.facingY=Math.sin(a);
+  if(Math.abs(diff)<.001)efrAimTarget.active=false;
 }
 
 let world = null;
@@ -4812,24 +4831,33 @@ function drawFovDarkness(){
     {angle:PLAYER_VISION_ANGLE+.34,range:range+36,near:nearR+26,alpha:.24},
     {angle:PLAYER_VISION_ANGLE+.08,range:range,near:nearR,alpha:.40}
   ];
-  for(const layer of layers){
-    const start=facing-layer.angle/2, end=facing+layer.angle/2, seg=36, pts=[];
-    for(let i=0;i<=seg;i++){
-      const a=start+(end-start)*(i/seg); let d=layer.range;
-      if(typeof blocked==="function"){
-        for(let t=18;t<=layer.range;t+=18){
-          if(blocked({x:player.x+Math.cos(a)*t,y:player.y+Math.sin(a)*t,r:0,cover:true})){d=Math.max(layer.near*.7,t-9);break;}
-        }
+  // レイは外側レイヤー分だけ1回計算し、内側は同じ距離を流用する。
+  // 2層別々に blocked() を回すと毎フレーム約1400回×全オブジェクト走査になり、
+  // 暗転の縁も段差で跳ぶ。segを増やして縁の量子化も減らす。
+  const outer=layers[0], seg=56, rays=[];
+  const oStart=facing-outer.angle/2, oEnd=facing+outer.angle/2;
+  for(let i=0;i<=seg;i++){
+    const a=oStart+(oEnd-oStart)*(i/seg); let d=outer.range;
+    if(typeof blocked==="function"){
+      for(let t=18;t<=outer.range;t+=18){
+        if(blocked({x:player.x+Math.cos(a)*t,y:player.y+Math.sin(a)*t,r:0,cover:true})){d=Math.max(outer.near*.7,t-9);break;}
       }
-      pts.push([player.x+Math.cos(a)*d,player.y+Math.sin(a)*d]);
     }
+    rays.push({a,d});
+  }
+  for(const layer of layers){
+    const start=facing-layer.angle/2, end=facing+layer.angle/2;
     ctx.save();
     ctx.beginPath();
     ctx.rect(camera.x-80,camera.y-80,CAMERA_VIEW_W+160,CAMERA_VIEW_H+160);
     ctx.moveTo(player.x+layer.near,player.y);
     ctx.arc(player.x,player.y,layer.near,0,Math.PI*2);
     ctx.moveTo(player.x,player.y);
-    for(const [x,y] of pts)ctx.lineTo(x,y);
+    for(const ray of rays){
+      if(ray.a<start||ray.a>end)continue;
+      const d=Math.min(ray.d,layer.range);
+      ctx.lineTo(player.x+Math.cos(ray.a)*d,player.y+Math.sin(ray.a)*d);
+    }
     ctx.closePath();
     ctx.fillStyle=`rgba(4,7,13,${layer.alpha})`;
     ctx.fill("evenodd");
@@ -18434,6 +18462,7 @@ function update(dt){
   if(window.EFRMissions?.isModalOpen?.())return;
   if(window.EFREvents?.isModalOpen?.())return;
 
+  efrSmoothFacing(dt);
   updateSurvival(dt);
   updateConsumableBuffs(dt);
   window.EFRHooks?.update?.(dt);
@@ -18447,8 +18476,7 @@ function update(dt){
   let dx=stick.x;
   let dy=stick.y;
 
-  if(Math.abs(dx)<.08)dx=0;
-  if(Math.abs(dy)<.08)dy=0;
+  if(Math.hypot(dx,dy)<.08){dx=0;dy=0;}
 
   // 荷重連動の息切れ: 移動入力だけが消費/回復を駆動する。
   const moveScale=(dx||dy)?Math.min(1,Math.hypot(dx,dy)):0;
@@ -18464,8 +18492,7 @@ function update(dt){
      * player.facing を上書きしない。
      */
     if(!efrAim.active && !efrLook.active){
-      player.facingX=dx/Math.max(1,length);
-      player.facingY=dy/Math.max(1,length);
+      efrSetAim(dx,dy);
     }
 
     movePlayer(
