@@ -21666,8 +21666,10 @@ function draw(){
    * 操作入力や攻撃判定そのものには介入しない。
    */
   {
-    const aimX = player.x + player.facingX * 76;
-    const aimY = player.y + player.facingY * 76;
+    /* 照準距離（ダッコフ参考で少し長め）: 76→108。expansion側の
+       チャージリング中心も同じ108に揃えること。 */
+    const aimX = player.x + player.facingX * 108;
+    const aimY = player.y + player.facingY * 108;
     const pulse =
       .5 +
       .5 * Math.sin(performance.now() * .006);
@@ -21741,6 +21743,40 @@ function draw(){
       Math.PI*2
     );
     ctx.fill();
+
+    /* 円形チャージゲージ（ダッコフ参考）: リロードと魔法詠唱の
+       進捗を照準点の周りの弧で出す。視線をHUDへ移さずに済む。
+       リロード=黄、詠唱=紫。武器チャージ（弓/スナイパー）は
+       expansion側の収束リングが同じ照準点に出る。 */
+    const gaugeRatio =
+      window.EFRCombat?.reloadRatio?.() ??
+      window.EFRMagic?.castRatio?.() ??
+      null;
+    if(gaugeRatio!==null){
+      const ratio=Math.max(0,Math.min(1,gaugeRatio));
+      const reloading=
+        window.EFRCombat?.reloadRatio?.()!==null &&
+        window.EFRCombat?.reloadRatio?.()!==undefined;
+      const ringR=16;
+      ctx.lineCap="round";
+      ctx.strokeStyle="rgba(10,14,20,.55)";
+      ctx.lineWidth=5;
+      ctx.beginPath();
+      ctx.arc(aimX,aimY,ringR,0,Math.PI*2);
+      ctx.stroke();
+      ctx.strokeStyle=reloading
+        ? "rgba(255,210,74,.95)"
+        : "rgba(196,140,255,.95)";
+      ctx.lineWidth=3.5;
+      ctx.beginPath();
+      ctx.arc(
+        aimX,aimY,ringR,
+        -Math.PI/2,
+        -Math.PI/2+Math.PI*2*ratio
+      );
+      ctx.stroke();
+      ctx.lineCap="butt";
+    }
 
     ctx.restore();
   }

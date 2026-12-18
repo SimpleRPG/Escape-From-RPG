@@ -1764,6 +1764,8 @@ function clearProjectiles(){
 
     const started=performance.now();
     const duration=cast*1000;
+    p._castStartedAt=started;
+    p._castDurationMs=duration;
 
     const bar=document.getElementById("efrCastBar");
     const fill=document.getElementById("efrCastProgress");
@@ -3399,6 +3401,15 @@ function clearProjectiles(){
     player.classBonus=bonuses[id] || bonuses.melee;
   }
 
+  // 詠唱進捗 0..1（未詠唱は null）。照準点の円形ゲージ用。
+  function castRatio(){
+    const p=G()?.player;
+    if(!p?.casting)return null;
+    const d=Number(p._castDurationMs)||0;
+    if(d<=0)return null;
+    return Math.max(0,Math.min(1,(performance.now()-(Number(p._castStartedAt)||0))/d));
+  }
+
   window.EFRMagic={
     CLASS,
     SPELLS,
@@ -3415,6 +3426,7 @@ function clearProjectiles(){
     modifyOutgoingDamage,
     modifyIncomingDamage,
     playerSpeedMultiplier,
+    castRatio,
     characterSpeedMultiplier,
     openStaffEditor,
     mountStaffEditor,

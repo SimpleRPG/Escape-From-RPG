@@ -1096,6 +1096,13 @@
     return C.charge?C.charge.profile.moveMult:1;
   }
   // 現在の溜め割合 0..1（HUD・収束インジケータ用）。
+  // リロード進捗 0..1（未リロードは null）。照準点の円形ゲージ用。
+  function reloadRatio(){
+    if(!C.reloadState)return null;
+    const d=Number(C.reloadState.duration)||0;
+    if(d<=0)return null;
+    return Math.max(0,Math.min(1,1-(Number(C.reloadState.remaining)||0)/d));
+  }
   function chargeRatio(){
     if(!C.charge)return 0;
     return Math.min(
@@ -3148,8 +3155,8 @@
     // 縮み、最大溜めで色が変わる。弓=緑、スナイパー/ボルト=水色。
     if(C.charge){
       const ratio=chargeRatio();
-      const cx=p.x+p.facingX*76;
-      const cy=p.y+p.facingY*76;
+      const cx=p.x+p.facingX*108;
+      const cy=p.y+p.facingY*108;
       const ringR=26-18*ratio;
       const full=ratio>=.999;
       ctx.strokeStyle=full
@@ -3707,6 +3714,7 @@
   window.EFRCombat.cancelFireInput=cancelFireInput;
   window.EFRCombat.chargeMoveMult=chargeMoveMult;
   window.EFRCombat.chargeRatio=chargeRatio;
+  window.EFRCombat.reloadRatio=reloadRatio;
   window.EFRCombat.playHitSound=playHitSound;
   window.EFRCombat.spatialize=spatialize;
   window.EFRCombat.SPATIAL_CAPS=SPATIAL_CAPS;
