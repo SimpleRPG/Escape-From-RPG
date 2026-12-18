@@ -4801,6 +4801,41 @@ function drawVisionCone(actor,range,angle,rgb,alpha){
 
   ctx.restore();
 }
+
+// 視野外の暗転（ダッコフ参考）: 近距離円＋視野扇形（壁遮蔽つき）だけ
+// 明るく残し、外側を暗くする。縁は2段でぼかす。判定には介入しない。
+function drawFovDarkness(){
+  const nearR=112;
+  const range=PLAYER_VISION_RANGE+44;
+  const facing=Math.atan2(player.facingY,player.facingX);
+  const layers=[
+    {angle:PLAYER_VISION_ANGLE+.34,range:range+36,near:nearR+26,alpha:.24},
+    {angle:PLAYER_VISION_ANGLE+.08,range:range,near:nearR,alpha:.40}
+  ];
+  for(const layer of layers){
+    const start=facing-layer.angle/2, end=facing+layer.angle/2, seg=36, pts=[];
+    for(let i=0;i<=seg;i++){
+      const a=start+(end-start)*(i/seg); let d=layer.range;
+      if(typeof blocked==="function"){
+        for(let t=18;t<=layer.range;t+=18){
+          if(blocked({x:player.x+Math.cos(a)*t,y:player.y+Math.sin(a)*t,r:0,cover:true})){d=Math.max(layer.near*.7,t-9);break;}
+        }
+      }
+      pts.push([player.x+Math.cos(a)*d,player.y+Math.sin(a)*d]);
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(camera.x-80,camera.y-80,CAMERA_VIEW_W+160,CAMERA_VIEW_H+160);
+    ctx.moveTo(player.x+layer.near,player.y);
+    ctx.arc(player.x,player.y,layer.near,0,Math.PI*2);
+    ctx.moveTo(player.x,player.y);
+    for(const [x,y] of pts)ctx.lineTo(x,y);
+    ctx.closePath();
+    ctx.fillStyle=`rgba(4,7,13,${layer.alpha})`;
+    ctx.fill("evenodd");
+    ctx.restore();
+  }
+}
 const KEY_DEFINITIONS=Object.freeze({military:{name:"軍用鍵"},research:{name:"研究施設鍵"},factory:{name:"工場鍵"},storage:{name:"倉庫鍵"},security:{name:"保安区画鍵"},special:{name:"特殊区画鍵"}});const MAX_PERSISTENT_KEYS=3;function keyDefinition(id){return KEY_DEFINITIONS[id]||null;}function isKeyItem(item){return item?.kind==="key"&&!!keyDefinition(item.keyType);}function createKeyItem(keyType){const d=keyDefinition(keyType);if(!d)return null;return {name:d.name,kind:"key",keyType,usesLeft:KEY_MAX_USES,gridW:1,gridH:1,slots:1,weight:0};}
 // 鍵は1個ごとに残り使用回数を持つ（最大3回・合体不可）。旧データで
 // usesLeft を持たない鍵は未使用（3回）として扱う。
@@ -21780,6 +21815,8 @@ function draw(){
 
     ctx.restore();
   }
+
+  drawFovDarkness();
 
   ctx.restore();
 
