@@ -4850,13 +4850,37 @@ function drawFovDarkness(){
     ctx.save();
     ctx.beginPath();
     ctx.rect(camera.x-80,camera.y-80,CAMERA_VIEW_W+160,CAMERA_VIEW_H+160);
-    ctx.moveTo(player.x+layer.near,player.y);
-    ctx.arc(player.x,player.y,layer.near,0,Math.PI*2);
-    ctx.moveTo(player.x,player.y);
-    for(const ray of rays){
-      if(ray.a<start||ray.a>end)continue;
-      const d=Math.min(ray.d,layer.range);
-      ctx.lineTo(player.x+Math.cos(ray.a)*d,player.y+Math.sin(ray.a)*d);
+    // 近距離円と扇形は別サブパスにしない。evenodd では重なった部分
+    // (円∩扇形) が偶数回になって暗転し、向きに連動する暗い扇形と
+    // その直線の縁が回転して見えた (2026-12-18)。和集合の輪郭を
+    // 1サブパスで描く: 扇形のレイ列 → 近距離円の背面側の弧。
+    // レイ距離は near 以上に持ち上げ、扇形が円の内側へ食い込まない。
+    const pts=rays
+      .filter(ray=>ray.a>=start&&ray.a<=end)
+      .map(ray=>({
+        a:ray.a,
+        d:Math.max(layer.near,Math.min(ray.d,layer.range))
+      }));
+    if(pts.length){
+      ctx.moveTo(
+        player.x+Math.cos(start)*layer.near,
+        player.y+Math.sin(start)*layer.near
+      );
+      for(const pt of pts){
+        ctx.lineTo(
+          player.x+Math.cos(pt.a)*pt.d,
+          player.y+Math.sin(pt.a)*pt.d
+        );
+      }
+      ctx.lineTo(
+        player.x+Math.cos(end)*layer.near,
+        player.y+Math.sin(end)*layer.near
+      );
+      // 背面側 (end→start を反対回り) の弧で円を閉じる。
+      ctx.arc(player.x,player.y,layer.near,end,start,false);
+    }else{
+      ctx.moveTo(player.x+layer.near,player.y);
+      ctx.arc(player.x,player.y,layer.near,0,Math.PI*2);
     }
     ctx.closePath();
     ctx.fillStyle=`rgba(4,7,13,${layer.alpha})`;
@@ -21722,6 +21746,10 @@ function draw(){
 
   window.EFRHooks?.draw?.();
 
+  // 暗転は照準より先。照準線・レティクル・ゲージを暗転の下に
+  // 置くと、重なった部分で黒い線のように見えた (2026-12-18)。
+  drawFovDarkness();
+
   /*
    * EFR combat presentation:
    * プレイヤーの現在の照準方向をゲーム画面上でも明確にする。
@@ -21842,8 +21870,6 @@ function draw(){
 
     ctx.restore();
   }
-
-  drawFovDarkness();
 
   ctx.restore();
 
