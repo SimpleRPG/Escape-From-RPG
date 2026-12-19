@@ -1254,8 +1254,8 @@
 
     // 装備オプション（武器・防具のみ）
     if(
-      Array.isArray(item.options) &&
-      item.options.length
+      (Array.isArray(item.options) && item.options.length) ||
+      item.coreInfusion?.optionId
     ){
       for(
         const desc of
@@ -6315,7 +6315,7 @@
     const a=A();
     const money=currency();
     const purchaseProducts=window.EFRBaseCore?.shopProducts?.()||[];
-    const storeOrder=["雑貨屋","料理屋","武具屋","魔法店"];
+    const storeOrder=["雑貨屋","料理屋","武具屋","魔法店","核の店"];
     const stores=storeOrder.filter(store=>purchaseProducts.some(product=>product.store===store));
     const activeStore=stores.includes(shopStore)?shopStore:(stores[0]||"雑貨屋");
     if(shopStore!==activeStore)shopStore=activeStore;
@@ -6342,10 +6342,11 @@
         blueprint:"設計図",
         loot:"貴重品",
         repair:"修理",
-        tool:"工具"
+        tool:"工具",
+        relic:"遺物"
       })[kind]||"その他";
     };
-    const categoryOrder=["素材","弾薬","回復品","武器","防具","バッグ","武器パーツ","ペット","鍵","設計図","貴重品","修理","工具","その他"];
+    const categoryOrder=["素材","弾薬","回復品","武器","防具","杖","遺物","バッグ","武器パーツ","ペット","鍵","設計図","貴重品","修理","工具","その他"];
     const availableCategories=new Set(
       mode==="buy"
         ? storeProducts.map(purchaseCategory)
@@ -6377,6 +6378,7 @@
         <h3>ショップ <small>長押しで詳細</small></h3>
         <div class="hubInfoCard">
           <strong>所持金：${money}</strong>
+          <strong>核：${window.EFRBaseCore?.coreCount?.()||0}</strong>
         </div>
 
         <div class="hubShopModeSwitch" role="group" aria-label="購入と売却の切り替え">
@@ -6401,7 +6403,11 @@
                     const amount=item?.kind==="ammo"||item?.kind==="material"
                       ? Math.max(1,Number(item.amount||1))
                       : 1;
-                    const enoughMoney=money>=Number(product.price||0);
+                    const corePrice=Number(product.corePrice||0);
+                    const ownedCores=window.EFRBaseCore?.coreCount?.()||0;
+                    const enoughMoney=corePrice>0
+                      ? ownedCores>=corePrice
+                      : money>=Number(product.price||0);
                     const canStore=!product.placeholder&&Boolean(window.EFRBaseCore?.canAddStashItems?.([item]));
                     const materialEntries=product.materialCost&&typeof product.materialCost==="object"
                       ? Object.entries(product.materialCost)
@@ -6425,13 +6431,16 @@
                       ? "入荷待ち"
                       : product.stock===0
                         ? "在庫切れ"
-                        : canStore?(enoughMoney?(materialsOk?"購入":"素材不足"):"所持金不足"):"倉庫満杯";
+                        : canStore?(enoughMoney?(materialsOk?"購入":"素材不足"):(corePrice>0?"核不足":"所持金不足")):"倉庫満杯";
                     return `
                       <div class="hubRecipe" data-item-info-name="${esc(product.name)}" data-item-info-kind="${esc(item?.kind||"")}">
                         ${item?window.EFRItemIcons?.markup?.(item,true)||"":""}
                         <strong>${esc(product.name)}</strong>
                         <small>${esc(purchaseCategory(product))}${amount>1?" / ×"+amount:""}</small>
-                        ${product.placeholder?"":`<small>購入価格：${Number(product.price||0)}${gridSizeSuffix(item)}</small>`}
+                        ${product.placeholder?"":corePrice>0
+                          ? `<small>価格：核 ×${corePrice}（所持${ownedCores}）${gridSizeSuffix(item)}</small>`
+                          : `<small>購入価格：${Number(product.price||0)}${gridSizeSuffix(item)}</small>`}
+                        ${product.detailLine?`<small>${esc(product.detailLine)}</small>`:""}
                         ${materialLine}
                         ${stockLine}
                         <button type="button" data-action="purchaseShopProduct" data-product-id="${esc(product.id)}" ${!product.placeholder&&product.stock!==0&&enoughMoney&&canStore&&materialsOk?"":"disabled"}>${buttonLabel}</button>

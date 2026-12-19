@@ -204,16 +204,26 @@
   }
 
   function describe(item){
-    if(!Array.isArray(item?.options)) return [];
-    return item.options
+    const ids = Array.isArray(item?.options) ? item.options.slice() : [];
+    const infusionId = item?.coreInfusion?.optionId;
+    const rows = ids
       .map(id => BY_ID[id])
       .filter(Boolean)
       .map(def => ({id:def.id, name:def.name, desc:def.desc}));
+    // 核付与（恒常付与）は通常オプションとは別枠で1つまで。
+    if(infusionId && BY_ID[infusionId]){
+      const def = BY_ID[infusionId];
+      rows.push({id:def.id, name:"核付与：" + def.name, desc:def.desc});
+    }
+    return rows;
   }
 
   /* 1アイテム分のオプション効果を集約する */
   function modsFor(item){
-    if(!item || !Array.isArray(item.options)) return null;
+    if(!item) return null;
+    const optionIds = Array.isArray(item.options) ? item.options.slice() : [];
+    if(item.coreInfusion?.optionId) optionIds.push(item.coreInfusion.optionId);
+    if(!optionIds.length) return null;
     let found = false;
     const m = {
       damageMult:1, cooldownMult:1, rangeMult:1, knockbackMult:1,
@@ -234,7 +244,7 @@
       bagBonus:0, nightReduction:0, lowHpReduction:0, killHeal:0,
       weightPenaltyRelief:0, deathSave:false
     };
-    for(const id of item.options){
+    for(const id of optionIds){
       const def = BY_ID[id];
       if(!def) continue;
       found = true;
@@ -598,7 +608,8 @@
     if(!eq) return false;
     for(const slot of ["weapon1","weapon2","head","chest","legs"]){
       const item = eq[slot];
-      if(item && Array.isArray(item.options) && item.options.includes(id)) return true;
+      if(item && ((Array.isArray(item.options) && item.options.includes(id)) ||
+        item.coreInfusion?.optionId === id)) return true;
     }
     return false;
   }

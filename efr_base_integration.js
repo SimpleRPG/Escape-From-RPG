@@ -1741,6 +1741,184 @@
     };
   }
 
+  // ---- 核の店（2026-12-19きりあ指示） ----
+  // 核（毒性・エネルギー・変異の合計個数）を通貨とする店。
+  // 商品は核付与済み装備と浄化済み遺物だけ。補充は他の店と同じく
+  // 1日毎にランダム（日付から決定的に選出、在庫は各1で持ち越さない）。
+  const CORE_SHOP_STORE="核の店";
+  const CORE_NAMES=Object.freeze(["毒性核","エネルギー核","変異核"]);
+  const CORE_SHOP_EQUIPMENT_SLOTS=3;
+  const CORE_SHOP_RELIC_SLOTS=3;
+  // レアリティ分布の歯止めは緩めない（Legendary 2%）。
+  const CORE_SHOP_RARITY_WEIGHTS=Object.freeze([50,28,14,6,2]);
+  const CORE_SHOP_EQUIPMENT_PRICES=Object.freeze([2,3,4,6,9]);
+  const CORE_SHOP_RELIC_PRICES=Object.freeze([1,2,3,5,8]);
+  // 核付与は装備ごとに1つ、通常オプションとは別枠。
+  // 効果は既存オプション定義を流用し、efr_options.js が集約する。
+  const CORE_INFUSION_POOLS=Object.freeze({
+    "毒性核":Object.freeze({
+      melee:["melee_bleed","melee_burn"],
+      gun:["gun_burn","gun_knock"],
+      magic:["magic_burn","magic_frost"],
+      armor:["armor_antitoxin","armor_dampen"]
+    }),
+    "エネルギー核":Object.freeze({
+      melee:["melee_swift","melee_light"],
+      gun:["gun_precision","gun_reload"],
+      magic:["magic_power","magic_haste"],
+      armor:["armor_swift","armor_mpcircuit"]
+    }),
+    "変異核":Object.freeze({
+      melee:["melee_lifesteal","melee_adversity"],
+      gun:["gun_lifesteal","gun_adversity"],
+      magic:["magic_lifesteal","magic_mpsteal"],
+      armor:["armor_regen","armor_vitality"]
+    })
+  });
+
+  function coreShopRng(seedText){
+    let state=shopHash(seedText)||1;
+    return ()=>{
+      state=(Math.imul(state,1664525)+1013904223)>>>0;
+      return state/4294967296;
+    };
+  }
+
+  function coreShopRollRarity(rng){
+    const total=CORE_SHOP_RARITY_WEIGHTS.reduce((a,b)=>a+b,0);
+    let roll=rng()*total;
+    for(let i=0;i<CORE_SHOP_RARITY_WEIGHTS.length;i++){
+      roll-=CORE_SHOP_RARITY_WEIGHTS[i];
+      if(roll<=0)return i+1;
+    }
+    return 1;
+  }
+
+  function coreCount(){
+    return CORE_NAMES.reduce((sum,name)=>sum+materialCount(name),0);
+  }
+
+  // 支払いは核の合計個数。種類は問わず、所持の多い核から先に使う
+  // （施設建設で特定の核が要るため、種類の偏りを増やさない）。
+  function corePaymentCost(price){
+    let rest=Math.max(0,Math.floor(Number(price)||0));
+    if(rest<=0)return {};
+    const owned=CORE_NAMES
+      .map(name=>({name,count:materialCount(name)}))
+      .sort((a,b)=>b.count-a.count);
+    if(owned.reduce((sum,entry)=>sum+entry.count,0)<rest)return null;
+    const cost={};
+    for(const entry of owned){
+      if(rest<=0)break;
+      const pay=Math.min(rest,entry.count);
+      if(pay>0){cost[entry.name]=pay;rest-=pay;}
+    }
+    return rest===0?cost:null;
+  }
+
+  function coreShopEquipmentPool(){
+    const pool=[];
+    for(const recipe of EXTRA_RECIPES){
+      if(!recipe||typeof recipe.make!=="function")continue;
+      let item=null;
+      try{item=normalizeStashItem(recipe.make());}catch(error){item=null;}
+      if(!item)continue;
+      if(window.EFREquipmentOptions?.poolForItem?.(item)){
+        pool.push(recipe.name);
+      }
+    }
+    return pool;
+  }
+
+  function coreShopProducts(state,today){
+    const products=[];
+    const pool=coreShopEquipmentPool();
+    const taken=new Set();
+    for(let i=0;i<CORE_SHOP_EQUIPMENT_SLOTS&&pool.length;i++){
+      const rng=coreShopRng("coreshop:equip:"+today+":"+i);
+      let recipeName=null;
+      const start=Math.floor(rng()*pool.length);
+      for(let k=0;k<pool.length;k++){
+        const candidate=pool[(start+k)%pool.length];
+        if(!taken.has(candidate)){recipeName=candidate;break;}
+      }
+      if(!recipeName)break;
+      taken.add(recipeName);
+      const recipe=EXTRA_RECIPES.find(entry=>entry.name===recipeName);
+      let item=null;
+      try{item=normalizeStashItem(recipe.make());}catch(error){item=null;}
+      if(!item)continue;
+      item.rarity=coreShopRollRarity(rng);
+      window.EFREquipmentOptions?.rollOptions?.(item,rng);
+      const coreName=CORE_NAMES[Math.floor(rng()*CORE_NAMES.length)%CORE_NAMES.length];
+      const itemPool=window.EFREquipmentOptions?.poolForItem?.(item)||"melee";
+      const infusionPool=CORE_INFUSION_POOLS[coreName]?.[itemPool]||[];
+      let infusionId=null;
+      const infusionStart=infusionPool.length
+        ? Math.floor(rng()*infusionPool.length) : 0;
+      for(let k=0;k<infusionPool.length;k++){
+        const candidate=infusionPool[(infusionStart+k)%infusionPool.length];
+        const def=window.EFREquipmentOptions?.definition?.(candidate);
+        const conflict=(item.options||[]).some(id=>{
+          const existing=window.EFREquipmentOptions?.definition?.(id);
+          return id===candidate||
+            (def?.group&&existing?.group===def.group);
+        });
+        if(!conflict){infusionId=candidate;break;}
+      }
+      if(!infusionId&&infusionPool.length)infusionId=infusionPool[infusionStart];
+      const infusionDef=infusionId
+        ? window.EFREquipmentOptions?.definition?.(infusionId) : null;
+      if(infusionId){
+        item.coreInfusion={core:coreName,optionId:infusionId};
+      }
+      const price=CORE_SHOP_EQUIPMENT_PRICES[item.rarity-1];
+      const id="coreshop:"+today+":equip:"+i;
+      if(!(id in state.rotationStock))state.rotationStock[id]=1;
+      products.push({
+        id,
+        name:String(item.name||recipeName),
+        category:item.kind==="armor"?"防具":item.magicStaff===true?"杖":"武器",
+        item,
+        price,
+        corePrice:price,
+        store:CORE_SHOP_STORE,
+        stock:state.rotationStock[id],
+        detailLine:"レア度"+item.rarity+
+          (infusionDef?" / 核付与："+infusionDef.name+"（"+infusionDef.desc+"）":"")
+      });
+    }
+    const zones=["toxic","energy","biological"];
+    for(let i=0;i<CORE_SHOP_RELIC_SLOTS;i++){
+      if(typeof window.EFRRelic?.makeRelic!=="function")break;
+      const rng=coreShopRng("coreshop:relic:"+today+":"+i);
+      const zone=zones[Math.floor(rng()*zones.length)%zones.length];
+      // 店の遺物は浄化済みで効果判明のものだけを売る。
+      const item=window.EFRRelic.makeRelic(zone,0.25,rng);
+      item.rarity=coreShopRollRarity(rng);
+      item.effect.value*=0.85+rng()*0.3;
+      item.purified=true;
+      item.contaminated=false;
+      item.description="浄化済みの遺物";
+      window.EFRRelic.normalizeRelic?.(item);
+      const price=CORE_SHOP_RELIC_PRICES[item.rarity-1];
+      const id="coreshop:"+today+":relic:"+i;
+      if(!(id in state.rotationStock))state.rotationStock[id]=1;
+      products.push({
+        id,
+        name:String(item.name||"遺物"),
+        category:"遺物",
+        item,
+        price,
+        corePrice:price,
+        store:CORE_SHOP_STORE,
+        stock:state.rotationStock[id],
+        detailLine:window.EFRRelic.effectLabel?.(item)||""
+      });
+    }
+    return products;
+  }
+
   function shopProducts(){
     const candidates=[];
 
@@ -2064,6 +2242,7 @@
           products.push(slotProduct(state,slotKey,i,today,lineup));
         }
       }
+      products.push(...coreShopProducts(state,today));
     }
 
     return products;
@@ -2104,19 +2283,29 @@
     }
 
     const balance=currency();
-    if(balance<product.price){
+    const isCoreProduct=Number(product.corePrice)>0;
+    if(!isCoreProduct&&balance<product.price){
       log("所持金が不足しています");
       return {success:false,reason:"currency"};
+    }
+    if(isCoreProduct&&coreCount()<product.corePrice){
+      log("核が不足しています");
+      return {success:false,reason:"cores"};
     }
 
     if(!Array.isArray(save.stash))save.stash=[];
     // ケース購入には素材要求も伴う。素材の消費と商品の格納は
     // 同じ候補リスト上で行い、どちらか欠ければ何も消費しない。
-    const materialCost=
-      product.materialCost&&typeof product.materialCost==="object"&&
-      !Array.isArray(product.materialCost)
+    const materialCost=isCoreProduct
+      ? corePaymentCost(product.corePrice)
+      : product.materialCost&&typeof product.materialCost==="object"&&
+        !Array.isArray(product.materialCost)
         ? product.materialCost
         : null;
+    if(isCoreProduct&&!materialCost){
+      log("核が不足しています");
+      return {success:false,reason:"cores"};
+    }
     let planBase=save.stash;
     let paymentPlan=null;
     if(materialCost&&Object.keys(materialCost).length){
@@ -2139,7 +2328,9 @@
     );
     if(!plan.acceptedIndices.includes(0)){
       window.EFRGrid?.flash?.();
-      log(materialCost
+      log(isCoreProduct
+        ? "倉庫に空きがないため購入できません。核は消費していません"
+        : materialCost
         ? "倉庫に空きがないため購入できません。所持金・素材は消費していません"
         : "倉庫に空きがないため購入できません。所持金は消費していません");
       return {success:false,reason:"stash"};
@@ -2151,7 +2342,7 @@
     if(paymentPlan&&Array.isArray(a.player?.loot)){
       a.player.loot.splice(0,a.player.loot.length,...paymentPlan.loot);
     }
-    save.currency=balance-product.price;
+    if(!isCoreProduct)save.currency=balance-product.price;
 
     // Consume shop stock: slot goods restock after SHOP_RESTOCK_DAYS,
     // rotating goods draw down today's lineup stock.
@@ -2188,11 +2379,14 @@
     a.renderInventory?.();
     window.EFRHub?.render?.();
     window.EFRLoadout?.render?.();
-    log(product.name+"を購入しました（"+product.price+"）");
+    log(isCoreProduct
+      ? product.name+"を購入しました（核×"+product.corePrice+"）"
+      : product.name+"を購入しました（"+product.price+"）");
     return {
       success:true,
       id:product.id,
       price:product.price,
+      corePrice:isCoreProduct?product.corePrice:0,
       currency:save.currency
     };
   }
@@ -4914,6 +5108,15 @@
     itemSellPrice,
     shopProducts,
     purchaseShopProduct,
+    coreCount,
+    coreShopSpec:Object.freeze({
+      store:CORE_SHOP_STORE,
+      equipmentSlots:CORE_SHOP_EQUIPMENT_SLOTS,
+      relicSlots:CORE_SHOP_RELIC_SLOTS,
+      rarityWeights:CORE_SHOP_RARITY_WEIGHTS,
+      equipmentPrices:CORE_SHOP_EQUIPMENT_PRICES,
+      relicPrices:CORE_SHOP_RELIC_PRICES
+    }),
     economyBuyRate:()=>ECONOMY_BUY_RATE,
     sellStashItem,
     sellSelectedStorageItems,
