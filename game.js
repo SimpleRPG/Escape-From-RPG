@@ -6892,6 +6892,12 @@ function blocked(c){
     return true;
   }
 
+  // 低遮蔽（土嚢・木箱・塀）は移動・弾・視線を遮る。
+  // 貫通弾（pierceCover）は低遮蔽を貫通する。
+  if(!c.pierceCover&&(world.covers||[]).some(cv=>rectHitCircle(collision,cv))){
+    return true;
+  }
+
   return false;
 }
 
@@ -21381,6 +21387,36 @@ function draw(){
     ctx.lineTo(o.x-o.r*.2,o.y-o.r*.25);
     ctx.closePath();
     ctx.fill();
+  }
+
+  for(const cv of (world.covers||[])){
+    if(!pointInView(cv.x+cv.w/2,cv.y+cv.h/2,60))continue;
+    if(cv.kind==="sandbag"){
+      ctx.fillStyle="#8a7a56";
+      ctx.fillRect(cv.x,cv.y,cv.w,cv.h);
+      ctx.fillStyle="rgba(255,240,200,.25)";
+      const step=cv.w>=cv.h?17:cv.w;
+      for(let bx=cv.x;bx<cv.x+cv.w;bx+=step)ctx.fillRect(bx+1,cv.y+1,Math.min(15,cv.x+cv.w-bx-2),3);
+      ctx.strokeStyle="rgba(40,32,20,.55)";ctx.lineWidth=1.5;
+      ctx.strokeRect(cv.x+.5,cv.y+.5,cv.w-1,cv.h-1);
+    }else if(cv.kind==="crate"){
+      ctx.fillStyle="#7a5c38";
+      ctx.fillRect(cv.x,cv.y,cv.w,cv.h);
+      ctx.strokeStyle="#4e3a22";ctx.lineWidth=2;
+      ctx.strokeRect(cv.x+1,cv.y+1,cv.w-2,cv.h-2);
+      ctx.beginPath();
+      ctx.moveTo(cv.x+2,cv.y+2);ctx.lineTo(cv.x+cv.w-2,cv.y+cv.h-2);
+      ctx.moveTo(cv.x+cv.w-2,cv.y+2);ctx.lineTo(cv.x+2,cv.y+cv.h-2);
+      ctx.stroke();
+    }else{
+      ctx.fillStyle="#6d675e";
+      ctx.fillRect(cv.x,cv.y,cv.w,cv.h);
+      ctx.fillStyle="rgba(255,255,255,.16)";
+      if(cv.w>=cv.h)ctx.fillRect(cv.x,cv.y,cv.w,3);
+      else ctx.fillRect(cv.x,cv.y,3,cv.h);
+      ctx.strokeStyle="rgba(30,28,24,.6)";ctx.lineWidth=1.5;
+      ctx.strokeRect(cv.x+.5,cv.y+.5,cv.w-1,cv.h-1);
+    }
   }
 
   for(const building of world.buildings){

@@ -472,6 +472,55 @@ function generateWorld(seedOverride){
     }
   }
 
+  // 低遮蔽（土嚢・木箱・塀）: 開けた場所での撃ち合い用に、
+  // 道・広場・建物の近くへ寄せて置く（2026-12-19きりあ指摘）。
+  // 移動・弾・視線を遮る。遮蔽状態（§21.4）は後続で付ける。
+  const covers=[];
+  const coverClusterCount=26+Math.floor(areaRng()*11);
+  for(let i=0;i<coverClusterCount;i++){
+    for(let tries=0;tries<16;tries++){
+      let cx,cy;
+      const anchor=areaRng();
+      if(anchor<.45&&roads.length){
+        const road=roads[Math.floor(areaRng()*roads.length)];
+        if(road.w>road.h){cx=60+areaRng()*(WORLD_W-120);cy=road.y+(areaRng()<.5?-46:road.h+28);}
+        else{cx=road.x+(areaRng()<.5?-46:road.w+28);cy=60+areaRng()*(WORLD_H-120);}
+      }else if(anchor<.65){
+        cx=plaza.x-70+areaRng()*(plaza.w+140);
+        cy=plaza.y-60+areaRng()*(plaza.h+120);
+      }else if(buildings.length){
+        const b=buildings[Math.floor(areaRng()*buildings.length)];
+        cx=b.x-70+areaRng()*(b.w+140);
+        cy=b.y-60+areaRng()*(b.h+120);
+      }else{
+        cx=70+areaRng()*(WORLD_W-140);
+        cy=70+areaRng()*(WORLD_H-140);
+      }
+      if(cx<60||cx>WORLD_W-60||cy<60||cy>WORLD_H-60)continue;
+      if(Math.hypot(cx-RAID_START_POSITION.x,cy-RAID_START_POSITION.y)<150)continue;
+      if(cx>exit.x-80&&cx<exit.x+exit.w+80&&cy>exit.y-80&&cy<exit.y+exit.h+80)continue;
+      const kindRoll=areaRng();
+      const kind=kindRoll<.5?"sandbag":kindRoll<.8?"crate":"wall";
+      const horizontal=areaRng()<.5;
+      const segCount=kind==="crate"?1+Math.floor(areaRng()*3):1+Math.floor(areaRng()*2);
+      const segs=[];
+      let ok=true;
+      for(let k=0;k<segCount;k++){
+        let w,h,x,y;
+        if(kind==="crate"){w=36;h=36;x=cx+(horizontal?k*38:0);y=cy+(horizontal?0:k*38);}
+        else if(kind==="sandbag"){w=horizontal?68:20;h=horizontal?20:68;x=cx+(horizontal?k*70:0);y=cy+(horizontal?0:k*70);}
+        else{w=horizontal?86:16;h=horizontal?16:86;x=cx+(horizontal?k*88:0);y=cy+(horizontal?0:k*88);}
+        const box={x,y,w,h};
+        if(occupied.some(o=>rectsOverlap(box,o)))ok=false;
+        if(covers.some(c=>rectsOverlap(box,c)))ok=false;
+        segs.push({kind,x,y,w,h});
+      }
+      if(!ok)continue;
+      covers.push(...segs);
+      break;
+    }
+  }
+
   return {
     seed,
     walls,
@@ -489,6 +538,7 @@ function generateWorld(seedOverride){
     bushes,
     mud,
     fences,
+    covers,
     landmarks,
     start:{x:RAID_START_POSITION.x,y:RAID_START_POSITION.y},
     exit:{x:exit.x,y:exit.y,w:exit.w,h:exit.h}
