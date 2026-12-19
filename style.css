@@ -5765,6 +5765,27 @@ body:has(#raidPanel:not(.hidden)) #raidPanel{
   font-weight:700;
   white-space:nowrap;
 }
+/* 汚染濃度メーター（設計書§21.2）: チップ内の細いバー1本。
+   長さが濃度0..1、色は汚染種別。 */
+#raidPanel .hud .hudConc{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+}
+#raidPanel .hud .concTrack{
+  display:inline-block;
+  width:44px;
+  height:5px;
+  border-radius:3px;
+  background:rgba(255,255,255,.16);
+  overflow:hidden;
+}
+#raidPanel .hud .concFill{
+  display:block;
+  height:100%;
+  border-radius:3px;
+  background:var(--debuff-color,#ccc);
+}
 
 /* ミッショントラッカー：バイタル直下の常駐テキスト行。
  * パネルや矢印は出さず、進捗の数字だけを小さく出す。 */

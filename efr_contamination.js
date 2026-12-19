@@ -33,14 +33,53 @@
     }
   ]);
 
-  // 区域内効果の現行値（§21.2実装順序1では形だけ変え、効果は変えない。
-  // 濃度で効果を変えるのは次段階）。
+  // 区域内効果の基準値（§21.2実装順序2で濃度連動。基準値は現行どおりで、
+  // 実際に効く量は濃度0..1の倍率を掛けたものになる）。
   const TOXIC_DAMAGE = 4;
   const TOXIC_DAMAGE_ACTIVE = 6;
   const TOXIC_INTERVAL_SECONDS = 1.5;
   const ENERGY_SPREAD_FLOOR = 0.38;
   const ENERGY_SPREAD_FLOOR_ACTIVE = 0.55;
   const ACTIVE_RADIUS_MULTIPLIER = 1.4;
+
+  // 濃度→効果倍率（§21.2「濃度連動と中心報酬」）。
+  // 折れ線: 濃度0→0倍、0.3→0.5倍（外周は現行の半分以下）、
+  // 0.5→1.0倍（現行どおり）、0.7以上→1.5倍（中心）。
+  // 境界（濃度0）で0から連続に立ち上がるため、区域の出入りで
+  // 効果が跳ねない。毒ダメージはこの倍率をそのまま掛ける。
+  function concentrationMultiplier(concentration) {
+    const c = Math.max(0, Math.min(1, Number(concentration) || 0));
+    if (c <= 0.3) return (c / 0.3) * 0.5;
+    if (c >= 0.7) return 1.5;
+    return 0.5 + ((c - 0.3) / 0.4) * 1.0;
+  }
+
+  // エネルギー散布下限の倍率。設計書の中心値（活発日 0.55→0.70）を
+  // 満たすよう中心倍率は 0.70/0.55 とし、外周0.3では半分。
+  // それ以外は効果倍率と同じ折れ線の形。
+  const SPREAD_CENTER_MULTIPLIER = 0.70 / ENERGY_SPREAD_FLOOR_ACTIVE;
+  function spreadMultiplier(concentration) {
+    const c = Math.max(0, Math.min(1, Number(concentration) || 0));
+    if (c <= 0.3) return (c / 0.3) * 0.5;
+    if (c >= 0.7) return SPREAD_CENTER_MULTIPLIER;
+    return 0.5 + ((c - 0.3) / 0.4) * (SPREAD_CENTER_MULTIPLIER - 0.5);
+  }
+
+  // 生物汚染で区域内の敵が1秒ごとに変異する確率。中心ほど高い。
+  // 縁（濃度0付近）ではほぼ変異せず、中心（1）では0.6/秒。
+  function mutationChancePerSecond(concentration) {
+    const c = Math.max(0, Math.min(1, Number(concentration) || 0));
+    return 0.05 + 0.55 * c * c;
+  }
+
+  // 中心報酬の核（§21.2）。汚染3種それぞれの中心部でしか出ない
+  // 専用アイテム。市場での売買だけは可（通常Loot・敵ドロップ・
+  // 拠点生産・通常商店・NPC市場出品には出ない）。
+  const CENTER_CORE_NAMES = Object.freeze({
+    toxic: "毒性核",
+    energy: "エネルギー核",
+    biological: "変異核"
+  });
 
   let observedWorld = null;
 
@@ -127,7 +166,7 @@
 
   // 濃度 0..1。中心で1、境界で0、区域外は0。境界までの距離に対する
   // 相対位置で決まるため、膨らんだ方向でも凹んだ方向でも縁ほど薄い。
-  // 現段階では描画と判定関数の提供までで、区域内効果には接続しない。
+  // 区域内効果（毒・散布・変異率）とHUD濃度メーターはこの値に連動する。
   function concentrationInZone(zone, x, y) {
     const dx = x - zone.x;
     const dy = y - zone.y;
@@ -350,6 +389,7 @@
       world: game.world,
       zones,
       playerZone: null,
+      playerConcentration: 0,
       toxicTimer: 0,
       biologicalEnemySpawned: false,
       biologicalMutationAnnounced: false
@@ -364,6 +404,7 @@
     if (!runtimeState.biologicalEnemySpawned) {
       setupBiologicalZone(game, runtimeState);
     }
+    setupCenterCores(game, runtimeState);
     return runtimeState;
   }
 
@@ -453,10 +494,12 @@
     };
   }
 
-  // 変異核は 3x3・8kg の大型素材（持って帰る緊張の本体）
-  function coreItem() {
+  // 核は3種とも 3x3・8kg の大型素材（持って帰る緊張の本体）。
+  // グリッド占有の正本は game.js の表（変異核と同じ [3,4]）で、
+  // ここは既存の変異核の定義に格を合わせる。
+  function coreItem(name) {
     return {
-      name: "変異核",
+      name: name || CENTER_CORE_NAMES.biological,
       kind: "material",
       amount: 1,
       rarity: 5,
@@ -489,10 +532,35 @@
       const name = candidates[Math.floor(Math.random() * candidates.length)];
       loot.push(materialItem(name, rarityOf(name)));
     }
-    if (Math.random() < (activeContaminationType()==="biological" ? 0.75 : 0.5)) {
-      loot.push(coreItem());
-    }
+    // 中心報酬（§21.2）: 生物汚染の中心の巣には変異核を1つ置く。
+    // 旧50%/活発日75%の抽選は、毒性・エネルギーと揃えて確定に変更。
+    loot.push(coreItem(CENTER_CORE_NAMES.biological));
     return loot;
+  }
+
+  // 毒性・エネルギー区域の中心（濃度1の点）に核コンテナを1つ置く。
+  // 生物は中心の巣が同じ役目を持つ（setupBiologicalZone）。
+  // コンテナidで二重配置を防ぐ（途中再開でコンテナが復元される場合も
+  // 既存のものをそのまま使う）。
+  function setupCenterCores(game, state) {
+    const containers = Array.isArray(game.containers) ? game.containers : null;
+    if (!containers) return;
+    for (const zone of state.zones) {
+      if (zone.type === "biological") continue;
+      const id = `efr-contamination-core-${zone.type}`;
+      if (containers.some(item => item?.id === id)) continue;
+      containers.push({
+        id,
+        type: "核",
+        coreZoneType: zone.type,
+        x: zone.x,
+        y: zone.y,
+        buildingId: null,
+        searched: false,
+        loot: null,
+        preloadedLoot: [coreItem(CENTER_CORE_NAMES[zone.type])]
+      });
+    }
   }
 
   // 生物汚染区域を「場所」にする：最初から変異敵が巣を守り、中心には調べられる巣がある
@@ -569,10 +637,19 @@
       zoneContains(item, player.x, player.y)
     ) || null;
     const nextType = zone?.type || null;
+    // 現在濃度（HUD濃度メーターと効果倍率の入力）。区域外は0。
+    const concentration = zone
+      ? concentrationInZone(zone, player.x, player.y)
+      : 0;
+    state.playerConcentration = concentration;
 
     if (state.playerZone !== nextType) {
       if (nextType === "toxic") {
-        game.logMessage?.(`毒性汚染区域：滞在中は${TOXIC_INTERVAL_SECONDS}秒ごとに${activeContaminationType()==="toxic"?TOXIC_DAMAGE_ACTIVE:TOXIC_DAMAGE}ダメージを受けます。`);
+        const toxicMax = Math.round(
+          (activeContaminationType()==="toxic"?TOXIC_DAMAGE_ACTIVE:TOXIC_DAMAGE) *
+          concentrationMultiplier(1)
+        );
+        game.logMessage?.(`毒性汚染区域：濃度でダメージが変わります（中心で${TOXIC_INTERVAL_SECONDS}秒ごとに${toxicMax}）。`);
       } else if (nextType === "energy") {
         game.logMessage?.("エネルギー汚染区域：滞在中は照準が大きく散開します。");
       } else if (nextType === "biological") {
@@ -592,7 +669,11 @@
       while (state.toxicTimer >= TOXIC_INTERVAL_SECONDS && Number(player.hp) > 0) {
         state.toxicTimer -= TOXIC_INTERVAL_SECONDS;
         const toxicBase=activeContaminationType()==="toxic"?TOXIC_DAMAGE_ACTIVE:TOXIC_DAMAGE;
-        const toxicDamage=Math.max(1,Math.round(toxicBase*(1-contaminationResistance)*(game.jobWheelEffects?.()?.contaminationMultiplier||1)));
+        // 濃度連動: 外周（0.3）で半分、中心（0.7以上）で1.5倍。
+        // 縁では倍率が0へ連続に近づくため、丸めて0になる間は
+        // ダメージも装備摩耗も発生しない（境界で跳ねない）。
+        const toxicDamage=Math.round(toxicBase*concentrationMultiplier(concentration)*(1-contaminationResistance)*(game.jobWheelEffects?.()?.contaminationMultiplier||1));
+        if (toxicDamage <= 0) continue;
 
         game.applyDamage?.(player,toxicDamage);
 
@@ -608,7 +689,8 @@
       const aim = window.EFRCombat?.aim;
       if (aim) {
         const spreadBase = activeContaminationType()==="energy" ? ENERGY_SPREAD_FLOOR_ACTIVE : ENERGY_SPREAD_FLOOR;
-        const spreadFloor = spreadBase * (1 - contaminationResistance);
+        // 濃度連動: 外周（0.3）で半分、中心で活発日0.55→0.70。
+        const spreadFloor = spreadBase * spreadMultiplier(concentration) * (1 - contaminationResistance);
         aim.spreadState = Math.max(0, Number(aim.spreadState) || 0, spreadFloor);
         aim.accuracy = 1 - Math.min(1, aim.spreadState);
       }
@@ -636,7 +718,17 @@
         ) {
           continue;
         }
-        mutateEnemy(enemy, game);
+        // 変異率は濃度連動（§21.2）: 区域内にいる間1秒ごとに抽選し、
+        // 中心ほど変異しやすい。旧「入った瞬間に全員変異」ではない。
+        enemy.efrMutationTimer =
+          (Number(enemy.efrMutationTimer) || 0) + frameTime;
+        if (enemy.efrMutationTimer < 1 - 1e-9) continue;
+        enemy.efrMutationTimer = Math.max(0, enemy.efrMutationTimer - 1);
+        const enemyConcentration =
+          concentrationInZone(biologicalZone, enemy.x, enemy.y);
+        if (Math.random() < mutationChancePerSecond(enemyConcentration)) {
+          mutateEnemy(enemy, game);
+        }
       }
     }
   }
@@ -662,6 +754,46 @@
       ctx.fillStyle = "rgba(240,255,190,.95)";
       ctx.beginPath();
       ctx.arc(zone.x + dx - 1, zone.y + dy - 1, r * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 中心核コンテナ（毒性・エネルギー）の見た目。区域色の結晶として
+  // 中心に描く。調べ済みは暗く沈める。生物は巣（drawNest）が担う。
+  function drawCoreCrystal(ctx, zone, pulse) {
+    const game = getGame();
+    const container = (game?.containers || []).find(
+      item => item?.id === `efr-contamination-core-${zone.type}`
+    );
+    if (!container) return;
+    const [r, g, b] = zone.rgb;
+    ctx.save();
+    ctx.globalAlpha = container.searched ? 0.35 : 0.95;
+    ctx.fillStyle = "rgba(30,34,30,.85)";
+    ctx.beginPath();
+    ctx.ellipse(zone.x, zone.y + 10, 18, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const shards = [
+      { dx: 0, h: 30, w: 9 },
+      { dx: -11, h: 19, w: 6 },
+      { dx: 11, h: 22, w: 7 }
+    ];
+    for (const shard of shards) {
+      const top = zone.y + 8 - shard.h - pulse * 2;
+      ctx.fillStyle = `rgba(${r},${g},${b},.92)`;
+      ctx.beginPath();
+      ctx.moveTo(zone.x + shard.dx, top);
+      ctx.lineTo(zone.x + shard.dx + shard.w, zone.y + 8);
+      ctx.lineTo(zone.x + shard.dx - shard.w, zone.y + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.55)";
+      ctx.beginPath();
+      ctx.moveTo(zone.x + shard.dx, top);
+      ctx.lineTo(zone.x + shard.dx + shard.w * 0.45, zone.y + 8);
+      ctx.lineTo(zone.x + shard.dx, zone.y + 8);
+      ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
@@ -708,6 +840,8 @@
 
       if (zone.type === "biological") {
         drawNest(ctx, zone, pulse);
+      } else {
+        drawCoreCrystal(ctx, zone, pulse);
       }
 
       ctx.globalAlpha = 0.96;
@@ -775,23 +909,20 @@
     );
     if (!candidates.length) return false;
 
-    const coreHit = Math.random() < 0.20;
-    if (coreHit) {
-      corpse.loot.push(coreItem());
-    } else {
-      const name = candidates[Math.floor(Math.random() * candidates.length)];
-      corpse.loot.push({
-        name,
-        kind: "material",
-        amount: 1,
-        rarity: rarityOf(name),
-        value: 0,
-        slots: 1,
-        gridW: 1,
-        gridH: 1,
-        weight: 1
-      });
-    }
+    // 核は中心部でしか出ない（§21.2）ため、変異体の死体からは
+    // 高レア素材だけを落とす（旧20%の変異核は廃止）。
+    const name = candidates[Math.floor(Math.random() * candidates.length)];
+    corpse.loot.push({
+      name,
+      kind: "material",
+      amount: 1,
+      rarity: rarityOf(name),
+      value: 0,
+      slots: 1,
+      gridW: 1,
+      gridH: 1,
+      weight: 1
+    });
     corpse.efrContaminationBonusGranted = true;
     return true;
   }
@@ -829,7 +960,7 @@
 
   window.EFRContamination = {
     biologicalZone,
-    // 形と濃度の判定（次段階の濃度連動・検証用）。zones()は現在の
+    // 形と濃度の判定（濃度連動・検証用）。zones()は現在の
     // 区域一覧の複写、concentrationAt(x, y, type?)は指定種別（省略時は
     // 最も濃い区域）の濃度0..1を返す。区域外は0。
     zones: () => (ensureState()?.zones || []).map(zone => ({
@@ -871,19 +1002,27 @@
     decorateCorpse,
     snapshotFlags,
     restoreFlags,
+    // 濃度連動の式（検証・HUD用）
+    concentrationMultiplier,
+    spreadMultiplier,
+    mutationChancePerSecond,
+    centerCoreNames: CENTER_CORE_NAMES,
     // 常駐HUDの汚染チップ用：プレイヤーが今いるゾーン種別（無ければ null）
     playerZoneType: () => runtimeState?.playerZone || null,
+    // 常駐HUDの濃度メーター用：現在濃度0..1（区域外は0）
+    playerConcentration: () => runtimeState?.playerConcentration || 0,
     // レイドイベント（汚染嵐）用：装備・バフ込みの複合汚染耐性（0..0.9）
     playerResistance: () => {
       const game = getGame();
       if (!game) return 0;
       return contaminationResistanceOf(game).resistance;
     },
-    // レイドイベント（汚染嵐）用：汚染系の高レア素材を1つ抽選する
+    // レイドイベント（汚染嵐）用：汚染系の高レア素材を1つ抽選する。
+    // 核は中心部でしか出ない（§21.2）ため、ここでは出さない
+    // （旧10%の変異核は廃止）。
     rollContaminationItem: () => {
       const { candidates, rarityOf } = highRarityMaterialPool();
       if (!candidates.length) return null;
-      if (Math.random() < 0.10) return coreItem();
       const name = candidates[Math.floor(Math.random() * candidates.length)];
       return materialItem(name, rarityOf(name));
     }

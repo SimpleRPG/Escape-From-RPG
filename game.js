@@ -7170,7 +7170,8 @@ const INVENTORY_GRID_SPECS=Object.freeze({
   "ボルトアクション":[5,2],
 
   // 特殊素材（大きく重い：持って帰る判断そのものが緊張になる）
-  "変異核":[3,4],
+  // 中心核3種（設計書§21.2）は同じ格に揃える
+  "変異核":[3,4],"毒性核":[3,4],"エネルギー核":[3,4],
 
   // 弓・魔法
   "狩猟弓":[2,4],
@@ -8366,7 +8367,7 @@ try{
 }
 
 const ITEM_WEIGHT_SPECS=Object.freeze({
-  "変異核":8,"ソーラーパネル":15,"長尺フレーム":18,"記念碑オブジェクト":40,
+  "変異核":8,"毒性核":8,"エネルギー核":8,"ソーラーパネル":15,"長尺フレーム":18,"記念碑オブジェクト":40,
   "ナイフ":0.8,
   "ショートソード":1.2,
   "鉄パイプ":1.8,
@@ -11102,6 +11103,8 @@ function itemIconKey(item){
     "銅線":"copper",
     "アルミ片":"aluminum",
     "変異核":"mutantCore",
+    "毒性核":"toxicCore",
+    "エネルギー核":"energyCore",
     "ゴム片":"rubber",
     "金属板":"metalPlate",
     "金属パイプ":"metalPipe",
@@ -11527,6 +11530,8 @@ function itemIconMarkup(item,revealed=true){
     copper:'<path d="M8 25V9l8-5 8 5v16z"/><path d="M11 10h10m-10 5h10m-10 5h10"/>',
     aluminum:'<path d="M6 7h20v19H6z"/><path d="M10 11h12v11H10z"/>',
     mutantCore:'<circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="5"/><circle cx="13" cy="12" r="2"/>',
+    toxicCore:'<path d="M16 3l6 10-6 16L10 13z"/><circle cx="16" cy="16" r="3"/><path d="M7 12l3 6M25 12l-3 6"/>',
+    energyCore:'<path d="M16 3l6 10-6 16L10 13z"/><path d="M18 10l-5 8h4l-2 6 6-9h-4z"/>',
     rubber:'<path d="M7 8c4-4 14-4 18 0v16c-4 4-14 4-18 0z"/><path d="M10 13h12m-12 6h12"/>',
     metalPlate:'<path d="M5 6h22v21H5z"/><circle cx="9" cy="10" r="1"/><circle cx="23" cy="10" r="1"/><circle cx="9" cy="23" r="1"/><circle cx="23" cy="23" r="1"/>',
     metalPipe:'<path d="M7 5h8v16h10v6H9V11H7z"/>',
@@ -21021,14 +21026,29 @@ function updateHudDebuffs(){
       energy:"エネルギー汚染",
       biological:"生物汚染"
     }[zone]||"汚染";
-    chips.push({label:zoneLabel,color:"#c0ca33"});
+    const zoneColor={
+      toxic:"#9fe879",
+      energy:"#8bd4ff",
+      biological:"#e4a2ff"
+    }[zone]||"#c0ca33";
+    // 濃度メーター1本（設計書§21.2）。区域内にいるときだけ、
+    // どの汚染かと濃度（バーの長さ）だけを出す。説明文は付けない。
+    const concentration=Math.max(0,Math.min(1,
+      Number(window.EFRContamination?.playerConcentration?.()||0)));
+    const pct=Math.round(concentration*100);
+    chips.push({
+      label:zoneLabel,
+      color:zoneColor,
+      sig:zoneLabel+":"+pct,
+      html:`<span class="hudDebuff hudConc" style="--debuff-color:${zoneColor}">${zoneLabel}<span class="concTrack"><span class="concFill" style="width:${pct}%"></span></span></span>`
+    });
   }
-  const sig=chips.map(c=>c.label).join("|");
+  const sig=chips.map(c=>c.sig||c.label).join("|");
   if(sig===hudDebuffSignature)return;
   hudDebuffSignature=sig;
   hudDebuffsEl.hidden=chips.length===0;
   hudDebuffsEl.innerHTML=chips.map(c=>
-    `<span class="hudDebuff" style="--debuff-color:${c.color}">${c.label}</span>`
+    c.html||`<span class="hudDebuff" style="--debuff-color:${c.color}">${c.label}</span>`
   ).join("");
 }
 

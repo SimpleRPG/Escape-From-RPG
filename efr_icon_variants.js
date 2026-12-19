@@ -43,6 +43,8 @@ window.EFR_ICON_VARIANTS = {
   "mat_unit_11__3x2": 1,
   "metalPipe__1x4": 1,
   "mutantCore__3x4": 1,
+  "toxicCore__3x4": 1,
+  "energyCore__3x4": 1,
   "opticUnit__2x3": 1,
   "packLarge__3x4": 1,
   "plateCrest__2x3": 1,

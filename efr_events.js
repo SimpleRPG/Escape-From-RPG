@@ -242,19 +242,8 @@
       gridW: 1,
       gridH: 1
     });
-    if (Math.random() < 0.25) {
-      loot.push({
-        name: "変異核",
-        kind: "material",
-        amount: 1,
-        rarity: 5,
-        value: 0,
-        slots: 9,
-        gridW: 3,
-        gridH: 3,
-        weight: 8
-      });
-    }
+    // 核は汚染区域の中心部でしか出ない（設計書§21.2）ため、
+    // 補給ポッドには入れない（旧25%の変異核は廃止）。
 
     const container = {
       id: "efr-event-supply-pod",
