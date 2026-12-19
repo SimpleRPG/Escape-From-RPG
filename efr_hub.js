@@ -3345,6 +3345,10 @@
         }
       }
 
+      if(type==="coreInfusion"){
+        X()?.infuseEquipmentCore?.(slot,action.dataset.core);
+      }
+
       if(type==="weaponPartRarity"){
         X()?.upgradeWeaponPartRarity?.(
           "stash",
@@ -6255,7 +6259,7 @@
         )||"";
         const icon=A()?.itemIconMarkup?.({name:String(r?.output?.name||displayName)},true)||"";
         const massChip=r?.coreMassProduction
-          ? `<span class="hubRecipeStatus">上位量産 ×${Number(r.coreMassProduction.outputCount)||1}</span>`
+          ? `<span class="hubRecipeStatus">量産 ×${Number(r.coreMassProduction.outputCount)||1}</span>`
           : "";
         return `
           <div class="hubRecipe hubCraftRow${st.canCraft?" ready":""}" data-craft-card data-craftable="${st.canCraft?1:""}" data-item-info-name="${esc(displayName)}" data-search="${esc((displayName+" "+Object.keys(st.cost).join(" ")).toLowerCase())}">
@@ -6318,7 +6322,7 @@
     const a=A();
     const money=currency();
     const purchaseProducts=window.EFRBaseCore?.shopProducts?.()||[];
-    const storeOrder=["雑貨屋","料理屋","武具屋","魔法店","核の店"];
+    const storeOrder=["雑貨屋","料理屋","武具屋","魔法店","汚染商会"];
     const stores=storeOrder.filter(store=>purchaseProducts.some(product=>product.store===store));
     const activeStore=stores.includes(shopStore)?shopStore:(stores[0]||"雑貨屋");
     if(shopStore!==activeStore)shopStore=activeStore;
@@ -6656,6 +6660,11 @@
                   : "Lv強化は整備台Lv."+
                     maintenanceUnlockLevel("level",levelMax+1)+"が必要";
 
+            const infusionInfos=["毒性核","エネルギー核","変異核"]
+              .map(coreName=>X()?.coreInfusionInfo?.(slot,coreName))
+              .filter(info=>info?.target);
+            const infusionCurrent=infusionInfos[0]?.currentLabel||"";
+
             const rarityButtonLabel=
               rarity<rarityMax
                 ? "レア度"+(rarity+1)+"へ"
@@ -6722,6 +6731,23 @@
 
                       ${rarityCost?`<small>${esc(rarityCost)}</small>`:""}
                       ${rarityChance!==null?`<small>成功率 ${rarityChance}%（失敗時は素材消費）</small>`:""}
+
+                      ${
+                        infusionInfos.length
+                          ? `
+                            <small>${infusionCurrent?esc(infusionCurrent):"核付与なし"} / 整備台Lv.4</small>
+                            ${infusionInfos.map(info=>`
+                              <button
+                                data-action="coreInfusion"
+                                data-slot="${slot}"
+                                data-core="${esc(info.coreName)}"
+                                ${info.canInfuse?"":"disabled"}>
+                                ${esc(info.coreName)}で付与（所持${info.owned}）
+                              </button>
+                            `).join("")}
+                          `
+                          : ""
+                      }
 
                       ${wishlistUpgradeControls(slot,x,false)}
                     `

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 上位量産レシピ（2026-12-19きりあ提案）: 通常レシピの材料1種を
+// 量産レシピ（2026-12-19きりあ提案）: 通常レシピの材料1種を
 // 対応する核1個に置き換えると完成数が5倍になる。核の本命は
 // 恒常用途で、これは余った核の出口。
 import { readFileSync } from "node:fs";
@@ -75,7 +75,7 @@ function makeWorld({ stash = [] } = {}) {
   ];
   game.save.base.facilities = { alchemy: 5, medical: 5 };
   const recipes = sandbox.window.EFRContentExpansion.__recipes || [];
-  // 研究対象の上位量産（高性能医療キット）は研究済みにしておく。
+  // 研究対象の量産（高性能医療キット）は研究済みにしておく。
   for (const r of recipes) {
     if (r.coreMassProduction) game.save.research.unlocked[r.id] = true;
   }
@@ -127,7 +127,7 @@ function makeWorld({ stash = [] } = {}) {
     stash: [mat("化学薬品", 1), mat("毒性核", 1)]
   });
   check("enqueue mass recipe",
-    core.enqueueCraft("耐毒の薬（上位量産）", 1) === true);
+    core.enqueueCraft("耐毒の薬（量産）", 1) === true);
   core.advanceCrafting(24);
   const item = game.save.stash.find(i => i.name === "耐毒の薬");
   check("5 antidotes in stash as one stack",
@@ -145,7 +145,7 @@ function makeWorld({ stash = [] } = {}) {
     stash: [mat("化学薬品", 5), mat("山菜", 10)]
   });
   check("cannot craft mass recipe without core",
-    core.enqueueCraft("耐毒の薬（上位量産）", 1) === false);
+    core.enqueueCraft("耐毒の薬（量産）", 1) === false);
   check("normal recipe still craftable",
     core.enqueueCraft("耐毒の薬", 1) === true);
 }
@@ -159,7 +159,7 @@ function makeWorld({ stash = [] } = {}) {
     ]
   });
   check("enqueue medical mass recipe",
-    core.enqueueCraft("高性能医療キット（上位量産）", 1) === true);
+    core.enqueueCraft("高性能医療キット（量産）", 1) === true);
   core.advanceCrafting(24);
   const item = game.save.stash.find(i => i.name === "高性能医療キット");
   check("5 medical kits in stash",
@@ -167,11 +167,11 @@ function makeWorld({ stash = [] } = {}) {
     JSON.stringify(game.save.stash.map(i => [i.name, i.amount])));
 }
 
-// --- UI配線: 上位量産チップと完成品アイコン、スタック消費 ---
+// --- UI配線: 量産チップと完成品アイコン、スタック消費 ---
 {
   const hub = read("efr_hub.js");
   check("hub shows mass production chip",
-    hub.includes("上位量産 ×") && hub.includes("coreMassProduction"));
+    hub.includes("量産 ×") && hub.includes("coreMassProduction"));
   check("hub icon uses output name",
     hub.includes("r?.output?.name"));
   const gameJs = read("game.js");

@@ -841,7 +841,7 @@
     });
   }
 
-  /* 上位量産レシピ（2026-12-19きりあ提案）: 通常レシピの上位版。
+  /* 量産レシピ（2026-12-19きりあ提案）: 通常レシピの量産版。
      材料のうち1種を対応する核1個に置き換えると、同じ1回の
      クラフトで完成数が5倍になる。核の本命は恒常用途で、これは
      余った核の出口。必要施設Lvは通常レシピ+1。
@@ -850,12 +850,12 @@
      対応を検証する（素材の使い道生成もこの字面を読む）。 */
   const CORE_MASS_OUTPUT_COUNT=5;
   const CORE_MASS_RECIPES=[
-    {name:"耐毒の薬（上位量産）",facility:"alchemy",level:3,cost:{"化学薬品":1,"毒性核":1},baseName:"耐毒の薬",replacedMaterial:"山菜",coreName:"毒性核"},
-    {name:"毒瓶（上位量産）",facility:"alchemy",level:3,cost:{"化学薬品":1,"毒性核":1},baseName:"毒瓶",replacedMaterial:"キノコ",coreName:"毒性核"},
-    {name:"魔力回復薬（上位量産）",facility:"medical",level:3,cost:{"布":1,"接着剤":1,"エネルギー核":1},baseName:"魔力回復薬",replacedMaterial:"医療素材",coreName:"エネルギー核"},
-    {name:"閃光弾（上位量産）",facility:"alchemy",level:4,cost:{"ガラス":1,"エネルギー核":1},baseName:"閃光弾",replacedMaterial:"夜光石",coreName:"エネルギー核"},
-    {name:"高性能医療キット（上位量産）",facility:"medical",level:4,cost:{"布":2,"医療素材":3,"接着剤":2,"変異核":1},baseName:"高性能医療キット",replacedMaterial:"滅菌パック",coreName:"変異核"},
-    {name:"興奮剤（上位量産）",facility:"medical",level:3,cost:{"化学薬品":1,"医療素材":1,"変異核":1},baseName:"興奮剤",replacedMaterial:"ビタミン原末",coreName:"変異核"}
+    {name:"耐毒の薬（量産）",facility:"alchemy",level:3,cost:{"化学薬品":1,"毒性核":1},baseName:"耐毒の薬",replacedMaterial:"山菜",coreName:"毒性核"},
+    {name:"毒瓶（量産）",facility:"alchemy",level:3,cost:{"化学薬品":1,"毒性核":1},baseName:"毒瓶",replacedMaterial:"キノコ",coreName:"毒性核"},
+    {name:"魔力回復薬（量産）",facility:"medical",level:3,cost:{"布":1,"接着剤":1,"エネルギー核":1},baseName:"魔力回復薬",replacedMaterial:"医療素材",coreName:"エネルギー核"},
+    {name:"閃光弾（量産）",facility:"alchemy",level:4,cost:{"ガラス":1,"エネルギー核":1},baseName:"閃光弾",replacedMaterial:"夜光石",coreName:"エネルギー核"},
+    {name:"高性能医療キット（量産）",facility:"medical",level:4,cost:{"布":2,"医療素材":3,"接着剤":2,"変異核":1},baseName:"高性能医療キット",replacedMaterial:"滅菌パック",coreName:"変異核"},
+    {name:"興奮剤（量産）",facility:"medical",level:3,cost:{"化学薬品":1,"医療素材":1,"変異核":1},baseName:"興奮剤",replacedMaterial:"ビタミン原末",coreName:"変異核"}
   ];
   for(const spec of CORE_MASS_RECIPES){
     const base=EXTRA_RECIPES.find(r=>r.name===spec.baseName);
@@ -1783,11 +1783,11 @@
     };
   }
 
-  // ---- 核の店（2026-12-19きりあ指示） ----
+  // ---- 汚染商会（2026-12-19きりあ指示） ----
   // 核（毒性・エネルギー・変異の合計個数）を通貨とする店。
   // 商品は核付与済み装備と浄化済み遺物だけ。補充は他の店と同じく
   // 1日毎にランダム（日付から決定的に選出、在庫は各1で持ち越さない）。
-  const CORE_SHOP_STORE="核の店";
+  const CORE_SHOP_STORE="汚染商会";
   const CORE_NAMES=Object.freeze(["毒性核","エネルギー核","変異核"]);
   const CORE_SHOP_EQUIPMENT_SLOTS=3;
   const CORE_SHOP_RELIC_SLOTS=3;
@@ -1856,6 +1856,80 @@
       if(pay>0){cost[entry.name]=pay;rest-=pay;}
     }
     return rest===0?cost:null;
+  }
+
+  // 自前付与（柱3）: 整備台Lv4で核1個を消費し、装備中の武器・防具に
+  // 恒常付与を付ける。核の種類で効果系統が決まり、候補は汚染商会の
+  // 付与プールと同じ。付与は装備ごとに1つで、上書きは核を再消費する。
+  // 通常オプションと完全重複する候補だけ抽選から外す（核付与は別枠）。
+  const CORE_INFUSION_REQUIRED_LEVEL=4;
+  const CORE_INFUSION_COST=1;
+
+  function coreInfusionCandidates(item,coreName){
+    const itemPool=window.EFREquipmentOptions?.poolForItem?.(item);
+    if(!itemPool)return [];
+    const pool=CORE_INFUSION_POOLS[coreName]?.[itemPool]||[];
+    const optionDefs=(item.options||[])
+      .map(id=>window.EFREquipmentOptions?.definition?.(id))
+      .filter(Boolean);
+    return pool.filter(id=>{
+      const def=window.EFREquipmentOptions?.definition?.(id);
+      if(!def)return false;
+      return !optionDefs.some(existing=>existing.id===id);
+    });
+  }
+
+  function coreInfusionInfo(slot,coreName){
+    const a=G();
+    const item=a?.save?.equipment?.[slot]||null;
+    const level=facilityLevel("maintenance");
+    const owned=CORE_NAMES.includes(coreName)?materialCount(coreName):0;
+    const candidates=item?coreInfusionCandidates(item,coreName):[];
+    const currentDef=item?.coreInfusion?.optionId
+      ? window.EFREquipmentOptions?.definition?.(item.coreInfusion.optionId)
+      : null;
+    let reason="";
+    if(!item)reason="装備がありません";
+    else if(!window.EFREquipmentOptions?.poolForItem?.(item))reason="付与対象外";
+    else if(level<CORE_INFUSION_REQUIRED_LEVEL)reason="整備台Lv."+CORE_INFUSION_REQUIRED_LEVEL+"が必要";
+    else if(owned<CORE_INFUSION_COST)reason=coreName+"不足";
+    else if(!candidates.length)reason="付与できる効果がありません";
+    return {
+      slot,coreName,item,
+      target:Boolean(item&&window.EFREquipmentOptions?.poolForItem?.(item)),
+      level,requiredLevel:CORE_INFUSION_REQUIRED_LEVEL,
+      owned,cost:CORE_INFUSION_COST,
+      candidates:candidates.slice(),
+      current:item?.coreInfusion?{...item.coreInfusion}:null,
+      currentLabel:currentDef
+        ? "核付与："+currentDef.name+"（"+currentDef.desc+"）"
+        : "",
+      canInfuse:!reason,
+      reason
+    };
+  }
+
+  function infuseEquipmentCore(slot,coreName,rng){
+    const info=coreInfusionInfo(slot,coreName);
+    if(!info.canInfuse){
+      if(info.reason)log(info.reason);
+      return false;
+    }
+    const random=typeof rng==="function"?rng:Math.random;
+    const optionId=info.candidates[
+      Math.floor(random()*info.candidates.length)%info.candidates.length
+    ];
+    if(!consumeMaterial(coreName,CORE_INFUSION_COST)){
+      log(coreName+"不足");
+      return false;
+    }
+    info.item.coreInfusion={core:coreName,optionId};
+    const def=window.EFREquipmentOptions?.definition?.(optionId);
+    G()?.persist?.();
+    G()?.renderInventory?.();
+    window.EFRHub?.render?.();
+    log(String(info.item.name||"装備")+"に核付与："+(def?.name||optionId));
+    return {success:true,slot,coreName,optionId};
   }
 
   function coreShopEquipmentPool(){
@@ -3198,7 +3272,18 @@
 
   function findCraftRecipe(requested){
     const key=String(requested||"");
-    return EXTRA_RECIPES.find(entry=>entry?.id===key||entry?.name===key)||null;
+    const found=EXTRA_RECIPES.find(entry=>entry?.id===key||entry?.name===key);
+    if(found)return found;
+    // 旧名「（上位量産）」のセーブ（製作キュー等）互換。
+    let legacyName=key;
+    if(key.startsWith("recipe.")){
+      try{legacyName=decodeURIComponent(key.slice("recipe.".length));}catch(error){}
+    }
+    if(legacyName.includes("（上位量産）")){
+      const renamed=legacyName.replace("（上位量産）","（量産）");
+      return EXTRA_RECIPES.find(entry=>entry?.name===renamed)||null;
+    }
+    return null;
   }
 
   function recipeOutputKind(recipe){
@@ -4643,6 +4728,22 @@
     const unlocked=a.save.research.unlocked;
     let changed=false;
 
+    // 旧名「（上位量産）」レシピの研究状態を新名へ移す。
+    for(const table of [available,unlocked]){
+      for(const key of Object.keys(table)){
+        let name=key;
+        if(key.startsWith("recipe.")){
+          try{name=decodeURIComponent(key.slice("recipe.".length));}catch(error){}
+        }
+        if(!name.includes("（上位量産）"))continue;
+        const renamed=name.replace("（上位量産）","（量産）");
+        const recipe=EXTRA_RECIPES.find(r=>r.name===renamed);
+        if(recipe&&table[recipe.id]!==true)table[recipe.id]=table[key];
+        delete table[key];
+        changed=true;
+      }
+    }
+
     for(const recipe of EXTRA_RECIPES){
       if(unlocked[recipe.name]===true && unlocked[recipe.id]!==true){
         unlocked[recipe.id]=true;
@@ -5151,6 +5252,13 @@
     shopProducts,
     purchaseShopProduct,
     coreCount,
+    coreInfusionInfo,
+    infuseEquipmentCore,
+    coreInfusionSpec:Object.freeze({
+      requiredLevel:CORE_INFUSION_REQUIRED_LEVEL,
+      cost:CORE_INFUSION_COST,
+      pools:CORE_INFUSION_POOLS
+    }),
     coreShopSpec:Object.freeze({
       store:CORE_SHOP_STORE,
       equipmentSlots:CORE_SHOP_EQUIPMENT_SLOTS,
@@ -5208,6 +5316,8 @@
     x.materialCount=materialCount;
     x.facilityLevel=facilityLevel;
     x.maintenanceLimits=maintenanceLimits;
+    x.coreInfusionInfo=coreInfusionInfo;
+    x.infuseEquipmentCore=infuseEquipmentCore;
     x.isDismantleTarget=isDismantleTarget;
     x.dismantleBlockReason=dismantleBlockReason;
     x.dismantleYieldText=dismantleYieldText;
