@@ -11,6 +11,7 @@
   const MAX_ENHANCE=5;
 
   const ZONE_LABEL={toxic:"毒性",energy:"エネルギー",biological:"変異"};
+  const RARITY_NAMES=["コモン","アンコモン","レア","エピック","レジェンダリー"];
   const EFFECTS=Object.freeze({
     guard:{label:"被ダメージ",unit:"%",sign:-1},
     swift:{label:"移動速度",unit:"%",sign:1},
@@ -93,7 +94,7 @@
       gridH:1,
       weight:0.3,
       value:40*rarity*rarity,
-      description:"汚染区域の遺物。浄化すると本来の効果になる"
+      description:"未浄化 / 効果不明"
     };
   }
 
@@ -112,6 +113,7 @@
       Math.trunc(Number(item.enhance)||0)));
     item.purified=item.purified===true;
     item.contaminated=!item.purified;
+    item.description=item.purified?"浄化済みの遺物":"未浄化 / 効果不明";
     item.gridW=1;item.gridH=1;item.slots=1;
     item.weight=Number(item.weight)||0.3;
     return item;
@@ -130,17 +132,33 @@
     };
   }
 
+  function rarityLabel(item){
+    if(!isRelic(item))return "";
+    const rarity=Math.max(1,Math.min(5,Math.trunc(Number(item.rarity)||1)));
+    return RARITY_NAMES[rarity-1];
+  }
+
+  // 未浄化は効果名・数値を伏せ、レア度だけ分かる形にする
+  // （2026-12-19きりあ決定）。名前自体が効果を示すため伏せる。
+  function displayName(item){
+    if(!isRelic(item))return item?.name||"遺物";
+    return item.purified===true?(item.name||"遺物"):"汚染した遺物";
+  }
+
   function effectLabel(item){
     const eff=effectOf(item);
     if(!eff)return "";
+    if(!eff.purified){
+      return "レア度 "+rarityLabel(item)+" / 効果不明（未浄化）";
+    }
     const def=EFFECTS[eff.type];
     const shown=eff.type==="regen"
       ? eff.value.toFixed(2)
       : (Math.round(eff.value*10)/10);
     const sign=def.sign<0?"-":"+";
-    let text=def.label+" "+sign+shown+def.unit;
+    let text="レア度 "+rarityLabel(item)+" / "+
+      def.label+" "+sign+shown+def.unit;
     if(item.enhance>0)text+=" +"+item.enhance;
-    if(!eff.purified)text+="（汚染）";
     return text;
   }
 
@@ -264,6 +282,7 @@
       (0.85+rand()*0.3);
     relic.purified=allPurified;
     relic.contaminated=!allPurified;
+    normalizeRelic(relic);
     const save=G()?.save;
     if(save){
       if(!Array.isArray(save.stash))save.stash=[];
@@ -307,7 +326,7 @@
   function relicRow(item,action,label,disabled){
     const icon=window.EFRItemIcons?.markup?.(item,true)||"";
     return `<div class="hubRow">
-      <span>${icon} ${esc(item.name)} ${esc(effectLabel(item))}</span>
+      <span>${icon} ${esc(displayName(item))} ${esc(effectLabel(item))}</span>
       ${action?`<button type="button" data-action="${action}"
         data-relic-id="${esc(item.id)}" ${disabled?"disabled":""}>${label}</button>`:""}
     </div>`;
@@ -325,7 +344,7 @@
     const jobs=(st?.purifying||[]).map(job=>{
       const remain=Math.max(0,Number(job.remainingHours)||0);
       const mins=Math.ceil(remain*1.25);
-      return `<div class="hubRow"><span>${esc(job.item?.name||"遺物")}</span>
+      return `<div class="hubRow"><span>${esc(displayName(job.item))} ${esc(effectLabel(job.item))}</span>
         <span>浄化中 あと約${mins}分</span></div>`;
     }).join("");
     const purifyRows=unpurified.map(item=>
@@ -400,6 +419,8 @@
     normalizeRelic,
     effectOf,
     effectLabel,
+    displayName,
+    rarityLabel,
     equippedEffects,
     state,
     facilityLevel,

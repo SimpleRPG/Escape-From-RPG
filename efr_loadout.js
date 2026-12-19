@@ -76,9 +76,12 @@
 
 
   function name(x){
-    return typeof x==="string"
-      ? x
-      : (x?.name || x?.type || "不明なアイテム");
+    if(typeof x==="string")return x;
+    if(x?.kind==="relic"){
+      return window.EFRRelic?.displayName?.(x) ||
+        (x.purified===true?x.name:"汚染した遺物");
+    }
+    return x?.name || x?.type || "不明なアイテム";
   }
 
   function equipmentIcon(item,slot){
@@ -515,6 +518,12 @@
 
     if(Number.isFinite(ip)){
       parts.push("IP "+ip);
+    }
+
+    if(item.kind==="relic"){
+      // 未浄化はレア度と効果不明の状態だけ出す（装備判断用）。
+      const label=window.EFRRelic?.effectLabel?.(item);
+      if(label)parts.push(label);
     }
 
     if(sel.surface==="keys"){

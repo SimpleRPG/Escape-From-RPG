@@ -9203,6 +9203,13 @@ function addToBackpack(item,cell){
 function inventoryItemName(item){
   const name=item?.name || item?.type || "不明";
 
+  if(item?.kind==="relic"){
+    // 未浄化は効果不明でレア度だけ分かる（名前も伏せる）。
+    return item.purified===true
+      ? name+" / "+lootRarityLabel(item)
+      : "汚染した遺物 / "+lootRarityLabel(item)+" / 効果不明（未浄化）";
+  }
+
   if(isKeyItem(item)){
     return name+"（あと"+keyUsesLeftOf(item)+"回）";
   }

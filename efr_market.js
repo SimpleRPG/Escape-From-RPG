@@ -25,6 +25,11 @@
 (function(){
   "use strict";
   const G=()=>window.EFRGame;
+  // 未浄化の遺物は効果不明のため名前も伏せて表示する。
+  const displayName=item=>item?.kind==="relic"
+    ? (window.EFRRelic?.displayName?.(item) ||
+       (item.purified===true?item.name:"汚染した遺物"))
+    : item?.name;
   const X=()=>window.EFRContentExpansion;
   const B=()=>window.EFRBaseCore;
 
@@ -460,7 +465,7 @@
     state.bought[day].push(id);
     addPressure(state,itemKey(listing.item),pressureDelta(listing.item));
     a.persist?.();
-    log(listing.item.name+"を市場で"+listing.price+"で購入しました");
+    log(displayName(listing.item)+"を市場で"+listing.price+"で購入しました");
     window.EFRHub?.render?.();
     return true;
   }
@@ -523,7 +528,7 @@
       returnPending:false
     });
     a.persist?.();
-    log(item.name+"を"+asking+"で出品しました（手数料"+fee+"）");
+    log(displayName(item)+"を"+asking+"で出品しました（手数料"+fee+"）");
     draft=null;
     window.EFRHub?.render?.();
     return true;
@@ -546,7 +551,7 @@
     const listing=state.listings.find(entry=>entry.id===id);
     if(!listing)return false;
     if(returnListing(state,listing)){
-      log(listing.item.name+"の出品を取り下げました（手数料は戻りません）");
+      log(displayName(listing.item)+"の出品を取り下げました（手数料は戻りません）");
     }else{
       log("倉庫の空きマスが足りません。空けてから戻してください");
     }
@@ -580,9 +585,9 @@
         }
         if(d>listing.expiresDay){
           if(returnListing(state,listing)){
-            log(listing.item.name+"は売れずに倉庫へ戻りました");
+            log(displayName(listing.item)+"は売れずに倉庫へ戻りました");
           }else{
-            log(listing.item.name+"は期限切れですが倉庫が満杯で戻せません");
+            log(displayName(listing.item)+"は期限切れですが倉庫が満杯で戻せません");
           }
           changed=true;
           continue;
@@ -597,7 +602,7 @@
             state,itemKey(listing.item),-pressureDelta(listing.item)
           );
           B()?.addCurrency?.(listing.price);
-          log(listing.item.name+"が市場で"+listing.price+"で売れました");
+          log(displayName(listing.item)+"が市場で"+listing.price+"で売れました");
           changed=true;
         }
       }
@@ -705,7 +710,7 @@
       </div>
       ${detailListing?`
         <div class="hubInfoCard">
-          <strong>${esc(detailListing.item.name)}</strong>
+          <strong>${esc(displayName(detailListing.item))}</strong>
           <small>相場単価：${Math.max(1,Math.round(
             Number(B()?.itemUnitBaseValue?.(detailListing.item)||0)*
             baseMultiplier(itemKey(detailListing.item),rarityOf(detailListing.item),day)*
@@ -723,10 +728,10 @@
           const enough=money>=entry.price;
           const canStore=Boolean(B()?.canAddStashItems?.([item]));
           return `
-            <div class="hubRecipe hubMarketRow" data-item-info-name="${esc(item.name)}" data-item-info-kind="${esc(item.kind||"")}">
+            <div class="hubRecipe hubMarketRow" data-item-info-name="${esc(displayName(item))}" data-item-info-kind="${esc(item.kind||"")}">
               ${window.EFRItemIcons?.markup?.(item,true)||""}
               <div class="hubCraftMain">
-                <div class="hubCraftName"><strong>${esc(item.name)}</strong><span>${esc(entry.category)}${amount>1?" ×"+amount:""}</span></div>
+                <div class="hubCraftName"><strong>${esc(displayName(item))}</strong><span>${esc(entry.category)}${amount>1?" ×"+amount:""}</span></div>
                 <div class="hubMarketMeta">価格：${entry.price}（相場比${ratio}%）${gridSizeSuffix(item)} · ${esc(entry.seller)}</div>
               </div>
               <div class="hubMarketActions">
@@ -746,10 +751,10 @@
       const ratio=reference>0?listing.price/reference:1;
       const daysLeft=Math.max(0,listing.expiresDay-day);
       return `
-        <div class="hubRecipe hubMarketRow" data-item-info-name="${esc(listing.item.name)}" data-item-info-kind="${esc(listing.item.kind||"")}">
+        <div class="hubRecipe hubMarketRow" data-item-info-name="${esc(displayName(listing.item))}" data-item-info-kind="${esc(listing.item.kind||"")}">
           ${window.EFRItemIcons?.markup?.(listing.item,true)||""}
           <div class="hubCraftMain">
-            <div class="hubCraftName"><strong>${esc(listing.item.name)}</strong></div>
+            <div class="hubCraftName"><strong>${esc(displayName(listing.item))}</strong></div>
             <div class="hubMarketMeta">出品価格：${listing.price}（相場比${Math.round(ratio*100)}%）${gridSizeSuffix(listing.item)} · ${listing.returnPending
               ? "期限切れ・返却待ち"
               : "残り"+daysLeft+"日"+(window.EFRGarden?.waitLabelDays?.(daysLeft+1)||"")+" / 売却目安"+Math.round(sellProbability(ratio)*100)+"%/日"}</div>
@@ -774,7 +779,7 @@
       const ratio=reference>0?draft.price/reference:1;
       return `
         <div class="hubInfoCard">
-          <strong>${esc(item.name)} を出品</strong>
+          <strong>${esc(displayName(item))} を出品</strong>
           <small>相場：${reference} / ショップ買取：${Number(B()?.itemSellPrice?.(item)||0)}${gridSizeSuffix(item)}</small>
           <div>
             ${[-100,-10,-1,1,10,100].map(step=>`
@@ -807,10 +812,10 @@
             const amount=item.kind==="material"||item.kind==="ammo"
               ? Math.max(1,Number(item.amount||1)) : 1;
             return `
-              <div class="hubRecipe hubMarketRow" data-item-info-name="${esc(item.name)}" data-item-info-kind="${esc(item.kind||"")}">
+              <div class="hubRecipe hubMarketRow" data-item-info-name="${esc(displayName(item))}" data-item-info-kind="${esc(item.kind||"")}">
                 ${window.EFRItemIcons?.markup?.(item,true)||""}
                 <div class="hubCraftMain">
-                  <div class="hubCraftName"><strong>${esc(item.name)}</strong><span>${esc(categoryOf(item))}${amount>1?" ×"+amount:""}</span></div>
+                  <div class="hubCraftName"><strong>${esc(displayName(item))}</strong><span>${esc(categoryOf(item))}${amount>1?" ×"+amount:""}</span></div>
                   <div class="hubMarketMeta">相場：${referencePrice(item,day,state)}${gridSizeSuffix(item)}</div>
                 </div>
                 <div class="hubMarketActions">

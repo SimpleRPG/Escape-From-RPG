@@ -845,9 +845,12 @@
   }
 
   function itemName(x){
-    return typeof x==="string"
-      ? x
-      : (x?.name || x?.type || "不明");
+    if(typeof x==="string")return x;
+    if(x?.kind==="relic"){
+      return window.EFRRelic?.displayName?.(x) ||
+        (x.purified===true?x.name:"汚染した遺物");
+    }
+    return x?.name || x?.type || "不明";
   }
 
   function kindName(x){

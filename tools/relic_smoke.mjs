@@ -106,6 +106,31 @@ check("enhance with core",
 target.enhance=R.MAX_ENHANCE;
 check("enhance cap",R.enhance(target.id,"毒性核")===false);
 
+// 未浄化表示: 効果不明でレア度だけ分かる（名前も伏せる）
+const hidden={...R.makeRelic("toxic",0,()=>0),
+  name:"毒性守りの遺物",rarity:4,effect:{type:"guard",value:8}};
+const hiddenLabel=R.effectLabel(hidden);
+check("unpurified display name hides effect name",
+  R.displayName(hidden)==="汚染した遺物");
+check("unpurified label shows rarity and unknown only",
+  hiddenLabel.includes("エピック")&&hiddenLabel.includes("効果不明")&&
+  !hiddenLabel.includes("被ダメージ")&&!hiddenLabel.includes("8"));
+check("unpurified description hides effect",
+  hidden.description.includes("効果不明"));
+save.stash.push(hidden);
+facilityLv=3;
+const workshopHtml=R.render();
+check("workshop render hides unpurified effect",
+  workshopHtml.includes("汚染した遺物")&&
+  workshopHtml.includes("効果不明")&&
+  !workshopHtml.includes("毒性守りの遺物"));
+save.stash.splice(save.stash.indexOf(hidden),1);
+hidden.purified=true;hidden.contaminated=false;
+check("purified display reveals name and effect",
+  R.displayName(hidden)==="毒性守りの遺物"&&
+  R.effectLabel(hidden).includes("被ダメージ")&&
+  R.effectLabel(hidden).includes("エピック"));
+
 // --- 配線の静的チェック ---
 const game=read("game.js");
 const loadout=read("efr_loadout.js");
@@ -136,6 +161,15 @@ check("contamination spawns relic caches",
   contamination.includes("setupRelicCaches")&&
   contamination.includes("EFRRelic.makeRelic"));
 check("index loads relic module",index.includes("efr_relic.js"));
+check("inventory name hides unpurified relic",
+  game.includes("汚染した遺物 / ")&&game.includes("効果不明（未浄化）"));
+const loadoutSrc=read("efr_loadout.js");
+check("loadout name and detail hide unpurified relic",
+  loadoutSrc.includes("EFRRelic?.displayName")&&
+  loadoutSrc.includes("EFRRelic?.effectLabel"));
+check("hub and market names hide unpurified relic",
+  hub.includes("EFRRelic?.displayName")&&
+  read("efr_market.js").includes("EFRRelic?.displayName"));
 
 console.log(`${pass}/${pass+fail}`);
 process.exit(fail?1:0);
