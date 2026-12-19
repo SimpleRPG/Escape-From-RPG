@@ -6396,7 +6396,7 @@
                         }).join("、")}</small>`
                       : "";
                     const stockLine=product.placeholder
-                      ? `<small>入荷まで あと${Number(product.restockIn||0)}日${window.EFRGarden?.waitLabelDays?.(product.restockIn)||""}</small>`
+                      ? `<small>入荷まで あと${Number(product.restockIn||0)}日</small>`
                       : product.stock===null||product.stock===undefined
                         ? ""
                         : `<small>在庫：${Number(product.stock||0)}</small>`;
