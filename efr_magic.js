@@ -1314,6 +1314,14 @@ function spawnShot(shot,x,y,angle,preventCasterSpawnHit=false){
         continue;
       }
 
+      // 巣・封鎖（§21.2実装順序3）は魔法弾でも削れる。
+      if(window.EFRContamination?.damageDangerObjectSegment?.(
+        p.x,p.y,nextX,nextY,24
+      )){
+        projectiles.splice(i,1);
+        continue;
+      }
+
       if(g.blocked?.({x:nextX,y:nextY,r:5,cover:true})){
         if(p.bouncesLeft>0){
           p.bouncesLeft--;

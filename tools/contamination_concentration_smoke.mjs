@@ -47,6 +47,41 @@ function loadModule(game, garden, extra = {}) {
   return { api: window.EFRContamination, hooks: window.EFRHooks, window };
 }
 
+// 核の点（濃度最大点）から外へ辿り、目標濃度になる点を探す。
+// 型（塊状・帯状・環状）によらず使える。
+function pointAtConcentration(zone, target) {
+  const core = zone.corePoint;
+  if (target >= 1) return core;
+  for (let i = 0; i < 72; i++) {
+    const angle = (i / 72) * Math.PI * 2;
+    let prevDist = 0;
+    let prevConc = zone.concentrationAt(core.x, core.y);
+    for (let d = 2; d <= zone.maxRadius * 2; d += 2) {
+      const x = core.x + Math.cos(angle) * d;
+      const y = core.y + Math.sin(angle) * d;
+      const conc = zone.concentrationAt(x, y);
+      if (prevConc > target && conc <= target) {
+        let lo = prevDist, hi = d;
+        for (let k = 0; k < 40; k++) {
+          const mid = (lo + hi) / 2;
+          const c = zone.concentrationAt(
+            core.x + Math.cos(angle) * mid,
+            core.y + Math.sin(angle) * mid);
+          if (c > target) lo = mid; else hi = mid;
+        }
+        const dist = (lo + hi) / 2;
+        return {
+          x: core.x + Math.cos(angle) * dist,
+          y: core.y + Math.sin(angle) * dist
+        };
+      }
+      prevDist = d;
+      prevConc = conc;
+    }
+  }
+  return core;
+}
+
 // ---- 濃度→効果倍率の式 ----
 const { api } = loadModule(null, null);
 const mult = api.concentrationMultiplier;
@@ -119,15 +154,9 @@ function toxicDamageAt(concentrationTarget, garden) {
   const game = stubGame(4242);
   const { api: a, hooks } = loadModule(game, garden);
   const zone = a.zones().find(z => z.type === "toxic");
-  // 中心から+x方向に濃度が目標値になる点を二分探索で探す
-  let lo = 0, hi = zone.maxRadius;
-  for (let i = 0; i < 60; i++) {
-    const mid = (lo + hi) / 2;
-    if (zone.concentrationAt(zone.x + mid, zone.y) > concentrationTarget) lo = mid;
-    else hi = mid;
-  }
-  game.player.x = zone.x + (lo + hi) / 2;
-  game.player.y = zone.y;
+  const point = pointAtConcentration(zone, concentrationTarget);
+  game.player.x = point.x;
+  game.player.y = point.y;
   for (let i = 0; i < 15; i++) hooks.update(0.1);
   return game.damages;
 }
@@ -149,14 +178,9 @@ function energySpreadAt(concentrationTarget, garden) {
   const aim = { spreadState: 0, accuracy: 1 };
   const { api: a, hooks } = loadModule(game, garden, { EFRCombat: { aim } });
   const zone = a.zones().find(z => z.type === "energy");
-  let lo = 0, hi = zone.maxRadius;
-  for (let i = 0; i < 60; i++) {
-    const mid = (lo + hi) / 2;
-    if (zone.concentrationAt(zone.x + mid, zone.y) > concentrationTarget) lo = mid;
-    else hi = mid;
-  }
-  game.player.x = zone.x + (lo + hi) / 2;
-  game.player.y = zone.y;
+  const point = pointAtConcentration(zone, concentrationTarget);
+  game.player.x = point.x;
+  game.player.y = point.y;
   hooks.update(0.1);
   return aim.spreadState;
 }
@@ -172,13 +196,13 @@ check("energy spread floor at concentration 0.3 is half of base",
   const game = stubGame(99);
   const { api: a, hooks } = loadModule(game, null);
   const zone = a.zones().find(z => z.type === "toxic");
-  game.player.x = zone.x; game.player.y = zone.y;
+  game.player.x = zone.corePoint.x; game.player.y = zone.corePoint.y;
   hooks.update(0.1);
   const centre = a.playerConcentration?.();
   game.player.x = 60; game.player.y = 400;
   hooks.update(0.1);
   const outside = a.playerConcentration?.();
-  check("playerConcentration is 1 at centre and 0 outside",
+  check("playerConcentration is 1 at core point and 0 outside",
     centre === 1 && outside === 0, `centre=${centre} outside=${outside}`);
 }
 
@@ -191,14 +215,12 @@ check("energy spread floor at concentration 0.3 is half of base",
     x, y, hp: 100, maxHp: 100, speed: 45, dead: false
   });
   const centreEnemies = [], edgeEnemies = [];
-  for (let i = 0; i < 200; i++) centreEnemies.push(mk(zone.x, zone.y));
-  // 縁（濃度~0.05）の点
-  let lo = 0, hi = zone.maxRadius;
-  for (let i = 0; i < 60; i++) {
-    const mid = (lo + hi) / 2;
-    if (zone.concentrationAt(zone.x + mid, zone.y) > 0.05) lo = mid; else hi = mid;
+  for (let i = 0; i < 200; i++) {
+    centreEnemies.push(mk(zone.corePoint.x, zone.corePoint.y));
   }
-  for (let i = 0; i < 200; i++) edgeEnemies.push(mk(zone.x + (lo + hi) / 2, zone.y));
+  // 縁（濃度~0.05）の点
+  const edge = pointAtConcentration(zone, 0.05);
+  for (let i = 0; i < 200; i++) edgeEnemies.push(mk(edge.x, edge.y));
   game.enemies = [...centreEnemies, ...edgeEnemies];
   for (let i = 0; i < 10; i++) hooks.update(0.1); // 1秒
   const centreMut = centreEnemies.filter(e => e.efrContaminationMutant).length;

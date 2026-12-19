@@ -101,8 +101,10 @@ check("player/enemy zone checks use the shape, not radius only",
   /zoneContains\(biologicalZone, enemy\.x, enemy\.y\)/.test(source) &&
   !/Math\.hypot\(player\.x - item\.x/.test(source));
 // 描画は段階塗りで、半透明の単一円に戻っていないこと。ラベル維持。
+// 帯状・環状は型ごとの帯塗り（§21.2実装順序3）。
 check("drawing uses gradient bands of the shape, label kept",
-  /traceZonePath\(ctx, zone, band\.scale\)/.test(source) &&
+  /trace\(ctx, zone, band\.scale\)/.test(source) &&
+  /traceBandPath/.test(source) && /traceRingBandPath/.test(source) &&
   /scale: 0\.34/.test(source) &&
   !/ctx\.arc\(zone\.x, zone\.y, Math\.max\(0, zone\.radius\)/.test(source) &&
   /ctx\.fillText\(zone\.label, zone\.x, zone\.y\)/.test(source));
@@ -132,12 +134,13 @@ for (const seed of [11, 222, 3333, 44444, 555555]) {
   const zones = loadModule(game, null).zones();
   if (zones.length !== 3) { placedAll = false; continue; }
   for (const z of zones) {
-    const startDist = Math.hypot(z.x - 60, z.y - 400);
-    const exitDist = Math.hypot(z.x - (WORLD_W - 52.5), z.y - (WORLD_H / 2 + 35));
-    // 縁（外接半径）から安全地点までの距離が、現行の円の縁基準以上。
-    if (startDist - z.maxRadius < 350 - z.radius - 1e-9) safetyOk = false;
-    if (exitDist - z.maxRadius < 290 - z.radius - 1e-9) safetyOk = false;
-    if (!z.contains(z.x, z.y) || z.concentrationAt(z.x, z.y) !== 1) safetyOk = false;
+    // 縁から安全地点までの距離が、現行の円の縁基準以上（型によらず）。
+    if (z.distanceTo(60, 400) < 350 - z.radius - 1e-9) safetyOk = false;
+    if (z.distanceTo(WORLD_W - 52.5, WORLD_H / 2 + 35) < 290 - z.radius - 1e-9) safetyOk = false;
+    // 核の点（濃度最大点）は区域内で濃度が最大付近。環状の中心は安全。
+    if (!z.contains(z.corePoint.x, z.corePoint.y) ||
+        z.concentrationAt(z.corePoint.x, z.corePoint.y) < 0.99) safetyOk = false;
+    if (z.kind === "ring" && z.concentrationAt(z.x, z.y) !== 0) safetyOk = false;
   }
   const signature = zones.map(z => z.maxRadius.toFixed(3)).join(",");
   if (firstShapes === null) firstShapes = signature;

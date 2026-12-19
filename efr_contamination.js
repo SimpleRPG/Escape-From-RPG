@@ -115,8 +115,20 @@
   // 中心付近（巣・守衛配置・ラベル）は常に対象区域の内側にある。
   const SHAPE_MAX_TOTAL_AMP = 0.30;
 
-  function makeZoneShape(shapeSeed) {
+  // 形の型（§21.2実装順序3）: 塊状が主で、帯状・環状が時々出る。
+  // 選択はseed決定で、活発な日の1.4倍でも型は変わらない。
+  const SHAPE_KIND_RATES = Object.freeze({ blob: 0.70, band: 0.15, ring: 0.15 });
+
+  function makeZoneShape(shapeSeed, forcedKind) {
     const random = randomFromSeed(shapeSeed);
+    const kindRoll = random();
+    const kind = forcedKind ||
+      (kindRoll < SHAPE_KIND_RATES.blob ? "blob"
+        : kindRoll < SHAPE_KIND_RATES.blob + SHAPE_KIND_RATES.band ? "band"
+        : "ring");
+    const angle = random() * Math.PI * 2;
+    const coreAngle = random() * Math.PI * 2;
+    const widthPhase = random() * Math.PI * 2;
     const harmonics = SHAPE_HARMONICS.map(spec => ({
       order: spec.order,
       amp: spec.minAmp + random() * (spec.maxAmp - spec.minAmp),
@@ -127,7 +139,10 @@
       const scale = SHAPE_MAX_TOTAL_AMP / totalAmp;
       for (const h of harmonics) h.amp *= scale;
     }
-    const shape = { seed: Number(shapeSeed) >>> 0, harmonics, minFactor: 1, maxFactor: 1 };
+    const shape = {
+      seed: Number(shapeSeed) >>> 0, kind, angle, coreAngle, widthPhase,
+      harmonics, minFactor: 1, maxFactor: 1
+    };
     for (let i = 0; i < 720; i++) {
       const factor = shapeFactorAt(shape, (i / 720) * Math.PI * 2);
       if (factor < shape.minFactor) shape.minFactor = factor;
@@ -144,38 +159,209 @@
     return factor;
   }
 
-  // その角度での境界までの距離。描画・内外判定・濃度はすべてこれを使う。
+  // その角度での境界までの距離（塊状用）。描画・内外判定・濃度は
+  // すべて形の型ごとの判定関数を通す。
   function radiusAtAngle(zone, angle) {
     return zone.radius * shapeFactorAt(zone.shape, angle);
   }
 
-  // 区域の外接半径。配置候補チェック（建物・他区域・安全地点との距離）は
-  // 形そのものではなく外接円で判定する安全側の近似で、見た目より
-  // 広く避ける方向にだけずれる（効果の内外判定には使わない）。
+  // 帯状: 芯（線分）に沿って濃く、縁で0になる細長い形。
+  // 半長1.08r・半幅0.42rで、面積は塊状と大きくは変わらない。
+  function bandParams(zone) {
+    return { halfCore: zone.radius * 1.08, halfWidth: zone.radius * 0.42 };
+  }
+  function bandWidthAt(zone, clampedU) {
+    const { halfWidth } = bandParams(zone);
+    return halfWidth *
+      (1 + 0.13 * Math.sin(clampedU / (zone.radius * 0.55) + zone.shape.widthPhase));
+  }
+  function bandLocal(zone, x, y) {
+    const dx = x - zone.x, dy = y - zone.y;
+    const cos = Math.cos(zone.shape.angle), sin = Math.sin(zone.shape.angle);
+    return { u: dx * cos + dy * sin, v: -dx * sin + dy * cos };
+  }
+  // 芯からの正規化距離 f。f<=1 が区域内、f=1 で濃度0。
+  function bandField(zone, x, y) {
+    const { halfCore } = bandParams(zone);
+    const { u, v } = bandLocal(zone, x, y);
+    const clampedU = Math.max(-halfCore, Math.min(halfCore, u));
+    const width = bandWidthAt(zone, clampedU);
+    return {
+      f: Math.hypot(u - clampedU, v) / width,
+      u, v, clampedU, width
+    };
+  }
+
+  // 環状: 中心は安全（濃度0）で、周囲の環が濃い形。
+  // 内径0.42r・外径1.08r、濃度最大はその中間の環上（0.75r付近）。
+  // 半径のうねりは塊状の倍率を弱めて掛ける（外接が暴れないため）。
+  function ringRadiiAt(zone, angle) {
+    const damp = 1 + (shapeFactorAt(zone.shape, angle) - 1) * 0.55;
+    return {
+      inner: zone.radius * 0.42 * damp,
+      outer: zone.radius * 1.08 * damp,
+      peak: zone.radius * 0.75 * damp
+    };
+  }
+
+  // 核を置く濃度最大点。塊状・帯状は中心、環状は安全な中心ではなく
+  // 環上の濃度最大点に寄せる（楽に取れる形にしない）。
+  function zoneCorePoint(zone) {
+    if (zone.shape.kind !== "ring") return { x: zone.x, y: zone.y };
+    const angle = zone.shape.coreAngle;
+    const { peak } = ringRadiiAt(zone, angle);
+    return {
+      x: zone.x + Math.cos(angle) * peak,
+      y: zone.y + Math.sin(angle) * peak
+    };
+  }
+
+  // 区域の外接半径。配置候補チェックの粗い絞り込みに使う。
   function outerRadius(zone) {
+    if (zone.shape.kind === "band") {
+      const { halfCore, halfWidth } = bandParams(zone);
+      return halfCore + halfWidth * 1.15;
+    }
+    if (zone.shape.kind === "ring") {
+      const dampMax = 1 + (zone.shape.maxFactor - 1) * 0.55;
+      return zone.radius * 1.08 * dampMax;
+    }
     return zone.radius * (zone.shape?.maxFactor || 1);
+  }
+
+  // 軸方向の張り出し（マップ端チェック用）。
+  function zoneExtent(zone) {
+    if (zone.shape.kind !== "band") {
+      const outer = outerRadius(zone);
+      return { x: outer, y: outer };
+    }
+    const { halfCore, halfWidth } = bandParams(zone);
+    const along = halfCore + halfWidth * 1.15;
+    const across = halfWidth * 1.15;
+    const cos = Math.abs(Math.cos(zone.shape.angle));
+    const sin = Math.abs(Math.sin(zone.shape.angle));
+    return {
+      x: cos * along + sin * across,
+      y: sin * along + cos * across
+    };
   }
 
   function zoneContains(zone, x, y) {
     const dx = x - zone.x;
     const dy = y - zone.y;
     const distance = Math.hypot(dx, dy);
+    if (zone.shape.kind === "band") return bandField(zone, x, y).f <= 1;
+    if (zone.shape.kind === "ring") {
+      const radii = ringRadiiAt(zone, Math.atan2(dy, dx));
+      return distance >= radii.inner && distance <= radii.outer;
+    }
     if (distance === 0) return true;
     return distance <= radiusAtAngle(zone, Math.atan2(dy, dx));
   }
 
-  // 濃度 0..1。中心で1、境界で0、区域外は0。境界までの距離に対する
-  // 相対位置で決まるため、膨らんだ方向でも凹んだ方向でも縁ほど薄い。
+  // 濃度 0..1。塊状は中心1・境界0、帯状は芯で高く縁で0、
+  // 環状は中心0・環上で最大・外で0。区域外は0。
   // 区域内効果（毒・散布・変異率）とHUD濃度メーターはこの値に連動する。
   function concentrationInZone(zone, x, y) {
     const dx = x - zone.x;
     const dy = y - zone.y;
     const distance = Math.hypot(dx, dy);
+    if (zone.shape.kind === "band") {
+      const field = bandField(zone, x, y);
+      if (field.f > 1) return 0;
+      const { halfCore, halfWidth } = bandParams(zone);
+      const alongTaper =
+        1 - 0.22 * Math.pow(field.u / (halfCore + halfWidth), 2);
+      return Math.max(0, (1 - field.f * field.f) * alongTaper);
+    }
+    if (zone.shape.kind === "ring") {
+      const radii = ringRadiiAt(zone, Math.atan2(dy, dx));
+      if (distance < radii.inner || distance > radii.outer) return 0;
+      const t = (distance - radii.inner) / (radii.outer - radii.inner);
+      return Math.pow(Math.sin(Math.PI * t), 1.2);
+    }
     if (distance === 0) return 1;
     const boundary = radiusAtAngle(zone, Math.atan2(dy, dx));
     if (distance > boundary) return 0;
     const t = distance / boundary;
     return 1 - t * t;
+  }
+
+  // 点から区域（濃度>0の範囲）までの距離。区域内・環の内側の安全地帯
+  // 以外は0。配置の安全距離チェック用で、境界の傾きぶんを割り引いて
+  // 安全側に寄せる。
+  function shapeDistance(zone, x, y) {
+    const dx = x - zone.x;
+    const dy = y - zone.y;
+    const distance = Math.hypot(dx, dy);
+    let gap;
+    if (zone.shape.kind === "band") {
+      const field = bandField(zone, x, y);
+      if (field.f <= 1) return 0;
+      gap = (field.f - 1) * field.width;
+    } else if (zone.shape.kind === "ring") {
+      const radii = ringRadiiAt(zone, Math.atan2(dy, dx));
+      if (distance >= radii.inner && distance <= radii.outer) return 0;
+      gap = distance < radii.inner
+        ? radii.inner - distance
+        : distance - radii.outer;
+    } else {
+      if (distance === 0) return 0;
+      const boundary = radiusAtAngle(zone, Math.atan2(dy, dx));
+      if (distance <= boundary) return 0;
+      gap = distance - boundary;
+    }
+    return Math.max(0, gap * 0.92 - 2);
+  }
+
+  // 境界の標本点（中心からの相対座標）。建物・他区域との距離判定用。
+  function boundaryPoints(zone) {
+    const points = [];
+    const steps = 72;
+    if (zone.shape.kind === "band") {
+      const { halfCore } = bandParams(zone);
+      const cos = Math.cos(zone.shape.angle), sin = Math.sin(zone.shape.angle);
+      const push = (u, v) => points.push({
+        x: u * cos - v * sin, y: u * sin + v * cos
+      });
+      for (let i = 0; i <= steps / 2; i++) {
+        const u = -halfCore + (i / (steps / 2)) * halfCore * 2;
+        push(u, -bandWidthAt(zone, u));
+      }
+      for (let i = 1; i <= steps / 4; i++) {
+        const a = -Math.PI / 2 + (i / (steps / 4)) * Math.PI;
+        const w = bandWidthAt(zone, halfCore);
+        push(halfCore + Math.cos(a) * w, Math.sin(a) * w);
+      }
+      for (let i = 1; i <= steps / 2; i++) {
+        const u = halfCore - (i / (steps / 2)) * halfCore * 2;
+        push(u, bandWidthAt(zone, u));
+      }
+      for (let i = 1; i < steps / 4; i++) {
+        const a = Math.PI / 2 + (i / (steps / 4)) * Math.PI;
+        const w = bandWidthAt(zone, -halfCore);
+        push(-halfCore + Math.cos(a) * w, Math.sin(a) * w);
+      }
+      return points;
+    }
+    for (let i = 0; i < steps; i++) {
+      const angle = (i / steps) * Math.PI * 2;
+      if (zone.shape.kind === "ring") {
+        const radii = ringRadiiAt(zone, angle);
+        points.push({
+          x: Math.cos(angle) * radii.outer,
+          y: Math.sin(angle) * radii.outer
+        });
+        points.push({
+          x: Math.cos(angle) * radii.inner,
+          y: Math.sin(angle) * radii.inner
+        });
+      } else {
+        const r = radiusAtAngle(zone, angle);
+        points.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r });
+      }
+    }
+    return points;
   }
 
   // 形の境界（scale倍した相似形）のパスを引く。濃度勾配は
@@ -194,14 +380,99 @@
     ctx.closePath();
   }
 
+  // 帯状の段階塗り。内側ほど幅を絞り、長さは芯に沿って残す。
+  function traceBandPath(ctx, zone, scale) {
+    const { halfCore } = bandParams(zone);
+    const core = halfCore * (0.45 + 0.55 * scale);
+    const cos = Math.cos(zone.shape.angle), sin = Math.sin(zone.shape.angle);
+    const point = (u, v) => [
+      zone.x + u * cos - v * sin,
+      zone.y + u * sin + v * cos
+    ];
+    const widthAt = u =>
+      bandWidthAt(zone, Math.max(-halfCore, Math.min(halfCore, u))) * scale;
+    ctx.beginPath();
+    const steps = 40;
+    for (let i = 0; i <= steps; i++) {
+      const u = -core + (i / steps) * core * 2;
+      const [px, py] = point(u, -widthAt(u));
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    for (let i = 1; i <= 12; i++) {
+      const a = -Math.PI / 2 + (i / 12) * Math.PI;
+      const w = widthAt(core);
+      const [px, py] = point(core + Math.cos(a) * w, Math.sin(a) * w);
+      ctx.lineTo(px, py);
+    }
+    for (let i = 1; i <= steps; i++) {
+      const u = core - (i / steps) * core * 2;
+      const [px, py] = point(u, widthAt(u));
+      ctx.lineTo(px, py);
+    }
+    for (let i = 1; i < 12; i++) {
+      const a = Math.PI / 2 + (i / 12) * Math.PI;
+      const w = widthAt(-core);
+      const [px, py] = point(-core + Math.cos(a) * w, Math.sin(a) * w);
+      ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  // 環状の帯塗り。厚み方向の区間 [f0, f1] を環として塗る。
+  function traceRingBandPath(ctx, zone, f0, f1) {
+    const steps = 96;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const angle = (i / steps) * Math.PI * 2;
+      const radii = ringRadiiAt(zone, angle);
+      const r = radii.inner + (radii.outer - radii.inner) * f1;
+      const px = zone.x + Math.cos(angle) * r;
+      const py = zone.y + Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    for (let i = steps; i >= 0; i--) {
+      const angle = (i / steps) * Math.PI * 2;
+      const radii = ringRadiiAt(zone, angle);
+      const r = radii.inner + (radii.outer - radii.inner) * f0;
+      ctx.lineTo(zone.x + Math.cos(angle) * r, zone.y + Math.sin(angle) * r);
+    }
+    ctx.closePath();
+  }
+
+  function traceRingEdgePath(ctx, zone, outerEdge) {
+    const steps = 96;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const angle = (i / steps) * Math.PI * 2;
+      const radii = ringRadiiAt(zone, angle);
+      const r = outerEdge ? radii.outer : radii.inner;
+      const px = zone.x + Math.cos(angle) * r;
+      const py = zone.y + Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function pointRectDistance(x, y, rect) {
+    const closestX = Math.max(rect.x, Math.min(x, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(y, rect.y + rect.h));
+    return Math.hypot(x - closestX, y - closestY);
+  }
+
   function findZonePosition(zone, zones, reserved, buildings, random, width, height) {
-    // 配置チェックは外接半径（安全側）で行う。不定形の張り出しが
-    // 外周壁・建物・安全地点へ現行の円より近づくことはない。
+    // 配置チェックは形そのものの距離で行う。安全地点からは区域の縁
+    // 基準で現行（円）の距離を弱めず、建物からは縁から24px以上離す。
+    const extent = zoneExtent(zone);
     const outer = outerRadius(zone);
-    const minX = outer + 30;
-    const maxX = width - outer - 30;
-    const minY = outer + 30;
-    const maxY = height - outer - 30;
+    const boundary = boundaryPoints(zone);
+    zone._boundaryRel = boundary;
+    const minX = extent.x + 30;
+    const maxX = width - extent.x - 30;
+    const minY = extent.y + 30;
+    const maxY = height - extent.y - 30;
     if (maxX <= minX || maxY <= minY) return null;
 
     const makeCandidates = step => {
@@ -222,11 +493,31 @@
     };
 
     const valid = (point, relaxMissionAnchors, relaxZoneSpacing) => {
+      const candidate = { ...zone, x: point.x, y: point.y };
       for (const building of buildings) {
-        const closestX = Math.max(building.x, Math.min(point.x, building.x + building.w));
-        const closestY = Math.max(building.y, Math.min(point.y, building.y + building.h));
-        if (Math.hypot(point.x - closestX, point.y - closestY) < outer + 24) {
-          return false;
+        const centerDistance = Math.hypot(
+          point.x - (building.x + building.w / 2),
+          point.y - (building.y + building.h / 2)
+        );
+        if (centerDistance > outer + Math.hypot(building.w, building.h) / 2 + 30) {
+          continue;
+        }
+        // 環状の安全な中心に建物が重ならないよう、中心は30px以上離す。
+        if (pointRectDistance(point.x, point.y, building) < 30) return false;
+        let nearest = Infinity;
+        for (const rel of boundary) {
+          const d = pointRectDistance(point.x + rel.x, point.y + rel.y, building);
+          if (d < nearest) nearest = d;
+          if (nearest < 24) break;
+        }
+        if (nearest < 24) return false;
+        for (const corner of [
+          [building.x, building.y],
+          [building.x + building.w, building.y],
+          [building.x, building.y + building.h],
+          [building.x + building.w, building.y + building.h]
+        ]) {
+          if (shapeDistance(candidate, corner[0], corner[1]) < 24) return false;
         }
       }
 
@@ -237,31 +528,41 @@
         ) {
           continue;
         }
-        // 安全距離は現行の中心距離に張り出し分（外接半径−基準半径）を
-        // 足して判定し、区域の縁から安全地点までの距離を弱めない。
-        if (
-          Math.hypot(point.x - anchor.x, point.y - anchor.y) <
-          anchor.distance + (outer - zone.radius)
-        ) {
+        // 縁から安全地点までの距離が、円だった現行の縁基準
+        // （中心距離 − 基準半径）を下回らないこと。
+        if (shapeDistance(candidate, anchor.x, anchor.y) <
+            anchor.distance - zone.radius) {
           return false;
         }
       }
 
       if (!relaxZoneSpacing) {
         for (const other of zones) {
-          if (
-            Math.hypot(point.x - other.x, point.y - other.y) <
-            outer + outerRadius(other) + 90
-          ) {
-            return false;
+          if (Math.hypot(point.x - other.x, point.y - other.y) >
+              outer + outerRadius(other) + 90) {
+            continue;
           }
+          let nearest = Infinity;
+          for (const rel of boundary) {
+            const d = shapeDistance(other, point.x + rel.x, point.y + rel.y);
+            if (d < nearest) nearest = d;
+            if (nearest < 60) break;
+          }
+          if (nearest >= 60 && Array.isArray(other._boundaryRel)) {
+            for (const rel of other._boundaryRel) {
+              const d = shapeDistance(candidate, other.x + rel.x, other.y + rel.y);
+              if (d < nearest) nearest = d;
+              if (nearest < 60) break;
+            }
+          }
+          if (nearest < 60) return false;
         }
       }
       return true;
     };
 
-    // 外接半径で安全側に判定する分だけ置きにくくなるため、粗い候補で
-    // 置けなければ安全距離を緩めずに候補を細かくして探し直す。
+    // 形で判定する分だけ置きにくくなるため、粗い候補で置けなければ
+    // 安全距離を緩めずに候補を細かくして探し直す。
     for (const step of [52, 26, 13]) {
       const candidates = makeCandidates(step);
       for (const point of candidates) {
@@ -388,23 +689,26 @@
     runtimeState = {
       world: game.world,
       zones,
+      danger: null,
       playerZone: null,
       playerConcentration: 0,
       toxicTimer: 0,
       biologicalEnemySpawned: false,
       biologicalMutationAnnounced: false
     };
-    if (pendingFlags) {
+    const pending = pendingFlags;
+    pendingFlags = null;
+    if (pending) {
       runtimeState.biologicalEnemySpawned =
-        !!pendingFlags.biologicalEnemySpawned;
+        !!pending.biologicalEnemySpawned;
       runtimeState.biologicalMutationAnnounced =
-        !!pendingFlags.biologicalMutationAnnounced;
-      pendingFlags = null;
+        !!pending.biologicalMutationAnnounced;
     }
     if (!runtimeState.biologicalEnemySpawned) {
       setupBiologicalZone(game, runtimeState);
     }
     setupCenterCores(game, runtimeState);
+    setupDanger(game, runtimeState, pending?.danger || null);
     return runtimeState;
   }
 
@@ -414,7 +718,8 @@
   function snapshotFlags() {
     return {
       biologicalEnemySpawned: !!runtimeState?.biologicalEnemySpawned,
-      biologicalMutationAnnounced: !!runtimeState?.biologicalMutationAnnounced
+      biologicalMutationAnnounced: !!runtimeState?.biologicalMutationAnnounced,
+      danger: dangerSnapshot(runtimeState)
     };
   }
 
@@ -422,13 +727,31 @@
     if (!flags) return false;
     pendingFlags = {
       biologicalEnemySpawned: !!flags.biologicalEnemySpawned,
-      biologicalMutationAnnounced: !!flags.biologicalMutationAnnounced
+      biologicalMutationAnnounced: !!flags.biologicalMutationAnnounced,
+      danger: flags.danger || null
     };
     if (runtimeState) {
       runtimeState.biologicalEnemySpawned =
         pendingFlags.biologicalEnemySpawned;
       runtimeState.biologicalMutationAnnounced =
         pendingFlags.biologicalMutationAnnounced;
+      // 既に配置済みの巣・封鎖へ途中再開のHP・破壊状態を戻す。
+      const saved = pendingFlags.danger;
+      const danger = runtimeState.danger;
+      if (saved && danger) {
+        danger.setupDone = !!saved.setupDone;
+        danger.spawnedTotal = Math.max(0, Number(saved.spawnedTotal) || 0);
+        if (Number.isFinite(Number(saved.nestHp))) {
+          danger.nest.hp = Math.max(0, Number(saved.nestHp));
+        }
+        danger.nest.destroyed = !!saved.nestDestroyed || danger.nest.hp <= 0;
+        (saved.blockadeHp || []).forEach((hp, i) => {
+          const segment = danger.blockade.segments[i];
+          if (!segment || !Number.isFinite(Number(hp))) return;
+          segment.hp = Math.max(0, Number(hp));
+          segment.destroyed = segment.hp <= 0;
+        });
+      }
       pendingFlags = null;
     }
     return true;
@@ -472,7 +795,8 @@
 
   function spawnBiologicalMutant(game, state, zone) {
     if (state.biologicalEnemySpawned || !zone) return false;
-    const mutant = createMutant(game, zone.x, zone.y);
+    const core = zoneCorePoint(zone);
+    const mutant = createMutant(game, core.x, core.y);
     if (!mutant) return false;
     game.enemies.push(mutant);
     state.biologicalEnemySpawned = true;
@@ -538,23 +862,42 @@
     return loot;
   }
 
-  // 毒性・エネルギー区域の中心（濃度1の点）に核コンテナを1つ置く。
-  // 生物は中心の巣が同じ役目を持つ（setupBiologicalZone）。
+  // 毒性・エネルギー区域の濃度最大点に核コンテナを1つ置く。
+  // 生物は濃度最大点の巣が同じ役目を持つ（setupBiologicalZone）。
+  // 環状では核は環上に置き、安全な中心には通常より少し良い通常
+  // コンテナ（隠しキャッシュ、野外の貴重品上限つき）だけを置く。
   // コンテナidで二重配置を防ぐ（途中再開でコンテナが復元される場合も
   // 既存のものをそのまま使う）。
   function setupCenterCores(game, state) {
     const containers = Array.isArray(game.containers) ? game.containers : null;
     if (!containers) return;
     for (const zone of state.zones) {
+      if (zone.shape.kind === "ring") {
+        const ringId = `efr-contamination-ring-center-${zone.type}`;
+        if (!containers.some(item => item?.id === ringId)) {
+          containers.push({
+            id: ringId,
+            type: "隠しキャッシュ",
+            x: zone.x,
+            y: zone.y,
+            buildingId: null,
+            outdoor: true,
+            searched: false,
+            loot: null,
+            preloadedLoot: []
+          });
+        }
+      }
       if (zone.type === "biological") continue;
       const id = `efr-contamination-core-${zone.type}`;
       if (containers.some(item => item?.id === id)) continue;
+      const core = zoneCorePoint(zone);
       containers.push({
         id,
         type: "核",
         coreZoneType: zone.type,
-        x: zone.x,
-        y: zone.y,
+        x: core.x,
+        y: core.y,
         buildingId: null,
         searched: false,
         loot: null,
@@ -575,12 +918,13 @@
     const guardCount = activeContaminationType()==="biological"
       ? BIOLOGICAL_GUARD_COUNT + 1
       : BIOLOGICAL_GUARD_COUNT;
+    const core = zoneCorePoint(zone);
     for (let i = existing; i < guardCount; i++) {
       const angle = (Math.PI * 2 * i) / guardCount + 0.5;
       const mutant = createMutant(
         game,
-        zone.x + Math.cos(angle) * 58,
-        zone.y + Math.sin(angle) * 58
+        core.x + Math.cos(angle) * 58,
+        core.y + Math.sin(angle) * 58
       );
       if (!mutant) break;
       enemies.push(mutant);
@@ -592,14 +936,535 @@
       containers.push({
         id: "efr-contamination-nest",
         type: "巣",
-        x: zone.x,
-        y: zone.y,
+        x: core.x,
+        y: core.y,
         buildingId: null,
         searched: false,
         loot: null,
         preloadedLoot: rollNestLoot()
       });
     }
+  }
+
+  // ---- 巣・縄張りと封鎖区画（§21.2実装順序3） ----
+  // 巣は敵の湧き源で、壊すと湧きが止まる。湧きは間隔・同時上限・
+  // 総数上限つきで無限には増えない。封鎖は道を塞ぐバリケード3区画と
+  // 守備敵で、戦って壊すか端を迂回するかで通れる（全幅は塞がない）。
+  // 通行料・評判・鍵は未実装（設計書§21.2）。
+  const DANGER = Object.freeze({
+    nestHp: 240,
+    nestRadius: 30,
+    nestGuardCount: 3,
+    nestSpawnIntervalSeconds: 9,
+    nestAliveCap: 4,
+    nestTotalCap: 12,
+    nestTerritoryRadius: 640,
+    blockadeSegmentHp: 150,
+    blockadeGuardCount: 3,
+    blockadeLength: 114,
+    blockadeThickness: 18
+  });
+
+  function dangerObjectRect(obj) {
+    return obj.r
+      ? { x: obj.x - obj.r, y: obj.y - obj.r, w: obj.r * 2, h: obj.r * 2 }
+      : { x: obj.x, y: obj.y, w: obj.w, h: obj.h };
+  }
+
+  function refreshDangerNavigation(game, obj) {
+    const world = game?.world;
+    if (!world?.navigationGrid || typeof game.refreshNavigationGridRect !== "function") {
+      return;
+    }
+    world.navigationVersion = (Number(world.navigationVersion) || 0) + 1;
+    const rect = dangerObjectRect(obj);
+    game.refreshNavigationGridRect(rect.x, rect.y, rect.w, rect.h, 30);
+  }
+
+  function alertDangerGroup(game, group, x, y, confidence) {
+    for (const enemy of game.enemies || []) {
+      if (!enemy || enemy.dead || enemy.efrDangerGroup !== group) continue;
+      enemy.detection = Math.max(Number(enemy.detection) || 0, 0.85);
+      enemy.alerted = true;
+      enemy.alertX = x;
+      enemy.alertY = y;
+      enemy.alertConfidence = Math.max(Number(enemy.alertConfidence) || 0, confidence);
+      enemy.alertTimer = 8;
+      enemy.alertRole = "investigate";
+    }
+  }
+
+  // 守備敵は建物・封鎖にめり込まない候補位置から湧かせる。
+  function spawnDangerGuardAt(game, candidates, group) {
+    for (const [x, y] of candidates) {
+      if (game.blocked?.({ x, y, r: 15 })) continue;
+      return spawnDangerGuard(game, x, y, group);
+    }
+    return null;
+  }
+
+  function spawnDangerGuard(game, x, y, group) {
+    const enemy = window.EFRCombat?.spawnFreshEnemy?.(game, x, y, {});
+    if (!enemy) return null;
+    enemy.efrDangerGroup = group;
+    enemy.homeX = x;
+    enemy.homeY = y;
+    (game.enemies ||= []).push(enemy);
+    return enemy;
+  }
+
+  function placeDanger(game, state, random) {
+    const walls = Array.isArray(game.world.walls) ? game.world.walls : [];
+    const width = Number(walls[0]?.w) || 0;
+    const height = Number(walls[2]?.h) || 0;
+    if (!(width > 0 && height > 0)) return null;
+    const buildings = Array.isArray(game.world.buildings) ? game.world.buildings : [];
+    const start = game.world.start || { x: 60, y: height / 2 };
+    const exit = game.world.exit
+      ? {
+          x: Number(game.world.exit.x) + Number(game.world.exit.w || 35) / 2,
+          y: Number(game.world.exit.y) + Number(game.world.exit.h || 70) / 2
+        }
+      : { x: width - 52, y: height / 2 };
+
+    const clearOfBuildings = (x, y, margin) =>
+      buildings.every(b => pointRectDistance(x, y, b) >= margin);
+    const clearOfZones = (x, y, margin) =>
+      state.zones.every(zone => shapeDistance(zone, x, y) >= margin);
+    const anchorClear = (x, y) =>
+      Math.hypot(x - start.x, y - start.y) >= 400 &&
+      Math.hypot(x - exit.x, y - exit.y) >= 340;
+    const rectClear = rect =>
+      buildings.every(b =>
+        rect.x + rect.w < b.x - 6 || rect.x > b.x + b.w + 6 ||
+        rect.y + rect.h < b.y - 6 || rect.y > b.y + b.h + 6) &&
+      [[rect.x, rect.y], [rect.x + rect.w, rect.y],
+       [rect.x, rect.y + rect.h], [rect.x + rect.w, rect.y + rect.h],
+       [rect.x + rect.w / 2, rect.y + rect.h / 2]]
+        .every(([x, y]) => clearOfZones(x, y, 40));
+
+    const shuffle = list => {
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+      return list;
+    };
+
+    // 封鎖: 道を横切る向きに置く。長さ114pxで端の迂回が常に残り、
+    // 開始地点と脱出口の間を完全に断つことはない。
+    const segmentLength = DANGER.blockadeLength / 3;
+    const makeBlockade = (cx, cy, axis) => {
+      const segments = [];
+      for (let i = 0; i < 3; i++) {
+        const offset = -DANGER.blockadeLength / 2 + i * segmentLength;
+        const rect = axis === "vertical"
+          ? { x: cx - DANGER.blockadeThickness / 2, y: cy + offset,
+              w: DANGER.blockadeThickness, h: segmentLength }
+          : { x: cx + offset, y: cy - DANGER.blockadeThickness / 2,
+              w: segmentLength, h: DANGER.blockadeThickness };
+        segments.push({
+          id: `efr-danger-blockade-${i}`,
+          kind: "blockade",
+          ...rect,
+          hp: DANGER.blockadeSegmentHp,
+          maxHp: DANGER.blockadeSegmentHp,
+          destroyed: false
+        });
+      }
+      return { x: cx, y: cy, axis, segments };
+    };
+    const blockadeValid = blockade => {
+      if (!anchorClear(blockade.x, blockade.y)) return false;
+      if (!blockade.segments.every(rectClear)) return false;
+      // 両端の先に迂回できる空きがあること（建物で塞がれていない）。
+      const half = DANGER.blockadeLength / 2 + 46;
+      const ends = blockade.axis === "vertical"
+        ? [[blockade.x, blockade.y - half], [blockade.x, blockade.y + half]]
+        : [[blockade.x - half, blockade.y], [blockade.x + half, blockade.y]];
+      return ends.every(([x, y]) =>
+        x > 60 && x < width - 60 && y > 60 && y < height - 60 &&
+        clearOfBuildings(x, y, 24));
+    };
+
+    let blockade = null;
+    const roadCandidates = [];
+    for (const road of game.world.roads || []) {
+      const horizontal = road.w > road.h;
+      const length = horizontal ? road.w : road.h;
+      for (let t = 320; t < length - 320; t += 70) {
+        roadCandidates.push(horizontal
+          ? { x: road.x + t, y: road.y + road.h / 2, axis: "vertical" }
+          : { x: road.x + road.w / 2, y: road.y + t, axis: "horizontal" });
+      }
+    }
+    for (const candidate of shuffle(roadCandidates)) {
+      const trial = makeBlockade(candidate.x, candidate.y, candidate.axis);
+      if (blockadeValid(trial)) { blockade = trial; break; }
+    }
+    if (!blockade) {
+      const fallback = [];
+      for (let y = 260; y < height - 260; y += 90) {
+        for (let x = 320; x < width - 320; x += 90) {
+          fallback.push({ x, y, axis: random() < 0.5 ? "vertical" : "horizontal" });
+        }
+      }
+      for (const candidate of shuffle(fallback)) {
+        const trial = makeBlockade(candidate.x, candidate.y, candidate.axis);
+        if (blockadeValid(trial)) { blockade = trial; break; }
+      }
+    }
+    if (!blockade) return null;
+    // 奥の戦利品（通常範囲の木箱）。封鎖のどちら側かはseedで決める。
+    const lootSide = random() < 0.5 ? -1 : 1;
+    blockade.lootPoint = blockade.axis === "vertical"
+      ? { x: blockade.x + lootSide * 54, y: blockade.y }
+      : { x: blockade.x, y: blockade.y + lootSide * 54 };
+    if (!clearOfBuildings(blockade.lootPoint.x, blockade.lootPoint.y, 20)) {
+      blockade.lootPoint = blockade.axis === "vertical"
+        ? { x: blockade.x - lootSide * 54, y: blockade.y }
+        : { x: blockade.x, y: blockade.y - lootSide * 54 };
+    }
+
+    // 巣: 汚染区域・封鎖・開始・脱出から離れた開けた場所に1つ。
+    const nestCandidates = [];
+    for (let y = 180; y < height - 180; y += 90) {
+      for (let x = 180; x < width - 180; x += 90) {
+        nestCandidates.push({
+          x: x + (random() - 0.5) * 40,
+          y: y + (random() - 0.5) * 40
+        });
+      }
+    }
+    let nest = null;
+    for (const candidate of shuffle(nestCandidates)) {
+      if (!anchorClear(candidate.x, candidate.y)) continue;
+      if (Math.hypot(candidate.x - blockade.x, candidate.y - blockade.y) < 460) continue;
+      if (!clearOfBuildings(candidate.x, candidate.y, 78)) continue;
+      if (!clearOfZones(candidate.x, candidate.y, 90)) continue;
+      nest = {
+        id: "efr-danger-nest",
+        kind: "nest",
+        x: candidate.x,
+        y: candidate.y,
+        r: DANGER.nestRadius,
+        hp: DANGER.nestHp,
+        maxHp: DANGER.nestHp,
+        destroyed: false
+      };
+      break;
+    }
+    if (!nest) return null;
+    return { nest, blockade };
+  }
+
+  function setupDanger(game, state, saved) {
+    const random = randomFromSeed(
+      ((Number(game.world.seed) >>> 0) ^ 0x51ab3c9d) >>> 0
+    );
+    const placed = placeDanger(game, state, random);
+    if (!placed) {
+      state.danger = null;
+      return;
+    }
+    const danger = {
+      ...placed,
+      objects: [placed.nest, ...placed.blockade.segments],
+      nestTimer: 0,
+      spawnedTotal: 0,
+      alertTimer: 0,
+      setupDone: !!saved?.setupDone
+    };
+    state.danger = danger;
+    game.world.efrDangerObjects = danger.objects;
+
+    if (saved) {
+      danger.spawnedTotal = Math.max(0, Number(saved.spawnedTotal) || 0);
+      if (Number.isFinite(Number(saved.nestHp))) {
+        danger.nest.hp = Math.max(0, Number(saved.nestHp));
+      }
+      danger.nest.destroyed = !!saved.nestDestroyed || danger.nest.hp <= 0;
+      (saved.blockadeHp || []).forEach((hp, i) => {
+        const segment = danger.blockade.segments[i];
+        if (!segment || !Number.isFinite(Number(hp))) return;
+        segment.hp = Math.max(0, Number(hp));
+        segment.destroyed = segment.hp <= 0;
+      });
+    }
+    for (const obj of danger.objects) refreshDangerNavigation(game, obj);
+    if (danger.setupDone) return;
+    danger.setupDone = true;
+
+    for (let i = 0; i < DANGER.nestGuardCount; i++) {
+      const baseAngle = (Math.PI * 2 * i) / DANGER.nestGuardCount + 0.4;
+      const candidates = [0, 0.7, -0.7, 1.4, -1.4, Math.PI].map(offset => [
+        danger.nest.x + Math.cos(baseAngle + offset) * 66,
+        danger.nest.y + Math.sin(baseAngle + offset) * 66
+      ]);
+      spawnDangerGuardAt(game, candidates, "nest");
+    }
+    const blockade = danger.blockade;
+    const guardOffsets = blockade.axis === "vertical"
+      ? [[-52, -64], [52, 0], [-52, 64]]
+      : [[-64, -52], [0, 52], [64, -52]];
+    for (const [dx, dy] of guardOffsets) {
+      spawnDangerGuardAt(game, [
+        [blockade.x + dx, blockade.y + dy],
+        [blockade.x - dx, blockade.y + dy],
+        [blockade.x + dx, blockade.y - dy],
+        [blockade.x - dx, blockade.y - dy]
+      ], "blockade");
+    }
+    const containers = Array.isArray(game.containers) ? game.containers : null;
+    if (containers &&
+        !containers.some(item => item?.id === "efr-danger-blockade-loot")) {
+      containers.push({
+        id: "efr-danger-blockade-loot",
+        type: "木箱",
+        x: blockade.lootPoint.x,
+        y: blockade.lootPoint.y,
+        buildingId: null,
+        outdoor: true,
+        searched: false,
+        loot: null,
+        preloadedLoot: []
+      });
+    }
+  }
+
+  function dangerSnapshot(state) {
+    const danger = state?.danger;
+    if (!danger) return null;
+    return {
+      setupDone: !!danger.setupDone,
+      spawnedTotal: danger.spawnedTotal,
+      nestHp: danger.nest.hp,
+      nestDestroyed: !!danger.nest.destroyed,
+      blockadeHp: danger.blockade.segments.map(segment => segment.hp)
+    };
+  }
+
+  function nestLootItems() {
+    const { candidates, rarityOf } = highRarityMaterialPool();
+    const normal = candidates.filter(name => rarityOf(name) <= 3);
+    const loot = [];
+    for (let i = 0; i < 2 && normal.length; i++) {
+      const name = normal[Math.floor(Math.random() * normal.length)];
+      // 核は出さない（通常範囲の戦利品だけ）。
+      if (Object.values(CENTER_CORE_NAMES).includes(name)) continue;
+      loot.push(materialItem(name, rarityOf(name)));
+    }
+    return loot;
+  }
+
+  function damageDangerObject(game, state, obj, amount) {
+    if (!obj || obj.destroyed) return false;
+    const damage = Math.max(0, Number(amount) || 0);
+    if (damage <= 0) return false;
+    obj.hp = Math.max(0, obj.hp - damage);
+    const center = obj.r
+      ? { x: obj.x, y: obj.y }
+      : { x: obj.x + obj.w / 2, y: obj.y + obj.h / 2 };
+    if (game.player) {
+      alertDangerGroup(game, obj.kind, game.player.x, game.player.y, 0.85);
+    }
+    game.emitNoise?.(center.x, center.y, 200, "danger");
+    if (obj.hp > 0) return true;
+    obj.destroyed = true;
+    refreshDangerNavigation(game, obj);
+    if (obj.kind === "nest") {
+      game.logMessage?.("巣を壊した。湧きが止まった。");
+      const containers = Array.isArray(game.containers) ? game.containers : null;
+      if (containers &&
+          !containers.some(item => item?.id === "efr-danger-nest-loot")) {
+        containers.push({
+          id: "efr-danger-nest-loot",
+          type: "木箱",
+          x: obj.x,
+          y: obj.y,
+          buildingId: null,
+          outdoor: true,
+          searched: false,
+          loot: null,
+          preloadedLoot: nestLootItems()
+        });
+      }
+    } else {
+      game.logMessage?.("封鎖を壊した。");
+    }
+    return true;
+  }
+
+  function dangerObjectAt(state, x, y, radius = 8) {
+    const danger = state?.danger;
+    if (!danger) return null;
+    for (const obj of danger.objects) {
+      if (obj.destroyed) continue;
+      if (obj.r) {
+        if (Math.hypot(x - obj.x, y - obj.y) <= obj.r + radius) return obj;
+      } else if (
+        x >= obj.x - radius && x <= obj.x + obj.w + radius &&
+        y >= obj.y - radius && y <= obj.y + obj.h + radius
+      ) {
+        return obj;
+      }
+    }
+    return null;
+  }
+
+  function updateDanger(game, state, dt) {
+    const danger = state?.danger;
+    if (!danger || !game.player) return;
+    const frameTime = Math.max(0, Math.min(0.1, Number(dt) || 0));
+
+    // 警戒伝播: 群れの1体が気づいたら、近くの同群へ警戒が移る。
+    danger.alertTimer += frameTime;
+    if (danger.alertTimer >= 0.5) {
+      danger.alertTimer = 0;
+      for (const group of ["nest", "blockade"]) {
+        const source = (game.enemies || []).find(enemy =>
+          enemy && !enemy.dead && enemy.efrDangerGroup === group &&
+          enemy.alerted && Number(enemy.alertConfidence) >= 0.75 &&
+          enemy.alertX != null && enemy.alertY != null
+        );
+        if (!source) continue;
+        for (const enemy of game.enemies || []) {
+          if (!enemy || enemy.dead || enemy === source ||
+              enemy.efrDangerGroup !== group || enemy.alerted) continue;
+          if (Math.hypot(enemy.x - source.x, enemy.y - source.y) > 340) continue;
+          enemy.detection = Math.max(Number(enemy.detection) || 0, 0.7);
+          enemy.alerted = true;
+          enemy.alertX = source.alertX;
+          enemy.alertY = source.alertY;
+          enemy.alertConfidence = 0.7;
+          enemy.alertTimer = 8;
+          enemy.alertRole = "investigate";
+        }
+      }
+    }
+
+    const nest = danger.nest;
+    if (nest.destroyed || danger.spawnedTotal >= DANGER.nestTotalCap) return;
+    danger.nestTimer += frameTime;
+    if (danger.nestTimer < DANGER.nestSpawnIntervalSeconds) return;
+    const playerDistance = Math.hypot(
+      game.player.x - nest.x, game.player.y - nest.y
+    );
+    if (playerDistance > DANGER.nestTerritoryRadius || playerDistance < 110) {
+      return;
+    }
+    const alive = (game.enemies || []).filter(enemy =>
+      enemy && !enemy.dead && enemy.efrNestSpawned
+    ).length;
+    if (alive >= DANGER.nestAliveCap) return;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const angle = Math.random() * Math.PI * 2;
+      const x = nest.x + Math.cos(angle) * (nest.r + 28);
+      const y = nest.y + Math.sin(angle) * (nest.r + 28);
+      if (game.blocked?.({ x, y, r: 15 })) continue;
+      const enemy = spawnDangerGuard(game, x, y, "nest");
+      if (!enemy) return;
+      enemy.efrNestSpawned = true;
+      danger.spawnedTotal++;
+      danger.nestTimer = 0;
+      game.emitNoise?.(nest.x, nest.y, 160, "nest");
+      return;
+    }
+  }
+
+  function drawDangerObjects(ctx, state, pulse) {
+    const danger = state?.danger;
+    if (!danger) return;
+    const hpBar = (x, y, w, obj) => {
+      if (obj.destroyed || obj.hp >= obj.maxHp) return;
+      ctx.fillStyle = "rgba(20,22,20,.75)";
+      ctx.fillRect(x - w / 2, y, w, 5);
+      ctx.fillStyle = "#e8c86a";
+      ctx.fillRect(x - w / 2, y, w * Math.max(0, obj.hp / obj.maxHp), 5);
+    };
+
+    const nest = danger.nest;
+    ctx.save();
+    ctx.globalAlpha = nest.destroyed ? 0.45 : 0.96;
+    ctx.fillStyle = "rgba(74,56,38,.95)";
+    ctx.beginPath();
+    ctx.ellipse(nest.x, nest.y + 8, 34, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (!nest.destroyed) {
+      ctx.fillStyle = "rgba(96,72,44,.97)";
+      ctx.beginPath();
+      ctx.ellipse(nest.x, nest.y + 2, 26, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const sacs = [[-13, 0], [0, -6], [13, 0], [-6, 5], [7, 5]];
+      for (const [dx, dy] of sacs) {
+        const r = 5 + pulse * 0.8;
+        ctx.fillStyle = "rgba(232,190,110,.92)";
+        ctx.beginPath();
+        ctx.arc(nest.x + dx, nest.y + dy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(255,240,200,.95)";
+        ctx.beginPath();
+        ctx.arc(nest.x + dx - 1, nest.y + dy - 1, r * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#f3e2c2";
+      ctx.font = "bold 14px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("巣", nest.x, nest.y - 26);
+      hpBar(nest.x, nest.y + 24, 52, nest);
+    }
+    ctx.restore();
+
+    const blockade = danger.blockade;
+    ctx.save();
+    for (const segment of blockade.segments) {
+      if (segment.destroyed) {
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = "#4a4236";
+        ctx.fillRect(segment.x, segment.y, segment.w, segment.h);
+        continue;
+      }
+      ctx.globalAlpha = 0.97;
+      ctx.fillStyle = "#6b6250";
+      ctx.strokeStyle = "#9a8a68";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(segment.x, segment.y, segment.w, segment.h, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(40,34,26,.5)";
+      ctx.beginPath();
+      if (segment.w >= segment.h) {
+        for (let x = segment.x + 8; x < segment.x + segment.w; x += 12) {
+          ctx.moveTo(x, segment.y + 2);
+          ctx.lineTo(x - 5, segment.y + segment.h - 2);
+        }
+      } else {
+        for (let y = segment.y + 8; y < segment.y + segment.h; y += 12) {
+          ctx.moveTo(segment.x + 2, y);
+          ctx.lineTo(segment.x + segment.w - 2, y - 5);
+        }
+      }
+      ctx.stroke();
+      hpBar(
+        segment.x + segment.w / 2,
+        segment.y + segment.h + 3,
+        Math.max(30, segment.w),
+        segment
+      );
+    }
+    ctx.globalAlpha = 0.96;
+    ctx.fillStyle = "#f3e2c2";
+    ctx.font = "bold 14px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      "封鎖",
+      blockade.x + (blockade.axis === "vertical" ? 34 : 0),
+      blockade.y + (blockade.axis === "vertical" ? 0 : -30)
+    );
+    ctx.restore();
   }
 
   function contaminationResistanceOf(game) {
@@ -633,6 +1498,7 @@
 
     const player = game.player;
     const frameTime = Math.max(0, Math.min(0.1, Number(dt) || 0));
+    updateDanger(game, state, frameTime);
     const zone = state.zones.find(item =>
       zoneContains(item, player.x, player.y)
     ) || null;
@@ -653,7 +1519,7 @@
       } else if (nextType === "energy") {
         game.logMessage?.("エネルギー汚染区域：滞在中は照準が大きく散開します。");
       } else if (nextType === "biological") {
-        game.logMessage?.("生物汚染区域：変異した敵と、中心の巣に注意してください。");
+        game.logMessage?.("生物汚染区域：変異した敵と、濃い場所の巣に注意してください。");
       } else if (state.playerZone) {
         game.logMessage?.("汚染区域から離れました。");
       }
@@ -733,27 +1599,27 @@
     }
   }
 
-  function drawNest(ctx, zone, pulse) {
+  function drawNest(ctx, point, pulse) {
     ctx.save();
     ctx.globalAlpha = 1;
     ctx.fillStyle = "rgba(46,64,32,.92)";
     ctx.beginPath();
-    ctx.ellipse(zone.x, zone.y + 6, 30, 13, 0, 0, Math.PI * 2);
+    ctx.ellipse(point.x, point.y + 6, 30, 13, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "rgba(63,84,40,.95)";
     ctx.beginPath();
-    ctx.ellipse(zone.x, zone.y + 2, 22, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(point.x, point.y + 2, 22, 10, 0, 0, Math.PI * 2);
     ctx.fill();
     const sacs = [[-11, 0], [0, -4], [11, 0], [-5, 5], [6, 5]];
     for (const [dx, dy] of sacs) {
       const r = 4.6 + pulse * 0.7;
       ctx.fillStyle = "rgba(190,220,120,.9)";
       ctx.beginPath();
-      ctx.arc(zone.x + dx, zone.y + dy, r, 0, Math.PI * 2);
+      ctx.arc(point.x + dx, point.y + dy, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "rgba(240,255,190,.95)";
       ctx.beginPath();
-      ctx.arc(zone.x + dx - 1, zone.y + dy - 1, r * 0.45, 0, Math.PI * 2);
+      ctx.arc(point.x + dx - 1, point.y + dy - 1, r * 0.45, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -767,12 +1633,13 @@
       item => item?.id === `efr-contamination-core-${zone.type}`
     );
     if (!container) return;
+    const core = zoneCorePoint(zone);
     const [r, g, b] = zone.rgb;
     ctx.save();
     ctx.globalAlpha = container.searched ? 0.35 : 0.95;
     ctx.fillStyle = "rgba(30,34,30,.85)";
     ctx.beginPath();
-    ctx.ellipse(zone.x, zone.y + 10, 18, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(core.x, core.y + 10, 18, 6, 0, 0, Math.PI * 2);
     ctx.fill();
     const shards = [
       { dx: 0, h: 30, w: 9 },
@@ -780,19 +1647,19 @@
       { dx: 11, h: 22, w: 7 }
     ];
     for (const shard of shards) {
-      const top = zone.y + 8 - shard.h - pulse * 2;
+      const top = core.y + 8 - shard.h - pulse * 2;
       ctx.fillStyle = `rgba(${r},${g},${b},.92)`;
       ctx.beginPath();
-      ctx.moveTo(zone.x + shard.dx, top);
-      ctx.lineTo(zone.x + shard.dx + shard.w, zone.y + 8);
-      ctx.lineTo(zone.x + shard.dx - shard.w, zone.y + 8);
+      ctx.moveTo(core.x + shard.dx, top);
+      ctx.lineTo(core.x + shard.dx + shard.w, core.y + 8);
+      ctx.lineTo(core.x + shard.dx - shard.w, core.y + 8);
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = "rgba(255,255,255,.55)";
       ctx.beginPath();
-      ctx.moveTo(zone.x + shard.dx, top);
-      ctx.lineTo(zone.x + shard.dx + shard.w * 0.45, zone.y + 8);
-      ctx.lineTo(zone.x + shard.dx, zone.y + 8);
+      ctx.moveTo(core.x + shard.dx, top);
+      ctx.lineTo(core.x + shard.dx + shard.w * 0.45, core.y + 8);
+      ctx.lineTo(core.x + shard.dx, core.y + 8);
       ctx.closePath();
       ctx.fill();
     }
@@ -805,8 +1672,8 @@
     if (!ctx || !game?.running || !state) return;
 
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.002);
-    // 濃度勾配の段階塗り。外側から内側へ重ねるほど濃くなり、
-    // 中心が最も濃く縁が最も薄いことが形の相似形の帯で読める。
+    // 濃度勾配の段階塗り。濃い場所ほど濃く、縁ほど薄いことが
+    // 形の帯で読める（帯状は芯、環状は環の中央が最も濃い）。
     const bands = [
       { scale: 1, alpha: 0.12 },
       { scale: 0.78, alpha: 0.15 },
@@ -816,30 +1683,55 @@
     for (const zone of state.zones) {
       ctx.save();
       const [r, g, b] = zone.rgb;
-      for (const band of bands) {
-        ctx.globalAlpha = 0.85 + pulse * 0.15;
-        ctx.fillStyle = `rgba(${r},${g},${b},${band.alpha})`;
-        traceZonePath(ctx, zone, band.scale);
-        ctx.fill();
-        if (band.scale < 1) {
-          ctx.globalAlpha = 0.30 + pulse * 0.10;
-          ctx.strokeStyle = zone.stroke;
-          ctx.lineWidth = 1.5;
-          traceZonePath(ctx, zone, band.scale);
-          ctx.stroke();
+      if (zone.shape.kind === "ring") {
+        const ringBands = [
+          { f0: 0, f1: 0.2, alpha: 0.13 },
+          { f0: 0.2, f1: 0.4, alpha: 0.22 },
+          { f0: 0.4, f1: 0.6, alpha: 0.30 },
+          { f0: 0.6, f1: 0.8, alpha: 0.22 },
+          { f0: 0.8, f1: 1, alpha: 0.13 }
+        ];
+        for (const band of ringBands) {
+          ctx.globalAlpha = 0.85 + pulse * 0.15;
+          ctx.fillStyle = `rgba(${r},${g},${b},${band.alpha})`;
+          traceRingBandPath(ctx, zone, band.f0, band.f1);
+          ctx.fill();
         }
+        ctx.globalAlpha = 0.82 + pulse * 0.15;
+        ctx.strokeStyle = zone.stroke;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 7]);
+        traceRingEdgePath(ctx, zone, true);
+        ctx.stroke();
+        traceRingEdgePath(ctx, zone, false);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        const trace = zone.shape.kind === "band" ? traceBandPath : traceZonePath;
+        for (const band of bands) {
+          ctx.globalAlpha = 0.85 + pulse * 0.15;
+          ctx.fillStyle = `rgba(${r},${g},${b},${band.alpha})`;
+          trace(ctx, zone, band.scale);
+          ctx.fill();
+          if (band.scale < 1) {
+            ctx.globalAlpha = 0.30 + pulse * 0.10;
+            ctx.strokeStyle = zone.stroke;
+            ctx.lineWidth = 1.5;
+            trace(ctx, zone, band.scale);
+            ctx.stroke();
+          }
+        }
+        ctx.globalAlpha = 0.82 + pulse * 0.15;
+        ctx.strokeStyle = zone.stroke;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 7]);
+        trace(ctx, zone, 1);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
 
-      ctx.globalAlpha = 0.82 + pulse * 0.15;
-      ctx.strokeStyle = zone.stroke;
-      ctx.lineWidth = 3;
-      ctx.setLineDash([10, 7]);
-      traceZonePath(ctx, zone, 1);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
       if (zone.type === "biological") {
-        drawNest(ctx, zone, pulse);
+        drawNest(ctx, zoneCorePoint(zone), pulse);
       } else {
         drawCoreCrystal(ctx, zone, pulse);
       }
@@ -852,6 +1744,7 @@
       ctx.fillText(zone.label, zone.x, zone.y);
       ctx.restore();
     }
+    drawDangerObjects(ctx, state, pulse);
   }
 
   function drawMutantEffects() {
@@ -949,6 +1842,8 @@
     return {
       x: zone.x,
       y: zone.y,
+      kind: zone.shape.kind,
+      corePoint: zoneCorePoint(zone),
       // radiusは基準半径。実際の境界は角度で変わるため、内外判定は
       // contains / concentrationAt を使う（半径だけの判定をしない）。
       radius: zone.radius,
@@ -965,12 +1860,15 @@
     // 最も濃い区域）の濃度0..1を返す。区域外は0。
     zones: () => (ensureState()?.zones || []).map(zone => ({
       type: zone.type,
+      kind: zone.shape.kind,
       x: zone.x,
       y: zone.y,
       radius: zone.radius,
       maxRadius: outerRadius(zone),
+      corePoint: zoneCorePoint(zone),
       contains: (x, y) => zoneContains(zone, x, y),
-      concentrationAt: (x, y) => concentrationInZone(zone, x, y)
+      concentrationAt: (x, y) => concentrationInZone(zone, x, y),
+      distanceTo: (x, y) => shapeDistance(zone, x, y)
     })),
     concentrationAt: (x, y, type) => {
       const state = ensureState();
@@ -988,7 +1886,70 @@
       radiusAtAngle,
       outerRadius,
       zoneContains,
-      concentrationInZone
+      concentrationInZone,
+      zoneCorePoint,
+      shapeDistance,
+      kindRates: SHAPE_KIND_RATES
+    },
+    // 巣・封鎖（§21.2実装順序3）。状態の複写と、弾・魔法・近接からの
+    // 破壊入口。壊れた区画・巣は衝突（game.js blocked）から外れる。
+    danger: DANGER,
+    dangerState: () => {
+      const danger = ensureState()?.danger;
+      if (!danger) return null;
+      return {
+        nest: { ...danger.nest },
+        blockade: {
+          x: danger.blockade.x,
+          y: danger.blockade.y,
+          axis: danger.blockade.axis,
+          lootPoint: { ...danger.blockade.lootPoint },
+          segments: danger.blockade.segments.map(segment => ({ ...segment }))
+        },
+        spawnedTotal: danger.spawnedTotal
+      };
+    },
+    damageDangerObjectAt: (x, y, amount) => {
+      const game = getGame();
+      const state = ensureState();
+      if (!game || !state) return false;
+      const obj = dangerObjectAt(state, x, y);
+      return obj ? damageDangerObject(game, state, obj, amount) : false;
+    },
+    damageDangerObjectSegment: (x0, y0, x1, y1, amount) => {
+      const game = getGame();
+      const state = ensureState();
+      if (!game || !state) return false;
+      const distance = Math.hypot(x1 - x0, y1 - y0);
+      const steps = Math.max(1, Math.ceil(distance / 4));
+      for (let i = 0; i <= steps; i++) {
+        const x = x0 + ((x1 - x0) * i) / steps;
+        const y = y0 + ((y1 - y0) * i) / steps;
+        const obj = dangerObjectAt(state, x, y);
+        if (obj) return damageDangerObject(game, state, obj, amount);
+      }
+      return false;
+    },
+    damageDangerObjectInArc: (x, y, angle, range, amount) => {
+      const game = getGame();
+      const state = ensureState();
+      if (!game || !state?.danger) return false;
+      let hit = false;
+      for (const obj of state.danger.objects) {
+        if (obj.destroyed) continue;
+        const center = obj.r
+          ? { x: obj.x, y: obj.y }
+          : { x: obj.x + obj.w / 2, y: obj.y + obj.h / 2 };
+        const objRadius = obj.r || Math.hypot(obj.w, obj.h) / 2;
+        const dx = center.x - x, dy = center.y - y;
+        if (Math.hypot(dx, dy) > range + objRadius) continue;
+        let delta = Math.atan2(dy, dx) - angle;
+        while (delta > Math.PI) delta -= Math.PI * 2;
+        while (delta < -Math.PI) delta += Math.PI * 2;
+        if (Math.abs(delta) > 0.8) continue;
+        if (damageDangerObject(game, state, obj, amount)) hit = true;
+      }
+      return hit;
     },
     effects: Object.freeze({
       toxicDamage: TOXIC_DAMAGE,

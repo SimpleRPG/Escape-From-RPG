@@ -2771,6 +2771,18 @@
         const ignoreLowCover=projectile.owner==="player"&&
           (Number(projectile.traveled)||0)<110&&
           !!a.playerCoverState?.();
+        // 巣・封鎖（§21.2実装順序3）はプレイヤーの弾で削れる。
+        // 貫通弾は貫通し、敵弾は通常どおり遮られる。
+        if(
+          projectile.owner==="player" && !projectile.pierceCover &&
+          window.EFRContamination?.damageDangerObjectSegment?.(
+            projectile.x,projectile.y,nextX,nextY,projectile.damage
+          )
+        ){
+          burst(nextX,nextY,4,"wall");
+          remove=true;
+          break;
+        }
         if(a.blocked?.({x:nextX,y:nextY,r:radius,cover:true,pierceCover:!!projectile.pierceCover,ignoreLowCover})){
           burst(nextX,nextY,projectile.owner==="enemy"?2:4,"wall");
           remove=true;

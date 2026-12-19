@@ -6913,6 +6913,19 @@ function blocked(c){
     return true;
   }
 
+  // 巣・封鎖（§21.2実装順序3）は移動・弾・視線を遮る破壊可能物。
+  // 壊れたものは通れる。貫通弾は貫通する（ダメージも入らない）。
+  if(!c.pierceCover&&(world.efrDangerObjects||[]).some(obj=>{
+    if(!obj||obj.destroyed)return false;
+    if(obj.r){
+      const dx=c.x-obj.x, dy=c.y-obj.y, rr=radius+obj.r;
+      return dx*dx+dy*dy<rr*rr;
+    }
+    return rectHitCircle(collision,obj);
+  })){
+    return true;
+  }
+
   return false;
 }
 
@@ -15571,6 +15584,11 @@ function attack(){
     igniteFuelDrum(container);
   }
 
+  // 近接が巣・封鎖に当たれば削る（§21.2実装順序3）。
+  window.EFRContamination?.damageDangerObjectInArc?.(
+    player.x,player.y,aimAngle,weaponRange,characterWeaponDamage(weapon)
+  );
+
   if(!hits.length){
   // 斧類（斧・手斧・戦斧）で木を攻撃すると伐採できる。
   if(weaponClassOf(weapon)==="axe"){
@@ -16440,6 +16458,7 @@ window.EFRGame={
   enemyCanSeePlayer,
   hasLineOfSight,
   blocked,
+  refreshNavigationGridRect,
   playerCoverState,
   setDoorOpen,
   toggleDoorForPlayer,
