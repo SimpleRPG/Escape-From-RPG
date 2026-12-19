@@ -705,5 +705,567 @@
    "distance": 0.5,
    "source": "miki spriteService（品質工程2＋作物概念）"
   }
+ },
+ "spells": {
+  "fire": {
+   "jp": "ファイア",
+   "plan": "flame",
+   "colors": 22,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "ice": {
+   "jp": "アイス",
+   "plan": "iceCrystal",
+   "colors": 15,
+   "colors16": 13,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "lightning": {
+   "jp": "ライトニング",
+   "plan": "bolt",
+   "colors": 16,
+   "colors16": 9,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "earth": {
+   "jp": "アース",
+   "plan": "rock",
+   "colors": 15,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "wind": {
+   "jp": "ウィンド",
+   "plan": "windSwirl",
+   "colors": 14,
+   "colors16": 9,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "meteor": {
+   "jp": "メテオ",
+   "plan": "meteorRock",
+   "colors": 17,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "heal": {
+   "jp": "ヒール",
+   "plan": "healCross",
+   "colors": 21,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "guard": {
+   "jp": "ガード",
+   "plan": "shield",
+   "colors": 17,
+   "colors16": 13,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "haste": {
+   "jp": "ヘイスト",
+   "plan": "wingSpeed",
+   "colors": 26,
+   "colors16": 21,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "attackUp": {
+   "jp": "アタックアップ",
+   "plan": "swordUp",
+   "colors": 30,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "speedUp": {
+   "jp": "スピードアップ",
+   "plan": "wingSpeed",
+   "colors": 26,
+   "colors16": 21,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "defenseUp": {
+   "jp": "ディフェンスアップ",
+   "plan": "shieldUp",
+   "colors": 17,
+   "colors16": 13,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "slow": {
+   "jp": "スロー",
+   "plan": "hourglassSlow",
+   "colors": 24,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "burn": {
+   "jp": "バーン",
+   "plan": "flameRing",
+   "colors": 22,
+   "colors16": 15,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "freeze": {
+   "jp": "フリーズ",
+   "plan": "snowflake",
+   "colors": 13,
+   "colors16": 9,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "defenseDown": {
+   "jp": "ディフェンスダウン",
+   "plan": "crackedShield",
+   "colors": 20,
+   "colors16": 14,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "poison": {
+   "jp": "ポイズン",
+   "plan": "poisonFlask",
+   "colors": 21,
+   "colors16": 12,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "attackDown": {
+   "jp": "アタックダウン",
+   "plan": "swordDown",
+   "colors": 29,
+   "colors16": 12,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "blind": {
+   "jp": "ブラインド",
+   "plan": "eyeDark",
+   "colors": 19,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "regen": {
+   "jp": "リジェネ",
+   "plan": "regenLeaf",
+   "colors": 20,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "barrier": {
+   "jp": "バリア",
+   "plan": "barrierBubble",
+   "colors": 13,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "flameBurst": {
+   "jp": "フレイムバースト",
+   "plan": "flameBurst",
+   "colors": 24,
+   "colors16": 12,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "frostLance": {
+   "jp": "フロストランス",
+   "plan": "lance",
+   "colors": 19,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "thunderBolt": {
+   "jp": "サンダーボルト",
+   "plan": "boltBig",
+   "colors": 16,
+   "colors16": 8,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "rockBlast": {
+   "jp": "ロックブラスト",
+   "plan": "rockBurst",
+   "colors": 22,
+   "colors16": 14,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "galeBlade": {
+   "jp": "ゲイルブレード",
+   "plan": "windBlade",
+   "colors": 18,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "starFall": {
+   "jp": "スターフォール",
+   "plan": "starFall",
+   "colors": 17,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "shadowBolt": {
+   "jp": "シャドウボルト",
+   "plan": "shadowOrb",
+   "colors": 19,
+   "colors16": 14,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "holyLance": {
+   "jp": "ホーリーランス",
+   "plan": "lance",
+   "colors": 19,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "aquaJet": {
+   "jp": "アクアジェット",
+   "plan": "dropletJet",
+   "colors": 21,
+   "colors16": 14,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "greaterHeal": {
+   "jp": "グレーターヒール",
+   "plan": "healCrossBig",
+   "colors": 21,
+   "colors16": 13,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "refresh": {
+   "jp": "リフレッシュ",
+   "plan": "refreshDrop",
+   "colors": 19,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "protection": {
+   "jp": "プロテクション",
+   "plan": "shieldCross",
+   "colors": 16,
+   "colors16": 12,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "quickness": {
+   "jp": "クイックネス",
+   "plan": "wingSpeedBig",
+   "colors": 24,
+   "colors16": 17,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "enchant": {
+   "jp": "エンチャント",
+   "plan": "swordSparkle",
+   "colors": 29,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "safetyBarrier": {
+   "jp": "セーフティバリア",
+   "plan": "shieldHeart",
+   "colors": 22,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "venom": {
+   "jp": "ヴェノム",
+   "plan": "poisonFlask",
+   "colors": 21,
+   "colors16": 12,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "weakness": {
+   "jp": "ウィークネス",
+   "plan": "swordDown",
+   "colors": 29,
+   "colors16": 12,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "armorBreak": {
+   "jp": "アーマーブレイク",
+   "plan": "crackedShield",
+   "colors": 18,
+   "colors16": 14,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "frostBind": {
+   "jp": "フロストバインド",
+   "plan": "iceChain",
+   "colors": 21,
+   "colors16": 14,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "ember": {
+   "jp": "エンバー",
+   "plan": "flameSmall",
+   "colors": 18,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "fireball": {
+   "jp": "ファイアボール",
+   "plan": "flameBall",
+   "colors": 19,
+   "colors16": 13,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "inferno": {
+   "jp": "インフェルノ",
+   "plan": "flameBurstBig",
+   "colors": 24,
+   "colors16": 13,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "iceShard": {
+   "jp": "アイスシャード",
+   "plan": "iceCrystalSmall",
+   "colors": 14,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "blizzard": {
+   "jp": "ブリザード",
+   "plan": "blizzardCloud",
+   "colors": 19,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "spark": {
+   "jp": "スパーク",
+   "plan": "boltSmall",
+   "colors": 8,
+   "colors16": 4,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "thunderStorm": {
+   "jp": "サンダーストーム",
+   "plan": "thunderCloud",
+   "colors": 15,
+   "colors16": 9,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "plasmaBolt": {
+   "jp": "プラズマボルト",
+   "plan": "plasmaOrb",
+   "colors": 15,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "stoneSpike": {
+   "jp": "ストーンスパイク",
+   "plan": "rockSpike",
+   "colors": 19,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "quake": {
+   "jp": "クエイク",
+   "plan": "quakeRock",
+   "colors": 17,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "windCutter": {
+   "jp": "ウィンドカッター",
+   "plan": "windBlade",
+   "colors": 18,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "tempest": {
+   "jp": "テンペスト",
+   "plan": "tornado",
+   "colors": 24,
+   "colors16": 13,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "tidalWave": {
+   "jp": "タイダルウェーブ",
+   "plan": "wave",
+   "colors": 21,
+   "colors16": 12,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "drainLife": {
+   "jp": "ドレインライフ",
+   "plan": "drainOrb",
+   "colors": 21,
+   "colors16": 16,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "soulDrain": {
+   "jp": "ソウルドレイン",
+   "plan": "drainOrbBig",
+   "colors": 21,
+   "colors16": 15,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "divineRay": {
+   "jp": "ディバインレイ",
+   "plan": "divineSun",
+   "colors": 23,
+   "colors16": 12,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "comet": {
+   "jp": "コメット",
+   "plan": "cometStar",
+   "colors": 17,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "voidBolt": {
+   "jp": "ヴォイドボルト",
+   "plan": "voidOrb",
+   "colors": 20,
+   "colors16": 16,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "minorHeal": {
+   "jp": "マイナーヒール",
+   "plan": "healCross",
+   "colors": 21,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "blessedHeal": {
+   "jp": "ブレスドヒール",
+   "plan": "healCrossWing",
+   "colors": 28,
+   "colors16": 15,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "grandHeal": {
+   "jp": "グランドヒール",
+   "plan": "healCrossBig",
+   "colors": 21,
+   "colors16": 13,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "sanctuary": {
+   "jp": "サンクチュアリ",
+   "plan": "sanctuaryCross",
+   "colors": 28,
+   "colors16": 16,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "rejuvenation": {
+   "jp": "リジュビネーション",
+   "plan": "regenLeaf",
+   "colors": 19,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "vigor": {
+   "jp": "ヴィガー",
+   "plan": "regenLeafBig",
+   "colors": 21,
+   "colors16": 12,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "ward": {
+   "jp": "ウォード",
+   "plan": "shieldStar",
+   "colors": 15,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "manaShield": {
+   "jp": "マナシールド",
+   "plan": "barrierDrop",
+   "colors": 14,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "aegis": {
+   "jp": "イージス",
+   "plan": "shieldWing",
+   "colors": 25,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "battleCry": {
+   "jp": "バトルクライ",
+   "plan": "hornCry",
+   "colors": 25,
+   "colors16": 14,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "swiftStep": {
+   "jp": "スウィフトステップ",
+   "plan": "bootSpeed",
+   "colors": 21,
+   "colors16": 13,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "ironSkin": {
+   "jp": "アイアンスキン",
+   "plan": "shieldIron",
+   "colors": 16,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "ignite": {
+   "jp": "イグナイト",
+   "plan": "flameSpark",
+   "colors": 21,
+   "colors16": 14,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "wildfire": {
+   "jp": "ワイルドファイア",
+   "plan": "flameTriple",
+   "colors": 18,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "toxin": {
+   "jp": "トキシン",
+   "plan": "poisonFlaskBig",
+   "colors": 21,
+   "colors16": 11,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "miasma": {
+   "jp": "ミアズマ",
+   "plan": "miasmaCloud",
+   "colors": 17,
+   "colors16": 13,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "frostbite": {
+   "jp": "フロストバイト",
+   "plan": "iceCrystalSmall",
+   "colors": 14,
+   "colors16": 10,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "deepFreeze": {
+   "jp": "ディープフリーズ",
+   "plan": "iceCrystalBig",
+   "colors": 21,
+   "colors16": 12,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "heavySlow": {
+   "jp": "ヘビースロー",
+   "plan": "hourglassSlowBig",
+   "colors": 22,
+   "colors16": 15,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "curse": {
+   "jp": "カース",
+   "plan": "curseOrb",
+   "colors": 22,
+   "colors16": 16,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "shatter": {
+   "jp": "シャッター",
+   "plan": "shatteredCrystal",
+   "colors": 18,
+   "colors16": 12,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  },
+  "dazzle": {
+   "jp": "ダズル",
+   "plan": "eyeSparkle",
+   "colors": 19,
+   "colors16": 17,
+   "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
+  }
  }
 }
