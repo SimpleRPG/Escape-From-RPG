@@ -6253,7 +6253,10 @@
         const duration=window.EFRBaseCore?.formatCraftHours?.(
           window.EFRBaseCore?.craftDurationForRecipe?.(st.id)
         )||"";
-        const icon=A()?.itemIconMarkup?.({name:displayName},true)||"";
+        const icon=A()?.itemIconMarkup?.({name:String(r?.output?.name||displayName)},true)||"";
+        const massChip=r?.coreMassProduction
+          ? `<span class="hubRecipeStatus">上位量産 ×${Number(r.coreMassProduction.outputCount)||1}</span>`
+          : "";
         return `
           <div class="hubRecipe hubCraftRow${st.canCraft?" ready":""}" data-craft-card data-craftable="${st.canCraft?1:""}" data-item-info-name="${esc(displayName)}" data-search="${esc((displayName+" "+Object.keys(st.cost).join(" ")).toLowerCase())}">
             ${icon}
@@ -6263,7 +6266,7 @@
                 <span>Lv.${st.level}${duration?" · 約"+esc(duration):""}</span>
                 <button type="button" class="hubCraftWish${wished?" on":""}" data-action="wishlistRecipe" data-recipe-id="${esc(st.id)}" title="${wished?"欲しいもの解除":"欲しいものに追加"}" aria-label="${wished?"欲しいもの解除":"欲しいものに追加"}">${wished?"★":"☆"}</button>
               </div>
-              <div class="hubCraftCost">${chips}${st.status?`<span class="hubRecipeStatus">${esc(st.status)}</span>`:""}</div>
+              <div class="hubCraftCost">${chips}${massChip}${st.status?`<span class="hubRecipeStatus">${esc(st.status)}</span>`:""}</div>
             </div>
             <div class="hubCraftActions">
               <input type="number" data-craft-quantity min="1" max="99" value="1" inputmode="numeric" aria-label="回数">

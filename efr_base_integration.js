@@ -841,6 +841,48 @@
     });
   }
 
+  /* 上位量産レシピ（2026-12-19きりあ提案）: 通常レシピの上位版。
+     材料のうち1種を対応する核1個に置き換えると、同じ1回の
+     クラフトで完成数が5倍になる。核の本命は恒常用途で、これは
+     余った核の出口。必要施設Lvは通常レシピ+1。
+     cost は「通常コストから置換材料を除き核を足したもの」を
+     明示し、tools/core_mass_recipe_smoke.mjs が通常レシピとの
+     対応を検証する（素材の使い道生成もこの字面を読む）。 */
+  const CORE_MASS_OUTPUT_COUNT=5;
+  const CORE_MASS_RECIPES=[
+    {name:"耐毒の薬（上位量産）",facility:"alchemy",level:3,cost:{"化学薬品":1,"毒性核":1},baseName:"耐毒の薬",replacedMaterial:"山菜",coreName:"毒性核"},
+    {name:"毒瓶（上位量産）",facility:"alchemy",level:3,cost:{"化学薬品":1,"毒性核":1},baseName:"毒瓶",replacedMaterial:"キノコ",coreName:"毒性核"},
+    {name:"魔力回復薬（上位量産）",facility:"medical",level:3,cost:{"布":1,"接着剤":1,"エネルギー核":1},baseName:"魔力回復薬",replacedMaterial:"医療素材",coreName:"エネルギー核"},
+    {name:"閃光弾（上位量産）",facility:"alchemy",level:4,cost:{"ガラス":1,"エネルギー核":1},baseName:"閃光弾",replacedMaterial:"夜光石",coreName:"エネルギー核"},
+    {name:"高性能医療キット（上位量産）",facility:"medical",level:4,cost:{"布":2,"医療素材":3,"接着剤":2,"変異核":1},baseName:"高性能医療キット",replacedMaterial:"滅菌パック",coreName:"変異核"},
+    {name:"興奮剤（上位量産）",facility:"medical",level:3,cost:{"化学薬品":1,"医療素材":1,"変異核":1},baseName:"興奮剤",replacedMaterial:"ビタミン原末",coreName:"変異核"}
+  ];
+  for(const spec of CORE_MASS_RECIPES){
+    const base=EXTRA_RECIPES.find(r=>r.name===spec.baseName);
+    if(!base)throw new Error("Core mass recipe base missing: "+spec.baseName);
+    EXTRA_RECIPES.push({
+      name:spec.name,
+      facility:spec.facility,
+      level:spec.level,
+      researchable:base.researchable,
+      cost:{...spec.cost},
+      coreMassProduction:Object.freeze({
+        baseName:spec.baseName,
+        replacedMaterial:spec.replacedMaterial,
+        coreName:spec.coreName,
+        outputCount:CORE_MASS_OUTPUT_COUNT
+      }),
+      make:()=>{
+        const item=base.make();
+        item.amount=Math.max(1,Math.floor(Number(item.amount)||1))*CORE_MASS_OUTPUT_COUNT;
+        if(typeof item.weight==="number"){
+          item.weight=Math.round(item.weight*CORE_MASS_OUTPUT_COUNT*1000)/1000;
+        }
+        return item;
+      }
+    });
+  }
+
   const CRAFT_PROGRESS_MATERIALS=Object.freeze({
     workbench:Object.freeze({
       2:Object.freeze({"金属部品":1}),
@@ -5116,6 +5158,10 @@
       rarityWeights:CORE_SHOP_RARITY_WEIGHTS,
       equipmentPrices:CORE_SHOP_EQUIPMENT_PRICES,
       relicPrices:CORE_SHOP_RELIC_PRICES
+    }),
+    coreMassRecipeSpec:Object.freeze({
+      outputCount:CORE_MASS_OUTPUT_COUNT,
+      recipes:Object.freeze(CORE_MASS_RECIPES.map(spec=>Object.freeze({...spec,cost:Object.freeze({...spec.cost})})))
     }),
     economyBuyRate:()=>ECONOMY_BUY_RATE,
     sellStashItem,

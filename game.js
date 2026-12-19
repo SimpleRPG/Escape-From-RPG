@@ -8852,8 +8852,8 @@ function finishItemChannel(){
 
   if(item.charges<=0){
     const amount=Math.max(1,Math.floor(Number(item.amount)||1));
-    if(amount>1 && isPotionItem(item)){
-      // スタックの次の1本に切り替える
+    if(amount>1 && (isPotionItem(item)||item.kind==="heal"||item.kind==="mpRestore")){
+      // スタックの次の1本に切り替える（上位量産レシピの複数個スタック含む）
       const unit=(Number(item.weight)||0)/amount;
       item.amount=amount-1;
       item.charges=max;
@@ -9258,6 +9258,14 @@ function removeInventoryItem(index){
   const item=player.loot[index];
   if(throwableSavedByWheel(item)){
     return null;
+  }
+  // 上位量産レシピ等の複数個スタックは1個だけ消費する。
+  const amount=Math.max(1,Math.floor(Number(item.amount)||1));
+  if(item.kind==="throwable"&&amount>1){
+    const unit=(Number(item.weight)||0)/amount;
+    item.amount=amount-1;
+    item.weight=Math.round(unit*(amount-1)*100)/100;
+    return item;
   }
   return player.loot.splice(index,1)[0];
 }
