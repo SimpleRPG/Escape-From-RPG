@@ -3,17 +3,17 @@
  "pets": {
   "alpaca": {
    "jp": "アルパカ",
-   "distance": 0.061,
+   "distance": 0.336,
    "source": "miki spriteService (L53基盤)"
   },
   "badger": {
    "jp": "アナグマ",
-   "distance": 0.368,
+   "distance": 0.625,
    "source": "miki spriteService (L53基盤)"
   },
   "bat": {
    "jp": "コウモリ",
-   "distance": 0.014,
+   "distance": 0.5,
    "source": "miki spriteService (L53基盤)"
   },
   "bear": {
@@ -48,12 +48,12 @@
   },
   "cormorant": {
    "jp": "ウ",
-   "distance": 0,
+   "distance": 0.5,
    "source": "miki spriteService (L53基盤)"
   },
   "crocodile": {
    "jp": "ワニ",
-   "distance": 0,
+   "distance": 0.5,
    "source": "miki spriteService (L53基盤)"
   },
   "crow": {
@@ -78,12 +78,12 @@
   },
   "fox": {
    "jp": "キツネ",
-   "distance": 0,
+   "distance": 0.5,
    "source": "miki spriteService (L53基盤)"
   },
   "goat": {
    "jp": "ヤギ",
-   "distance": 0.144,
+   "distance": 0.099,
    "source": "miki spriteService (L53基盤)"
   },
   "golden": {
@@ -133,27 +133,27 @@
   },
   "ox": {
    "jp": "牛",
-   "distance": 0.249,
+   "distance": 0,
    "source": "miki spriteService (L53基盤)"
   },
   "pack": {
    "jp": "荷運び動物",
-   "distance": 0,
+   "distance": 0.5,
    "source": "miki spriteService (L53基盤)"
   },
   "penguin": {
    "jp": "ペンギン",
-   "distance": 0.426,
+   "distance": 0,
    "source": "miki spriteService (L53基盤)"
   },
   "rabbit": {
    "jp": "ウサギ",
-   "distance": 0.319,
+   "distance": 0.656,
    "source": "miki spriteService (L53基盤)"
   },
   "raccoon": {
    "jp": "アライグマ",
-   "distance": 0.117,
+   "distance": 0.44,
    "source": "miki spriteService (L53基盤)"
   },
   "raccoonDog": {
@@ -168,7 +168,7 @@
   },
   "snake": {
    "jp": "ヘビ",
-   "distance": 0,
+   "distance": 0.5,
    "source": "miki spriteService (L53基盤)"
   },
   "spider": {
@@ -198,8 +198,512 @@
   },
   "wolf": {
    "jp": "オオカミ",
-   "distance": 0,
+   "distance": 0.152,
    "source": "miki spriteService (L53基盤)"
+  }
+ },
+ "crops": {
+  "amaranth": {
+   "jp": "アマランサス",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "ancientfruit": {
+   "jp": "古代の果実",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "artichoke": {
+   "jp": "アーティチョーク",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "beet": {
+   "jp": "ビーツ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "blueberry": {
+   "jp": "ブルーベリー",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "bluejazz": {
+   "jp": "ブルージャズ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "bokchoy": {
+   "jp": "チンゲン菜",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "broccoli": {
+   "jp": "ブロッコリー",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "cabbage": {
+   "jp": "キャベツ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "cactusfruit": {
+   "jp": "サボテンの実",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "carrot": {
+   "jp": "ニンジン",
+   "distance": 0.5,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "cauliflower": {
+   "jp": "カリフラワー",
+   "distance": 0.481,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "chili": {
+   "jp": "トウガラシ",
+   "distance": 0.735,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "coffee": {
+   "jp": "コーヒー",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "corn": {
+   "jp": "トウモロコシ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "cranberry": {
+   "jp": "クランベリー",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "daikon": {
+   "jp": "ダイコン",
+   "distance": 0.5,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "eggplant": {
+   "jp": "ナス",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "fairyrose": {
+   "jp": "フェアリーローズ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "garlic": {
+   "jp": "ニンニク",
+   "distance": 0.461,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "gemberry": {
+   "jp": "宝石ベリー",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "genmai": {
+   "jp": "玄米",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "grape": {
+   "jp": "ブドウ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "hakusai": {
+   "jp": "白菜",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "hop": {
+   "jp": "ホップ",
+   "distance": 0.5,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "kale": {
+   "jp": "ケール",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "melon": {
+   "jp": "メロン",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "negi": {
+   "jp": "ネギ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "parsnip": {
+   "jp": "パースニップ",
+   "distance": 0.5,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "peas": {
+   "jp": "エンドウ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "pineapple": {
+   "jp": "パイナップル",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "poppy": {
+   "jp": "ポピー",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "potato": {
+   "jp": "ジャガイモ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "powdermelon": {
+   "jp": "パウダーメロン",
+   "distance": 0.499,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "pumpkin": {
+   "jp": "カボチャ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "radish": {
+   "jp": "ラディッシュ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "redcabbage": {
+   "jp": "赤キャベツ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "rhubarb": {
+   "jp": "ルバーブ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "spangle": {
+   "jp": "サマースパングル",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "spinach": {
+   "jp": "ホウレンソウ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "squash": {
+   "jp": "スカッシュ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "starfruit": {
+   "jp": "スターフルーツ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "strawberry": {
+   "jp": "イチゴ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "sunflower": {
+   "jp": "ヒマワリ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "sweetpotato": {
+   "jp": "サツマイモ",
+   "distance": 0.5,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "taro": {
+   "jp": "タロイモ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "tea": {
+   "jp": "お茶",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "tomato": {
+   "jp": "トマト",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "tulip": {
+   "jp": "チューリップ",
+   "distance": 0.5,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "wheat": {
+   "jp": "小麦",
+   "distance": 0.5,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  }
+ },
+ "seed_bags": {
+  "amaranth": {
+   "jp": "アマランサス",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "ancientfruit": {
+   "jp": "古代の果実",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "artichoke": {
+   "jp": "アーティチョーク",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "beet": {
+   "jp": "ビーツ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "blueberry": {
+   "jp": "ブルーベリー",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "bluejazz": {
+   "jp": "ブルージャズ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "bokchoy": {
+   "jp": "チンゲン菜",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "broccoli": {
+   "jp": "ブロッコリー",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "cabbage": {
+   "jp": "キャベツ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "cactusfruit": {
+   "jp": "サボテンの実",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "carrot": {
+   "jp": "ニンジン",
+   "distance": 0.5,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "cauliflower": {
+   "jp": "カリフラワー",
+   "distance": 0.481,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "chili": {
+   "jp": "トウガラシ",
+   "distance": 0.735,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "coffee": {
+   "jp": "コーヒー",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "corn": {
+   "jp": "トウモロコシ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "cranberry": {
+   "jp": "クランベリー",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "daikon": {
+   "jp": "ダイコン",
+   "distance": 0.5,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "eggplant": {
+   "jp": "ナス",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "fairyrose": {
+   "jp": "フェアリーローズ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "garlic": {
+   "jp": "ニンニク",
+   "distance": 0.461,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "gemberry": {
+   "jp": "宝石ベリー",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "genmai": {
+   "jp": "玄米",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "grape": {
+   "jp": "ブドウ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "hakusai": {
+   "jp": "白菜",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "hop": {
+   "jp": "ホップ",
+   "distance": 0.5,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "kale": {
+   "jp": "ケール",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "melon": {
+   "jp": "メロン",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "negi": {
+   "jp": "ネギ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "parsnip": {
+   "jp": "パースニップ",
+   "distance": 0.5,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "peas": {
+   "jp": "エンドウ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "pineapple": {
+   "jp": "パイナップル",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "poppy": {
+   "jp": "ポピー",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "potato": {
+   "jp": "ジャガイモ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "powdermelon": {
+   "jp": "パウダーメロン",
+   "distance": 0.499,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "pumpkin": {
+   "jp": "カボチャ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "radish": {
+   "jp": "ラディッシュ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "redcabbage": {
+   "jp": "赤キャベツ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "rhubarb": {
+   "jp": "ルバーブ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "spangle": {
+   "jp": "サマースパングル",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "spinach": {
+   "jp": "ホウレンソウ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "squash": {
+   "jp": "スカッシュ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "starfruit": {
+   "jp": "スターフルーツ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "strawberry": {
+   "jp": "イチゴ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "sunflower": {
+   "jp": "ヒマワリ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "sweetpotato": {
+   "jp": "サツマイモ",
+   "distance": 0.5,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "taro": {
+   "jp": "タロイモ",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "tea": {
+   "jp": "お茶",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "tomato": {
+   "jp": "トマト",
+   "distance": 0,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "tulip": {
+   "jp": "チューリップ",
+   "distance": 0.5,
+   "source": "miki spriteService（品質工程2＋作物概念）"
+  },
+  "wheat": {
+   "jp": "小麦",
+   "distance": 0.5,
+   "source": "miki spriteService（品質工程2＋作物概念）"
   }
  }
 }
