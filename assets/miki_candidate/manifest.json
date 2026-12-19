@@ -1,0 +1,205 @@
+{
+ "note": "みき候補セット。既定では未使用。切り替えはきりあ判定後。",
+ "pets": {
+  "alpaca": {
+   "jp": "アルパカ",
+   "distance": 0.061,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "badger": {
+   "jp": "アナグマ",
+   "distance": 0.368,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "bat": {
+   "jp": "コウモリ",
+   "distance": 0.014,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "bear": {
+   "jp": "クマ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "bird": {
+   "jp": "小鳥",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "boar": {
+   "jp": "イノシシ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "camel": {
+   "jp": "ラクダ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "capybara": {
+   "jp": "カピバラ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "cat": {
+   "jp": "猫",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "cormorant": {
+   "jp": "ウ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "crocodile": {
+   "jp": "ワニ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "crow": {
+   "jp": "カラス",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "deer": {
+   "jp": "鹿",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "dog": {
+   "jp": "犬",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "eagle": {
+   "jp": "ワシ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "fox": {
+   "jp": "キツネ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "goat": {
+   "jp": "ヤギ",
+   "distance": 0.144,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "golden": {
+   "jp": "ゴールデンレトリバー",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "horse": {
+   "jp": "馬",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "hound": {
+   "jp": "猟犬",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "kite": {
+   "jp": "トビ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "leopard": {
+   "jp": "ヒョウ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "lynx": {
+   "jp": "オオヤマネコ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "monkey": {
+   "jp": "サル",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "otter": {
+   "jp": "カワウソ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "owl": {
+   "jp": "フクロウ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "ox": {
+   "jp": "牛",
+   "distance": 0.249,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "pack": {
+   "jp": "荷運び動物",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "penguin": {
+   "jp": "ペンギン",
+   "distance": 0.426,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "rabbit": {
+   "jp": "ウサギ",
+   "distance": 0.319,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "raccoon": {
+   "jp": "アライグマ",
+   "distance": 0.117,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "raccoonDog": {
+   "jp": "タヌキ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "sheep": {
+   "jp": "羊",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "snake": {
+   "jp": "ヘビ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "spider": {
+   "jp": "クモ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "squirrel": {
+   "jp": "リス",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "tiger": {
+   "jp": "トラ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "turtle": {
+   "jp": "カメ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "weasel": {
+   "jp": "イタチ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  },
+  "wolf": {
+   "jp": "オオカミ",
+   "distance": 0,
+   "source": "miki spriteService (L53基盤)"
+  }
+ }
+}
