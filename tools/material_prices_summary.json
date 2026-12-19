@@ -1,0 +1,96 @@
+{
+ "materials": 357,
+ "materialRecipes": 90,
+ "byRarity": {
+  "1": {
+   "count": 128,
+   "base": 100,
+   "min": 65,
+   "median": 95,
+   "medianExcludingSeeds": 100,
+   "max": 200,
+   "factorMin": 0.65,
+   "factorMedian": 0.95,
+   "factorMax": 2,
+   "distinctPrices": 26,
+   "cheapest": "練り餌",
+   "priciest": "鉄くず"
+  },
+  "2": {
+   "count": 93,
+   "base": 300,
+   "min": 220,
+   "median": 300,
+   "medianExcludingSeeds": 300,
+   "max": 600,
+   "factorMin": 0.733,
+   "factorMedian": 1,
+   "factorMax": 2,
+   "distinctPrices": 28,
+   "cheapest": "LEDランプ",
+   "priciest": "革"
+  },
+  "3": {
+   "count": 87,
+   "base": 800,
+   "min": 600,
+   "median": 800,
+   "medianExcludingSeeds": 800,
+   "max": 1600,
+   "factorMin": 0.75,
+   "factorMedian": 1,
+   "factorMax": 2,
+   "distinctPrices": 41,
+   "cheapest": "合板材",
+   "priciest": "火薬"
+  },
+  "4": {
+   "count": 35,
+   "base": 2000,
+   "min": 1225,
+   "median": 2000,
+   "medianExcludingSeeds": 2000,
+   "max": 2775,
+   "factorMin": 0.613,
+   "factorMedian": 1,
+   "factorMax": 1.387,
+   "distinctPrices": 32,
+   "cheapest": "ルビー",
+   "priciest": "装甲板"
+  },
+  "5": {
+   "count": 14,
+   "base": 5000,
+   "min": 3200,
+   "median": 5000,
+   "medianExcludingSeeds": 5000,
+   "max": 6900,
+   "factorMin": 0.64,
+   "factorMedian": 1,
+   "factorMax": 1.38,
+   "distinctPrices": 13,
+   "cheapest": "医療キット素材",
+   "priciest": "強化素材"
+  }
+ },
+ "cappedByArbitrage": [
+  {
+   "name": "酢",
+   "before": 410,
+   "after": 400,
+   "recipeCost": 100
+  },
+  {
+   "name": "加工金属",
+   "before": 3200,
+   "after": 2400,
+   "recipeCost": 600
+  }
+ ],
+ "arbitrageViolations": [],
+ "cores": {
+  "毒性核": 5500,
+  "エネルギー核": 5000,
+  "変異核": 6050
+ }
+}

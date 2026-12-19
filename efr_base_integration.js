@@ -1024,7 +1024,10 @@
 
   // 価格の桁差（2026-12-20 ダッコフ参考）: 日常品は数百、武器は数千、
   // 高額品は1万〜2万級。売却=基本価値×0.30、購入=基本価値×1.50。
-  // 素材は★1購入150/売却30 〜 ★5購入7,500/売却1,500。
+  // 素材の錨は★1=100 〜 ★5=5000。品目ごとの基礎価値は
+  // efr_material_prices.js（tools/gen_material_prices.mjs 生成）が正本で、
+  // 用途の広さ・入手経路・加工段階・重さから原則0.5〜2倍の幅を持つ。
+  // 市場価格はこの品目別基礎価値に需給変動と圧力が掛かる。
   const MATERIAL_BASE_VALUES=Object.freeze({
     1:100,
     2:300,
@@ -1126,10 +1129,13 @@
         1
       );
 
-    const fallback=
-      Number(MATERIAL_BASE_VALUES[
-        Math.max(1,Math.min(5,rarity))
-      ]||10);
+    // 品目別基礎価値（生成表）が正本。表に無い素材はレアリティ錨へ落とす。
+    const itemPrice=Number(window.EFRMaterialPrice?.(materialName)||0);
+    const fallback=itemPrice>0
+      ? itemPrice
+      : Number(MATERIAL_BASE_VALUES[
+          Math.max(1,Math.min(5,rarity))
+        ]||10);
 
     if(trail.has(materialName)){
       return fallback;
@@ -1157,7 +1163,7 @@
       nextTrail
     );
 
-    // 中間素材はレア度に応じた最低価値と製作原価の両方を尊重する。
+    // 中間素材は品目別基礎価値と製作原価の両方を尊重する。
     return Math.max(
       fallback,
       Math.ceil(recipeValue/outputQuantity)
@@ -1273,6 +1279,9 @@
     }
 
     if(kind==="material"){
+      // 金策作物の収穫物は作物表の基礎価値が正本（市場の相場もここに乗る）。
+      const farmBaseValue=Number(item.farmBaseValue);
+      if(Number.isFinite(farmBaseValue)&&farmBaseValue>0)return farmBaseValue;
       return materialUnitBaseValue(
         name,
         trail

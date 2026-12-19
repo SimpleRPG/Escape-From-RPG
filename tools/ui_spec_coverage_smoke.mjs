@@ -325,6 +325,7 @@ const FILE_CLASSIFICATION = {
   "efr_icon_variants.js": "アイコン素材表。verify_finishingのアイコン解決対象",
   "efr_map_art.js": "マップ描画。表示文走査とnode --check対象",
   "efr_material_uses.js": "生成データ表。verify_finishingの素材使い道照合対象",
+  "efr_material_prices.js": "生成データ表。material_price_smokeの品目別基礎価値照合対象",
   "efr_missions.js": "任務の実装。表示文走査とnode --check対象",
   "efr_modal_layer.js": "モーダル層。layoutの全窓シミュレーション対象",
   "efr_options.js": "装備オプションの実装。表示文走査とnode --check対象",
