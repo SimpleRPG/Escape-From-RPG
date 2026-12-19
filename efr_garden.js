@@ -838,9 +838,12 @@
       String(ss).padStart(2,"0")+"/30:00";
   }
 
-  // 季節＋時刻だけの表示（絶対日数は出さない）。
+  // 季節＋季節内の日＋30分時計の表示（絶対日数は出さない）。
+  // 季節は各28日。日は時計の現在バケットから取るので、
+  // 探索中に深夜を跨いでも表示はその場で進む。
   function clockDisplay(){
-    return calendar().season+" "+clockLabel();
+    const cal=calendarAt(dayBucket());
+    return cal.season+" "+cal.day+"日 "+clockLabel();
   }
 
   function updateClockDisplays(){
