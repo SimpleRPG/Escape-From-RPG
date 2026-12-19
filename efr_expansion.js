@@ -2761,7 +2761,12 @@
         const radius=Math.max(.5,Number(projectile.radius)||1.5);
 
         // Resolve the wall first at each substep, so a target behind cover is never hit.
-        if(a.blocked?.({x:nextX,y:nextY,r:radius,cover:true,pierceCover:!!projectile.pierceCover})){
+        // 遮蔽状態（ダッコフ参考）: 低遮蔽に密着して撃つと、
+        // 自分の弾は遮蔽越しに通る。敵弾は通常どおり遮蔽に当たる。
+        const ignoreLowCover=projectile.owner==="player"&&
+          (Number(projectile.traveled)||0)<110&&
+          !!a.playerCoverState?.();
+        if(a.blocked?.({x:nextX,y:nextY,r:radius,cover:true,pierceCover:!!projectile.pierceCover,ignoreLowCover})){
           burst(nextX,nextY,projectile.owner==="enemy"?2:4,"wall");
           remove=true;
           break;

@@ -6840,6 +6840,21 @@ function toggleDoorForPlayer(building){
   return setDoorOpen(building,!building.door.open,"player");
 }
 
+// 遮蔽状態（ダッコフ参考）: 低遮蔽に密着すると遮蔽状態になる。
+// 遮蔽物が白く光り、自分の弾は遮蔽越しに通り、敵弾は遮蔽に当たる。
+// 検知の溜まりも半分になる。
+function playerCoverState(){
+  if(!world||!Array.isArray(world.covers)||!player)return null;
+  let best=null,bestDist=Infinity;
+  for(const cv of world.covers){
+    const dx=Math.max(cv.x-player.x,0,player.x-(cv.x+cv.w));
+    const dy=Math.max(cv.y-player.y,0,player.y-(cv.y+cv.h));
+    const d=Math.hypot(dx,dy);
+    if(d<bestDist){bestDist=d;best=cv;}
+  }
+  return bestDist<=(player.r||14)+10?best:null;
+}
+
 function blocked(c){
   // Add a small shared margin so actors and projectiles do not skim wall edges.
   const radius=Math.max(0,Number(c.r)||0)+2;
@@ -6894,7 +6909,7 @@ function blocked(c){
 
   // 低遮蔽（土嚢・木箱・塀）は移動・弾・視線を遮る。
   // 貫通弾（pierceCover）は低遮蔽を貫通する。
-  if(!c.pierceCover&&(world.covers||[]).some(cv=>rectHitCircle(collision,cv))){
+  if(!c.pierceCover&&!c.ignoreLowCover&&(world.covers||[]).some(cv=>rectHitCircle(collision,cv))){
     return true;
   }
 
@@ -16421,6 +16436,7 @@ window.EFRGame={
   enemyCanSeePlayer,
   hasLineOfSight,
   blocked,
+  playerCoverState,
   setDoorOpen,
   toggleDoorForPlayer,
   doorIsLockedShut,
@@ -18674,9 +18690,9 @@ function update(dt){
       // 茂みの中では視線が通っていても溜まりが遅くなるが、
       // 至近まで近づかれると効きは消える（efr_stealth.js）。
       const stealthRules=window.EFRStealth;
-      const bushGain=stealthRules
+      const bushGain=(stealthRules
         ? stealthRules.bushDetectionGainMultiplier(d,playerInBush())
-        : 1;
+        : 1)*(playerCoverState()?.5:1);
       const detectionRate=stealthRules
         ? stealthRules.detectionGainRate(
             distanceRatio,
@@ -21389,6 +21405,7 @@ function draw(){
     ctx.fill();
   }
 
+  const activeCover=playerCoverState();
   for(const cv of (world.covers||[])){
     if(!pointInView(cv.x+cv.w/2,cv.y+cv.h/2,60))continue;
     if(cv.kind==="sandbag"){
@@ -21417,6 +21434,12 @@ function draw(){
       ctx.strokeStyle="rgba(30,28,24,.6)";ctx.lineWidth=1.5;
       ctx.strokeRect(cv.x+.5,cv.y+.5,cv.w-1,cv.h-1);
     }
+  }
+
+  if(activeCover){
+    ctx.strokeStyle="rgba(255,255,255,.95)";
+    ctx.lineWidth=2.5;
+    ctx.strokeRect(activeCover.x-1.5,activeCover.y-1.5,activeCover.w+3,activeCover.h+3);
   }
 
   for(const building of world.buildings){
