@@ -4021,7 +4021,7 @@ button:disabled{
   }
 }
 
-/* 出撃準備: 装備→コンパクトなインベントリ→鍵保管 */
+/* 出撃準備: 装備→コンパクトなインベントリ→鍵登録 */
 .loadoutCurrent{
   display:grid;
   grid-template-columns:minmax(0,1fr);
@@ -7103,12 +7103,17 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
   image-rendering:pixelated;
 }
 
-/* 鍵保管スロットをインベントリグリッドのセル表現に合わせる 2026-12-06:
+/* 鍵登録スロットをインベントリグリッドのセル表現に合わせる 2026-12-06:
    従来は角丸の独立した四角が間隔を空けて並び、直上のグリッド
    （共有枠・隙間なし）と見た目が揃っていなかった。コンテナは
    .efrSlotGrid と同じ（濃い背景・枠・角丸10px・gap 0）、セルは
    .efrSlotCell と同じ地色と枠線で正方形にする。空きスロットの
    「＋」は箱に入れず、セルの中央に薄く置く。 */
+.loadoutKeyEmpty{
+  color:#8b95a1;
+  font-size:12px;
+  padding:2px 0 4px;
+}
 .loadoutKeySlots{
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));

@@ -446,7 +446,8 @@
     research:"🔬",
     kitchen:"🍳",
     command:"📋",
-    barn:"🏚️"
+    barn:"🏚️",
+    keyRegistry:"🗝️"
   });
 
   // 拠点グリッドはアイコンだけで判別する（2026-12-07 きりあ）。
@@ -471,7 +472,8 @@
     preserving_jar:"fac_preserving_jar",
     flour_mill:"fac_flour_mill",
     greenhouse:"fac_greenhouse",
-    relicWorkshop:"fac_relicWorkshop"
+    relicWorkshop:"fac_relicWorkshop",
+    keyRegistry:"fac_keyRegistry"
   });
 
   function facilityPixelIcon(key){
@@ -3307,6 +3309,7 @@
               <p class="gardenFieldStatus">${facilityKeyForDetails==="training"?"設置型設備・強化なし":"施設Lv."+selectedFacilityLevel} / 拠点Lv.${Number(A()?.save?.base?.level||1)}</p>
               <p>${escapeHtml(selectedFacilityDef?.desc||"")}</p>
               ${window.EFRPetWork?.renderPanel?.(facilityKeyForDetails)||""}
+              ${window.EFRKeyRegistry?.renderPanel?.(facilityKeyForDetails)||""}
               ${movingFacilityId===selectedFacilityObject.id
                 ? `<p>移動モード中です。移動先の空きマスをタップしてください。</p>`
                 : ""}

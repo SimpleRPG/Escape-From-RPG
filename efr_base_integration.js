@@ -151,6 +151,17 @@
       {"加工金属":6,"高品質金属":4,"回路基板":2,"強化布":3}
     ]
   };
+  // 鍵登録施設（2026-12-20きりあ決定）: 旧・鍵保管を廃止して
+  // 置き換え。Lv最大3、登録枠はLv×2（2/4/6）。通常素材で建てる。
+  FACILITIES.keyRegistry={
+    name:"鍵登録施設",
+    desc:"鍵を登録し、持ち歩かずに施錠扉を開ける（登録枠はLv×2）",
+    max:3, unlock:1,
+    cost:[
+      {"木材":8,"金属板":3,"革":2,"ボルト":4},
+      {"加工金属":3,"金属部品":3,"電子部品":2,"革":3}
+    ]
+  };
   FACILITIES.barn={
     name:"動物小屋",
     desc:"ペットの生産（牛乳・卵・素材収集）を行う",
@@ -188,7 +199,8 @@
     alchemy:Object.freeze({"木材":2,"ガラス":1}),
     command:Object.freeze({"木材":6,"鉄くず":2}),
     barn:Object.freeze({"木材":10,"布":2}),
-    relicWorkshop:Object.freeze({"毒性核":1,"木材":4,"石材":2})
+    relicWorkshop:Object.freeze({"毒性核":1,"木材":4,"石材":2}),
+    keyRegistry:Object.freeze({"木材":6,"鉄くず":3,"革":1})
   });
 
   const recipeId=name=>"recipe."+encodeURIComponent(String(name));
@@ -2617,9 +2629,11 @@
       return {success:false,count:0,total:0};
     }
 
+    // 旧・鍵保管の鍵は登録／倉庫へ移行済みにしてから売る
+    // （登録済みの鍵は直接売却できず、解除してから売る）。
+    window.EFRKeyRegistry?.migrateLegacyKeys?.();
     const stash=save.stash;
     const animals=Array.isArray(save.animals)?save.animals:[];
-    const keys=Array.isArray(save.keys)?save.keys:[];
     const findAnimal=id=>animals.find(animal=>
       String(animal?.id||"")===String(id||"")
     )||null;
@@ -2687,37 +2701,6 @@
           name:String(animal.name||animal.type||"ペット")
         };
         identity="pet:"+petId;
-      }else if(source==="key"){
-        index=Math.floor(Number(entry?.index));
-        if(
-          !Array.isArray(save.keys) ||
-          !Number.isInteger(index) ||
-          index<0 ||
-          index>=keys.length
-        ){
-          return {success:false,count:0,total:0};
-        }
-
-        const storedEntry=keys[index];
-        const keyType=typeof storedEntry==="string"
-          ? storedEntry
-          : String(storedEntry?.keyType||"");
-        if(
-          (entry?.keyType && String(entry.keyType)!==keyType) ||
-          !Number(KEY_BASE_VALUES[keyType]||0)
-        ){
-          return {success:false,count:0,total:0};
-        }
-
-        item={
-          kind:"key",
-          keyType,
-          name:keyType,
-          usesLeft:typeof storedEntry==="object" && storedEntry
-            ? Math.max(1,Math.min(3,Math.floor(Number(storedEntry.usesLeft))||3))
-            : 3
-        };
-        identity="key:"+index;
       }else if(/^case\d+$/.test(source)){
         caseSlot=Number(source.slice(4));
         const w=warehouseState();
@@ -2767,12 +2750,7 @@
           item.kind!=="pet" &&
           item.sellProtected===true
         ) ||
-        (petId && findAnimal(petId)?.sellProtected===true) ||
-        (
-          source==="key" &&
-          Array.isArray(save.protectedKeyTypes) &&
-          save.protectedKeyTypes.includes(item.keyType)
-        )
+        (petId && findAnimal(petId)?.sellProtected===true)
       ){
         return {success:false,count:0,total:0};
       }
@@ -2805,10 +2783,6 @@
       plans.filter(plan=>plan.source==="stash")
         .map(plan=>plan.index)
     );
-    const keyIndices=plans
-      .filter(plan=>plan.source==="key")
-      .map(plan=>plan.index)
-      .sort((a,b)=>b-a);
     const soldPetIds=new Set(
       plans.filter(plan=>plan.petId).map(plan=>plan.petId)
     );
@@ -2840,12 +2814,6 @@
         soldPetIds.has(String(item.petId||""));
       if(stashIndices.has(i)||soldReference){
         stash.splice(i,1);
-      }
-    }
-
-    if(Array.isArray(save.keys)){
-      for(const index of keyIndices){
-        save.keys.splice(index,1);
       }
     }
 

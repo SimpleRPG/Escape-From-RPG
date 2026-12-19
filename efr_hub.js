@@ -216,15 +216,6 @@
     );
   }
 
-  const STORAGE_KEY_NAMES=Object.freeze({
-    military:"軍用鍵",
-    research:"研究施設鍵",
-    factory:"工場鍵",
-    storage:"倉庫鍵",
-    security:"保安区画鍵",
-    special:"特殊区画鍵"
-  });
-
   function storageSellTargetKey(source,index,petId){
     return source==="pet"
       ? "pet:"+String(petId||"")
@@ -236,10 +227,11 @@
     const save=a?.save;
     if(!save)return [];
 
+    // 旧・鍵保管は廃止。登録済みの鍵は直接売却できず、
+    // 解除して倉庫のアイテムに戻してから売る。
+    window.EFRKeyRegistry?.migrateLegacyKeys?.();
     const stash=Array.isArray(save.stash)?save.stash:[];
     const animals=Array.isArray(save.animals)?save.animals:[];
-    const keys=Array.isArray(save.keys)?save.keys:[];
-    const protectedKeyTypes=new Set(Array.isArray(save.protectedKeyTypes)?save.protectedKeyTypes:[]);
     const findAnimal=id=>animals.find(animal=>
       String(animal?.id||"")===String(id||"")
     )||null;
@@ -334,27 +326,6 @@
       });
     });
 
-    keys.forEach((entry,index)=>{
-      const key=typeof entry==="string" ? entry : String(entry?.keyType||"");
-      const name=STORAGE_KEY_NAMES[key];
-      if(!name)return;
-      const usesLeft=typeof entry==="object" && entry
-        ? Math.max(1,Math.min(3,Math.floor(Number(entry.usesLeft))||3))
-        : 3;
-      const item={kind:"key",keyType:key,name,usesLeft};
-      const price=itemSellPrice(item);
-      if(price<=0)return;
-      targets.push({
-        key:storageSellTargetKey("key",index),
-        source:"key",
-        index,
-        item,
-        label:name+"（あと"+usesLeft+"回）",
-        price,
-        protected:protectedKeyTypes.has(key)
-      });
-    });
-
     return targets;
   }
 
@@ -411,34 +382,6 @@
         return;
       }
       label=String(target.name||target.type||"ペット");
-    }else if(source==="key"){
-      const keyEntry=Array.isArray(save.keys)?save.keys[i]:null;
-      const keyType=typeof keyEntry==="string" ? keyEntry : String(keyEntry?.keyType||"");
-      if(
-        !Number.isInteger(i) ||
-        i<0 ||
-        !keyType ||
-        !window.EFRSpecTables.KEY_TYPES.includes(keyType)
-      ){
-        a.logMessage?.("保護対象の鍵が見つかりません");
-        render();
-        return;
-      }
-
-      const protectedTypes=Array.isArray(save.protectedKeyTypes)
-        ? save.protectedKeyTypes
-        : [];
-      const willProtect=!protectedTypes.includes(keyType);
-      save.protectedKeyTypes=willProtect
-        ? [...new Set([...protectedTypes,keyType])]
-        : protectedTypes.filter(type=>type!==keyType);
-      a.persist?.();
-      a.logMessage?.(
-        (STORAGE_KEY_NAMES[keyType]||keyType)+
-        (willProtect ? "を売却保護しました（同じ種類の鍵すべて）" : "の売却保護を解除しました")
-      );
-      render();
-      return;
     }else if(/^case\d+$/.test(source)){
       const caseSlot=Number(source.slice(4));
       const warehouseCases=
@@ -498,7 +441,8 @@
       alchemy:"craft",
       command:"garden",
       barn:"garden",
-      relicWorkshop:"relic"
+      relicWorkshop:"relic",
+      keyRegistry:"keyRegistry"
     }[key] || null;
   }
 
@@ -2857,6 +2801,12 @@
 
       if(type.startsWith("relic")){
         window.EFRRelic?.handleAction?.(type,action.dataset.relicId);
+        render();
+        return;
+      }
+
+      if(type==="keyRegister"||type==="keyUnregister"){
+        window.EFRKeyRegistry?.handleAction?.(type,action.dataset);
         render();
         return;
       }
@@ -6461,7 +6411,7 @@
                     const amount=item?.kind==="ammo"||item?.kind==="material"
                       ? Math.max(1,Number(item.amount||1))
                       : 1;
-                    const sourceLabel=target.source==="pet"?" / 動物ケージ":target.source==="key"?" / 永続鍵保管":"";
+                    const sourceLabel=target.source==="pet"?" / 動物ケージ":"";
                     return `
                       <div class="hubRecipe" data-item-info-name="${esc(itemName(item))}" data-item-info-kind="${esc(item?.kind||"")}">
                         ${window.EFRItemIcons?.markup?.(item,true)||""}
@@ -7131,6 +7081,7 @@
     if(tab==="pet")content.innerHTML=renderPet();
     if(tab==="garden")content.innerHTML=renderGarden();
     if(tab==="relic")content.innerHTML=window.EFRRelic?.render?.()||"";
+    if(tab==="keyRegistry")content.innerHTML=window.EFRKeyRegistry?.render?.()||"";
 
     if(tab==="storage"){
       const mount=content.querySelector("#efrLoadoutMount");

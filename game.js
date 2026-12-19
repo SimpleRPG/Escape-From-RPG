@@ -1513,8 +1513,7 @@ const defaultSave = {
     unlocked:{}
   },
   wishlist:[],
-  keys:[],
-  protectedKeyTypes:[],
+  registeredKeys:[],
   equipment:{
     weapon1:null,
     weapon2:null,
@@ -1601,16 +1600,20 @@ try{
         (entry.type==="recipe" || entry.type==="upgrade")
       )
     : [];
-  save.keys=Array.isArray(raw.keys)
-    ? raw.keys
+  // 鍵登録施設の登録済み鍵（旧・鍵保管 save.keys は廃止）。
+  // 旧セーブの save.keys / protectedKeyTypes はここでは残し、
+  // EFRKeyRegistry.migrateLegacyKeys が登録枠へ移す／枠外は
+  // 倉庫アイテムへ戻す（鍵を失わせない）。
+  save.registeredKeys=Array.isArray(raw.registeredKeys)
+    ? raw.registeredKeys
         .map(x=>typeof x==="string" ? {keyType:x,usesLeft:3} : x)
         .filter(x=>x && window.EFRSpecTables.KEY_TYPES.includes(x.keyType))
         .map(x=>({keyType:x.keyType,usesLeft:Math.max(1,Math.min(3,Math.floor(Number(x.usesLeft))||3))}))
-        .slice(0,3)
     : [];
-  save.protectedKeyTypes=Array.isArray(raw.protectedKeyTypes)
-    ? [...new Set(raw.protectedKeyTypes.filter(x=>window.EFRSpecTables.KEY_TYPES.includes(x)))]
-    : [];
+  if(Array.isArray(raw.keys))save.keys=raw.keys;
+  if(Array.isArray(raw.protectedKeyTypes)){
+    save.protectedKeyTypes=raw.protectedKeyTypes;
+  }
   save.equipment=Object.assign({},defaultSave.equipment,raw.equipment || {});
 
   // クイック使用枠の登録（消費アイテムの名前と種別だけを保持する）。
@@ -4896,18 +4899,18 @@ function drawFovDarkness(){
     ctx.restore();
   }
 }
-const KEY_DEFINITIONS=Object.freeze({military:{name:"軍用鍵"},research:{name:"研究施設鍵"},factory:{name:"工場鍵"},storage:{name:"倉庫鍵"},security:{name:"保安区画鍵"},special:{name:"特殊区画鍵"}});const MAX_PERSISTENT_KEYS=3;function keyDefinition(id){return KEY_DEFINITIONS[id]||null;}function isKeyItem(item){return item?.kind==="key"&&!!keyDefinition(item.keyType);}function createKeyItem(keyType){const d=keyDefinition(keyType);if(!d)return null;return {name:d.name,kind:"key",keyType,usesLeft:KEY_MAX_USES,gridW:1,gridH:1,slots:1,weight:0};}
+const KEY_DEFINITIONS=Object.freeze({military:{name:"軍用鍵"},research:{name:"研究施設鍵"},factory:{name:"工場鍵"},storage:{name:"倉庫鍵"},security:{name:"保安区画鍵"},special:{name:"特殊区画鍵"}});function keyDefinition(id){return KEY_DEFINITIONS[id]||null;}function isKeyItem(item){return item?.kind==="key"&&!!keyDefinition(item.keyType);}function createKeyItem(keyType){const d=keyDefinition(keyType);if(!d)return null;return {name:d.name,kind:"key",keyType,usesLeft:KEY_MAX_USES,gridW:1,gridH:1,slots:1,weight:0};}
 // 鍵は1個ごとに残り使用回数を持つ（最大3回・合体不可）。旧データで
 // usesLeft を持たない鍵は未使用（3回）として扱う。
 const KEY_MAX_USES=3;
 function keyUsesLeftOf(entry){const n=Math.floor(Number(entry?.usesLeft));return Number.isFinite(n)&&n>=1?Math.min(KEY_MAX_USES,n):KEY_MAX_USES;}
-function normalizeStoredKeyEntry(entry){if(typeof entry==="string")return keyDefinition(entry)?{keyType:entry,usesLeft:KEY_MAX_USES}:null;if(entry&&keyDefinition(entry.keyType))return {keyType:entry.keyType,usesLeft:keyUsesLeftOf(entry)};return null;}
+function normalizeRegisteredKeyEntry(entry){if(typeof entry==="string")return keyDefinition(entry)?{keyType:entry,usesLeft:KEY_MAX_USES}:null;if(entry&&keyDefinition(entry.keyType))return {keyType:entry.keyType,usesLeft:keyUsesLeftOf(entry)};return null;}
 function hasRaidKey(keyType){if(Array.isArray(player.raidKeys)&&player.raidKeys.some(e=>e?.keyType===keyType&&keyUsesLeftOf(e)>0))return true;return Array.isArray(player.loot)&&player.loot.some(item=>isKeyItem(item)&&item.keyType===keyType);}
 // 消費する鍵は「残り回数が一番少ないもの」を選ぶ（枠が早く空く）。
-// 同点なら保管鍵よりレイド中の所持鍵を先に使う。
-function findKeyToConsume(keyType){let best=null;const consider=(source,ref)=>{const uses=keyUsesLeftOf(ref);if(!best||uses<best.uses||(uses===best.uses&&source==="loot"&&best.source!=="loot"))best={source,ref,uses};};if(Array.isArray(player.loot))for(const item of player.loot)if(isKeyItem(item)&&item.keyType===keyType)consider("loot",item);if(Array.isArray(player.raidKeys))for(const entry of player.raidKeys)if(entry?.keyType===keyType)consider("stored",entry);return best;}
-function consumeKeyUse(found){if(!found)return;const target=found.ref;target.usesLeft=keyUsesLeftOf(target)-1;if(target.usesLeft>0)return;const name=target.name||keyDefinition(target.keyType)?.name||"鍵";if(found.source==="loot"){const i=player.loot.indexOf(target);if(i>=0)player.loot.splice(i,1);}else{if(Array.isArray(save.keys)){const i=save.keys.indexOf(target);if(i>=0)save.keys.splice(i,1);}if(Array.isArray(player.raidKeys)){const i=player.raidKeys.indexOf(target);if(i>=0)player.raidKeys.splice(i,1);}}logMessage(name+"が壊れた");}
-function prepareRaidKeys(){const stored=Array.isArray(save.keys)?save.keys:[];const normalized=stored.map(normalizeStoredKeyEntry).filter(Boolean).slice(0,MAX_PERSISTENT_KEYS);save.keys=normalized;player.raidKeys=normalized.slice();}function assignLockedBuildings(buildings,rng){const ids=Object.keys(KEY_DEFINITIONS);const count=buildings.length?1+Math.floor(rng()*Math.min(3,buildings.length)):0;const pool=buildings.slice();for(let i=0;i<count;i++){const bi=Math.floor(rng()*pool.length);const b=pool.splice(bi,1)[0];const ki=Math.floor(rng()*ids.length);const keyType=ids.splice(ki,1)[0];b.locked=true;b.keyType=keyType;b.door.locked=true;b.door.unlocked=false;}}function unlockBuilding(building){if(!building?.locked)return true;if(building.door.unlocked)return true;const found=findKeyToConsume(building.keyType);if(!found){logMessage((keyDefinition(building.keyType)?.name||"鍵")+"が必要です");return false;}// 鍵師: 鍵を使う開錠で、確率で鍵を消費しない
+// 同点なら登録鍵よりレイド中の所持鍵を先に使う。
+function findKeyToConsume(keyType){let best=null;const consider=(source,ref)=>{const uses=keyUsesLeftOf(ref);if(!best||uses<best.uses||(uses===best.uses&&source==="loot"&&best.source!=="loot"))best={source,ref,uses};};if(Array.isArray(player.loot))for(const item of player.loot)if(isKeyItem(item)&&item.keyType===keyType)consider("loot",item);if(Array.isArray(player.raidKeys))for(const entry of player.raidKeys)if(entry?.keyType===keyType)consider("registered",entry);return best;}
+function consumeKeyUse(found){if(!found)return;const target=found.ref;target.usesLeft=keyUsesLeftOf(target)-1;if(target.usesLeft>0)return;const name=target.name||keyDefinition(target.keyType)?.name||"鍵";if(found.source==="loot"){const i=player.loot.indexOf(target);if(i>=0)player.loot.splice(i,1);}else{if(Array.isArray(save.registeredKeys)){const i=save.registeredKeys.indexOf(target);if(i>=0)save.registeredKeys.splice(i,1);}if(Array.isArray(player.raidKeys)){const i=player.raidKeys.indexOf(target);if(i>=0)player.raidKeys.splice(i,1);}}logMessage(name+"が壊れた");}
+function prepareRaidKeys(){window.EFRKeyRegistry?.migrateLegacyKeys?.();const registered=Array.isArray(save.registeredKeys)?save.registeredKeys:[];const normalized=registered.map(normalizeRegisteredKeyEntry).filter(Boolean);save.registeredKeys=normalized;const capacity=window.EFRKeyRegistry?.capacity?.()??0;player.raidKeys=normalized.slice(0,capacity);}function assignLockedBuildings(buildings,rng){const ids=Object.keys(KEY_DEFINITIONS);const count=buildings.length?1+Math.floor(rng()*Math.min(3,buildings.length)):0;const pool=buildings.slice();for(let i=0;i<count;i++){const bi=Math.floor(rng()*pool.length);const b=pool.splice(bi,1)[0];const ki=Math.floor(rng()*ids.length);const keyType=ids.splice(ki,1)[0];b.locked=true;b.keyType=keyType;b.door.locked=true;b.door.unlocked=false;}}function unlockBuilding(building){if(!building?.locked)return true;if(building.door.unlocked)return true;const found=findKeyToConsume(building.keyType);if(!found){logMessage((keyDefinition(building.keyType)?.name||"鍵")+"が必要です");return false;}// 鍵師: 鍵を使う開錠で、確率で鍵を消費しない
 const saveChance=jobWheelEffects().lockpickChance||0;if(!(saveChance>0&&Math.random()<saveChance)){consumeKeyUse(found);persist();renderInventory();}building.door.unlocked=true;setDoorOpen(building,true,"player");awardJobActionXP("unlockBuilding");if(world){world.navigationVersion=(Number(world.navigationVersion)||0)+1;refreshNavigationGridRect(building.door.x,building.door.y,building.door.w,building.door.h,30);}logMessage(building.name+"の鍵を開けました");return true;}function addRareKeyLoot(loot){if(Math.random()>=0.015)return;const ids=Object.keys(KEY_DEFINITIONS);const keyType=ids[Math.floor(Math.random()*ids.length)];const key=createKeyItem(keyType);if(key)loot.push(key);}function addLockedAreaLoot(container,loot){
   const building=
     world?.buildings?.find(
@@ -9270,9 +9273,9 @@ function removeInventoryItem(index){
   return player.loot.splice(index,1)[0];
 }
 
-function storeInventoryKey(index){
+function registerInventoryKey(index){
   if(running){
-    logMessage("探索中は鍵を保管できません。持ち帰るまで失う可能性があります");
+    logMessage("探索中は鍵を登録できません。持ち帰るまで失う可能性があります");
     return false;
   }
 
@@ -9282,31 +9285,22 @@ function storeInventoryKey(index){
     return false;
   }
 
-  if(!Array.isArray(save.keys)){
-    save.keys=[];
-  }
-
-  if(save.keys.length>=MAX_PERSISTENT_KEYS){
-    logMessage("鍵保管は3個までです");
+  const result=window.EFRKeyRegistry?.registerItem?.(
+    item,player.loot
+  );
+  if(!result?.ok){
+    logMessage(
+      result?.reason==="full"
+        ? "登録枠が満杯です（鍵登録施設のLvで枠が増えます）"
+        : "鍵登録施設が未建設です"
+    );
     return false;
   }
 
-  // 保管の核（エントリ追加）は EFRItemOps.storeKeyCore（段7）。
-  if(
-    !window.EFRItemOps?.storeKeyCore?.(
-      save,
-      item.keyType,
-      keyUsesLeftOf(item)
-    )
-  ){
-    return false;
-  }
-
-  player.loot.splice(index,1);
   persist();
   renderInventory();
   window.EFRLoadout?.render?.();
-  logMessage(item.name+"を鍵として保管しました");
+  logMessage(item.name+"を鍵登録施設に登録しました");
   return true;
 }
 
@@ -12516,10 +12510,9 @@ function renderItemStrip(){
       actions.push(["toLoot","ルートへ戻す"]);
     }
 
-    // 鍵の保管は拠点（探索外）でのみ。旧タイル内「保管」ボタンの
-    // 集約先として、バッグ選択時はこちらに出す。
+    // 鍵の登録は拠点（探索外）でのみ。バッグ選択時はこちらに出す。
     if(item.kind==="key" && !running){
-      actions.push(["storeKey","保管"]);
+      actions.push(["registerKey","登録"]);
     }
   }
 
@@ -12718,11 +12711,11 @@ if(itemStripEl){
               selection.slot
             )
           : returnBagItemToLootSource(item);
-    }else if(action==="storeKey"){
+    }else if(action==="registerKey"){
       const index=player.loot.indexOf(item);
 
       if(index>=0){
-        done=storeInventoryKey(index);
+        done=registerInventoryKey(index);
       }
     }else if(action==="weaponUse"){
       toggleWeaponSlot(

@@ -23,6 +23,8 @@ const FACILITY_NAMES = {
   storage: "倉庫", shop: "ショップ", market: "市場", workbench: "工作台", workshop: "工房",
   maintenance: "整備台", medical: "医療設備", kitchen: "調理台",
   research: "研究所", alchemy: "錬金台", training: "訓練場", hand: "手作業",
+  command: "指示台", barn: "動物小屋", relicWorkshop: "遺物工房",
+  keyRegistry: "鍵登録施設",
 };
 
 const uses = new Map(); // material -> Map(label -> order)

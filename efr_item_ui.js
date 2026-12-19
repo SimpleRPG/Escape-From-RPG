@@ -8,7 +8,7 @@
    * 段1（重複排除の共通化）・段2（セル内描画の共通化）に続き、
    * 段4（選択モデル＋詳細バー）・段5（ドラッグ／ダブルタップの
    * 面アダプタ駆動化）・段6（操作プリミティブ EFRItemOps）・
-   * 段7（鍵保管・ケージの面アダプタ化）・段8（ルートのグリッド化）
+   * 段7（鍵登録・ケージの面アダプタ化）・段8（ルートのグリッド化）
    * の共通部品をここへ寄せる。
    *
    * このファイルは game.js より前に読み込まれるため、定義時点では
@@ -235,11 +235,10 @@
    *
    * 「候補を複製→座標を落とす→検証付きで置く→成功時だけ元を
    * 抜く」という原子パターンの検証・配置部分と、装備先の決定、
-   * 鍵の出し入れの核をここへ寄せる。ドメイン規則（スタック
+   * 鍵アイテム化の核をここへ寄せる。ドメイン規則（スタック
    * 寄せ・重量・素材要求など面固有の判断）とメッセージ・描画は
    * 呼び出し側に残す。
    */
-  const KEY_MAX_HELD=3;
 
   function clampKeyUses(uses){
     const n=Math.floor(Number(uses));
@@ -292,26 +291,7 @@
     return slot==="backpack";
   }
 
-  // 鍵保管の核: 上限検証＋エントリ追加（メッセージ・元の
-  // アイテム除去・描画は呼び出し側）。
-  function storeKeyCore(save,keyType,usesLeft){
-    if(!isObject(save) || !keyType){
-      return false;
-    }
-    if(!Array.isArray(save.keys)){
-      save.keys=[];
-    }
-    if(save.keys.length>=KEY_MAX_HELD){
-      return false;
-    }
-    save.keys.push({
-      keyType,
-      usesLeft:clampKeyUses(usesLeft)
-    });
-    return true;
-  }
-
-  // 保管エントリ→実アイテム化（名前解決は呼び出し側の表を渡す）。
+  // 登録エントリ→実アイテム化（名前解決は呼び出し側の表を渡す）。
   function buildKeyItem(entry,nameOf){
     if(!entry){
       return null;
@@ -337,42 +317,13 @@
     };
   }
 
-  // 鍵の取り出しの核: 配置に成功した時だけ保管から抜く。
-  function takeKeyCore(
-    save,index,destItems,destCapacity,x,y,columns,shape,prebuiltItem
-  ){
-    if(!isObject(save) || !Array.isArray(save.keys)){
-      return null;
-    }
-    const entry=save.keys[index];
-    if(!entry){
-      return null;
-    }
-    const item=prebuiltItem || buildKeyItem(entry,null);
-    if(!item){
-      return null;
-    }
-    if(
-      !placeIntoGrid(
-        destItems,destCapacity,item,x,y,columns,shape
-      )
-    ){
-      return null;
-    }
-    save.keys.splice(index,1);
-    return item;
-  }
-
   const EFRItemOps={
-    MAX_KEYS:KEY_MAX_HELD,
     clampKeyUses,
     moveWithinGrid,
     placeIntoGrid,
     naturalSlot,
     isBackpackSlot,
-    storeKeyCore,
     buildKeyItem,
-    takeKeyCore
   };
 
   /*

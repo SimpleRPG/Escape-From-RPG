@@ -7,7 +7,7 @@
 
   // 選択は共通層の選択ストア（段4: EFRItemUI.selection）に置く。
   // 形は { surface, item, slot?, index?, petId?, caseSlot? }。
-  // index を保持するのは鍵保管だけ（位置そのものが同一性のため）
+  // index を保持するのは鍵登録だけ（位置そのものが同一性のため）
   // で、それ以外は item の実参照から都度導出する。
   function selGet(){
     return window.EFRItemUI?.selection?.get?.() || null;
@@ -467,7 +467,7 @@
         return saveData.equipment?.[sel.slot]===sel.item;
       case "keys": {
         const keys=
-          Array.isArray(saveData.keys) ? saveData.keys : [];
+          Array.isArray(saveData.registeredKeys) ? saveData.registeredKeys : [];
         return Number.isInteger(sel.index) &&
           !!keys[sel.index];
       }
@@ -588,12 +588,12 @@
     ){
       if(sel.surface!=="carry"){
         actions.push(
-          `<button type="button" data-detail-action="toCarry">持込へ</button>`
+          `<button type="button" data-detail-action="toCarry">${sel.surface==="keys"?"解除して持込へ":"持込へ"}</button>`
         );
       }
       if(sel.surface!=="stash"){
         actions.push(
-          `<button type="button" data-detail-action="toStash">倉庫へ</button>`
+          `<button type="button" data-detail-action="toStash">${sel.surface==="keys"?"解除して倉庫へ":"倉庫へ"}</button>`
         );
       }
     }
@@ -617,7 +617,7 @@
 
       if(item.kind==="key" && item.keyType){
         actions.push(
-          `<button type="button" data-detail-action="storeKey">鍵保管へ</button>`
+          `<button type="button" data-detail-action="registerKey">鍵登録</button>`
         );
       }
 
@@ -826,7 +826,7 @@
               <div id="loadoutCarry" class="loadoutList"></div>
 
               <div class="loadoutInventoryKeys">
-                <h4>鍵保管</h4>
+                <h4>鍵登録</h4>
                 <div id="loadoutKeys" class="loadoutList"></div>
               </div>
             </div>
@@ -1386,7 +1386,7 @@
             ? "stash"
             : "carry";
 
-        if(takeStoredKey(
+        if(unregisterKeyAt(
           Number(sel.index),
           destination,
           Number(gridCell.dataset.gridCellX),
@@ -1867,7 +1867,7 @@
 
       if(sel.surface==="keys"){
         const entry=
-          (Array.isArray(G().save.keys) ? G().save.keys : [])[
+          (Array.isArray(G().save.registeredKeys) ? G().save.registeredKeys : [])[
             sel.index
           ];
         const keyType=
@@ -1968,11 +1968,11 @@
         if(sel.surface==="equipment"){
           autoUnequipToGrid(sel.slot);
         }
-      }else if(action==="storeKey"){
+      }else if(action==="registerKey"){
         if(sel.surface==="stash"){
-          storeSelectedKey(sel.item,G().save.stash||[]);
+          registerSelectedKey(sel.item,G().save.stash||[]);
         }else if(sel.surface==="carry"){
-          storeSelectedKey(sel.item,G().player.loot||[]);
+          registerSelectedKey(sel.item,G().player.loot||[]);
         }
       }else if(action==="toCage"){
         returnPetSelectionToCage();
@@ -2213,9 +2213,9 @@
         const index=
           Number(keySlot.dataset.keyIndex);
 
-        const storedKeys=
-          Array.isArray(G().save.keys)
-            ? G().save.keys
+        const registeredKeys=
+          Array.isArray(G().save.registeredKeys)
+            ? G().save.registeredKeys
             : [];
 
         const selectedSource=
@@ -2238,11 +2238,11 @@
             selected.keyType &&
             sourceItems.includes(selected)
           ){
-            if(storedKeys[index]){
+            if(registeredKeys[index]){
               return;
             }
 
-            storeSelectedKey(
+            registerSelectedKey(
               selected,
               sourceItems
             );
@@ -2250,7 +2250,7 @@
           }
         }
 
-        if(!storedKeys[index]){
+        if(!registeredKeys[index]){
           return;
         }
 
@@ -2258,7 +2258,7 @@
           surface:"keys",
           index,
           item:window.EFRItemOps?.buildKeyItem?.(
-            storedKeys[index],
+            registeredKeys[index],
             keyType=>keyInfo(keyType).name
           )
         });
@@ -2696,14 +2696,14 @@
             ? Number(keySlot.dataset.keyIndex)
             : -1;
 
-        const storedKeys=
-          Array.isArray(G()?.save?.keys)
-            ? G().save.keys
+        const registeredKeys=
+          Array.isArray(G()?.save?.registeredKeys)
+            ? G().save.registeredKeys
             : [];
 
         const keyEntry=
           keyIndex>=0
-            ? storedKeys[keyIndex]
+            ? registeredKeys[keyIndex]
             : null;
 
         const keyType=
@@ -2873,8 +2873,8 @@
             const index=Number(keySlot.dataset.keyIndex);
             const entry=
               (
-                Array.isArray(G().save.keys)
-                  ? G().save.keys
+                Array.isArray(G().save.registeredKeys)
+                  ? G().save.registeredKeys
                   : []
               )[index];
 
@@ -3014,7 +3014,7 @@
           }
 
           // 鍵枠も落とし先にする（グリッドの鍵アイテムを
-          // ドラッグで保管する。タップ保管の再演）。
+          // ドラッグで登録する。タップ登録の再演）。
           const keySlotEl=
             el.closest(
               ".loadoutKeySlot[data-key-index]"
@@ -3113,7 +3113,7 @@
 
           if(target.keySlotEl){
             // 鍵枠への落下は鍵枠タップの再演（選択中の
-            // 鍵アイテムを保管する。埋まった枠では何もしない）。
+            // 鍵アイテムを登録する。埋まった枠では何もしない）。
             handlePanelTapCore({target:target.keySlotEl});
             updateCompareStrip();
             renderLoadoutDetailBar();
@@ -3206,38 +3206,18 @@
     return true;
   }
 
-  function storeSelectedKey(item,sourceItems){
-    if(
-      !item ||
-      item.kind!=="key" ||
-      !item.keyType ||
-      !Array.isArray(sourceItems) ||
-      !sourceItems.includes(item)
-    ){
+  function registerSelectedKey(item,sourceItems){
+    const result=window.EFRKeyRegistry?.registerItem?.(
+      item,sourceItems
+    );
+    if(!result?.ok){
+      alert(
+        result?.reason==="full"
+          ? "登録枠が満杯です（鍵登録施設のLvで枠が増えます）。"
+          : "鍵登録施設が未建設です。"
+      );
       return false;
     }
-
-    if(!Array.isArray(G().save.keys)){
-      G().save.keys=[];
-    }
-
-    if(G().save.keys.length>=window.EFRItemOps.MAX_KEYS){
-      alert("鍵保管は3個までです。");
-      return false;
-    }
-
-    // 保管の核（上限検証＋エントリ追加）は EFRItemOps 側（段7）。
-    if(
-      !window.EFRItemOps.storeKeyCore(
-        G().save,
-        item.keyType,
-        item.usesLeft
-      )
-    ){
-      return false;
-    }
-
-    sourceItems.splice(sourceItems.indexOf(item),1);
 
     save();
     G().renderInventory?.();
@@ -3247,31 +3227,14 @@
     return true;
   }
 
-  function takeStoredKey(
+  // 登録解除: 指定マスへ鍵アイテムとして戻す。
+  // 配置に成功した時だけ登録から抜く（EFRKeyRegistry側）。
+  function unregisterKeyAt(
     index,
     destination,
     gridX,
     gridY
   ){
-    const storedKeys=
-      Array.isArray(G().save.keys)
-        ? G().save.keys
-        : [];
-
-    const sourceIndex=Number(index);
-    const storedEntry=storedKeys[sourceIndex];
-
-    // 実アイテム化は EFRItemOps.buildKeyItem（段7）。
-    const item=
-      window.EFRItemOps.buildKeyItem(
-        storedEntry,
-        keyType=>keyInfo(keyType).name
-      );
-
-    if(!item){
-      return false;
-    }
-
     const destinationItems=
       destination==="stash"
         ? (G().save.stash || [])
@@ -3285,33 +3248,23 @@
           )
         : capacity();
 
-    if(destination==="carry"){
-      if(
-        carriedWeight()+
-        (G().itemWeight?.(item)||0)>
-        carriedWeightCapacity()+0.0001
-      ){
-        alert("装備・持込品の重量上限を超えています。");
-        return false;
+    const result=window.EFRKeyRegistry?.unregister?.(
+      Number(index),
+      {
+        destItems:destinationItems,
+        destCapacity:destinationCapacity,
+        x:Number(gridX),
+        y:Number(gridY),
+        columns:destination==="carry"
+          ? window.EFRGrid?.carryColumns
+          : undefined,
+        shape:destination==="carry"
+          ? window.EFRGrid?.carryShape
+          : undefined
       }
-    }
+    );
 
-    // 取り出しの核（配置成功時のみ保管から抜く）は
-    // EFRItemOps.takeKeyCore（段7）。
-    const taken=
-      window.EFRItemOps.takeKeyCore(
-        G().save,
-        sourceIndex,
-        destinationItems,
-        destinationCapacity,
-        Number(gridX),
-        Number(gridY),
-        destination==="carry" ? window.EFRGrid?.carryColumns : undefined,
-        destination==="carry" ? window.EFRGrid?.carryShape : undefined,
-        item
-      );
-
-    if(!taken){
+    if(!result?.ok){
       return false;
     }
 
@@ -4437,13 +4390,21 @@
 
     function render(){
     ensure();
+    window.EFRKeyRegistry?.migrateLegacyKeys?.();
     G().refreshBackpackCapacity?.();
     const saveData=G().save;
-    const storedKeys=Array.isArray(saveData.keys)?saveData.keys:[];
+    const registeredKeys=Array.isArray(saveData.registeredKeys)?saveData.registeredKeys:[];
+    // 登録枠は鍵登録施設Lv×2（未建設は0枠。登録が残っている
+    // 場合は枠外としてその分も表示する）。
+    const keyCapacity=window.EFRKeyRegistry?.capacity?.()??0;
+    const keySlotCount=Math.max(keyCapacity,registeredKeys.length);
     document.getElementById("loadoutKeys").innerHTML=
+      (keyCapacity<1&&registeredKeys.length<1
+        ? `<div class="loadoutKeyEmpty">鍵登録施設 未建設</div>`
+        : "")+
       `<div class="loadoutKeySlots">`+
-      Array.from({length:3},(_,index)=>{
-        const key=storedKeys[index];
+      Array.from({length:keySlotCount},(_,index)=>{
+        const key=registeredKeys[index];
 
         if(!key){
           return `
@@ -5060,7 +5021,7 @@ function open(){
   }
 
   // 面アダプタ登録（段7）: 出撃準備・倉庫の面を共通層へ宣言する。
-  // 鍵保管・ケージも「面」として取り込み、詳細バーや検証が
+  // 鍵登録・ケージも「面」として取り込み、詳細バーや検証が
   // 登録簿経由で中身を引けるようにする。
   if(window.EFRItemUI?.registerSurface){
     const reg=window.EFRItemUI.registerSurface;
@@ -5097,8 +5058,8 @@ function open(){
       kind:"list",
       items:()=>
         (
-          Array.isArray(G()?.save?.keys)
-            ? G().save.keys
+          Array.isArray(G()?.save?.registeredKeys)
+            ? G().save.registeredKeys
             : []
         )
           .map(entry=>
