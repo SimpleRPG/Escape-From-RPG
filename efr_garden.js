@@ -835,7 +835,7 @@
     const mm=Math.floor(dayMinutes);
     const ss=Math.floor((dayMinutes-mm)*60);
     return String(mm).padStart(2,"0")+":"+
-      String(ss).padStart(2,"0")+"/30:00";
+      String(ss).padStart(2,"0");
   }
 
   // 季節＋季節内の日＋30分時計の表示（絶対日数は出さない）。
