@@ -444,7 +444,9 @@
     maintenance:"🔧",
     medical:"🩺",
     research:"🔬",
-    kitchen:"🍳"
+    kitchen:"🍳",
+    command:"📋",
+    barn:"🏚️"
   });
 
   // 拠点グリッドはアイコンだけで判別する（2026-12-07 きりあ）。
@@ -1634,6 +1636,7 @@
     if(!a||!g||!Number.isFinite(delta)||delta<=0)return false;
     a.save.base.clockHours=clockHours()+delta;
     window.EFRBaseCore?.advanceCrafting?.(delta);
+    window.EFRPetWork?.advance?.(delta);
     if(!activeExpedition){
       while(g.completedExpeditions<dayBucket()){
         if(!advanceFarmDay())break;
@@ -3301,6 +3304,7 @@
             ${selectedFacilityBuilt?`
               <p class="gardenFieldStatus">${facilityKeyForDetails==="training"?"設置型設備・強化なし":"施設Lv."+selectedFacilityLevel} / 拠点Lv.${Number(A()?.save?.base?.level||1)}</p>
               <p>${escapeHtml(selectedFacilityDef?.desc||"")}</p>
+              ${window.EFRPetWork?.renderPanel?.(facilityKeyForDetails)||""}
               ${movingFacilityId===selectedFacilityObject.id
                 ? `<p>移動モード中です。移動先の空きマスをタップしてください。</p>`
                 : ""}

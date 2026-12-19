@@ -495,7 +495,9 @@
       research:"research",
       training:"training",
       kitchen:"craft",
-      alchemy:"craft"
+      alchemy:"craft",
+      command:"garden",
+      barn:"garden"
     }[key] || null;
   }
 
@@ -3590,6 +3592,15 @@
 
       if(type==="gardenWaterAll"){
         window.EFRGarden?.waterAll?.();
+        return;
+      }
+
+      if(type==="petWorkAssign"){
+        window.EFRPetWork?.assign?.(
+          action.dataset.petId,
+          action.dataset.job||null
+        );
+        render();
         return;
       }
 

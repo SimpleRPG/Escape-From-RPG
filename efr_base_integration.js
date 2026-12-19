@@ -127,6 +127,29 @@
     ]
   };
 
+  FACILITIES.command={
+    name:"指示台",
+    desc:"ペットの固定割り振りと仕事枠を増やす",
+    max:5, unlock:1,
+    cost:[
+      {"木材":8,"鉄くず":4,"布":2},
+      {"木材":14,"金属板":4,"革":3,"ボルト":4},
+      {"加工金属":4,"木材":10,"電子部品":3,"革":4},
+      {"加工金属":6,"高品質金属":4,"回路基板":2,"強化布":3}
+    ]
+  };
+  FACILITIES.barn={
+    name:"動物小屋",
+    desc:"ペットの生産（牛乳・卵・素材収集）を行う",
+    max:5, unlock:1,
+    cost:[
+      {"木材":12,"布":4,"麻縄":3},
+      {"木材":20,"金属板":4,"革":4,"釘":6},
+      {"加工金属":4,"木材":16,"ガラス":4,"革":5},
+      {"加工金属":6,"高品質金属":4,"強化布":4,"金属フレーム":2}
+    ]
+  };
+
   // Training is a placeable, non-upgradable facility; its runtime does not store a level.
   FACILITIES.training={
     name:"訓練場",
@@ -149,7 +172,9 @@
     research:Object.freeze({"木材":2,"ガラス":1}),
     training:Object.freeze({"木材":2}),
     kitchen:Object.freeze({"木材":2,"石材":1}),
-    alchemy:Object.freeze({"木材":2,"ガラス":1})
+    alchemy:Object.freeze({"木材":2,"ガラス":1}),
+    command:Object.freeze({"木材":6,"鉄くず":2}),
+    barn:Object.freeze({"木材":10,"布":2})
   });
 
   const recipeId=name=>"recipe."+encodeURIComponent(String(name));
