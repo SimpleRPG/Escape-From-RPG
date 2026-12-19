@@ -254,8 +254,9 @@ const GENERIC_LOOT_PROFILE={food:0,water:0,favorChance:0,favorSegments:[],valuab
 // 攻撃・AIは装備武器のクラスから導出する（deriveEnemyWeaponProfile）。
 // 武器ダメージはプレイヤー基準の値なので、敵の攻撃力へはクラス係数
 // （通常ティアで近接/銃x0.5、SMG x0.35、杖はスペル威力x0.4）を掛け、
-// 種別の基礎値との大きい方で統合する。防具はプレイヤーと同じく、
-// 部位ごとの軽減の合計を被ダメージから固定値で引く。
+// 種別の基礎値との大きい方で統合する。防具はプレイヤーと同じ部位
+// 抽選（頭20%/胴60%/脚20%）で当たった部位だけが効き、貫通判定と
+// 防護差の割合軽減も両方向共通の式を使う（2026-12-20防具調整）。
 //
 // 難易度ティア（将来のHard/Expert/無限ティア用、選択UIは未実装）:
 // 現在ティアはここが保持し、倍率の式は efr_weapon_class.js の
@@ -544,19 +545,33 @@ function rollEnemyGear(enemy,rand,tierParams,opts={}){
     applyWeaponProgression(gear.weapon);
   }
 
-  // 防具（部位ごとに抽選）
-  const armorChance=[.08,.18,.30,.35][tier]+(elite?.18:0);
+  // 防具（部位ごとに抽選、2026-12-20防具調整で分布を引き上げ）。
+  // 従来は装着率25〜74%・防護中央値0〜1で敵防具が飾りだった。
+  // 武装兵・狙撃兵級は防護2〜3が中央値になる帯域にし、強個体と
+  // ティア（gearBandBonus）で帯域が上がる。被弾はプレイヤーと同じ
+  // 部位抽選で当たった部位だけが効くため、合計軽減の壁にはならない。
+  const armorChance=Math.min(
+    .90,[.08,.30,.50,.60][tier]+(elite?.20:0));
   const armorBandWeights=
     tier===0?[[1,1]]:
-    tier===1?[[1,17],[2,3]]:
-    tier===2?[[1,11],[2,9]]:
-    [[2,7],[3,3]];
+    tier===1?[[1,6],[2,3],[3,1]]:
+    tier===2?[[2,5],[3,5]]:
+    [[3,7],[4,3]];
   for(const slot of window.EFRSpecTables.ARMOR_SLOTS){
     if(rand()>=armorChance)continue;
     const band=pickWeightedEntry(armorBandWeights,rand)+bandShift;
     const name=enemyGearPick(enemyGearBandPool(slot,band),rand);
     const piece=name?catalogItem(name):null;
     if(piece){
+      // ティアのレア度上限内でのみ防具レア度も上がる（武器と同じ
+      // 低レア寄り抽選。ドロップ時はレア度-1）。
+      const allowance=tierParams?.rarityAllowance||1;
+      if(allowance>1){
+        piece.rarity=Math.min(
+          allowance,
+          1+Math.floor(rand()*rand()*allowance)
+        );
+      }
       applyArmorProgression(piece);
       gear.armor[slot]=piece;
     }
@@ -676,13 +691,18 @@ function assignEnemyGear(enemy,rng,opts={}){
   return enemy;
 }
 
-// 敵の防具軽減（プレイヤーの equippedArmor と同じく部位軽減の合計）。
-function enemyGearReduction(enemy){
+// 敵の防具軽減。hitSlot指定時はその部位だけ（プレイヤーと同じ
+// 部位抽選で当たった部位の防具だけが効く）。未指定は部位合計
+// （防具あり表示などの概算用）。
+function enemyGearReduction(enemy,hitSlot=null){
   const armor=enemy?.gear?.armor;
   if(!armor)return 0;
 
+  const slots=window.EFRSpecTables.ARMOR_SLOTS.includes(hitSlot)
+    ? [hitSlot]
+    : window.EFRSpecTables.ARMOR_SLOTS;
   let total=0;
-  for(const slot of window.EFRSpecTables.ARMOR_SLOTS){
+  for(const slot of slots){
     const piece=armor[slot];
     if(piece)total+=Math.max(0,Number(piece.reduction)||0);
   }
@@ -837,8 +857,20 @@ function enemyGearLootItems(enemy,seedItems){
   }
   for(const slot of window.EFRSpecTables.ARMOR_SLOTS){
     if(gear.armor?.[slot]){
-      gear.armor[slot].enemyGearSlot=slot;
-      items.push(gear.armor[slot]);
+      const piece=gear.armor[slot];
+      piece.enemyGearSlot=slot;
+      // 防具ドロップも武器と同じく装備時レア度-1（下限1、二重適用
+      // 防止の印付き）。通常ティアはレア度1なので従来どおり。
+      if(!piece.enemyDropRarityApplied){
+        piece.enemyDropRarityApplied=true;
+        const droppedRarity=Math.max(
+          1,(Number(piece.rarity)||1)-1);
+        if(droppedRarity!==(Number(piece.rarity)||1)){
+          piece.rarity=droppedRarity;
+          applyArmorProgression(piece);
+        }
+      }
+      items.push(piece);
     }
   }
   if(gear.backpack){

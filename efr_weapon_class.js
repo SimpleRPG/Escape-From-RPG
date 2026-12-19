@@ -1245,23 +1245,40 @@
     return 1;
   }
 
+  // 割合軽減（2026-12-20防具調整）: 防護が貫通を上回る分だけ、
+  // 固定軽減を引いた後のダメージを割合で削る。差1で10%・差2で
+  // 20%・差3以上で上限30%。貫通が防護以上なら割合軽減なし
+  // （序盤防具が狙撃系に無力な段差は残し、大ダメージ弾に対して
+  // 上位防具が割合で効くようにする。ダッコフの割合軽減に寄せる
+  // が控えめな値）。小ダメージは固定軽減、大ダメージは割合の
+  // 二段構えになる。
+  function armorPercentReduction(penLevel,armorLevel){
+    if(penLevel==null)return 0;
+    const diff=Math.floor(Number(armorLevel)||0)-
+      Math.floor(Number(penLevel)||0);
+    if(diff<=0)return 0;
+    return Math.min(.30,diff*.10);
+  }
+
   // 防具軽減へ貫通を適用したダメージ。止められた軽減量の8%は
   // 鈍器ダメージとして通り、最低1。プレイヤー→敵と敵→プレイヤー
-  // で同じ式を使う（部位の決め方だけが違う）。
+  // で同じ式を使う（部位の決め方も両方向とも部位抽選で共通）。
   function penetratedArmorDamage(damage,reduction,penLevel,armorLevel){
     const dmg=Math.max(0,Number(damage)||0);
     const red=Math.max(0,Number(reduction)||0);
-    if(penLevel==null||red<=0){
+    if(penLevel==null){
       return {
-        damage:Math.max(1,dmg-red),ratio:0,blocked:red,blunt:0
+        damage:Math.max(1,dmg-red),ratio:0,blocked:red,blunt:0,
+        percentReduction:0
       };
     }
     const ratio=armorPenetrationRatio(penLevel,armorLevel);
     const blocked=red*(1-ratio);
     const blunt=Math.round(blocked*.08);
+    const percentReduction=armorPercentReduction(penLevel,armorLevel);
     return {
-      damage:Math.max(1,dmg-blocked+blunt),
-      ratio,blocked,blunt
+      damage:Math.max(1,(dmg-blocked+blunt)*(1-percentReduction)),
+      ratio,blocked,blunt,percentReduction
     };
   }
 
@@ -1441,6 +1458,7 @@
     ENEMY_PEN_LEVELS,
     enemyPenLevel,
     armorPenetrationRatio,
+    armorPercentReduction,
     penetratedArmorDamage,
     ENEMY_BLUNT_IGNORE,
     enemyMeleeArmorIgnore,

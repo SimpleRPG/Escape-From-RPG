@@ -37,8 +37,9 @@ check("slip ratio 0/50/75/100 by pen-protection diff",
   const slip = WC.penetratedArmorDamage(8, 6, 3, 2);
   const through = WC.penetratedArmorDamage(8, 6, 4, 2);
   const min1 = WC.penetratedArmorDamage(3, 12, 1, 6);
-  check("pen below protection: full reduction + blunt round(6*.08)=0",
-    full.damage === 2 && full.blocked === 6 && full.blunt === 0,
+  check("pen below protection: full reduction + percent 20% ((8-6)*.8=1.6)",
+    full.damage === 1.6 && full.blocked === 6 && full.blunt === 0 &&
+    full.percentReduction === .2,
     JSON.stringify(full));
   check("pen = protection: half slips (8-3+0=5)",
     half.damage === 5 && half.ratio === .5);

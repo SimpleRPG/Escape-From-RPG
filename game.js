@@ -970,20 +970,24 @@ function armorProtectionLevelFromReduction(reduction){
   return 1;
 }
 
-// 敵の防具の防護レベル（装備している部位のうち最大のもの）。
-function enemyArmorProtectionLevel(enemy){
+// 敵の防具の防護レベル。hitSlot指定時はその部位だけ（プレイヤーと
+// 同じ部位抽選で当たった部位の防具だけが効く）。未指定は装備部位の
+// 最大（表示・出血判定などの概算用）。
+function enemyArmorProtectionLevel(enemy,hitSlot=null){
   const armor=enemy?.gear?.armor;
   if(!armor)return 0;
+  const slots=window.EFRSpecTables.ARMOR_SLOTS.includes(hitSlot)
+    ? [hitSlot]
+    : window.EFRSpecTables.ARMOR_SLOTS;
   let level=0;
-  for(const slot of window.EFRSpecTables.ARMOR_SLOTS){
+  for(const slot of slots){
     const piece=armor[slot];
     if(!piece)continue;
     const pl=Number(piece.protectionLevel);
     level=Math.max(
       level,
-      Number.isFinite(pl)&&pl>0
-        ? Math.floor(pl)
-        : armorProtectionLevelFromReduction(piece.reduction)
+      Number.isFinite(pl)&&pl>0 ? Math.floor(pl) : 0,
+      armorProtectionLevelFor(piece)
     );
   }
   return level;
@@ -1000,21 +1004,26 @@ function resolveEnemyDamage(target,damage,opts){
       window.EFREquipmentOptions?.dotTakenMult?.(target) ?? 1;
   }
 
-  // 敵の防具: 部位ごとの軽減の合計を固定値で引く。ただし弾薬には
-  // 貫通判定が入る。貫通レベルが防護レベルを上回るほど軽減が効きにくい。
-  // 継続ダメージ（dot）は防具を貫通する（プレイヤー側の扱いと対称）。
+  // 敵の防具: プレイヤーと同じ部位抽選（頭20%/胴60%/脚20%）で
+  // 当たった部位の防具だけが効く（2026-12-20防具調整。従来の
+  // 部位合計軽減＋最大防護の非対称を解消）。弾薬には貫通判定と
+  // 防護差の割合軽減が入る。継続ダメージ（dot）は防具を貫通する
+  // （プレイヤー側の扱いと対称）。
   if(target!==player && !opts?.dot){
-    const gearReduction=enemyGearReduction(target);
-    if(gearReduction>0){
+    const hitSlot=window.EFRSpecTables.ARMOR_SLOTS.includes(opts?.hitSlot)
+      ? opts.hitSlot
+      : (window.EFRDurability?.resolveHitLocation?.() || "chest");
+    const gearReduction=enemyGearReduction(target,hitSlot);
+    if(gearReduction>0 || opts?.penLevel!=null){
       if(opts?.penLevel!=null){
         // 鈍器ダメージ: 防具に止められた衝撃の8%は体に通る（タルコフ式）。
         damage=window.EFRWeaponClass.penetratedArmorDamage(
           Number(damage)||0,
           gearReduction,
           opts.penLevel,
-          enemyArmorProtectionLevel(target)
+          enemyArmorProtectionLevel(target,hitSlot)
         ).damage;
-      }else{
+      }else if(gearReduction>0){
         // 鈍器（段階3）: 防具軽減の一部を上限つきで無視する。
         const ignore=opts?.mitigationIgnore
           ? window.EFRWeaponClass.bluntMitigationIgnore(
@@ -2704,6 +2713,11 @@ function applyBackpackProgression(item){
 function armorProtectionLevelFor(item){
   const name=String(item?.name||"");
   const base=Math.max(0,Number(item?.baseReduction ?? item?.reduction ?? 0));
+  // 頭防具の帯（2026-12-20防具調整）: 帯4（フルフェイス/重装）は
+  // 防護4、帯5（アサルト）は防護5。軽減値の帯だけだと頭は防護3が
+  // 天井になっていた。夜視ゴーグル等の帯4非防護品は上げない。
+  if(/アサルトヘルメット/.test(name))return 5;
+  if(/フルフェイスヘルメット|重装ヘルメット/.test(name))return 4;
   if(/チタン/.test(name))return 6;
   if(/突撃アーマー/.test(name))return 6;
   if(/セラミック/.test(name))return 5;
@@ -2764,9 +2778,14 @@ function ensureArmorProgression(item){
     );
   }
 
-  if(!Number.isFinite(Number(item.protectionLevel))){
-    item.protectionLevel=armorProtectionLevelFor(item);
-  }
+  // 防護レベルは名前・基礎軽減から導出する値なので、既存セーブの
+  // 旧値（頭防護3の天井など）も導出値まで引き上げる。下げることは
+  // しない（手で付けた高い値を壊さない）。
+  item.protectionLevel=Math.max(
+    Number.isFinite(Number(item.protectionLevel))
+      ? Math.floor(Number(item.protectionLevel)) : 0,
+    armorProtectionLevelFor(item)
+  );
 
   delete item.upgradeLevel;
 

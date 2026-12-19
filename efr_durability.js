@@ -339,10 +339,14 @@
       normalizeItem(armor);
       if(!isUsable(armor))continue;
       const pl=Number(armor.protectionLevel);
+      // 旧セーブの頭防護3天井など、保存値が導出値より低い場合は
+      // 導出値まで引き上げる（game.js armorProtectionLevelForが正本）。
+      const derived=G()?.armorProtectionLevelFor?.(armor);
       level=Math.max(
         level,
-        Number.isFinite(pl)&&pl>0
-          ? Math.floor(pl)
+        Number.isFinite(pl)&&pl>0 ? Math.floor(pl) : 0,
+        Number.isFinite(Number(derived))&&Number(derived)>0
+          ? Math.floor(Number(derived))
           : protectionFromReduction(armor.reduction)
       );
     }
