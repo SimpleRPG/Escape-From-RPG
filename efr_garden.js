@@ -846,6 +846,38 @@
     return cal.season+" "+cal.day+"日 "+clockLabel();
   }
 
+  // 待ち時間の実時間換算（2026-12-19きりあ指示、設計書§21.5）。
+  // ゲーム1時間=実75秒。表示は「プレイ時間で約○分」の形にし、
+  // アプリを閉じている間は進まないこと・睡眠で短くなることは
+  // 説明文では書かない（言い方で伝える）。
+  function formatRealWaitHours(gameHours){
+    const seconds=Math.ceil(
+      Math.max(0,Number(gameHours)||0)*3600/GAME_SECONDS_PER_REAL_SECOND
+    );
+    if(seconds<60)return "1分未満";
+    if(seconds<3600){
+      const minutes=Math.floor(seconds/60);
+      const rest=seconds%60;
+      return minutes+"分"+(rest?rest+"秒":"");
+    }
+    const totalMinutes=Math.ceil(seconds/60);
+    const wholeHours=Math.floor(totalMinutes/60);
+    const restMinutes=totalMinutes%60;
+    return wholeHours+"時間"+(restMinutes?restMinutes+"分":"");
+  }
+
+  // 「あと○日」表示へ添える実時間の目安。日単位処理は深夜0時の
+  // 日境界で進むので、残り1日は「次の境界まで」であって実30分では
+  // ない。現在時刻から境界までの分を差し引いて見積もる。
+  // 探索中に深夜を跨いだ分の処理は帰還まで遅れるため、あくまで目安。
+  function waitLabelDays(days){
+    const boundaries=Math.max(0,Math.trunc(Number(days)||0));
+    if(!boundaries)return "";
+    const untilBoundary=24-timeOfDay();
+    const gameHours=(boundaries-1)*24+untilBoundary;
+    return "（プレイ時間で約"+formatRealWaitHours(gameHours)+"）";
+  }
+
   function updateClockDisplays(){
     if(typeof document==="undefined")return;
     const text=clockDisplay();
@@ -2270,7 +2302,7 @@
       definition.harvestName+"を倉庫に保管しました（品質："+
       produceQualityLabel(quality)+"）"+
       (definition.regrowDays>0
-        ? "。株は残り、次の収穫まで"+definition.regrowDays+"日です"
+        ? "。株は残り、次の収穫まで"+definition.regrowDays+"日"+waitLabelDays(definition.regrowDays)+"です"
         : "")
       +(seedReturnCount>0
         ? "。種も"+seedReturnCount+"つ戻ってきた"
@@ -3369,7 +3401,7 @@
                           : `
                             <p>
                               ${escapeHtml(selectedFieldProgress.definition.label)}を栽培中です。
-                              あと <strong>${selectedFieldProgress.remaining}日</strong> の水やり済み日が必要です。
+                              あと <strong>${selectedFieldProgress.remaining}日</strong>${waitLabelDays(selectedFieldProgress.remaining)} の水やり済み日が必要です。
                             </p>
                             <p>今日の水やり：${selectedFieldProgress.wateredToday?"済み":"未実施"}。成熟後は水やり不要です。</p>
                             <div class="gardenFieldActions">
@@ -3385,7 +3417,7 @@
             <h3>${escapeHtml(selectedFarmMachineDef?.name||"農業加工設備")}</h3>
             <p class="gardenFieldStatus">設置位置（${Number(selectedFarmMachine.x)+1}, ${Number(selectedFarmMachine.y)+1}）</p>
             ${selectedFarmMachine.processing
-              ? `<p>${escapeHtml(selectedFarmMachine.processing.inputName)}を加工中です。残り <strong>${Math.max(0,Number(selectedFarmMachine.processing.remainingDays)||0)}日</strong> です。</p>`
+              ? `<p>${escapeHtml(selectedFarmMachine.processing.inputName)}を加工中です。残り <strong>${Math.max(0,Number(selectedFarmMachine.processing.remainingDays)||0)}日</strong>${waitLabelDays(selectedFarmMachine.processing.remainingDays)} です。</p>`
               : selectedFarmMachine.outputItem
                 ? `<p>完成品：<strong>${escapeHtml(selectedFarmMachine.outputItem.name)} × ${Math.max(1,Number(selectedFarmMachine.outputItem.amount)||1)}</strong></p>
                    ${selectedFarmMachine.outputItem.produceQuality?`<p>品質：${produceQualityLabel(selectedFarmMachine.outputItem.produceQuality)}</p>`:""}
@@ -3405,7 +3437,7 @@
               ? breedingJob.ready
                 ? `<p>交配が完了しました。</p>
                    <div class="gardenFieldActions"><button type="button" data-action="gardenBreedCollect">成果を受け取る</button></div>`
-                : `<p>交配中です。残り <strong>${Math.max(0,Number(breedingJob.remainingDays)||0)}日</strong> です。</p>`
+                : `<p>交配中です。残り <strong>${Math.max(0,Number(breedingJob.remainingDays)||0)}日</strong>${waitLabelDays(breedingJob.remainingDays)} です。</p>`
               : !farmerNow
                 ? `<p class="gardenFacilityWarning">品種改良は農家だけの仕事だ（現在の職業では交配できない）。</p>`
                 : `
@@ -3449,7 +3481,7 @@
                   ${treeHarvestFits?"":"<p>倉庫に空きがないため伐採できません。空きを作ると再試行できます。</p>"}
                 `
                 : `
-                  <p>木を育てています。あと <strong>${selectedTreeProgress?.remaining??REQUIRED_TREE_EXPEDITIONS} 日</strong> で伐採できます。</p>
+                  <p>木を育てています。あと <strong>${selectedTreeProgress?.remaining??REQUIRED_TREE_EXPEDITIONS} 日</strong>${waitLabelDays(selectedTreeProgress?.remaining??REQUIRED_TREE_EXPEDITIONS)} で伐採できます。</p>
                   <div class="gardenFieldActions">
                     <button type="button" data-action="gardenRemove" data-garden-x="${selectedTree.x}" data-garden-y="${selectedTree.y}">木を撤去</button>
                   </div>
@@ -3496,7 +3528,7 @@
             </p>
             ${selectedFruitTreeProgress?.ready
               ? `<p>成熟済みです。結実季節は<strong>${escapeHtml(selectedFruitTreeDef?.season||"")}</strong>です。水やり・肥料は不要で、季節外でも枯れません。</p>`
-              : `<p>成熟まであと <strong>${selectedFruitTreeProgress?.remaining??28}日</strong> です。</p>`
+              : `<p>成熟まであと <strong>${selectedFruitTreeProgress?.remaining??28}日</strong>${waitLabelDays(selectedFruitTreeProgress?.remaining??28)} です。</p>`
             }
             <p>未回収の果実：<strong>${selectedFruitTreeProgress?.fruitCount||0} / 7</strong></p>
             ${selectedFruitTreeProgress?.fruitCount>0
@@ -3599,6 +3631,8 @@
     timeOfDay,
     clockLabel,
     clockDisplay,
+    formatRealWaitHours,
+    waitLabelDays,
     get gameSecondsPerRealSecond(){return GAME_SECONDS_PER_REAL_SECOND;},
     nextUpgradeCost,
     canUpgrade,

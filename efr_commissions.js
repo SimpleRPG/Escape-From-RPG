@@ -528,7 +528,7 @@
           return `
           <article class="hubFacilityCard"${entry.materialName ? ` data-item-info-name="${esc(entry.materialName)}" data-item-info-kind="material"` : ""}>
             <h4>${esc(entry.label)}</h4>
-            <p>進捗 ${entry.progress} / ${entry.target} ・ 残り ${daysLeft(entry)} 日</p>
+            <p>進捗 ${entry.progress} / ${entry.target} ・ 残り ${daysLeft(entry)} 日${window.EFRGarden?.waitLabelDays?.(daysLeft(entry))||""}</p>
             <p>報酬：${entry.rewardCredits} クレジット ＋ 設計図の欠片 ×${entry.rewardFragments}</p>
             <div class="hubFacilityActions">
               ${deliverButton}
