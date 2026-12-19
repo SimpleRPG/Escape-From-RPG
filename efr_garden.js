@@ -826,11 +826,16 @@
     return tod<0?tod+24:tod;
   }
 
+  // 30分時計（2026-12-19きりあ提案）: ゲーム1日=実30分なので、
+  // 時刻表示も1日を30分で表す。ゲーム8時は10:00、日の出5時は6:15、
+  // 日没21時は26:15。待ち時間の実時間表示と目盛りが揃い、
+  // 「あと何分で夜か」がそのまま読める。内部の clockHours は変えない。
   function clockLabel(){
-    const tod=timeOfDay();
-    const hh=Math.floor(tod);
-    const mm=Math.floor((tod-hh)*60);
-    return String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0");
+    const dayMinutes=timeOfDay()/24*30;
+    const mm=Math.floor(dayMinutes);
+    const ss=Math.floor((dayMinutes-mm)*60);
+    return String(mm).padStart(2,"0")+":"+
+      String(ss).padStart(2,"0")+"/30:00";
   }
 
   // 季節＋時刻だけの表示（絶対日数は出さない）。
