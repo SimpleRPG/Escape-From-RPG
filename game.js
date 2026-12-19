@@ -4323,11 +4323,11 @@ function takeJobNode(classId,nodeId){
 
 /* ===== S5: リスペック（設計書 §5） =====
    職業単位で全ノード一括リセット。ポイント全額返還、レベル・XP不変。
-   コストは save.currency で 500 + 100×その職業のLv。回数制限・値上がりなし。 */
+   コストは save.currency で 5000 + 1000×その職業のLv。回数制限・値上がりなし。 */
 function respecCostForJob(classId){
   const job=save?.player?.jobs?.[classId];
   if(!job)return 0;
-  return 500+100*Math.max(1,Number(job.level)||1);
+  return 5000+1000*Math.max(1,Number(job.level)||1);
 }
 function respecJobWheel(classId){
   const job=save?.player?.jobs?.[classId];

@@ -155,7 +155,7 @@
       requiredExpeditions:days,
       requiredDays:days,
       regrowDays:regrowDays||0,
-      baseValue,
+      baseValue:baseValue*10,
       healValue:15,
       harvestItem:Object.freeze({
         name:label,
@@ -185,12 +185,12 @@
       requiredExpeditions:days,
       requiredDays:days,
       regrowDays:0,
-      baseValue,
+      baseValue:baseValue*10,
       cashCrop:true,
       harvestItem:Object.freeze({
         name:label,
         kind:"material",
-        farmBaseValue:baseValue,
+        farmBaseValue:baseValue*10,
         rarity:3,
         weight:.3,
         slots:1,
@@ -266,91 +266,91 @@
     cherry:Object.freeze({
       name:"サクランボの木",icon:"🍒",
       fruitName:"サクランボ",harvestName:"サクランボ",saplingName:"サクランボの苗木",
-      saplingBaseValue:50,season:"春",growthDays:28,baseValue:25,
+      saplingBaseValue:500,season:"春",growthDays:28,baseValue:250,
       harvestItem:Object.freeze({
         name:"サクランボ",kind:"heal",value:15,
         foodRestore:25,waterRestore:0,weight:.25,
-        slots:1,gridW:1,gridH:1,farmBaseValue:25
+        slots:1,gridW:1,gridH:1,farmBaseValue:250
       })
     }),
     orange:Object.freeze({
       name:"オレンジの木",icon:"🍊",
       fruitName:"オレンジ",harvestName:"オレンジ",saplingName:"オレンジの苗木",
-      saplingBaseValue:50,season:"夏",growthDays:28,baseValue:25,
+      saplingBaseValue:500,season:"夏",growthDays:28,baseValue:250,
       harvestItem:Object.freeze({
         name:"オレンジ",kind:"heal",value:15,
         foodRestore:25,waterRestore:0,weight:.25,
-        slots:1,gridW:1,gridH:1,farmBaseValue:25
+        slots:1,gridW:1,gridH:1,farmBaseValue:250
       })
     }),
     peach:Object.freeze({
       name:"モモの木",icon:"🍑",
       fruitName:"モモ",harvestName:"モモ",saplingName:"モモの苗木",
-      saplingBaseValue:50,season:"夏",growthDays:28,baseValue:25,
+      saplingBaseValue:500,season:"夏",growthDays:28,baseValue:250,
       harvestItem:Object.freeze({
         name:"モモ",kind:"heal",value:15,
         foodRestore:25,waterRestore:0,weight:.25,
-        slots:1,gridW:1,gridH:1,farmBaseValue:25
+        slots:1,gridW:1,gridH:1,farmBaseValue:250
       })
     }),
     apple:Object.freeze({
       name:"リンゴの木",icon:"🍎",
       fruitName:"リンゴ",harvestName:"リンゴ",saplingName:"リンゴの苗木",
-      saplingBaseValue:50,season:"秋",growthDays:28,baseValue:30,
+      saplingBaseValue:500,season:"秋",growthDays:28,baseValue:300,
       harvestItem:Object.freeze({
         name:"リンゴ",kind:"heal",value:15,
         foodRestore:25,waterRestore:0,weight:.25,
-        slots:1,gridW:1,gridH:1,farmBaseValue:30
+        slots:1,gridW:1,gridH:1,farmBaseValue:300
       })
     }),
     pomegranate:Object.freeze({
       name:"ザクロの木",icon:"🔴",
       fruitName:"ザクロ",harvestName:"ザクロ",saplingName:"ザクロの苗木",
-      saplingBaseValue:50,season:"秋",growthDays:28,baseValue:30,
+      saplingBaseValue:500,season:"秋",growthDays:28,baseValue:300,
       harvestItem:Object.freeze({
         name:"ザクロ",kind:"heal",value:15,
         foodRestore:25,waterRestore:0,weight:.25,
-        slots:1,gridW:1,gridH:1,farmBaseValue:30
+        slots:1,gridW:1,gridH:1,farmBaseValue:300
       })
     }),
     apricot:Object.freeze({
       name:"アプリコットの木",icon:"🟠",
       fruitName:"アプリコット",harvestName:"アプリコット",saplingName:"アプリコットの苗木",
-      saplingBaseValue:50,season:"春",growthDays:28,baseValue:20,
+      saplingBaseValue:500,season:"春",growthDays:28,baseValue:200,
       harvestItem:Object.freeze({
         name:"アプリコット",kind:"heal",value:15,
         foodRestore:25,waterRestore:0,weight:.25,
-        slots:1,gridW:1,gridH:1,farmBaseValue:20
+        slots:1,gridW:1,gridH:1,farmBaseValue:200
       })
     }),
     banana:Object.freeze({
       name:"バナナの木",icon:"🍌",
       fruitName:"バナナ",harvestName:"バナナ",saplingName:"バナナの苗木",
-      saplingBaseValue:50,season:"夏",growthDays:28,baseValue:30,
+      saplingBaseValue:500,season:"夏",growthDays:28,baseValue:300,
       harvestItem:Object.freeze({
         name:"バナナ",kind:"heal",value:15,
         foodRestore:25,waterRestore:0,weight:.25,
-        slots:1,gridW:1,gridH:2,farmBaseValue:30
+        slots:1,gridW:1,gridH:2,farmBaseValue:300
       })
     }),
     mango:Object.freeze({
       name:"マンゴーの木",icon:"🥭",
       fruitName:"マンゴー",harvestName:"マンゴー",saplingName:"マンゴーの苗木",
-      saplingBaseValue:50,season:"夏",growthDays:28,baseValue:28,
+      saplingBaseValue:500,season:"夏",growthDays:28,baseValue:280,
       harvestItem:Object.freeze({
         name:"マンゴー",kind:"heal",value:15,
         foodRestore:25,waterRestore:0,weight:.25,
-        slots:1,gridW:1,gridH:1,farmBaseValue:28
+        slots:1,gridW:1,gridH:1,farmBaseValue:280
       })
     }),
     lemon:Object.freeze({
       name:"レモンの木",icon:"🍋",
       fruitName:"レモン",harvestName:"レモン",saplingName:"レモンの苗木",
-      saplingBaseValue:50,season:"夏",growthDays:28,baseValue:25,
+      saplingBaseValue:500,season:"夏",growthDays:28,baseValue:250,
       harvestItem:Object.freeze({
         name:"レモン",kind:"heal",value:15,
         foodRestore:25,waterRestore:0,weight:.25,
-        slots:1,gridW:1,gridH:1,farmBaseValue:25
+        slots:1,gridW:1,gridH:1,farmBaseValue:250
       })
     }),
   });

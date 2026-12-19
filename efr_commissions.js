@@ -130,11 +130,11 @@
     // extermination
     () => {
       const variant = pick([
-        { key: "any", label: "敵", target: randInt(25, 40), credits: 420 },
-        { key: "human", label: "人間型の敵", target: randInt(15, 25), credits: 380 },
-        { key: "arcane", label: "アーケイン個体", target: randInt(12, 20), credits: 460 },
-        { key: "mutant", label: "変異個体", target: randInt(5, 8), credits: 520 },
-        { key: "boss", label: "ボス", target: 1, credits: 700 }
+        { key: "any", label: "敵", target: randInt(25, 40), credits: 4200 },
+        { key: "human", label: "人間型の敵", target: randInt(15, 25), credits: 3800 },
+        { key: "arcane", label: "アーケイン個体", target: randInt(12, 20), credits: 4600 },
+        { key: "mutant", label: "変異個体", target: randInt(5, 8), credits: 5200 },
+        { key: "boss", label: "ボス", target: 1, credits: 7000 }
       ]);
       return {
         kind: "extermination",
@@ -148,8 +148,8 @@
     // exploration
     () => {
       const variant = pick([
-        { key: "extractions", label: "脱出成功", target: randInt(4, 6), credits: 380 },
-        { key: "containers", label: "コンテナ調査", target: randInt(25, 40), credits: 340 }
+        { key: "extractions", label: "脱出成功", target: randInt(4, 6), credits: 3800 },
+        { key: "containers", label: "コンテナ調査", target: randInt(25, 40), credits: 3400 }
       ]);
       return {
         kind: "exploration",
@@ -163,8 +163,8 @@
     // production
     () => {
       const variant = pick([
-        { key: "craft", label: "クラフト", target: randInt(8, 15), credits: 300 },
-        { key: "harvest", label: "作物の収穫", target: randInt(10, 18), credits: 280 }
+        { key: "craft", label: "クラフト", target: randInt(8, 15), credits: 3000 },
+        { key: "harvest", label: "作物の収穫", target: randInt(10, 18), credits: 2800 }
       ]);
       return {
         kind: "production",
@@ -178,8 +178,8 @@
     // pet (only when feasible; filtered in generateOffer)
     () => {
       const variant = pick([
-        { key: "petLevel", label: "ペットのレベルアップ", target: randInt(3, 5), credits: 320 },
-        { key: "petTame", label: "野生ペットの仲間入り", target: randInt(1, 2), credits: 420 }
+        { key: "petLevel", label: "ペットのレベルアップ", target: randInt(3, 5), credits: 3200 },
+        { key: "petTame", label: "野生ペットの仲間入り", target: randInt(1, 2), credits: 4200 }
       ]);
       return {
         kind: "pet",

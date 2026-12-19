@@ -310,7 +310,7 @@
       countedKillEnemies: new WeakSet(),
       conditionalExits: findConditionalExitPoints(game, offers, extraction),
       extraction,
-      extractionCost: 40 + Math.floor(feeRandom() * 21),
+      extractionCost: 400 + Math.floor(feeRandom() * 201),
       pendingCredits: 0,
       extractionSpent: 0,
       settled: false

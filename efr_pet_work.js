@@ -179,7 +179,7 @@
       s.pool[job]-=done; return;
     }
     if(job==="shop"){
-      window.EFRBaseCore?.addCurrency?.(whole*3);
+      window.EFRBaseCore?.addCurrency?.(whole*30);
       s.pool[job]-=whole; return;
     }
     if(job==="guard"){

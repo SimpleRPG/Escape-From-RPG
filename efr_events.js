@@ -35,7 +35,7 @@
   const STORM_BOOST_CHANCE = 0.45; // per unsearched container
 
   const SURVIVOR_HEAL_REWARD = 90; // raid credits
-  const SURVIVOR_ESCORT_REWARD = 200; // raid credits (currency if raid ended)
+  const SURVIVOR_ESCORT_REWARD = 2000; // raid credits (currency if raid ended)
   const SURVIVOR_FAVOR_CHANCE_HEAL = 0.30;
   const SURVIVOR_FAVOR_CHANCE_ESCORT = 0.40;
   const SURVIVOR_FAVOR_DAYS = 3;

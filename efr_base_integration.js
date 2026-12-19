@@ -1022,25 +1022,28 @@
     "夜視の薬","耐毒の薬","軽身の薬","興奮剤"
   ]);
 
+  // 価格の桁差（2026-12-20 ダッコフ参考）: 日常品は数百、武器は数千、
+  // 高額品は1万〜2万級。売却=基本価値×0.30、購入=基本価値×1.50。
+  // 素材は★1購入150/売却30 〜 ★5購入7,500/売却1,500。
   const MATERIAL_BASE_VALUES=Object.freeze({
-    1:10,
-    2:25,
-    3:50,
-    4:100,
-    5:200
+    1:100,
+    2:300,
+    3:800,
+    4:2000,
+    5:5000
   });
 
   const AMMO_BASE_VALUES=Object.freeze({
-    "9mm":6,
-    "12ゲージ":20,
-    "5.56mm":16,
-    "7.62mm":20,
-    "矢":3,
-    ".45ACP":8,
-    ".308":28,
-    "12ゲージ・スラッグ":26,
-    "12ゲージ・バックショット":24,
-    "ボルト":5
+    "9mm":30,
+    "12ゲージ":100,
+    "5.56mm":80,
+    "7.62mm":100,
+    "矢":15,
+    ".45ACP":40,
+    ".308":140,
+    "12ゲージ・スラッグ":130,
+    "12ゲージ・バックショット":120,
+    "ボルト":25
   });
 
   const AMMO_TIER_VALUE_MULTIPLIERS=Object.freeze({
@@ -1063,26 +1066,27 @@
   // 極秘文書→錬金台Lv5×1 / 記念碑オブジェクト→敷地拡張Lv10×1
   // （efr_garden.js）。装備強化は失敗時に素材が消えるため入れない。
   // 売却は代替として残し、売るか使うかの選択にする。
+  // 売却価格は基本価値×0.30で3,000〜24,000。「高額品1つ＝武器数丁分」。
   const VALUABLE_BASE_VALUES=Object.freeze({
-    "懐中時計":500,
-    "宝石":1200,
-    "金塊":1500,
-    "極秘文書":3000,
-    "紋章板":1800,
-    "金箔パネル":2400,
-    "大型記録板":2000,
-    "記念碑オブジェクト":8000
+    "懐中時計":10000,
+    "宝石":30000,
+    "金塊":40000,
+    "極秘文書":60000,
+    "紋章板":36000,
+    "金箔パネル":48000,
+    "大型記録板":40000,
+    "記念碑オブジェクト":80000
   });
 
   // 初期基本価値は現行の入手難易度に基づく共通値。
-  const PET_BASE_VALUE=500;
+  const PET_BASE_VALUE=5000;
   const KEY_BASE_VALUES=Object.freeze({
-    military:1000,
-    research:1000,
-    factory:1000,
-    storage:1000,
-    security:1000,
-    special:1000
+    military:10000,
+    research:10000,
+    factory:10000,
+    storage:10000,
+    security:10000,
+    special:10000
   });
 
   function findRecipeForItem(item){
@@ -1206,12 +1210,12 @@
       1,
       Math.ceil(
         rarityBase+
-        weight*10+
-        slots*5+
-        damage*2+
-        reduction*12+
-        capacity*8+
-        value*.5
+        weight*100+
+        slots*50+
+        damage*20+
+        reduction*120+
+        capacity*80+
+        value*5
       )
     );
   }
@@ -1525,12 +1529,12 @@
   const SHOP_SUPPLIES=[
     {
       id:"supply:ration",
-      price:80,
+      price:800,
       item:{name:"携帯食糧",kind:"heal",value:15,foodRestore:25,waterRestore:0,amount:1,slots:1,gridW:1,gridH:1,weight:.4}
     },
     {
       id:"supply:water",
-      price:60,
+      price:600,
       item:{name:"携帯飲料水",kind:"heal",value:15,foodRestore:0,waterRestore:25,amount:1,slots:1,gridW:1,gridH:1,weight:.5}
     }
   ];
@@ -1620,13 +1624,13 @@
   }
 
   function spellPrice(def){
-    return Math.ceil((150+(Number(def?.cost)||0)*5)/10)*10;
+    return Math.ceil((1500+(Number(def?.cost)||0)*50)/100)*100;
   }
 
   // 挙動パーツも魔法パーツと同型: 魔法店で毎日3種を
   // 1個ずつ売る。価格はMPコストから魔法パーツと同じ式で決める。
   function behaviorPrice(def){
-    return Math.ceil((150+(Number(def?.mp)||0)*5)/10)*10;
+    return Math.ceil((1500+(Number(def?.mp)||0)*50)/100)*100;
   }
 
   function pickBehaviorOffer(period){
@@ -3559,15 +3563,15 @@
   // 倉庫Lvの強化コスト（目標レベル→素材＋所持金）。素材は入手経路の
   // 異なるものを広く散らし、高Lvほど重くする（2026-12-09方針）。
   const WAREHOUSE_LEVEL_COSTS=Object.freeze({
-    2:{materials:Object.freeze({"木材":4,"鉄くず":3,"布":2}),currency:200},
-    3:{materials:Object.freeze({"木材":5,"金属板":2,"麻縄":2,"釘":2}),currency:350},
-    4:{materials:Object.freeze({"金属板":3,"金属部品":2,"革":2,"松材":2}),currency:550},
-    5:{materials:Object.freeze({"加工金属":2,"杉材":3,"綿布":2,"ヒンジ":2,"ロープ":2}),currency:800},
-    6:{materials:Object.freeze({"加工金属":3,"金属部品":3,"集成材":2,"竹材":2,"補強ストラップ":2}),currency:1100},
-    7:{materials:Object.freeze({"加工金属":4,"精密機械部品":2,"木製フレーム":2,"革":3,"金属フレーム":1}),currency:1500},
+    2:{materials:Object.freeze({"木材":4,"鉄くず":3,"布":2}),currency:20000},
+    3:{materials:Object.freeze({"木材":5,"金属板":2,"麻縄":2,"釘":2}),currency:3500},
+    4:{materials:Object.freeze({"金属板":3,"金属部品":2,"革":2,"松材":2}),currency:5500},
+    5:{materials:Object.freeze({"加工金属":2,"杉材":3,"綿布":2,"ヒンジ":2,"ロープ":2}),currency:8000},
+    6:{materials:Object.freeze({"加工金属":3,"金属部品":3,"集成材":2,"竹材":2,"補強ストラップ":2}),currency:11000},
+    7:{materials:Object.freeze({"加工金属":4,"精密機械部品":2,"木製フレーム":2,"革":3,"金属フレーム":1}),currency:15000},
     8:{materials:Object.freeze({"強化素材":1,"加工金属":4,"鋼材":2,"収納ポーチ":2,"チェーン":2}),currency:2000},
-    9:{materials:Object.freeze({"強化素材":2,"精密機械部品":3,"ステンレス鋼":2,"複合繊維材":2,"駆動ユニット":1}),currency:2600},
-    10:{materials:Object.freeze({"強化素材":3,"加工金属":6,"チタン合金材":1,"装甲板":1,"統合センサー":1,"木製フレーム":3}),currency:3300}
+    9:{materials:Object.freeze({"強化素材":2,"精密機械部品":3,"ステンレス鋼":2,"複合繊維材":2,"駆動ユニット":1}),currency:26000},
+    10:{materials:Object.freeze({"強化素材":3,"加工金属":6,"チタン合金材":1,"装甲板":1,"統合センサー":1,"木製フレーム":3}),currency:33000}
   });
 
   function warehouseState(){
@@ -3682,11 +3686,11 @@
   });
 
   const CASE_LEVELS=Object.freeze([
-    Object.freeze({level:1,cells:36,cols:6,universalCells:24,universalCols:6,price:800}),
-    Object.freeze({level:2,cells:48,cols:8,universalCells:32,universalCols:8,price:1400}),
-    Object.freeze({level:3,cells:60,cols:10,universalCells:40,universalCols:8,price:2000}),
-    Object.freeze({level:4,cells:72,cols:9,universalCells:48,universalCols:8,price:4500}),
-    Object.freeze({level:5,cells:90,cols:10,universalCells:60,universalCols:10,price:9000})
+    Object.freeze({level:1,cells:36,cols:6,universalCells:24,universalCols:6,price:8000}),
+    Object.freeze({level:2,cells:48,cols:8,universalCells:32,universalCols:8,price:14000}),
+    Object.freeze({level:3,cells:60,cols:10,universalCells:40,universalCols:8,price:20000}),
+    Object.freeze({level:4,cells:72,cols:9,universalCells:48,universalCols:8,price:45000}),
+    Object.freeze({level:5,cells:90,cols:10,universalCells:60,universalCols:10,price:90000})
   ]);
 
   // 旧ティア（0:初級/1:中級/2:上級/3:超級）→新レベル。
