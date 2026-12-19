@@ -752,7 +752,7 @@
             <div class="hubCraftName"><strong>${esc(listing.item.name)}</strong></div>
             <div class="hubMarketMeta">出品価格：${listing.price}（相場比${Math.round(ratio*100)}%）${gridSizeSuffix(listing.item)} · ${listing.returnPending
               ? "期限切れ・返却待ち"
-              : "残り"+daysLeft+"日 / 売却目安"+Math.round(sellProbability(ratio)*100)+"%/日"}</div>
+              : "残り"+daysLeft+"日"+(window.EFRGarden?.waitLabelDays?.(daysLeft+1)||"")+" / 売却目安"+Math.round(sellProbability(ratio)*100)+"%/日"}</div>
           </div>
           <div class="hubMarketActions">
             <button type="button" data-action="marketCancel" data-listing-id="${esc(listing.id)}">
