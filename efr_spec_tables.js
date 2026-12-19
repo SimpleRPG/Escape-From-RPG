@@ -52,7 +52,7 @@
     "weapon","firearm","armor","backpack","material","heal","mpRestore",
     "ammo","throwable","placeable","spellPart","behaviorPart",
     "weaponPart","key","blueprint","loot","pet","tool",
-    "storageCase","repair"
+    "storageCase","repair","relic"
   ]);
   const ITEM_KIND_SET=new Set(ITEM_KINDS);
 
@@ -68,7 +68,7 @@
   // 装備系kind（武器・銃・防具・バッグ）。旧: 等値連鎖が
   // efr_loot.js / game.js に2箇所。
   const EQUIPMENT_KINDS=Object.freeze(
-    ["weapon","firearm","armor","backpack"]);
+    ["weapon","firearm","armor","backpack","relic"]);
   const EQUIPMENT_KIND_SET=new Set(EQUIPMENT_KINDS);
 
   // 消耗品系kind。旧: 等値連鎖が efr_market.js / game.js に2箇所。

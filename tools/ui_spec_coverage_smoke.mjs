@@ -308,6 +308,7 @@ const KIND_DEFAULTS_OK = {
   weaponPart: "生成時gridW/weight・名前アイコンで足りる",
   tool: "生成時gridW/weight・名前アイコンで足りる",
   storageCase: "生成時gridW/weight・名前アイコンで足りる",
+  relic: "生成時gridW/weight・専用アイコン分岐あり（efr_relic.js）",
 };
 
 // --- 軸9: ソースファイル分類 ---

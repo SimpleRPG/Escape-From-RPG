@@ -634,7 +634,7 @@
       weaponPart:"武器パーツ",key:"鍵",blueprint:"設計図",loot:"貴重品",
       throwable:"投擲",placeable:"設置物",tool:"工具",
       spellPart:"魔法パーツ",behaviorPart:"挙動パーツ",
-      pet:"ペット",storageCase:"保管",repair:"修理"
+      pet:"ペット",storageCase:"保管",repair:"修理",relic:"遺物"
     })[kind]||(item?.magicStaff?"杖":"その他");
   }
 

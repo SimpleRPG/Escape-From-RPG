@@ -127,6 +127,19 @@
     ]
   };
 
+  // 遺物工房（§21.2柱2）: Lv1=浄化、Lv2=再抽選、Lv3=強化。
+  // 建設に毒性核、Lv2強化にエネルギー核、Lv3強化に変異核を使う。
+  FACILITIES.relicWorkshop={
+    name:"遺物工房",
+    desc:"遺物の浄化・再抽選・強化",
+    max:3,
+    unlock:1,
+    cost:[
+      {"エネルギー核":1,"ガラス":2,"金属板":2},
+      {"変異核":1,"加工金属":2,"試薬":2}
+    ]
+  };
+
   FACILITIES.command={
     name:"指示台",
     desc:"ペットの固定割り振りと仕事枠を増やす",
@@ -174,7 +187,8 @@
     kitchen:Object.freeze({"木材":2,"石材":1}),
     alchemy:Object.freeze({"木材":2,"ガラス":1}),
     command:Object.freeze({"木材":6,"鉄くず":2}),
-    barn:Object.freeze({"木材":10,"布":2})
+    barn:Object.freeze({"木材":10,"布":2}),
+    relicWorkshop:Object.freeze({"毒性核":1,"木材":4,"石材":2})
   });
 
   const recipeId=name=>"recipe."+encodeURIComponent(String(name));

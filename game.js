@@ -395,6 +395,10 @@ function applyDamage(target,damage,opts){
     if(totalReduction>0)amount=Math.max(0,Math.round(amount*(1-totalReduction)));
     const wheelFx=jobWheelEffects();
     if(wheelFx.damageTakenMultiplier!==1)amount=Math.max(0,Math.round(amount*wheelFx.damageTakenMultiplier));
+    const relicFx=window.EFRRelic?.equippedEffects?.();
+    if(relicFx&&relicFx.damageTakenMultiplier!==1){
+      amount=Math.max(0,Math.round(amount*relicFx.damageTakenMultiplier));
+    }
     if(
       wheelFx.lowHpDamageTakenMultiplier!==1 &&
       (Number(target.hp)||0)<=Math.max(1,Number(target.maxHp)||100)*0.3
@@ -1517,7 +1521,8 @@ const defaultSave = {
     head:null,
     chest:null,
     legs:null,
-    backpack:null
+    backpack:null,
+    relic:null
   },
   quickUseSlots:[null,null],
   presets:[]
@@ -2168,7 +2173,9 @@ function syncSurvivalSave(){
 }
 
 function applySurvivalMaxHp(){
-  const baseMaxHp=Math.max(1,Number(player.baseMaxHp||100));
+  const relicHpBonus=Number(
+    window.EFRRelic?.equippedEffects?.().maxHpBonus||0);
+  const baseMaxHp=Math.max(1,Number(player.baseMaxHp||100))+relicHpBonus;
   const starvation=Math.max(
     0,
     Math.min(
@@ -2208,7 +2215,8 @@ function updateSurvival(dt){
 
   // 防具オプション（再生）: HP自然回復
   const optRegen=
-    window.EFREquipmentOptions?.statBonuses?.().hpRegenPerSec || 0;
+    (window.EFREquipmentOptions?.statBonuses?.().hpRegenPerSec || 0)+
+    Number(window.EFRRelic?.equippedEffects?.().hpRegenPerSec||0);
   if(optRegen>0 && player.hp>0 && player.hp<player.maxHp){
     player.hp=Math.min(player.maxHp,player.hp+optRegen*elapsed);
   }
@@ -5986,6 +5994,7 @@ function equipmentSlotForItem(item){
 
   if(item.kind==="armor")return item.slotType || "chest";
   if(item.kind==="backpack")return "backpack";
+  if(item.kind==="relic")return "relic";
 
   return null;
 }
@@ -10242,6 +10251,10 @@ function itemIconKey(item){
       return "spell_"+item.spellId;
     }
     return EFR_SPELL_ICON_FALLBACK[item.spellId] || "item";
+  }
+
+  if(item?.kind==="relic"){
+    return "relic";
   }
 
   if(item?.kind==="behaviorPart"&&item?.behaviorId){
@@ -18567,7 +18580,7 @@ function update(dt){
     movePlayer(
       dx/Math.max(1,length)*scale,
       dy/Math.max(1,length)*scale,
-      player.speed*(player.casting?.35:1)*(Number(player.meleeSlowTimer||0)>0?(player.meleeSlowMult||1):1)*(window.EFRCombat?.chargeMoveMult?.()??1)*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*terrainSlowMultiplierAt(player.x,player.y)*playerInjurySpeedMultiplier()*staminaSpeedMultiplier()*dt
+      player.speed*(player.casting?.35:1)*(Number(player.meleeSlowTimer||0)>0?(player.meleeSlowMult||1):1)*(window.EFRCombat?.chargeMoveMult?.()??1)*consumableSpeedMultiplier()*(window.EFRMagic?.playerSpeedMultiplier?.()??1)*(player.water<=0?0.8:1)*weightSpeedMultiplier()*(window.EFREquipmentOptions?.playerSpeedMult?.()??1)*(window.EFRRelic?.equippedEffects?.().speedMultiplier??1)*terrainSlowMultiplierAt(player.x,player.y)*playerInjurySpeedMultiplier()*staminaSpeedMultiplier()*dt
     );
 
     noiseStepTimer-=dt;

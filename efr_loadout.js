@@ -128,6 +128,7 @@
     if(x.kind==="throwable") return "weapon";
     if(x.kind==="armor") return x.slotType || "chest";
     if(x.kind==="backpack") return "backpack";
+    if(x.kind==="relic") return "relic";
     return null;
   }
 
@@ -389,6 +390,8 @@
       ]];
     }else if(target==="backpack"){
       targets=[["backpack","バッグ"]];
+    }else if(target==="relic"){
+      targets=[["relic","遺物"]];
     }else{
       hide();
       return;
@@ -549,7 +552,8 @@
 
       if(
         window.EFRSpecTables.ARMOR_SLOTS.includes(target) ||
-        target==="backpack"
+        target==="backpack" ||
+        target==="relic"
       ){
         return [target];
       }
@@ -563,7 +567,8 @@
       head:"頭",
       chest:"胴",
       legs:"脚",
-      backpack:"バッグ"
+      backpack:"バッグ",
+      relic:"遺物"
     };
 
     if(
@@ -3336,10 +3341,10 @@
    */
   const PRESET_MAX=5;
   const PRESET_SLOTS=[
-    "weapon1","weapon2","head","chest","legs","backpack"
+    "weapon1","weapon2","head","chest","legs","backpack","relic"
   ];
   const PRESET_APPLY_ORDER=[
-    "weapon1","weapon2","head","chest","legs","backpack"
+    "weapon1","weapon2","head","chest","legs","backpack","relic"
   ];
   const PRESET_SLOT_LABEL={
     weapon1:"武器1",
@@ -3347,7 +3352,8 @@
     head:"頭",
     chest:"胴",
     legs:"脚",
-    backpack:"バッグ"
+    backpack:"バッグ",
+    relic:"遺物"
   };
 
   let presetIidCounter=0;
@@ -3824,7 +3830,8 @@
         "head",
         "chest",
         "legs",
-        "backpack"
+        "backpack",
+        "relic"
       ].includes(slotName)
     ){
       return false;
@@ -4483,7 +4490,8 @@
       ["legs","脚"],
       ["weapon1","武器1"],
       ["weapon2","武器2"],
-      ["backpack","バッグ"]
+      ["backpack","バッグ"],
+      ["relic","遺物"]
     ];
 
     const animals=

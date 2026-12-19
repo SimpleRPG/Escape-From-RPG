@@ -497,7 +497,8 @@
       kitchen:"craft",
       alchemy:"craft",
       command:"garden",
-      barn:"garden"
+      barn:"garden",
+      relicWorkshop:"relic"
     }[key] || null;
   }
 
@@ -2850,6 +2851,12 @@
 
       const type=action.dataset.action;
       const slot=action.dataset.slot;
+
+      if(type.startsWith("relic")){
+        window.EFRRelic?.handleAction?.(type,action.dataset.relicId);
+        render();
+        return;
+      }
 
       if(type==="weaponDetailClose"){
         closeWeaponDetail();
@@ -7082,6 +7089,7 @@
     if(tab==="skill")content.innerHTML=renderSkill();
     if(tab==="pet")content.innerHTML=renderPet();
     if(tab==="garden")content.innerHTML=renderGarden();
+    if(tab==="relic")content.innerHTML=window.EFRRelic?.render?.()||"";
 
     if(tab==="storage"){
       const mount=content.querySelector("#efrLoadoutMount");

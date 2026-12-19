@@ -470,7 +470,8 @@
     seed_maker:"fac_seed_maker",
     preserving_jar:"fac_preserving_jar",
     flour_mill:"fac_flour_mill",
-    greenhouse:"fac_greenhouse"
+    greenhouse:"fac_greenhouse",
+    relicWorkshop:"fac_relicWorkshop"
   });
 
   function facilityPixelIcon(key){
@@ -1637,6 +1638,7 @@
     a.save.base.clockHours=clockHours()+delta;
     window.EFRBaseCore?.advanceCrafting?.(delta);
     window.EFRPetWork?.advance?.(delta);
+    window.EFRRelic?.advance?.(delta);
     if(!activeExpedition){
       while(g.completedExpeditions<dayBucket()){
         if(!advanceFarmDay())break;

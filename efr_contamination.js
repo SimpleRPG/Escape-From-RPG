@@ -708,6 +708,7 @@
       setupBiologicalZone(game, runtimeState);
     }
     setupCenterCores(game, runtimeState);
+    setupRelicCaches(game, runtimeState);
     setupDanger(game, runtimeState, pending?.danger || null);
     return runtimeState;
   }
@@ -903,6 +904,45 @@
         loot: null,
         preloadedLoot: [coreItem(CENTER_CORE_NAMES[zone.type])]
       });
+    }
+  }
+
+  // 遺物（§21.2柱2）: 各汚染区域にランダムに2つ落ちている。
+  // 濃度が高い場所ほど良い遺物が出やすい。取った段階では汚染状態。
+  function setupRelicCaches(game, state) {
+    const containers = Array.isArray(game.containers) ? game.containers : null;
+    if (!containers || !window.EFRRelic?.makeRelic) return;
+    for (const zone of state.zones) {
+      for (let i = 0; i < 2; i++) {
+        const id = `efr-contamination-relic-${zone.type}-${i}`;
+        if (containers.some(item => item?.id === id)) continue;
+        let point = null;
+        let concentration = 0;
+        for (let tries = 0; tries < 40; tries++) {
+          const angle = Math.random() * Math.PI * 2;
+          const dist = Math.sqrt(Math.random()) * outerRadius(zone) * 0.92;
+          const x = zone.x + Math.cos(angle) * dist;
+          const y = zone.y + Math.sin(angle) * dist;
+          const c = concentrationInZone(zone, x, y);
+          if (c >= 0.15) { point = { x, y }; concentration = c; break; }
+          if (!point || c > concentration) {
+            point = { x, y }; concentration = c;
+          }
+        }
+        if (!point) continue;
+        containers.push({
+          id,
+          type: "遺物",
+          relicZoneType: zone.type,
+          x: point.x,
+          y: point.y,
+          buildingId: null,
+          outdoor: true,
+          searched: false,
+          loot: null,
+          preloadedLoot: [window.EFRRelic.makeRelic(zone.type, concentration)]
+        });
+      }
     }
   }
 
