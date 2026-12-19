@@ -200,7 +200,7 @@ check("line of sight and vision cone use cover checks",
 check("magic and gun projectiles use cover checks",
   magic.includes("g.blocked?.({x:nextX,y:nextY,r:5,cover:true})") &&
   expansion.includes(
-    "a.blocked?.({x:nextX,y:nextY,r:radius,cover:true})"));
+    "a.blocked?.({x:nextX,y:nextY,r:radius,cover:true,pierceCover:!!projectile.pierceCover,ignoreLowCover})"));
 check("aim telegraph rays match the bullet cover",
   (expansion.match(/cover:true/g) || []).length >= 3);
 

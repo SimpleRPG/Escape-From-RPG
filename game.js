@@ -9341,7 +9341,7 @@ function applyThrowableEffect(item){
   if(item.effect==="oil"){
     const p=throwLandingPoint();
     const wheelFx=jobWheelEffects();
-    const rainy=["rain","storm"].includes(
+    const rainy=window.EFRSpecTables.RAINY_WEATHERS.includes(
       window.EFRGarden?.weather?.(0)?.id);
     activeOilZones.push({
       x:p.x,y:p.y,
@@ -9430,7 +9430,7 @@ function throwEquippedThrowable(){
    川・池・ぬかるみの中では常時、退出後8秒残る。
    燃焼中は付かない（乾く）。 */
 function updateWetStates(){
-  const rainy=["rain","storm"].includes(
+  const rainy=window.EFRSpecTables.RAINY_WEATHERS.includes(
     window.EFRGarden?.weather?.(0)?.id);
   const applyWet=(entity,indoor)=>{
     if(!entity||entity.dead)return;
@@ -9911,9 +9911,7 @@ function useLanternItem(index,item){
  * 登録はセーブに残る（save.quickUseSlots）。 */
 function isQuickUsableItem(item){
   return !!item && (
-    item.kind==="heal" ||
-    item.kind==="mpRestore" ||
-    item.kind==="throwable"
+    window.EFRSpecTables.CONSUMABLE_KIND_SET.has(item.kind)
   );
 }
 
@@ -10211,7 +10209,8 @@ const EFR_SPELL_ICON_FALLBACK={
 const EFR_BEHAVIOR_ICON_ASSETS=new Set([
   "homing","split","boomerang","stop","accelerate","decelerate",
   "speedUp","slowDown","curveRight","curveLeft","sine","reverse",
-  "bounce","pierce","trigger","timer"
+  "bounce","pierce","trigger","timer","delay","spread","enlarge",
+  "heavy","light"
 ]);
 
 function itemIconKey(item){
@@ -10232,7 +10231,7 @@ function itemIconKey(item){
   }
 
   if(item?.kind==="behaviorPart"&&item?.behaviorId){
-    // 挙動パーツも専用アイコン（behavior_<id>.svg、全16種）。
+    // 挙動パーツも専用アイコン（behavior_<id>.svg、全21種）。
     // 魔法（色つき）と一目で区別できる琥珀色の記号で揃える。
     if(EFR_BEHAVIOR_ICON_ASSETS.has(item.behaviorId)){
       return "behavior_"+item.behaviorId;
@@ -18151,7 +18150,7 @@ function updateBossCombat(enemy,dt,d,speed){
   const state=enemy.bossState||"chase";
   enemy.bossTimer=Number(enemy.bossTimer||0)-dt;
 
-  if(state==="windup"||state==="windup2"||state==="windup3"){
+  if(window.EFRSpecTables.WINDUP_PHASE_SET.has(state)){
     bossFacePlayer(enemy);
     if(enemy.bossTimer<=0){
       const angle=bossFacePlayer(enemy);
@@ -20369,10 +20368,7 @@ function drawItemSprite(item){
    * 視覚的に補助表示する。データ値そのものは変更しない。
    */
   if(
-    kind==="weapon" ||
-    kind==="firearm" ||
-    kind==="armor" ||
-    kind==="backpack"
+    window.EFRSpecTables.EQUIPMENT_KIND_SET.has(kind)
   ){
     const rarity=Math.min(
       5,
@@ -21740,7 +21736,7 @@ function draw(){
     if(enemy.boss&&enemy.bossState&&enemy.bossState!=="chase"&&enemy.bossState!=="recover"){
       const fa=Math.atan2(enemy.facingY||0,enemy.facingX||1);
       ctx.save();
-      if(enemy.bossState==="windup"||enemy.bossState==="windup2"||enemy.bossState==="windup3"){
+      if(window.EFRSpecTables.WINDUP_PHASE_SET.has(enemy.bossState)){
         ctx.fillStyle="rgba(229,72,77,.20)";
         ctx.beginPath();
         ctx.moveTo(enemy.x,enemy.y);

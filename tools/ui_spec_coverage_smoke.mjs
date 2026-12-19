@@ -279,6 +279,7 @@ const NON_ITEM_KINDS = {
   muzzle: "演出種別", wall: "地形種別", death: "演出種別",
   kill: "音種別", crit: "音種別", melee: "音/設定種別",
   string: "入力種別", cells: "パッド面種別",
+  explosion: "負傷種別", treatment: "チャネル種別",
   bigTree: "地物種別", fountain: "地物種別", ruins: "地物種別",
   stationSign: "地物種別", clockTower: "地物種別", nest: "地物種別",
 };

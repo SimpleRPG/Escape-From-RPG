@@ -56,6 +56,53 @@
   ]);
   const ITEM_KIND_SET=new Set(ITEM_KINDS);
 
+  // 雨天扱いの天気。旧: ["rain","storm"].includes(...) が game.js に2箇所。
+  const RAINY_WEATHERS=Object.freeze(["rain","storm"]);
+
+  // 犬科系ペットの体型グループ。旧: 同じ10種配列が
+  // efr_pet_renderer.js に2箇所。
+  const CANINE_PET_BODIES=Object.freeze(
+    ["wolf","hound","dog","golden","fox","weasel","badger",
+     "raccoon","raccoonDog","otter"]);
+
+  // 装備系kind（武器・銃・防具・バッグ）。旧: 等値連鎖が
+  // efr_loot.js / game.js に2箇所。
+  const EQUIPMENT_KINDS=Object.freeze(
+    ["weapon","firearm","armor","backpack"]);
+  const EQUIPMENT_KIND_SET=new Set(EQUIPMENT_KINDS);
+
+  // 消耗品系kind。旧: 等値連鎖が efr_market.js / game.js に2箇所。
+  const CONSUMABLE_KINDS=Object.freeze(["heal","mpRestore","throwable"]);
+  const CONSUMABLE_KIND_SET=new Set(CONSUMABLE_KINDS);
+
+  // 敵の予備動作フェーズ。旧: 等値連鎖が game.js に2箇所。
+  const WINDUP_PHASES=Object.freeze(["windup","windup2","windup3"]);
+  const WINDUP_PHASE_SET=new Set(WINDUP_PHASES);
+
+  // ペット描画の体型グループ（efr_pet_renderer.js の所属判定）。
+  const FELINE_PET_BODIES=Object.freeze(["cat","lynx"]);
+  const DOG_PET_BODIES=Object.freeze(["wolf","hound","dog","golden"]);
+  const BIG_CAT_PET_BODIES=Object.freeze(["tiger","leopard","cat"]);
+  const SMALL_MAMMAL_PET_BODIES=Object.freeze(["rabbit","capybara"]);
+  const HOOFED_PET_BODIES=Object.freeze(
+    ["horse","ox","camel","alpaca","deer","goat"]);
+  const FLYING_PET_BODIES=Object.freeze(["eagle","kite","cormorant"]);
+
+  // 杖を含む装備系kind（efr_base_integration.js）。
+  const EQUIPMENT_KINDS_WITH_STAFF=Object.freeze(
+    ["weapon","firearm","armor","backpack","staff"]);
+
+  // ペットが運べるkind（efr_pet.js）。
+  const PET_CARRY_KINDS=Object.freeze(["material","heal","ammo"]);
+
+  // 属性補正のある三属性（efr_magic.js）。
+  const ELEMENTAL_TRIO=Object.freeze(["fire","ice","lightning"]);
+
+  // 拠点ハブのタブ一覧（efr_hub.js）。
+  const HUB_TABS=Object.freeze(
+    ["garden","base","storage","craft","shop","market","upgrade",
+     "research","wishlist","character","commissions"]);
+
   const api={
     PRODUCE_QUALITIES,
     KEY_TYPES,
@@ -64,7 +111,25 @@
     WEAPON_SLOTS,
     ARMOR_SLOTS,
     ITEM_KINDS,
-    ITEM_KIND_SET
+    ITEM_KIND_SET,
+    RAINY_WEATHERS,
+    CANINE_PET_BODIES,
+    EQUIPMENT_KINDS,
+    EQUIPMENT_KIND_SET,
+    CONSUMABLE_KINDS,
+    CONSUMABLE_KIND_SET,
+    WINDUP_PHASES,
+    WINDUP_PHASE_SET,
+    FELINE_PET_BODIES,
+    DOG_PET_BODIES,
+    BIG_CAT_PET_BODIES,
+    SMALL_MAMMAL_PET_BODIES,
+    HOOFED_PET_BODIES,
+    FLYING_PET_BODIES,
+    EQUIPMENT_KINDS_WITH_STAFF,
+    PET_CARRY_KINDS,
+    ELEMENTAL_TRIO,
+    HUB_TABS
   };
 
   if(typeof window!=="undefined"){

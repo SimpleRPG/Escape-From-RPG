@@ -972,7 +972,7 @@
     let best=null,bestScore=-Infinity;
     for(const item of g.items||[]){
       if(!item||item.taken)continue;
-      if(!["material","heal","ammo"].includes(item.kind))continue;
+      if(!window.EFRSpecTables.PET_CARRY_KINDS.includes(item.kind))continue;
       const d=Math.hypot(item.x-g.player.x,item.y-g.player.y);
       if(d>260)continue;
       const score=(Number(item.rarity)||1)*100+

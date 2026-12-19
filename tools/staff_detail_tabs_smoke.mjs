@@ -302,7 +302,7 @@ check("tab and slot styles exist (flex strip, behavior/locked/mount)",
 import { existsSync } from "node:fs";
 const behaviorIds = Object.keys(magic.BEHAVIOR_PARTS);
 check("every behavior part has a dedicated icon asset",
-  behaviorIds.length === 16 &&
+  behaviorIds.length === 21 &&
   behaviorIds.every(id =>
     existsSync(join(ROOT, "assets/items/svg/icon", `behavior_${id}.svg`))),
   behaviorIds.join(","));

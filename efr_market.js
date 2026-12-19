@@ -378,7 +378,7 @@
       const pack=Math.max(1,Number(item.amount)||1);
       return pack*(1+Math.floor(roll*3));
     }
-    if(item.kind==="heal"||item.kind==="mpRestore"||item.kind==="throwable"){
+    if(window.EFRSpecTables.CONSUMABLE_KIND_SET.has(item.kind)){
       return 1+Math.floor(roll*3);
     }
     return 1;

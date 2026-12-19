@@ -73,15 +73,15 @@ check(`bow 2 / crossbow 2 (${bowClass.length}/${crossbowClass.length})`,
   bowClass.length === 2 && crossbowClass.length === 2);
 check(`staff 4 (${staffNames.length})`, staffNames.length === 4);
 check(`shield 1 (${shieldNames.length})`, shieldNames.length === 1);
-check(`throwable 6 (${throwableNames.length})`, throwableNames.length === 6);
-check(`total weapons 125 (${allWeapons.length})`,
-  new Set(allWeapons).size === 125);
+check(`throwable 7 (${throwableNames.length})`, throwableNames.length === 7);
+check(`total weapons 126 (${allWeapons.length})`,
+  new Set(allWeapons).size === 126);
 
 const unregistered = allWeapons.filter(n => {
   const i = info({ name: n, kind: "weapon" });
   return !i.class || i.unregistered;
 });
-check("class table covers all 125, zero unregistered",
+check("class table covers all 126, zero unregistered",
   unregistered.length === 0, unregistered.join(","));
 
 const counts = {};
@@ -92,7 +92,7 @@ const expectedCounts = {
   blunt: 16, axe: 3, special: 3,
   pistol: 8, smg: 8, shotgun: 9, rifle: 8,
   marksman: 7, sniper: 6, bolt: 7,
-  bow: 2, crossbow: 2, staff: 4, shield: 1, throwable: 6
+  bow: 2, crossbow: 2, staff: 4, shield: 1, throwable: 7
 };
 check("per-class counts match design",
   JSON.stringify(counts) === JSON.stringify(expectedCounts) ||

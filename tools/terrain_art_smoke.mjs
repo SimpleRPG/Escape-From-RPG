@@ -57,9 +57,13 @@ check("concealment overlays bush sprite, label kept",
 check("occupied bush outline kept",
   game.includes("bushAt(player.x,player.y)===b") &&
   game.includes("rgba(190,235,160,.9)"));
+const versionAtLeast=(file,date,n)=>{
+  const m=index.match(new RegExp(file.replace(".","\\.")+"\\?v=(\\d{8})-(\\d+)"));
+  return Boolean(m)&&(m[1]>date||(m[1]===date&&Number(m[2])>=n));
+};
 check("cache versions bumped",
-  index.includes("efr_map_art.js?v=20261213-1") &&
-  /game\.js\?v=20261213-([3-9]|\d{2,})/.test(index));
+  versionAtLeast("efr_map_art.js","20261213",1) &&
+  versionAtLeast("game.js","20261213",3));
 
 // 判定・数値は不変 (見た目だけ)
 const stealth = read("efr_stealth.js");

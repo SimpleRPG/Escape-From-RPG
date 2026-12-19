@@ -3631,7 +3631,7 @@
   function isDismantleTarget(item){
     // 杖の実データは kind:"weapon"＋magicStaff:true（レベル字段も
     // weaponLevel）だが、kind:"staff" の個体が来ても対象に含める。
-    return Boolean(item&&["weapon","firearm","armor","backpack","staff"].includes(item.kind));
+    return Boolean(item&&window.EFRSpecTables.EQUIPMENT_KINDS_WITH_STAFF.includes(item.kind));
   }
 
   function dismantleBlockReason(item){

@@ -659,13 +659,13 @@
       if(
         target.elite &&
         (target.role==="caster"||target.key==="caster") &&
-        ["fire","ice","lightning"].includes(spellElement)
+        window.EFRSpecTables.ELEMENTAL_TRIO.includes(spellElement)
       ){
         if(Number(target.resistTimer||0)>0){
           if(target.resistElement===spellElement)damage*=.4;
           else if(target.weakElement===spellElement)damage*=1.4;
         }
-        const cycle=["fire","ice","lightning"];
+        const cycle=[...window.EFRSpecTables.ELEMENTAL_TRIO];
         target.resistElement=spellElement;
         target.weakElement=
           cycle[(cycle.indexOf(spellElement)+1)%cycle.length];

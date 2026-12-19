@@ -8049,7 +8049,7 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
 .hubCraftQueueRow span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hubCraftQueueRow small{flex:0 0 auto}
 .hubCraftQueueRow button{flex:0 0 auto;min-height:28px;padding:3px 10px;font-size:12px;margin-top:0}
-.hubCraftTabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+.hubCraftTabs{display:flex;gap:6px;overflow-x:auto;max-width:100%;min-width:0;padding:2px 0 6px;scrollbar-width:none}
 .hubCraftTabs::-webkit-scrollbar{display:none}
 .hubCraftTabs button{flex:0 0 auto;min-height:36px;padding:6px 12px;border:1px solid rgba(151,201,186,.25);border-radius:999px;background:rgba(22,42,50,.86);color:#9fbbb3;font-size:13px;font-weight:700;margin-top:0}
 .hubCraftTabs button span{opacity:.75;font-weight:400}
@@ -8088,7 +8088,7 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
 .hubMarketMeta b{color:#e8f2ec;font-size:13px}
 .hubMarketActions{display:flex;flex-direction:column;gap:4px}
 .hubMarketActions button{min-height:30px;padding:4px 12px;font-size:12.5px;margin-top:0;white-space:nowrap}
-.hubShopCategorySwitch{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.hubShopCategorySwitch{flex-wrap:nowrap;overflow-x:auto;max-width:100%;min-width:0;scrollbar-width:none;padding-bottom:2px}
 .hubShopCategorySwitch::-webkit-scrollbar{display:none}
 .hubShopCategorySwitch button{flex:0 0 auto;white-space:nowrap}
 

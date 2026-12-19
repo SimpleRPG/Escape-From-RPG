@@ -1085,10 +1085,10 @@
 
 
   function eyePalette(body){
-    if(["cat","lynx"].includes(body)){
+    if(window.EFRSpecTables.FELINE_PET_BODIES.includes(body)){
       return {iris:"#6fae68",ring:"#d8f0c8"};
     }
-    if(["wolf","hound","dog","golden"].includes(body)){
+    if(window.EFRSpecTables.DOG_PET_BODIES.includes(body)){
       return {iris:"#8aa8c6",ring:"#e7f1ff"};
     }
     if([
@@ -1281,9 +1281,7 @@
        * not as one eye placed on an oval.
        */
       ctx.fillStyle=
-        ["wolf","hound","dog","golden","fox",
-         "weasel","badger","raccoon","raccoonDog",
-         "otter"].includes(key)
+        window.EFRSpecTables.CANINE_PET_BODIES.includes(key)
           ? "rgba(245,232,211,.72)"
           : "rgba(245,235,216,.48)";
 
@@ -1329,7 +1327,7 @@
         ctx.stroke();
       }
 
-      if(["tiger","leopard","cat"].includes(key)){
+      if(window.EFRSpecTables.BIG_CAT_PET_BODIES.includes(key)){
         ctx.fillStyle="rgba(248,231,218,.58)";
         ctx.beginPath();
         ctx.ellipse(
@@ -1595,12 +1593,12 @@
        * Paw shapes replace the impression of four straight lines.
        */
       if(
-        !["rabbit","capybara"].includes(key) &&
+        !window.EFRSpecTables.SMALL_MAMMAL_PET_BODIES.includes(key) &&
         lod>=1
       ){
         ctx.fillStyle=dark;
         const wide=
-          ["horse","ox","camel","alpaca","deer","goat"].includes(key)
+          window.EFRSpecTables.HOOFED_PET_BODIES.includes(key)
             ? .075
             : .065;
 
@@ -1716,7 +1714,7 @@
       }
 
       if(
-        ["eagle","kite","cormorant"].includes(key)
+        window.EFRSpecTables.FLYING_PET_BODIES.includes(key)
       ){
         ctx.strokeStyle=shade(base,.52);
         ctx.lineWidth=Math.max(1,r*.035);

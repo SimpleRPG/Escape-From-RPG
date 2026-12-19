@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 // Warehouse capacity smoke (2026-12-17, Kiria):
-// 「倉庫初期200マスくらいないとキツくない？」
-// Base capacity 40+(Lv-1)*10 (Lv.1=40 .. Lv.10=130) was too tight,
-// so it is now 200+(Lv-1)*40 (Lv.1=200 .. Lv.10=560). Capacity is
+// 2026-12-18 全アイテム1x1化で倉庫は120+24/Lv（旧200+40/Lv）。
+// 設計書「2026-12-18 全アイテム1x1化」が正本。 Capacity is
 // derived from save.warehouse.level only, so existing saves keep
 // their level and items and simply gain room (no migration loss).
-// The warehouse grid scrolls internally so 200-560 cells do not
+// The warehouse grid scrolls internally so 120-336 cells do not
 // stretch the whole screen.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -29,16 +28,16 @@ const m = base.match(
 );
 check("warehouseBaseCapacity formula found", !!m);
 const capAt = lv => Number(m[1]) + (lv - 1) * Number(m[2]);
-check("initial capacity (Lv.1) is 200 cells", capAt(1) === 200, String(capAt(1)));
-check("Lv.10 capacity is 560 cells", capAt(10) === 560, String(capAt(10)));
-check("every upgrade adds a meaningful 40 cells",
+check("initial capacity (Lv.1) is 120 cells", capAt(1) === 120, String(capAt(1)));
+check("Lv.10 capacity is 336 cells", capAt(10) === 336, String(capAt(10)));
+check("every upgrade adds a meaningful 24 cells",
   Array.from({ length: 9 }, (_, i) => capAt(i + 2) - capAt(i + 1))
-    .every(d => d === 40));
+    .every(d => d === 24));
 check("old 40+10/Lv formula is gone",
   !base.includes("40+(warehouseLevel()-1)*10") &&
   !design.includes("40 + (倉庫Lv - 1) × 10"));
 check("design doc matches the live curve",
-  design.includes("`200 + (倉庫Lv - 1) × 40`（倉庫Lv.1=200マス〜Lv.10=560マス）"));
+  design.includes("`120 + (倉庫Lv - 1) × 24`（倉庫Lv.1=120マス〜Lv.10=336マス）"));
 
 // Migration: capacity is derived from the saved level, and the
 // effective capacity never drops below what is already stored, so

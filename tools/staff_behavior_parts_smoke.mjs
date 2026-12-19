@@ -115,7 +115,7 @@ vm.runInContext(read("efr_magic.js"), sandbox);
 const magic = sandbox.window.EFRMagic;
 check("efr_magic loads and exposes behavior catalog",
   Array.isArray(magic?.behaviorCatalog?.()) &&
-  magic.behaviorCatalog().length === 16,
+  magic.behaviorCatalog().length === 21,
   JSON.stringify(magic?.behaviorCatalog?.()?.length));
 
 const click = closestMap => {

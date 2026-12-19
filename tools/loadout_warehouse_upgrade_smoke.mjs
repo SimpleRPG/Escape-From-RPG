@@ -95,7 +95,7 @@ for (const asset of ["efr_loadout.js", "efr_hub.js", "game.js", "style.css"]) {
     new RegExp(asset.replace(".", "\\.") + "\\?v=(\\d{8})-(\\d+)")
   );
   check(`${asset} cache version is bumped for this change`,
-    Boolean(m) && m[1] === "20261213" && Number(m[2]) >= 2,
+    Boolean(m) && (m[1] > "20261213" || (m[1] === "20261213" && Number(m[2]) >= 2)),
     m ? m[0] : "no version");
 }
 

@@ -48,9 +48,13 @@ check("raid detail icon fills its frame",
   raidCss.includes("object-fit:contain;"));
 
 // キャッシュ版数が上がっていること（実機が新しいCSSを取りに行く）
+const versionAtLeast=(file,date,n)=>{
+  const m=index.match(new RegExp(file.replace(".","\\.")+"\\?v=(\\d{8})-(\\d+)"));
+  return Boolean(m)&&(m[1]>date||(m[1]===date&&Number(m[2])>=n));
+};
 check("cache versions bumped",
-  index.includes("style.css?v=20261217-4") &&
-  index.includes("efr_raid_inventory.css?v=20261217-1"));
+  versionAtLeast("style.css","20261217",4) &&
+  versionAtLeast("efr_raid_inventory.css","20261217",1));
 
 console.log(`\nicon_fill_smoke: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

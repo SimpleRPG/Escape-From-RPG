@@ -7122,7 +7122,7 @@
   function open(requestedTab="garden"){
     ensure();
     hubMode=requestedTab==="character"?"status":"base";
-    tab=["garden","base","storage","craft","shop","market","upgrade","research","wishlist","character","commissions"].includes(requestedTab)
+    tab=window.EFRSpecTables.HUB_TABS.includes(requestedTab)
       ? requestedTab
       : "garden";
     render();

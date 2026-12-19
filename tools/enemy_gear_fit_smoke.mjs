@@ -7,7 +7,7 @@
 //    412x915/412x800/360x740/360x640 全て6枚表示を確認済みで、
 //    ここでは規則の存在と順序を固定する。
 // 2) バックパック変更時の容量は新バッグ容量のみで計算され
-//    （基礎ポケット9は装備時無効）、旧バッグ分は二重計上されないこと。
+//    （基礎ポケット6は装備時無効）、旧バッグ分は二重計上されないこと。
 //    あふれる場合は変更を止めて理由を出す経路があること。
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -39,11 +39,11 @@ check("collapsed gear still shows contents",
   /\.raidInspectLootGear\.efrCollapsed>:not\(\.raidInspectSectionHead\)\{\s*display:flex;/.test(fit));
 
 /* ---- 2) バックパック変更時の容量 ---- */
-// 容量の正本: 装備中はバッグ容量 + ボーナス（基礎ポケット9は
+// 容量の正本: 装備中はバッグ容量 + ボーナス（基礎ポケット6は
 // 未装備時だけ）。変更後は新バッグで同じ式を評価するので
 // 旧バッグ分は残らない。
-check("capacity parts base is pocket 9 only without a backpack",
-  /base:hasBackpack \? 0 : 9,/.test(game));
+check("capacity parts base is pocket 6 only without a backpack",
+  /base:hasBackpack \? 0 : 6,/.test(game));
 check("capacity for item = base + backpack + bonuses",
   /parts\.base\+\s*parts\.backpack\+/.test(game));
 

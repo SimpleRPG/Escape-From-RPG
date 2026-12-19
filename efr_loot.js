@@ -691,10 +691,7 @@ function enemyGearReduction(enemy){
 
 function isEnemyGearKindItem(item){
   if(!item||typeof item!=="object")return false;
-  return item.kind==="weapon"||
-    item.kind==="firearm"||
-    item.kind==="armor"||
-    item.kind==="backpack"||
+  return window.EFRSpecTables.EQUIPMENT_KIND_SET.has(item.kind)||
     item.magicStaff===true;
 }
 
