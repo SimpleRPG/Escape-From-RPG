@@ -8,6 +8,7 @@
       type: "toxic",
       label: "毒性汚染",
       radius: 138,
+      rgb: [106, 205, 75],
       fill: "rgba(106,205,75,0.17)",
       stroke: "#9fe879",
       text: "#dcffc7"
@@ -16,6 +17,7 @@
       type: "energy",
       label: "エネルギー汚染",
       radius: 145,
+      rgb: [66, 163, 255],
       fill: "rgba(66,163,255,0.17)",
       stroke: "#8bd4ff",
       text: "#d6f2ff"
@@ -24,11 +26,21 @@
       type: "biological",
       label: "生物汚染",
       radius: 150,
+      rgb: [177, 89, 221],
       fill: "rgba(177,89,221,0.17)",
       stroke: "#e4a2ff",
       text: "#f5d9ff"
     }
   ]);
+
+  // 区域内効果の現行値（§21.2実装順序1では形だけ変え、効果は変えない。
+  // 濃度で効果を変えるのは次段階）。
+  const TOXIC_DAMAGE = 4;
+  const TOXIC_DAMAGE_ACTIVE = 6;
+  const TOXIC_INTERVAL_SECONDS = 1.5;
+  const ENERGY_SPREAD_FLOOR = 0.38;
+  const ENERGY_SPREAD_FLOOR_ACTIVE = 0.55;
+  const ACTIVE_RADIUS_MULTIPLIER = 1.4;
 
   let observedWorld = null;
 
@@ -49,32 +61,132 @@
     };
   }
 
+  // ---- 区域の形（§21.2実装順序1: 不定形＋濃度勾配） ----
+  // 中心から角度ごとに半径が滑らかに変わる星型の塊状ポリゴン。
+  // 半径は角度の単値関数で常に正なので、境界は自己交差しない。
+  // 形はワールドseedから決定し、同じseedでは同じ形、探索ごとに変わる。
+  // 活発な日の1.4倍は基準半径への倍率として掛かり、形（倍率列）は同じ。
+  const SHAPE_HARMONICS = Object.freeze([
+    { order: 2, minAmp: 0.10, maxAmp: 0.16 },
+    { order: 3, minAmp: 0.06, maxAmp: 0.11 },
+    { order: 4, minAmp: 0.03, maxAmp: 0.07 },
+    { order: 5, minAmp: 0.015, maxAmp: 0.04 }
+  ]);
+  // 半径倍率の振幅合計の上限。倍率は [0.70, 1.30] に収まり、
+  // 中心付近（巣・守衛配置・ラベル）は常に対象区域の内側にある。
+  const SHAPE_MAX_TOTAL_AMP = 0.30;
+
+  function makeZoneShape(shapeSeed) {
+    const random = randomFromSeed(shapeSeed);
+    const harmonics = SHAPE_HARMONICS.map(spec => ({
+      order: spec.order,
+      amp: spec.minAmp + random() * (spec.maxAmp - spec.minAmp),
+      phase: random() * Math.PI * 2
+    }));
+    const totalAmp = harmonics.reduce((sum, h) => sum + h.amp, 0);
+    if (totalAmp > SHAPE_MAX_TOTAL_AMP) {
+      const scale = SHAPE_MAX_TOTAL_AMP / totalAmp;
+      for (const h of harmonics) h.amp *= scale;
+    }
+    const shape = { seed: Number(shapeSeed) >>> 0, harmonics, minFactor: 1, maxFactor: 1 };
+    for (let i = 0; i < 720; i++) {
+      const factor = shapeFactorAt(shape, (i / 720) * Math.PI * 2);
+      if (factor < shape.minFactor) shape.minFactor = factor;
+      if (factor > shape.maxFactor) shape.maxFactor = factor;
+    }
+    return shape;
+  }
+
+  function shapeFactorAt(shape, angle) {
+    let factor = 1;
+    for (const h of shape.harmonics) {
+      factor += h.amp * Math.cos(h.order * angle + h.phase);
+    }
+    return factor;
+  }
+
+  // その角度での境界までの距離。描画・内外判定・濃度はすべてこれを使う。
+  function radiusAtAngle(zone, angle) {
+    return zone.radius * shapeFactorAt(zone.shape, angle);
+  }
+
+  // 区域の外接半径。配置候補チェック（建物・他区域・安全地点との距離）は
+  // 形そのものではなく外接円で判定する安全側の近似で、見た目より
+  // 広く避ける方向にだけずれる（効果の内外判定には使わない）。
+  function outerRadius(zone) {
+    return zone.radius * (zone.shape?.maxFactor || 1);
+  }
+
+  function zoneContains(zone, x, y) {
+    const dx = x - zone.x;
+    const dy = y - zone.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance === 0) return true;
+    return distance <= radiusAtAngle(zone, Math.atan2(dy, dx));
+  }
+
+  // 濃度 0..1。中心で1、境界で0、区域外は0。境界までの距離に対する
+  // 相対位置で決まるため、膨らんだ方向でも凹んだ方向でも縁ほど薄い。
+  // 現段階では描画と判定関数の提供までで、区域内効果には接続しない。
+  function concentrationInZone(zone, x, y) {
+    const dx = x - zone.x;
+    const dy = y - zone.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance === 0) return 1;
+    const boundary = radiusAtAngle(zone, Math.atan2(dy, dx));
+    if (distance > boundary) return 0;
+    const t = distance / boundary;
+    return 1 - t * t;
+  }
+
+  // 形の境界（scale倍した相似形）のパスを引く。濃度勾配は
+  // scale 1 / 0.78 / 0.56 / 0.34 の段階塗りで読ませる。
+  function traceZonePath(ctx, zone, scale) {
+    const steps = 96;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const angle = (i / steps) * Math.PI * 2;
+      const r = radiusAtAngle(zone, angle) * scale;
+      const px = zone.x + Math.cos(angle) * r;
+      const py = zone.y + Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
   function findZonePosition(zone, zones, reserved, buildings, random, width, height) {
-    const minX = zone.radius + 30;
-    const maxX = width - zone.radius - 30;
-    const minY = zone.radius + 30;
-    const maxY = height - zone.radius - 30;
+    // 配置チェックは外接半径（安全側）で行う。不定形の張り出しが
+    // 外周壁・建物・安全地点へ現行の円より近づくことはない。
+    const outer = outerRadius(zone);
+    const minX = outer + 30;
+    const maxX = width - outer - 30;
+    const minY = outer + 30;
+    const maxY = height - outer - 30;
     if (maxX <= minX || maxY <= minY) return null;
 
-    const candidates = [];
-    for (let y = minY; y <= maxY; y += 52) {
-      for (let x = minX; x <= maxX; x += 52) {
-        candidates.push({
-          x: Math.max(minX, Math.min(maxX, x + (random() - 0.5) * 26)),
-          y: Math.max(minY, Math.min(maxY, y + (random() - 0.5) * 26))
-        });
+    const makeCandidates = step => {
+      const candidates = [];
+      for (let y = minY; y <= maxY; y += step) {
+        for (let x = minX; x <= maxX; x += step) {
+          candidates.push({
+            x: Math.max(minX, Math.min(maxX, x + (random() - 0.5) * (step / 2))),
+            y: Math.max(minY, Math.min(maxY, y + (random() - 0.5) * (step / 2)))
+          });
+        }
       }
-    }
-    for (let i = candidates.length - 1; i > 0; i--) {
-      const j = Math.floor(random() * (i + 1));
-      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
-    }
+      for (let i = candidates.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+      }
+      return candidates;
+    };
 
     const valid = (point, relaxMissionAnchors, relaxZoneSpacing) => {
       for (const building of buildings) {
         const closestX = Math.max(building.x, Math.min(point.x, building.x + building.w));
         const closestY = Math.max(building.y, Math.min(point.y, building.y + building.h));
-        if (Math.hypot(point.x - closestX, point.y - closestY) < zone.radius + 24) {
+        if (Math.hypot(point.x - closestX, point.y - closestY) < outer + 24) {
           return false;
         }
       }
@@ -86,7 +198,12 @@
         ) {
           continue;
         }
-        if (Math.hypot(point.x - anchor.x, point.y - anchor.y) < anchor.distance) {
+        // 安全距離は現行の中心距離に張り出し分（外接半径−基準半径）を
+        // 足して判定し、区域の縁から安全地点までの距離を弱めない。
+        if (
+          Math.hypot(point.x - anchor.x, point.y - anchor.y) <
+          anchor.distance + (outer - zone.radius)
+        ) {
           return false;
         }
       }
@@ -95,7 +212,7 @@
         for (const other of zones) {
           if (
             Math.hypot(point.x - other.x, point.y - other.y) <
-            zone.radius + other.radius + 90
+            outer + outerRadius(other) + 90
           ) {
             return false;
           }
@@ -104,19 +221,24 @@
       return true;
     };
 
-    for (const point of candidates) {
-      if (valid(point, false, false)) return point;
-    }
-    for (const point of candidates) {
-      if (valid(point, true, false)) return point;
-    }
-    for (const point of candidates) {
-      if (valid(point, true, true)) return point;
+    // 外接半径で安全側に判定する分だけ置きにくくなるため、粗い候補で
+    // 置けなければ安全距離を緩めずに候補を細かくして探し直す。
+    for (const step of [52, 26, 13]) {
+      const candidates = makeCandidates(step);
+      for (const point of candidates) {
+        if (valid(point, false, false)) return point;
+      }
+      for (const point of candidates) {
+        if (valid(point, true, false)) return point;
+      }
+      for (const point of candidates) {
+        if (valid(point, true, true)) return point;
+      }
     }
     return null;
   }
 
-  function placeZones(game, random, offers, extraction) {
+  function placeZones(game, random, offers, extraction, worldSeed) {
     const walls = Array.isArray(game?.world?.walls) ? game.world.walls : [];
     const width = Number(walls[0]?.w) || 0;
     const height = Number(walls[2]?.h) || 0;
@@ -171,12 +293,24 @@
       });
     }
 
-    const zones = [];
     const activeType = activeContaminationType();
-    for (const baseDefinition of ZONE_TYPES) {
-      const definition = baseDefinition.type === activeType
-        ? { ...baseDefinition, radius: Math.round(baseDefinition.radius * 1.4) }
-        : baseDefinition;
+    const definitions = ZONE_TYPES.map((baseDefinition, index) => ({
+      ...(baseDefinition.type === activeType
+        ? { ...baseDefinition, radius: Math.round(baseDefinition.radius * ACTIVE_RADIUS_MULTIPLIER) }
+        : baseDefinition),
+      // 形は配置用の乱数列とは別のseed列から決める。活発な日でも
+      // 同じ形が1.4倍に拡大されるだけで、形そのものは変わらない。
+      shape: makeZoneShape(
+        ((Number(worldSeed) >>> 0) ^ Math.imul(index + 1, 0x9e3779b9)) >>> 0
+      )
+    }));
+    // 外接半径の大きい区域から先に置く（安全距離は変えず、置ける
+    // 組み合わせを見つけやすくするため）。返却順は種別順に戻す。
+    const zones = [];
+    const placementOrder = [...definitions].sort(
+      (a, b) => outerRadius(b) - outerRadius(a)
+    );
+    for (const definition of placementOrder) {
       const position = findZonePosition(
         definition,
         zones,
@@ -189,6 +323,9 @@
       if (!position) return [];
       zones.push({ ...definition, x: position.x, y: position.y });
     }
+    zones.sort((a, b) =>
+      ZONE_TYPES.findIndex(t => t.type === a.type) -
+      ZONE_TYPES.findIndex(t => t.type === b.type));
     return zones;
   }
 
@@ -203,7 +340,7 @@
     const offers = window.EFRMissions?.getOffers?.() ||
       [window.EFRMissions?.getOffer?.()].filter(Boolean);
     const extraction = window.EFRMissions?.getExtractionPoint?.() || null;
-    const zones = placeZones(game, random, offers, extraction);
+    const zones = placeZones(game, random, offers, extraction, seed);
     if (zones.length !== ZONE_TYPES.length) {
       runtimeState = null;
       return null;
@@ -429,13 +566,13 @@
     const player = game.player;
     const frameTime = Math.max(0, Math.min(0.1, Number(dt) || 0));
     const zone = state.zones.find(item =>
-      Math.hypot(player.x - item.x, player.y - item.y) <= item.radius
+      zoneContains(item, player.x, player.y)
     ) || null;
     const nextType = zone?.type || null;
 
     if (state.playerZone !== nextType) {
       if (nextType === "toxic") {
-        game.logMessage?.(`毒性汚染区域：滞在中は1.5秒ごとに${activeContaminationType()==="toxic"?6:4}ダメージを受けます。`);
+        game.logMessage?.(`毒性汚染区域：滞在中は${TOXIC_INTERVAL_SECONDS}秒ごとに${activeContaminationType()==="toxic"?TOXIC_DAMAGE_ACTIVE:TOXIC_DAMAGE}ダメージを受けます。`);
       } else if (nextType === "energy") {
         game.logMessage?.("エネルギー汚染区域：滞在中は照準が大きく散開します。");
       } else if (nextType === "biological") {
@@ -452,9 +589,9 @@
 
     if (zone?.type === "toxic") {
       state.toxicTimer += frameTime;
-      while (state.toxicTimer >= 1.5 && Number(player.hp) > 0) {
-        state.toxicTimer -= 1.5;
-        const toxicBase=activeContaminationType()==="toxic"?6:4;
+      while (state.toxicTimer >= TOXIC_INTERVAL_SECONDS && Number(player.hp) > 0) {
+        state.toxicTimer -= TOXIC_INTERVAL_SECONDS;
+        const toxicBase=activeContaminationType()==="toxic"?TOXIC_DAMAGE_ACTIVE:TOXIC_DAMAGE;
         const toxicDamage=Math.max(1,Math.round(toxicBase*(1-contaminationResistance)*(game.jobWheelEffects?.()?.contaminationMultiplier||1)));
 
         game.applyDamage?.(player,toxicDamage);
@@ -470,7 +607,7 @@
     if (zone?.type === "energy") {
       const aim = window.EFRCombat?.aim;
       if (aim) {
-        const spreadBase = activeContaminationType()==="energy" ? 0.55 : 0.38;
+        const spreadBase = activeContaminationType()==="energy" ? ENERGY_SPREAD_FLOOR_ACTIVE : ENERGY_SPREAD_FLOOR;
         const spreadFloor = spreadBase * (1 - contaminationResistance);
         aim.spreadState = Math.max(0, Number(aim.spreadState) || 0, spreadFloor);
         aim.accuracy = 1 - Math.min(1, aim.spreadState);
@@ -495,8 +632,7 @@
         if (
           enemy.dead ||
           enemy.efrContaminationMutant ||
-          Math.hypot(enemy.x - biologicalZone.x, enemy.y - biologicalZone.y) >
-            biologicalZone.radius
+          !zoneContains(biologicalZone, enemy.x, enemy.y)
         ) {
           continue;
         }
@@ -537,20 +673,36 @@
     if (!ctx || !game?.running || !state) return;
 
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.002);
+    // 濃度勾配の段階塗り。外側から内側へ重ねるほど濃くなり、
+    // 中心が最も濃く縁が最も薄いことが形の相似形の帯で読める。
+    const bands = [
+      { scale: 1, alpha: 0.12 },
+      { scale: 0.78, alpha: 0.15 },
+      { scale: 0.56, alpha: 0.19 },
+      { scale: 0.34, alpha: 0.24 }
+    ];
     for (const zone of state.zones) {
       ctx.save();
-      ctx.globalAlpha = 0.80 + pulse * 0.12;
-      ctx.fillStyle = zone.fill;
-      ctx.beginPath();
-      ctx.arc(zone.x, zone.y, Math.max(0, zone.radius), 0, Math.PI * 2);
-      ctx.fill();
+      const [r, g, b] = zone.rgb;
+      for (const band of bands) {
+        ctx.globalAlpha = 0.85 + pulse * 0.15;
+        ctx.fillStyle = `rgba(${r},${g},${b},${band.alpha})`;
+        traceZonePath(ctx, zone, band.scale);
+        ctx.fill();
+        if (band.scale < 1) {
+          ctx.globalAlpha = 0.30 + pulse * 0.10;
+          ctx.strokeStyle = zone.stroke;
+          ctx.lineWidth = 1.5;
+          traceZonePath(ctx, zone, band.scale);
+          ctx.stroke();
+        }
+      }
 
       ctx.globalAlpha = 0.82 + pulse * 0.15;
       ctx.strokeStyle = zone.stroke;
       ctx.lineWidth = 3;
       ctx.setLineDash([10, 7]);
-      ctx.beginPath();
-      ctx.arc(zone.x, zone.y, Math.max(0, zone.radius), 0, Math.PI * 2);
+      traceZonePath(ctx, zone, 1);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -662,11 +814,59 @@
     const state = ensureState();
     if (!state) return null;
     const zone = state.zones.find(z => z.type === "biological");
-    return zone ? { x: zone.x, y: zone.y, radius: zone.radius } : null;
+    if (!zone) return null;
+    return {
+      x: zone.x,
+      y: zone.y,
+      // radiusは基準半径。実際の境界は角度で変わるため、内外判定は
+      // contains / concentrationAt を使う（半径だけの判定をしない）。
+      radius: zone.radius,
+      maxRadius: outerRadius(zone),
+      contains: (x, y) => zoneContains(zone, x, y),
+      concentrationAt: (x, y) => concentrationInZone(zone, x, y)
+    };
   }
 
   window.EFRContamination = {
     biologicalZone,
+    // 形と濃度の判定（次段階の濃度連動・検証用）。zones()は現在の
+    // 区域一覧の複写、concentrationAt(x, y, type?)は指定種別（省略時は
+    // 最も濃い区域）の濃度0..1を返す。区域外は0。
+    zones: () => (ensureState()?.zones || []).map(zone => ({
+      type: zone.type,
+      x: zone.x,
+      y: zone.y,
+      radius: zone.radius,
+      maxRadius: outerRadius(zone),
+      contains: (x, y) => zoneContains(zone, x, y),
+      concentrationAt: (x, y) => concentrationInZone(zone, x, y)
+    })),
+    concentrationAt: (x, y, type) => {
+      const state = ensureState();
+      if (!state) return 0;
+      let best = 0;
+      for (const zone of state.zones) {
+        if (type && zone.type !== type) continue;
+        best = Math.max(best, concentrationInZone(zone, x, y));
+      }
+      return best;
+    },
+    shape: {
+      makeZoneShape,
+      shapeFactorAt,
+      radiusAtAngle,
+      outerRadius,
+      zoneContains,
+      concentrationInZone
+    },
+    effects: Object.freeze({
+      toxicDamage: TOXIC_DAMAGE,
+      toxicDamageActive: TOXIC_DAMAGE_ACTIVE,
+      toxicIntervalSeconds: TOXIC_INTERVAL_SECONDS,
+      energySpreadFloor: ENERGY_SPREAD_FLOOR,
+      energySpreadFloorActive: ENERGY_SPREAD_FLOOR_ACTIVE,
+      activeRadiusMultiplier: ACTIVE_RADIUS_MULTIPLIER
+    }),
     drawGround,
     decorateCorpse,
     snapshotFlags,
