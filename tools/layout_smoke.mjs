@@ -1267,9 +1267,11 @@ check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.len
 /* ---------- 10. クラフト画面 上部グリッド＋下部詳細（2026-12-20） ----------
  * ダッコフ型: 上部はレシピ3列スクロール（名前中心）、下部は選択中
  * レシピの情報と製作。グリッドだけがスクロールし、詳細は下部に
- * 残る構造（縦flex＋グリッドflex:1/min-height:0/overflow-y:auto、
- * 詳細flex:none）が崩れると、詳細が画面外へ押し出されるか
- * グリッドが押しつぶされる。検索・台タブ・作れるものだけ・
+ * 残る構造（縦flex＋グリッドflex:1/overflow-y:auto、詳細flex:none）が
+ * 崩れると、詳細が画面外へ押し出されるかグリッドが押しつぶされる。
+ * グリッドには最低高さ132px（1行＋次行の覗き）を保証する:
+ * min-height:0だと360x740＋キュー5件でグリッドが49pxまで潰れた
+ * （2026-12-20ヘッドレス実測）。溢れた分はセクション側がスクロールする。検索・台タブ・作れるものだけ・
  * 製作キューとIME変換中保護が維持されていることも固定する。 */
 {
   const hubJs = read("efr_hub.js");
@@ -1296,9 +1298,11 @@ check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.len
     if (g.display !== "grid" ||
         !/repeat\(\s*3\s*,\s*minmax\(0,\s*1fr\)\)/.test(g["grid-template-columns"] || ""))
       failures.push(`craft grid ${vw}px display=${g.display} cols=${g["grid-template-columns"]} (must be 3 fluid columns)`);
-    if (g["overflow-y"] !== "auto" || g["min-height"] !== "0" ||
+    if (g["overflow-y"] !== "auto" || g["min-height"] !== "132px" ||
         !/^1\s+1\s+auto$/.test(g.flex || ""))
-      failures.push(`craft grid ${vw}px overflow-y=${g["overflow-y"]} min-height=${g["min-height"]} flex=${g.flex} (grid alone must scroll and shrink)`);
+      failures.push(`craft grid ${vw}px overflow-y=${g["overflow-y"]} min-height=${g["min-height"]} flex=${g.flex} (grid must scroll and keep >=132px, not crush under queue)`);
+    if (sec["overflow-y"] !== "auto")
+      failures.push(`craft section ${vw}px overflow-y=${sec["overflow-y"]} (section must scroll when grid min-height overflows)`);
     const d = styleOf(detail, vw);
     if (!/^0\s+0\s+auto$/.test(d.flex || ""))
       failures.push(`craft detail ${vw}px flex=${d.flex} (detail must stay at bottom, not shrink away)`);
@@ -1328,7 +1332,7 @@ check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.len
   const cssVersion = (read("index.html").match(
     /style\.css\?v=(\d{8})-(\d+)/) || []);
   if (!(cssVersion[1] > "20261220" ||
-        (cssVersion[1] === "20261220" && +cssVersion[2] >= 2)))
+        (cssVersion[1] === "20261220" && +cssVersion[2] >= 3)))
     failures.push(`style CSS cache version=${cssVersion[0] || "none"}`);
   check("craft screen: 3-col scroll grid on top, detail pinned bottom, search/tabs/queue/IME kept (320/360/412px)",
     failures.length === 0, failures.join(" | "));

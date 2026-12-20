@@ -43,13 +43,17 @@ check("craftable-first sort",
   craft.includes("(b.st.canCraft?1:0)-(a.st.canCraft?1:0)"));
 check("grid scrolls alone, detail pinned at bottom",
   /\.hubCraftSection\{display:flex;flex-direction:column;height:100%/.test(css) &&
-  /\.hubCraftGrid\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\);[^}]*flex:1 1 auto;min-height:0;overflow-y:auto/.test(css) &&
+  /\.hubCraftGrid\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\);[^}]*flex:1 1 auto;min-height:132px;overflow-y:auto/.test(css) &&
   /\.hubCraftDetail\{flex:0 0 auto/.test(css));
 check("ready cells green, selected cell gold frame",
   /\.hubCraftCell\.ready\{background:rgba\(74,122,52/.test(css) &&
   /\.hubCraftCell\.selected\{border-color:var\(--efr-gold\)/.test(css));
-check("cell name clamps to 2 lines instead of overflowing",
-  /\.hubCraftCell strong\{[^}]*-webkit-line-clamp:2/.test(css));
+check("cell name clamps to 3 lines so longest name fits at 360px",
+  /\.hubCraftCell strong\{[^}]*-webkit-line-clamp:3/.test(css));
+check("grid keeps min height and queue compacts on short screens",
+  /\.hubCraftGrid\{[^}]*min-height:132px/.test(css) &&
+  /@media \(max-height:820px\)\{[\s\S]*?\.hubCraftQueue\{max-height:78px\}/.test(css) &&
+  /\.hubCraftSection\{[^}]*overflow-y:auto/.test(css));
 check("grid scroll position kept across re-render",
   hub.includes("craftGridScroll=prevGrid.scrollTop") &&
   hub.includes("grid.scrollTop=craftGridScroll"));
