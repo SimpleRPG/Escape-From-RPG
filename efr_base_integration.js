@@ -1104,30 +1104,13 @@
     special:10000
   });
 
-  function findRecipeForItem(item){
-    const name=String(item?.name||"");
-    const kind=String(item?.kind||"");
-
-    return EXTRA_RECIPES.find(recipe=>
-      recipe?.output?.name===name &&
-      recipe?.output?.kind===kind
-    ) || null;
-  }
-
-  function recipeCostBaseValue(cost={},trail=new Set()){
-    return Object.entries(cost||{}).reduce(
-      (sum,[name,count])=>
-        sum+
-        materialUnitBaseValue(
-          name,
-          trail
-        )*
-        Math.max(0,Number(count)||0),
-      0
-    );
-  }
-
-  function materialUnitBaseValue(name,trail=new Set()){
+  // 本体は探索で拾う前提で、作れることは価格の根拠にしない
+  // （2026-12-20 きりあ「作れるだけで価格自体は本体自体は探索で
+  // 拾う前提だから材料費で見なくていいんじゃない？」）。
+  // 素材は品目別価格表（レアリティ錨×品目係数）がそのまま実効価値。
+  // 材料費の再帰で上書きすると、モーター表300→実効5,200のように
+  // 設計錨を壊すため、レシピ原価は価格計算へ入れない。
+  function materialUnitBaseValue(name){
     const materialName=String(name||"");
     const fruitTreeSapling=Object.values(window.EFRGarden?.fruitTreeCatalog||{})
       .find(tree=>tree.saplingName===materialName);
@@ -1143,45 +1126,16 @@
 
     // 品目別基礎価値（生成表）が正本。表に無い素材はレアリティ錨へ落とす。
     const itemPrice=Number(window.EFRMaterialPrice?.(materialName)||0);
-    const fallback=itemPrice>0
+    return itemPrice>0
       ? itemPrice
       : Number(MATERIAL_BASE_VALUES[
           Math.max(1,Math.min(5,rarity))
         ]||10);
-
-    if(trail.has(materialName)){
-      return fallback;
-    }
-
-    const recipe=findRecipeForItem({
-      name:materialName,
-      kind:"material"
-    });
-
-    if(!recipe){
-      return fallback;
-    }
-
-    const nextTrail=new Set(trail);
-    nextTrail.add(materialName);
-
-    const outputQuantity=Math.max(
-      1,
-      Number(recipe.output?.quantity||1)
-    );
-
-    const recipeValue=recipeCostBaseValue(
-      recipe.cost,
-      nextTrail
-    );
-
-    // 中間素材は品目別基礎価値と製作原価の両方を尊重する。
-    return Math.max(
-      fallback,
-      Math.ceil(recipeValue/outputQuantity)
-    );
   }
 
+  // 装備・消耗品など素材以外も、レアリティ錨に品目ごとの性能項
+  // （重さ・枠・威力・軽減・容量・効果量）を足して決める。
+  // レシピがあっても材料費では決めない（本体は探索で拾う前提）。
   function fallbackUnitBaseValue(item){
     const rarity=Math.max(
       1,
@@ -1294,10 +1248,7 @@
       // 金策作物の収穫物は作物表の基礎価値が正本（市場の相場もここに乗る）。
       const farmBaseValue=Number(item.farmBaseValue);
       if(Number.isFinite(farmBaseValue)&&farmBaseValue>0)return farmBaseValue;
-      return materialUnitBaseValue(
-        name,
-        trail
-      );
+      return materialUnitBaseValue(name);
     }
 
     if(kind==="blueprint"){
@@ -1308,10 +1259,13 @@
       );
 
       if(recipe?.output){
-        const outputItem={
-          name:recipe.output.name,
-          kind:recipe.output.kind
-        };
+        // 設計図も完成品本体の錨・性能係数から見る。材料費は入れない。
+        const outputItem=typeof recipe.make==="function"
+          ? {...recipe.make(),amount:1}
+          : {
+              name:recipe.output.name,
+              kind:recipe.output.kind
+            };
 
         return Math.max(
           1,
@@ -1325,31 +1279,6 @@
       }
 
       return 10;
-    }
-
-    const recipe=findRecipeForItem(item);
-
-    if(
-      recipe &&
-      !trail.has(name)
-    ){
-      const nextTrail=new Set(trail);
-      nextTrail.add(name);
-
-      const outputQuantity=Math.max(
-        1,
-        Number(recipe.output?.quantity||1)
-      );
-
-      const recipeValue=recipeCostBaseValue(
-        recipe.cost,
-        nextTrail
-      );
-
-      return Math.max(
-        1,
-        Math.ceil(recipeValue/outputQuantity)
-      );
     }
 
     if(kind==="weaponPart"){

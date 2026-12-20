@@ -10,7 +10,11 @@
 //  4. 素材品目別価格表の有限性・正値
 //  5. 詳細パネル配分の横展開: 製作キューの設備状態が名前を潰さない、
 //     振り直しボタンが折り返さない、長文ステータス行が4列セルに潰れない
+//  6. 価格原価再帰: 本体は探索で拾う前提（2026-12-20 きりあ）なので、
+//     実効基礎価値が材料費再帰で品目別価格表・設計錨を上書きしないこと。
+//     素材357品目・レシピ496件・納品報酬・買って作って売る裁定を全量数える
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -132,6 +136,137 @@ const check = (name, ok, detail = "") => {
     hub.includes("function detailStatWideClass(") &&
     (hub.match(/detailStatWideClass\(label,value\)/g) || []).length >= 3 &&
     /\.weaponDetailStat\.wide\{[^}]*grid-column:1\/-1/.test(css));
+}
+
+/* ---- 6) 価格原価再帰: 実効価値が価格表と設計錨を上書きしない ---- */
+{
+  const game = {
+    save: {
+      stash: [], currency: 0, equipment: { relic: null },
+      research: { available: {}, unlocked: {} },
+      base: { level: 5, xp: 0, facilities: {},
+        garden: { objects: [], completedExpeditions: 0 } },
+      warehouse: { level: 10, cases: [] },
+    },
+    player: { loot: [] },
+    logMessage() {}, persist() {}, renderInventory() {}, renderBase() {},
+  };
+  const sandbox = {
+    window: { EFRGame: game }, console,
+    setInterval: () => 0, setTimeout: () => 0,
+  };
+  sandbox.window.window = sandbox.window;
+  vm.createContext(sandbox);
+  for (const file of [
+    "efr_spec_tables.js", "efr_options.js", "efr_material_uses.js",
+    "efr_material_prices.js", "efr_expansion.js", "efr_relic.js",
+    "efr_garden.js", "efr_base_integration.js",
+  ]) vm.runInContext(read(file), sandbox, { filename: file });
+
+  const core = sandbox.window.EFRBaseCore;
+  const prices = sandbox.window.EFRMaterialPrices || {};
+  const recipes = sandbox.window.EFRContentExpansion?.__recipes || [];
+  const median = values => {
+    const sorted = [...values].sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length / 2)];
+  };
+
+  const materials = Object.entries(prices).map(([name, table]) => ({
+    name, table,
+    effective: core.itemUnitBaseValue({ name, kind: "material", amount: 1 }),
+  }));
+  const inflated = materials.filter(x => x.effective > x.table * 1.5)
+    .sort((a, b) => b.effective / b.table - a.effective / a.table);
+  console.log(`material effective values: ${materials.length}, ` +
+    `over table x1.5: ${inflated.length}` +
+    (inflated[0]
+      ? `, worst ${inflated[0].name} table=${inflated[0].table} ` +
+        `effective=${inflated[0].effective}`
+      : ""));
+  check("material effective value equals per-item price table (no cost recursion)",
+    materials.length === 357 &&
+      materials.every(x => x.effective === x.table),
+    inflated.slice(0, 5)
+      .map(x => `${x.name}:${x.table}->${x.effective}`).join(","));
+
+  const outputs = recipes.map(recipe => {
+    const item = recipe.make();
+    return {
+      recipe: recipe.name, item,
+      quantity: Math.max(1, Number(item.amount) || 1),
+      unit: core.itemUnitBaseValue({ ...item, amount: 1 }),
+    };
+  });
+  const byKind = kind => outputs.filter(x => x.item.kind === kind)
+    .map(x => x.unit);
+  const firearms = byKind("firearm");
+  const armor = byKind("armor");
+  const equipment = ["weapon", "firearm", "armor", "backpack"]
+    .flatMap(byKind);
+  const firearmMedian = median(firearms);
+  const firearmBuyMedian = Math.ceil(firearmMedian * 1.5);
+  console.log(`recipe outputs: ${outputs.length}, firearm base ` +
+    `median=${firearmMedian} max=${Math.max(...firearms)}, ` +
+    `armor max=${Math.max(...armor)}, equipment max=${Math.max(...equipment)}`);
+  check("craftable firearms stay in thousands, not material-cost tens of thousands",
+    firearms.length > 0 && firearmBuyMedian >= 1000 &&
+      firearmBuyMedian < 10000 && Math.max(...firearms) < 10000,
+    `medianBuy=${firearmBuyMedian} maxBase=${Math.max(...firearms)}`);
+  check("craftable equipment base values stay below valuable-item scale",
+    equipment.length > 0 && Math.max(...equipment) < 10000,
+    `equipmentMax=${Math.max(...equipment)}`);
+  check("top valuable sell price is at least three median firearms",
+    24000 >= firearmBuyMedian * 3,
+    `valuableSell=24000 medianFirearmBuy=${firearmBuyMedian}`);
+
+  // 納品報酬の理論最大（素材★1〜4、数量上限、報酬=基礎価値×数量×0.6）。
+  const rarities =
+    sandbox.window.EFRContentExpansion.catalog.materialRarities || {};
+  const delivery = Object.entries(rarities)
+    .filter(([name, rarity]) =>
+      rarity >= 1 && rarity <= 4 &&
+      !name.endsWith("の種") && name !== "変異核")
+    .map(([name, rarity]) => {
+      const target = { 1: 60, 2: 40, 3: 20, 4: 10 }[rarity];
+      const unit = core.itemUnitBaseValue(
+        { name, kind: "material", amount: 1 });
+      return { name, rarity, target, unit,
+        reward: Math.ceil(unit * target * 0.6) };
+    })
+    .sort((a, b) => b.reward - a.reward);
+  console.log(`delivery reward max: ${delivery[0].name} ` +
+    `unit=${delivery[0].unit} target=${delivery[0].target} ` +
+    `reward=${delivery[0].reward}`);
+  check("delivery reward max no longer explodes through material cost recursion",
+    delivery[0].reward <= 20000,
+    `${delivery[0].name}=${delivery[0].reward}`);
+
+  // 裁定: 材料を購入価格（基礎価値×150%）で全部買って作り、
+  // 完成品を売却価格（基礎価値×30%）で売っても利益が出ない。
+  // 施設Lvの進行素材は実際には追加で掛かるため、ここで利益なしなら
+  // 実クラフトでも利益なし（追加素材は買値を増やすだけ）。
+  const arbitrage = [];
+  for (const { recipe, item, quantity } of outputs) {
+    const source = recipes.find(r => r.name === recipe);
+    let buyTotal = 0;
+    for (const [name, count] of Object.entries(source.cost || {})) {
+      const unit = core.itemUnitBaseValue(
+        { name, kind: "material", amount: 1 });
+      buyTotal += Math.ceil(unit * 1.5) * Math.max(0, Number(count) || 0);
+    }
+    const sellTotal = core.itemSellPrice({ ...item, amount: quantity });
+    if (sellTotal > buyTotal) {
+      arbitrage.push({ recipe, sellTotal, buyTotal,
+        profit: sellTotal - buyTotal });
+    }
+  }
+  arbitrage.sort((a, b) => b.profit - a.profit);
+  console.log(`craft arbitrage scanned: ${outputs.length}, ` +
+    `violations: ${arbitrage.length}`);
+  check("buy materials -> craft -> sell has no arbitrage in any recipe",
+    arbitrage.length === 0,
+    arbitrage.slice(0, 5)
+      .map(x => `${x.recipe}:sell${x.sellTotal}>buy${x.buyTotal}`).join(","));
 }
 
 console.log(`\ngenerated_values_smoke: ${pass} passed, ${fail} failed`);

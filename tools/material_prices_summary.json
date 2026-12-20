@@ -40,7 +40,7 @@
    "factorMin": 0.75,
    "factorMedian": 1,
    "factorMax": 2,
-   "distinctPrices": 41,
+   "distinctPrices": 42,
    "cheapest": "合板材",
    "priciest": "火薬"
   },
@@ -85,6 +85,12 @@
    "before": 3200,
    "after": 2400,
    "recipeCost": 600
+  },
+  {
+   "name": "絶縁コーティング",
+   "before": 950,
+   "after": 940,
+   "recipeCost": 235
   }
  ],
  "arbitrageViolations": [],

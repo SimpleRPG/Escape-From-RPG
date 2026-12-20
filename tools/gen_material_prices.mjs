@@ -17,10 +17,13 @@
  *  - 種は使い道表に載らない（植える用途）ため、作物基礎価値から付ける。
  *  - レアリティごとに中央値で正規化し、全体の価格水準は変えない
  *    （種は正規化の母集団から除く）。
- *  - 裁定上限: 素材レシピ出力は「材料を店で買って作って売ると利益」に
- *    ならないよう、基礎価値 ≦ 4×（製作原価/完成数）で頭を打つ
- *    （売却30%・購入150% なので損益分岐は5倍。余裕を持って4倍）。
- *    実効価値は従来どおり max(品目基礎価値, 製作原価/完成数)。
+ *  - 価格自体は錨×品目係数で決め、材料費では決めない
+ *    （2026-12-20 きりあ「本体自体は探索で拾う前提だから材料費で
+ *    見なくていいんじゃない？」）。実効価値はこの表そのもの。
+ *  - 裁定上限だけは残す: 素材レシピ出力は「材料を店で買って作って
+ *    売ると利益」にならないよう、基礎価値 ≦ 4×（材料の表価格合計/
+ *    完成数）で頭を打つ（売却30%・購入150% なので損益分岐は5倍。
+ *    余裕を持って4倍）。これは価格の根拠ではなく裁定防止の天井。
  *  - 市場価格はこの基礎価値に需給変動（基本0.8〜1.3倍、★3は
  *    0.65〜1.8倍、希少0.5〜2.5倍）と圧力が掛かる（efr_market.js
  *    referencePrice = itemBasicValue × baseMultiplier × pressure）。
@@ -193,17 +196,9 @@ for (const name of catalog) {
 }
 
 // ---- 裁定上限（買って作って売る利益を出さない） ----
-function effectiveValue(name, trail = new Set()) {
-  const fallback = prices[name] ?? RARITY_BASE[rarityOf(name)];
-  const recipe = materialRecipes[name];
-  if (!recipe || trail.has(name)) return fallback;
-  const next = new Set(trail);
-  next.add(name);
-  let cost = 0;
-  for (const [mat, count] of Object.entries(recipe.cost)) {
-    cost += effectiveValue(mat, next) * count;
-  }
-  return Math.max(fallback, Math.ceil(cost / recipe.quantity));
+// 実効価値は表そのもの。材料費の再帰で上書きしない。
+function tableValue(name) {
+  return prices[name] ?? RARITY_BASE[rarityOf(name)];
 }
 const capped = [];
 for (let iteration = 0; iteration < 20; iteration++) {
@@ -213,7 +208,7 @@ for (let iteration = 0; iteration < 20; iteration++) {
     const recipe = materialRecipes[name];
     let cost = 0;
     for (const [mat, count] of Object.entries(recipe.cost)) {
-      cost += effectiveValue(mat, new Set([name])) * count;
+      cost += tableValue(mat) * count;
     }
     const cap = Math.floor(4 * cost / recipe.quantity);
     if (prices[name] > cap) {
@@ -234,9 +229,9 @@ for (const [name, recipe] of Object.entries(materialRecipes)) {
   if (!(name in prices)) continue;
   let cost = 0;
   for (const [mat, count] of Object.entries(recipe.cost)) {
-    cost += effectiveValue(mat, new Set([name])) * count;
+    cost += tableValue(mat) * count;
   }
-  const sellTotal = SELL_RATE * effectiveValue(name) * recipe.quantity;
+  const sellTotal = SELL_RATE * tableValue(name) * recipe.quantity;
   const buyTotal = BUY_RATE * cost;
   if (sellTotal > buyTotal) {
     arbitrage.push({ name, sellTotal: Math.round(sellTotal), buyTotal: Math.round(buyTotal) });
@@ -287,8 +282,9 @@ const header = `/* 自動生成: tools/gen_material_prices.mjs（手で編集し
  * （★1=100 ★2=300 ★3=800 ★4=2000 ★5=5000）で、品目係数は
  * 用途の広さ・入手経路・加工段階・重さ・品目固有の需給差から
  * 決定的に算出し、レアリティ内中央値で正規化する（原則0.5〜2倍）。
- * 種は作物基礎価値から付ける。素材レシピ出力は裁定上限
- * （基礎価値 ≦ 4×製作原価/完成数）で頭を打つ。
+ * 種は作物基礎価値から付ける。価格は材料費では決めず、この表が
+ * そのまま実効価値。素材レシピ出力だけ裁定防止の天井
+ * （基礎価値 ≦ 4×材料の表価格合計/完成数）で頭を打つ。
  * 売却=基礎価値×0.30、購入=基礎価値×1.50。市場価格はこの基礎価値に
  * 需給変動（基本0.8〜1.3倍、希少0.5〜2.5倍）と圧力が掛かる。
  * 再生成: node tools/gen_material_prices.mjs
