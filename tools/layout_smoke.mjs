@@ -1197,6 +1197,73 @@ check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.len
     headFailures.length === 0, headFailures.join(" | "));
 }
 
+
+/* ---------- 9. 戦利品画面の被り・切れ（2026-12-20 実機スクショ） ----------
+ * 実機で確認された型: (a) ステータス5列で重量「21.9/24.0」が
+ * セル右端で切れる、(b) 下部情報バーのアクション列（使用／
+ * クイック1に登録／クイック2に登録／ルートへ戻す／×）が
+ * 画面幅を超え、左のアイテムアイコンと被って右端も切れる、
+ * (c) 装備帯84px＋詳細118pxがバッグ幅を圧迫する。
+ * ここでは実効スタイルで、切れない構造（3列＋重量2列分、
+ * 情報バー縦積み＋アクションの自動折り返しグリッド、
+ * 装備帯/詳細の上限）を固定する。 */
+{
+  const mk=(tag,id,classes,parent)=>{
+    const el={tag,id,classes,children:[],parent:parent||null,text:"",hiddenAttr:false,source:"synthetic"};
+    if(parent)parent.children.push(el);
+    return el;
+  };
+  const panel=mk("section","inventoryPanel",["lootPanel","efrRaidInventoryModal"],null);
+  const win=mk("div","",["raidInspectWindow"],panel);
+  const statusPanel=mk("section","",["raidInspectSection","raidInspectStatusPanel"],win);
+  const statusHost=mk("div","raidInventoryStatus",["raidInventoryStatus"],statusPanel);
+  const cells=mk("div","",["raidStatusCells"],statusHost);
+  const weightCard=mk("div","",["raidInventoryStatusCard","raidStatusVital","raidStatusWeight"],cells);
+  const weightBar=mk("i","",[],weightCard);
+  const grid=mk("div","",["raidInspectGrid"],win);
+  const bagBody=mk("div","",["raidInspectBagBody"],grid);
+  const detail=mk("aside","raidInspectDetail",["raidInspectDetail"],bagBody);
+  const strip=mk("div","efrItemStrip",["efrItemStrip"],win);
+  const stripMain=mk("div","",["efrItemStripMain"],strip);
+  const stripIcon=mk("span","",["efrItemIcon"],stripMain);
+  const stripActions=mk("div","",["efrItemStripActions"],strip);
+  const stripButton=mk("button","",[],stripActions);
+  const failures=[];
+  for(const vw of [360,412]){
+    const cols=styleOf(cells,vw)["grid-template-columns"]||"";
+    if(!/repeat\(\s*6\s*,/.test(cols))
+      failures.push(`status cells ${vw}px columns=${cols} (weight needs 2 of 6 cols)`);
+    const span=styleOf(weightCard,vw)["grid-column"]||"";
+    if(!/span\s*2/.test(span))
+      failures.push(`weight cell ${vw}px grid-column=${span} (must span 2 of 6 cols)`);
+    const barH=parseFloat(styleOf(weightBar,vw)["height"])||0;
+    if(barH<5) failures.push(`status bar ${vw}px height=${barH} (too thin to read)`);
+    if(styleOf(strip,vw)["flex-direction"]!=="column")
+      failures.push(`item strip ${vw}px flex-direction=${styleOf(strip,vw)["flex-direction"]} (actions overlap icon)`);
+    const act=styleOf(stripActions,vw);
+    if(act["display"]!=="flex"||act["flex-wrap"]!=="wrap")
+      failures.push(`strip actions ${vw}px display=${act["display"]} wrap=${act["flex-wrap"]} (must wrap inside window)`);
+    if(styleOf(stripMain,vw)["display"]!=="none")
+      failures.push(`strip main ${vw}px display=${styleOf(stripMain,vw)["display"]} (duplicates detail panel, overlaps actions)`);
+    if(styleOf(stripButton,vw)["min-width"]!=="0")
+      failures.push(`strip button ${vw}px min-width=${styleOf(stripButton,vw)["min-width"]} (must shrink inside grid)`);
+    const gridCols=styleOf(grid,vw)["grid-template-columns"]||"";
+    const stripPx=parseFloat((gridCols.match(/^(\d+(?:\.\d+)?)px/)||[])[1])||0;
+    if(!stripPx||stripPx>80)
+      failures.push(`equip strip ${vw}px=${stripPx} (bag area too narrow)`);
+    const detailFlex=styleOf(detail,vw)["flex"]||"";
+    const detailPx=parseFloat((detailFlex.match(/(\d+(?:\.\d+)?)px\s*$/)||[])[1])||0;
+    if(!detailPx||detailPx>110)
+      failures.push(`detail panel ${vw}px=${detailPx} (bag area too narrow)`);
+  }
+  const version=(read("index.html").match(
+    /efr_raid_inventory\.css\?v=(\d{8})-(\d+)/)||[]);
+  if(!(version[1]>"20261220"||(version[1]==="20261220"&&+version[2]>=1)))
+    failures.push(`raid inventory CSS cache version=${version[0]||"none"}`);
+  check("loot screen overlap/clip fix: status 6 cols + weight span, strip wraps without duplicate main, bag area widened (360/412px)",
+    failures.length===0, failures.join(" | "));
+}
+
 console.log(`(skipped unsupported selectors: ${skippedSelectors})`);
 console.log(`\nlayout_smoke: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
