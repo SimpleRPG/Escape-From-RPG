@@ -896,8 +896,16 @@
     return true;
   }
 
-  function handleSearchInput(value){
-    query=String(value||"");
+  function handleSearchInput(value,composing){
+    // IME変換中は検索も再描画もしない。再描画で入力欄が作り直されると
+    // 変換が即確定してしまう（2026-12-20 きりあ報告）。確定後の
+    // compositionend / input で改めて呼ばれる。
+    if(composing)return;
+    const next=String(value||"");
+    // compositionend と直後の input で同じ値が二度来る環境がある。
+    // 同じ検索語なら再描画を繰り返さない（入力欄を作り直さない）。
+    if(next===query)return;
+    query=next;
     window.EFRHub?.render?.();
     // Restore focus to the search box after re-render.
     const input=document.querySelector("[data-market-search]");

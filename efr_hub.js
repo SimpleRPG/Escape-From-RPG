@@ -19,6 +19,9 @@
   let shopCategory="all";
   let shopStore="雑貨屋";
   let craftQuery="";
+  // 検索入力のIME変換中フラグ。変換中に検索・再描画すると入力欄が
+  // 作り直されて変換が即確定する（2026-12-20 きりあ報告）。
+  let searchComposing=false;
   let craftOnlyCraftable=false;
   let craftFacility="";
   // 倉庫グリッドの単一選択は共通層の選択ストア（段4）へ寄せる。
@@ -2320,14 +2323,33 @@
         );
       });
 
-    panel.addEventListener("input",e=>{
+    const runSearchInput=e=>{
       if(e.target?.matches?.("[data-craft-search]")){
         craftQuery=e.target.value;
         applyCraftFilter();
       }
       if(e.target?.matches?.("[data-market-search]")){
-        window.EFRMarket?.handleSearchInput?.(e.target.value);
+        window.EFRMarket?.handleSearchInput?.(e.target.value,false);
       }
+    };
+    const isSearchInput=e=>
+      e.target?.matches?.("[data-craft-search],[data-market-search]");
+    panel.addEventListener("compositionstart",e=>{
+      if(isSearchInput(e))searchComposing=true;
+    });
+    panel.addEventListener("compositionend",e=>{
+      if(!isSearchInput(e))return;
+      searchComposing=false;
+      // 確定した文字列で1回だけ検索する。直後に同じ値の input が
+      // 来る環境では市場側が重複を弾く。
+      runSearchInput(e);
+    });
+    panel.addEventListener("input",e=>{
+      // 変換中は検索も再描画も止める（入力欄を作り直すと変換が
+      // 即確定するため）。isComposing を出さない環境向けに
+      // compositionstart/end の自前フラグも併用する。
+      if(e.isComposing||searchComposing)return;
+      runSearchInput(e);
     });
 
     const hubBtn=document.getElementById("hubBtn");
