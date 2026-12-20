@@ -52,23 +52,36 @@
   // サイズごとに一度だけオフスクリーンCanvasへ焼き、以後はビットマップ転送にする。
   const rasterCache = new Map();
 
-  function drawImg(ctx, path, x, y, wDots, hDots) {
+  // SVGを一度だけオフスクリーンCanvasへ焼いたビットマップを返す。
+  // 回転描画（敵武器・プレイヤー武器・地面アイテム）も必ずこちらを
+  // 経由する: SVGを直接回転 drawImage すると実機（Android Chrome）で
+  // 長さ方向へ引き伸ばされた棒状に化けることがあった
+  // （2026-12-20 きりあ報告「ぐるぐる回ってる」）。
+  function rasterized(path, w, h) {
     const image = ready(path);
-    if (!image) return false;
+    if (!image) return null;
 
-    const w = wDots * DOT;
-    const h = hDots * DOT;
-    const key = path + "|" + wDots + "x" + hDots;
+    const bw = Math.max(1, Math.round(w));
+    const bh = Math.max(1, Math.round(h));
+    const key = path + "|" + bw + "x" + bh;
     let cv = rasterCache.get(key);
     if (!cv) {
       cv = document.createElement("canvas");
-      cv.width = Math.max(1, Math.round(w));
-      cv.height = Math.max(1, Math.round(h));
+      cv.width = bw;
+      cv.height = bh;
       const c2 = cv.getContext("2d");
       c2.imageSmoothingEnabled = false;
-      c2.drawImage(image, 0, 0, cv.width, cv.height);
+      c2.drawImage(image, 0, 0, bw, bh);
       rasterCache.set(key, cv);
     }
+    return cv;
+  }
+
+  function drawImg(ctx, path, x, y, wDots, hDots) {
+    const w = wDots * DOT;
+    const h = hDots * DOT;
+    const cv = rasterized(path, w, h);
+    if (!cv) return false;
 
     const prev = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = false;
@@ -82,8 +95,10 @@
     const image = ready(path);
     if (!image) return false;
 
-    const wDots = image.naturalWidth || 16;
-    const hDots = image.naturalHeight || 16;
+    // 固有サイズ不定のSVG（width/height無し）は自然サイズが
+    // 300x150等になり得るため、上限で切って巨大化を防ぐ。
+    const wDots = Math.min(64, image.naturalWidth || 16);
+    const hDots = Math.min(64, image.naturalHeight || 16);
     return drawImg(ctx, path, cx - (wDots * DOT) / 2, cy - (hDots * DOT) / 2, wDots, hDots);
   }
 
@@ -603,12 +618,13 @@
   const CHAR_BASE = "assets/char/svg/";
 
   function drawImgSized(ctx, path, x, y, wWorld, hWorld) {
-    const image = ready(path);
-    if (!image) return false;
+    // 2倍解像度で焼いてから貼る（回転時のにじみ・引き伸ばし防止）。
+    const cv = rasterized(path, wWorld * 2, hWorld * 2);
+    if (!cv) return false;
 
     const prev = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(image, x, y, wWorld, hWorld);
+    ctx.drawImage(cv, x, y, wWorld, hWorld);
     ctx.imageSmoothingEnabled = prev;
     return true;
   }
@@ -690,13 +706,20 @@
         const nw = image.naturalWidth || 16;
         const nh = image.naturalHeight || 16;
         const scale = 30 / Math.max(nw, nh);
-        ctx.save();
-        ctx.translate(enemy.x, enemy.y);
-        ctx.rotate(angle);
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(image, 2, -(nh * scale) / 2 + 2, nw * scale, nh * scale);
-        ctx.restore();
-        return;
+        const w = nw * scale;
+        const h = nh * scale;
+        const cv = rasterized(path, w * 2, h * 2);
+        if (cv) {
+          ctx.save();
+          ctx.translate(enemy.x, enemy.y);
+          ctx.rotate(angle);
+          const prev = ctx.imageSmoothingEnabled;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(cv, 2, -h / 2 + 2, w, h);
+          ctx.imageSmoothingEnabled = prev;
+          ctx.restore();
+          return;
+        }
       }
     }
     ctx.save();
@@ -882,9 +905,12 @@
     const w = nw * scale;
     const h = nh * scale;
 
+    const cv = rasterized(path, w * 2, h * 2);
+    if (!cv) return false;
+
     const prev = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(image, -w / 2, -h / 2, w, h);
+    ctx.drawImage(cv, -w / 2, -h / 2, w, h);
     ctx.imageSmoothingEnabled = prev;
     return true;
   }

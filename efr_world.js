@@ -438,6 +438,17 @@ function generateWorld(seedOverride){
   };
   const bushes=scatterCircles(8+Math.floor(areaRng()*7),18,13);
   const mud=scatterCircles(3+Math.floor(areaRng()*3),22,15);
+  // 扉前の空間。フェンス・低遮蔽が扉の正面を塞ぐと、扉前に
+  // 立てない・引っかかる形になる（2026-12-20 きりあ報告）。
+  // 扉から外向き80・左右30の範囲には障害物を置かない。
+  const doorApproach=buildings.map(b=>{
+    const d=b.door;
+    return d.w>=d.h
+      ? {x:d.x-30,y:d.y,w:d.w+60,h:80}
+      : {x:d.x,y:d.y-30,w:80,h:d.h+60};
+  });
+  const blocksDoorApproach=box=>
+    doorApproach.some(a=>rectsOverlap(box,a));
   // フェンス 2〜4本（通り抜け不可。blocked() で判定）
   const fences=[];
   const fenceCount=2+Math.floor(areaRng()*3);
@@ -451,6 +462,7 @@ function generateWorld(seedOverride){
       if(Math.hypot(fx-RAID_START_POSITION.x,fy-RAID_START_POSITION.y)<120)continue;
       if(rectsOverlap(fence,{x:exit.x-30,y:exit.y-30,w:exit.w+60,h:exit.h+60}))continue;
       if(occupied.some(o=>rectsOverlap(fence,o)))continue;
+      if(blocksDoorApproach(fence))continue;
       fences.push(fence);
       break;
     }
@@ -529,6 +541,7 @@ function generateWorld(seedOverride){
         else{w=horizontal?86:16;h=horizontal?16:86;x=cx+(horizontal?k*88:0);y=cy+(horizontal?0:k*88);}
         const box={x,y,w,h};
         if(occupied.some(o=>rectsOverlap(box,o)))ok=false;
+        if(blocksDoorApproach(box))ok=false;
         if(covers.some(c=>rectsOverlap(box,c)))ok=false;
         segs.push({kind,x,y,w,h});
       }

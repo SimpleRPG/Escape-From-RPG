@@ -21286,12 +21286,27 @@ function drawTerrain(ctx){
   }
   for(const f of (world.fences||[])){
     if(!inViewRect(f.x,f.y,f.w,f.h))continue;
+    // 当たり判定の矩形どおりに描く。縦フェンスを横線で描くと
+    // 見えない壁に引っかかる（2026-12-20 きりあ報告）。
+    const vertical=f.h>f.w;
     ctx.strokeStyle="#2e2620";
     ctx.lineWidth=4;
     ctx.beginPath();
-    ctx.moveTo(f.x,f.y+f.h/2);
-    ctx.lineTo(f.x+f.w,f.y+f.h/2);
+    if(vertical){
+      ctx.moveTo(f.x+f.w/2,f.y);
+      ctx.lineTo(f.x+f.w/2,f.y+f.h);
+    }else{
+      ctx.moveTo(f.x,f.y+f.h/2);
+      ctx.lineTo(f.x+f.w,f.y+f.h/2);
+    }
     ctx.stroke();
+    // 支柱を等間隔に打って、フェンスだと読めるようにする。
+    ctx.fillStyle="#4a3a28";
+    const len=vertical?f.h:f.w;
+    for(let d=0;d<=len;d+=28){
+      if(vertical)ctx.fillRect(f.x+f.w/2-3,f.y+d-3,6,6);
+      else ctx.fillRect(f.x+d-3,f.y+f.h/2-3,6,6);
+    }
   }
   for(const lm of (world.landmarks||[])){
     if(!inViewCircle(lm.x,lm.y,30))continue;
@@ -22302,6 +22317,8 @@ function drawNightDoorMarkers(darkness){
       : player.petNightAdapted
         ? 170
         : 95)*mods.sight;
+  // efr_map_art.js の扉スプライトと同じ寸法（1ドット=4/3ワールド単位）。
+  const DOT=4/3;
 
   for(const building of world.buildings){
     if(player.inside===building)continue;
@@ -22309,57 +22326,60 @@ function drawNightDoorMarkers(darkness){
     const door=building.door;
     if(!door||!door.w||!door.h)continue;
 
+    // 扉スプライトの矩形に合わせる（当たり判定矩形は扉板より
+    // 横に広く・下にはみ出すため、そのまま塗ると位置がずれて見える）。
+    const bottomDoor=door.w>=door.h;
+    const rect=bottomDoor
+      ? {
+          x:door.x+door.w/2-14*DOT,
+          y:building.y+building.h-24*DOT,
+          w:28*DOT,
+          h:32*DOT
+        }
+      : {
+          x:building.x+building.w-3*DOT,
+          y:door.y+door.h/2-18*DOT,
+          w:16*DOT,
+          h:36*DOT
+        };
+
     // drawNightOverlay と同じワールド→画面変換。
-    const sx=(door.x-camera.x-CAMERA_VIEW_W/2)*CAMERA_ZOOM+W/2;
-    const sy=(door.y-camera.y-CAMERA_VIEW_H/2)*CAMERA_ZOOM+H/2;
-    const sw=door.w*CAMERA_ZOOM;
-    const sh=door.h*CAMERA_ZOOM;
+    const sx=(rect.x-camera.x-CAMERA_VIEW_W/2)*CAMERA_ZOOM+W/2;
+    const sy=(rect.y-camera.y-CAMERA_VIEW_H/2)*CAMERA_ZOOM+H/2;
+    const sw=rect.w*CAMERA_ZOOM;
+    const sh=rect.h*CAMERA_ZOOM;
     if(sx+sw<0||sy+sh<0||sx>W||sy>H)continue;
 
-    // 光の届く範囲でははっきり、遠くでは薄く（画面内なら消えはしない）。
+    // 光の届く範囲でははっきり、離れるほど薄くなり、視界の
+    // 1.8倍を超えたら消える（遠くの扉まで黄色く残さない）。
     const dist=Math.hypot(
       door.x+door.w/2-player.x,
       door.y+door.h/2-player.y
     );
-    const fade=Math.max(
-      .38,
-      1-Math.max(0,dist-sight)/(sight*1.8)
-    );
+    const fade=1-Math.max(0,dist-sight)/(sight*1.8);
+    if(fade<=0)continue;
 
     ctx.save();
-    ctx.globalAlpha=fade*(.3+.65*darkness);
+    ctx.globalAlpha=fade*(.25+.55*darkness);
 
-    // 扉の周りのほのかな光（位置の目印）。
-    ctx.fillStyle="rgba(255,196,96,.20)";
+    // 扉の周りのほのかな光と縁取りだけ。扉板そのものは
+    // 昼のスプライトが暗転の下にあるので、ベタ塗りで潰さない。
+    ctx.fillStyle="rgba(255,196,96,.16)";
     ctx.beginPath();
     ctx.roundRect(sx-3,sy-3,sw+6,sh+6,8);
     ctx.fill();
 
-    // 扉本体は昼の描画と同じ配色（開いていれば暗い開口部）。
-    ctx.fillStyle=door.open
-      ? "#14120e"
-      : building.locked ? "#72544a" : "#d8a23a";
+    ctx.strokeStyle=building.locked
+      ? "rgba(200,141,120,.9)"
+      : "rgba(255,239,190,.8)";
+    ctx.lineWidth=1.5;
     ctx.beginPath();
     ctx.roundRect(sx,sy,sw,sh,5);
-    ctx.fill();
-
-    ctx.strokeStyle=building.locked
-      ? "#c88d78"
-      : "rgba(255,239,190,.85)";
-    ctx.lineWidth=1.5;
     ctx.stroke();
-
-    ctx.fillStyle=building.locked ? "#f0b66e" : "#f4df9b";
-    ctx.fillRect(
-      sx+5*CAMERA_ZOOM,
-      sy+7*CAMERA_ZOOM,
-      4*CAMERA_ZOOM,
-      4*CAMERA_ZOOM
-    );
 
     if(building.locked){
       const lockX=sx+sw*.5;
-      const lockY=sy+12*CAMERA_ZOOM;
+      const lockY=sy+sh*.35;
 
       ctx.strokeStyle="#f4d7a0";
       ctx.lineWidth=1.5;
