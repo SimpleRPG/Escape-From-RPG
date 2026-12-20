@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Craft UI smoke (2026-12-17 きりあ): 台タブ・未建設非表示・
-// 斧/ナイフ手元→工作台・高密度行を固定する。
+// Craft UI smoke (2026-12-17 きりあ、2026-12-20 上部グリッド＋
+// 下部詳細へ作り替え): 台タブ・未建設非表示・斧/ナイフ手元→
+// 工作台・3列グリッド選択と下部詳細を固定する。
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,19 +27,32 @@ check("original axe/knife duplicates hidden",
   craft.includes('(name==="斧"||name==="ナイフ")&&r?.facility!=="hand")return false'));
 check("no unbuilt-facility status text in recipe rows",
   !craft.includes("が未建設"));
-check("compact rows with icon, chips, quantity, queue, craft, wishlist",
-  craft.includes("hubCraftRow") && craft.includes("itemIconMarkup") &&
+check("3-col grid cells select recipe, detail below has chips/quantity/queue/craft/wishlist",
+  craft.includes("hubCraftGrid") && craft.includes("hubCraftCell") &&
+  craft.includes('data-action="selectCraftRecipe"') &&
+  hub.includes('type==="selectCraftRecipe"') &&
+  craft.indexOf('<div class="hubCraftGrid">') < craft.indexOf("${detail}") &&
+  craft.includes("itemIconMarkup") &&
   craft.includes("hubCraftChip") && craft.includes("data-craft-quantity") &&
   craft.includes('data-action="craftQueueAdd"') &&
   craft.includes('data-action="craft"') &&
   craft.includes('data-action="wishlistRecipe"'));
+check("detail chips show owned/required with lack marking",
+  craft.includes("${owned}/${c}") && craft.includes('" lack"'));
 check("craftable-first sort",
   craft.includes("(b.st.canCraft?1:0)-(a.st.canCraft?1:0)"));
-check("row grid fits 390px (40 icon + fluid + 100 actions)",
-  /\.hubCraftRow\{display:grid;grid-template-columns:40px minmax\(0,1fr\) auto/.test(css) &&
-  /\.hubCraftActions\{display:grid;grid-template-columns:44px 52px/.test(css));
-check("name truncates instead of overflowing",
-  /\.hubCraftName strong\{[^}]*text-overflow:ellipsis/.test(css));
+check("grid scrolls alone, detail pinned at bottom",
+  /\.hubCraftSection\{display:flex;flex-direction:column;height:100%/.test(css) &&
+  /\.hubCraftGrid\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\);[^}]*flex:1 1 auto;min-height:0;overflow-y:auto/.test(css) &&
+  /\.hubCraftDetail\{flex:0 0 auto/.test(css));
+check("ready cells green, selected cell gold frame",
+  /\.hubCraftCell\.ready\{background:rgba\(74,122,52/.test(css) &&
+  /\.hubCraftCell\.selected\{border-color:var\(--efr-gold\)/.test(css));
+check("cell name clamps to 2 lines instead of overflowing",
+  /\.hubCraftCell strong\{[^}]*-webkit-line-clamp:2/.test(css));
+check("grid scroll position kept across re-render",
+  hub.includes("craftGridScroll=prevGrid.scrollTop") &&
+  hub.includes("grid.scrollTop=craftGridScroll"));
 
 check("market compact rows with price then grid size",
   market.includes("hubMarketRow") && market.includes("gridSizeSuffix(item)") &&

@@ -8067,41 +8067,54 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
 .efrHubWindow button:disabled{opacity:.45;cursor:not-allowed}
 .hubCraftTools input{min-width:0}
 
-/* クラフト：台タブ＋高密度行（2026-12-17 きりあ） */
-.hubCraftSection h3{margin-bottom:6px}
-.hubCraftQueue{margin-bottom:8px}
+/* クラフト：上部3列グリッド＋下部詳細（2026-12-20 きりあ、
+   ダッコフ型）。グリッドだけがスクロールし、詳細は下部に残る。 */
+.hubCraftSection{display:flex;flex-direction:column;height:100%;min-height:0;margin-top:0}
+.hubCraftSection h3{margin-bottom:6px;flex:0 0 auto}
+.hubCraftQueue{flex:0 0 auto;max-height:118px;overflow-y:auto;margin-top:8px}
 .hubCraftQueue h4{margin:4px 0;font-size:13px}
 .hubCraftQueueRow{display:flex;align-items:center;gap:8px;padding:4px 8px;border:1px solid rgba(216,207,174,.18);border-radius:8px;margin-bottom:4px;font-size:13px}
 .hubCraftQueueRow span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hubCraftQueueRow small{flex:0 0 auto}
 .hubCraftQueueRow button{flex:0 0 auto;min-height:28px;padding:3px 10px;font-size:12px;margin-top:0}
-.hubCraftTabs{display:flex;gap:6px;overflow-x:auto;max-width:100%;min-width:0;padding:2px 0 6px;scrollbar-width:none}
+.hubCraftTabs{display:flex;gap:6px;overflow-x:auto;max-width:100%;min-width:0;padding:2px 0 6px;scrollbar-width:none;flex:0 0 auto}
 .hubCraftTabs::-webkit-scrollbar{display:none}
 .hubCraftTabs button{flex:0 0 auto;min-height:36px;padding:6px 12px;border:1px solid rgba(151,201,186,.25);border-radius:999px;background:rgba(22,42,50,.86);color:#9fbbb3;font-size:13px;font-weight:700;margin-top:0}
 .hubCraftTabs button span{opacity:.75;font-weight:400}
 .hubCraftTabs button em{font-style:normal;color:#8fd18a;margin-left:4px}
 .hubCraftTabs button.active{background:var(--efr-gold);border-color:var(--efr-gold);color:var(--efr-ink)}
 .hubCraftTabs button.active em{color:#2e5b1e}
-.hubCraftSection .hubCraftTools{margin:0 0 8px}
+.hubCraftSection .hubCraftTools{margin:0 0 8px;flex:0 0 auto}
+.hubCraftGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;padding:2px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.hubCraftCell{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:8px 4px 6px;border:2px solid rgba(151,201,186,.16);border-radius:10px;background:rgba(22,42,50,.55);cursor:pointer;text-align:center}
+.hubCraftCell>.efrItemIcon{width:40px;height:40px;min-width:40px;min-height:40px}
+.hubCraftCell strong{font-size:12.5px;line-height:1.25;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-all}
+.hubCraftCell span{font-size:10.5px;color:#9fbbb3;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hubCraftCell.ready{background:rgba(74,122,52,.38);border-color:rgba(143,209,138,.4)}
+.hubCraftCell:not(.ready){opacity:.72}
+.hubCraftCell.selected{border-color:var(--efr-gold);box-shadow:inset 0 0 0 1px var(--efr-gold);opacity:1}
+.hubCraftDetail{flex:0 0 auto;margin-top:8px;padding:8px 10px;border:1px solid rgba(216,207,174,.28);border-radius:10px;background:rgba(22,42,50,.72)}
+.hubCraftDetailHead{display:flex;align-items:center;gap:10px;min-width:0}
+.hubCraftDetailHead>.efrItemIcon{width:48px;height:48px;min-width:48px;min-height:48px}
+.hubCraftDetailName{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.hubCraftDetailName strong{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hubCraftDetailName span{font-size:11.5px;color:#9fbbb3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hubCraftWish{flex:0 0 auto;min-height:32px;width:36px;padding:0;font-size:17px;line-height:1;background:none;border:none;color:#9fbbb3;margin-top:0}
+.hubCraftWish.on{color:var(--efr-gold)}
+.hubCraftCost{display:flex;flex-wrap:wrap;gap:3px 5px;margin-top:6px;align-items:center}
+.hubCraftChip{font-size:12px;padding:2px 8px;border-radius:999px;background:rgba(151,201,186,.12);color:#cfe3da;white-space:nowrap}
+.hubCraftChip i{font-style:normal;font-weight:700;margin-left:2px}
+.hubCraftChip.lack{background:rgba(240,165,126,.18);color:#f0c4a8}
+.hubCraftCost .hubRecipeStatus{font-size:12px}
+.hubCraftActions{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:stretch;margin-top:8px}
+.hubCraftActions input[type="number"]{width:56px;min-height:42px;padding:4px 2px;font-size:15px;text-align:center;border:1px solid rgba(151,201,186,.25);border-radius:8px;background:rgba(22,42,50,.86);color:#e8f2ec}
+.hubCraftActions button{min-height:42px;padding:4px 2px;font-size:14px;font-weight:700;margin-top:0}
+/* 市場行が共用する旧クラフト行クラス（市場側のみ現役） */
 .hubCraftList{display:flex;flex-direction:column;gap:5px}
-.hubCraftRow{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 8px;border-radius:10px}
-.hubCraftRow>.efrItemIcon{width:40px;height:40px;min-width:40px;min-height:40px}
-.hubCraftRow:not(.ready){opacity:.72}
 .hubCraftMain{min-width:0}
 .hubCraftName{display:flex;align-items:center;gap:6px;min-width:0}
 .hubCraftName strong{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hubCraftName span{flex:0 0 auto;font-size:11px;color:#9fbbb3}
-.hubCraftWish{flex:0 0 auto;margin-left:auto;min-height:26px;width:30px;padding:0;font-size:15px;line-height:1;background:none;border:none;color:#9fbbb3;margin-top:0}
-.hubCraftWish.on{color:var(--efr-gold)}
-.hubCraftCost{display:flex;flex-wrap:wrap;gap:3px 5px;margin-top:3px;align-items:center}
-.hubCraftChip{font-size:11.5px;padding:1px 6px;border-radius:999px;background:rgba(151,201,186,.12);color:#cfe3da;white-space:nowrap}
-.hubCraftChip i{font-style:normal;opacity:.7;margin-left:3px}
-.hubCraftChip.lack{background:rgba(240,165,126,.16);color:#f0c4a8}
-.hubCraftCost .hubRecipeStatus{font-size:11.5px}
-.hubCraftActions{display:grid;grid-template-columns:44px 52px;gap:4px;align-items:stretch}
-.hubCraftActions input[type="number"]{width:44px;min-height:32px;padding:4px 2px;font-size:14px;text-align:center;border:1px solid rgba(151,201,186,.25);border-radius:8px;background:rgba(22,42,50,.86);color:#e8f2ec}
-.hubCraftActions button{min-height:32px;padding:4px 2px;font-size:12.5px;margin-top:0}
-.hubCraftActions button[data-action="craft"]{grid-column:1/span 2}
 
 /* 市場：クラフトと同じ高密度行（2026-12-17 きりあ） */
 /* 所持金/市場Lv行はスクロールで半分切れた状態にならないよう
@@ -8124,7 +8137,8 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
    40px枠の中に19pxしか出ず余白だらけだった。一覧・詳細では
    占有比（縦横比）は保ったまま枠いっぱいに広げる。グリッド内
    （.efrSlotGrid/.efrLootGrid）は既に全面表示で対象外。 */
-.hubCraftRow>.efrItemIcon img,
+.hubCraftCell>.efrItemIcon img,
+.hubCraftDetailHead>.efrItemIcon img,
 .hubMarketRow>.efrItemIcon img,
 .hubRecipe:has(>.efrItemIcon)>.efrItemIcon img,
 .efrStatusEquipIcon .efrItemIcon img,

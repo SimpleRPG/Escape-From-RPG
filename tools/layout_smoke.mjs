@@ -1264,6 +1264,76 @@ check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.len
     failures.length===0, failures.join(" | "));
 }
 
+/* ---------- 10. クラフト画面 上部グリッド＋下部詳細（2026-12-20） ----------
+ * ダッコフ型: 上部はレシピ3列スクロール（名前中心）、下部は選択中
+ * レシピの情報と製作。グリッドだけがスクロールし、詳細は下部に
+ * 残る構造（縦flex＋グリッドflex:1/min-height:0/overflow-y:auto、
+ * 詳細flex:none）が崩れると、詳細が画面外へ押し出されるか
+ * グリッドが押しつぶされる。検索・台タブ・作れるものだけ・
+ * 製作キューとIME変換中保護が維持されていることも固定する。 */
+{
+  const hubJs = read("efr_hub.js");
+  const craftSrc = hubJs.slice(
+    hubJs.indexOf("function renderCraft()"),
+    hubJs.indexOf("function renderShop()"));
+  const mk = (tag, classes, parent) => {
+    const el = { tag, id: "", classes, children: [], parent: parent || null,
+      text: "", hiddenAttr: false, source: "synthetic" };
+    if (parent) parent.children.push(el);
+    return el;
+  };
+  const section = mk("div", ["hubSection", "hubCraftSection"], null);
+  const grid = mk("div", ["hubCraftGrid"], section);
+  const cell = mk("div", ["hubCraftCell", "ready", "selected"], grid);
+  const detail = mk("section", ["hubCraftDetail"], section);
+  const failures = [];
+  for (const vw of [320, 360, 412]) {
+    const sec = styleOf(section, vw);
+    if (sec.display !== "flex" || sec["flex-direction"] !== "column" ||
+        sec.height !== "100%")
+      failures.push(`craft section ${vw}px display=${sec.display} dir=${sec["flex-direction"]} height=${sec.height} (must fill window as column)`);
+    const g = styleOf(grid, vw);
+    if (g.display !== "grid" ||
+        !/repeat\(\s*3\s*,\s*minmax\(0,\s*1fr\)\)/.test(g["grid-template-columns"] || ""))
+      failures.push(`craft grid ${vw}px display=${g.display} cols=${g["grid-template-columns"]} (must be 3 fluid columns)`);
+    if (g["overflow-y"] !== "auto" || g["min-height"] !== "0" ||
+        !/^1\s+1\s+auto$/.test(g.flex || ""))
+      failures.push(`craft grid ${vw}px overflow-y=${g["overflow-y"]} min-height=${g["min-height"]} flex=${g.flex} (grid alone must scroll and shrink)`);
+    const d = styleOf(detail, vw);
+    if (!/^0\s+0\s+auto$/.test(d.flex || ""))
+      failures.push(`craft detail ${vw}px flex=${d.flex} (detail must stay at bottom, not shrink away)`);
+    const c = styleOf(cell, vw);
+    if (!c["border-color"] && !c["box-shadow"])
+      failures.push(`craft cell ${vw}px selected state has no border/shadow`);
+  }
+  const gridAt = craftSrc.indexOf('<div class="hubCraftGrid">');
+  const detailAt = craftSrc.indexOf("${detail}");
+  if (!(gridAt >= 0 && detailAt > gridAt))
+    failures.push("craft markup order is not grid (top) then detail (bottom)");
+  if (!craftSrc.includes('data-action="selectCraftRecipe"') ||
+      !hubJs.includes('type==="selectCraftRecipe"'))
+    failures.push("craft cell selection action missing");
+  if (!craftSrc.includes("data-craft-search") ||
+      !craftSrc.includes("hubCraftTabs") ||
+      !craftSrc.includes('data-action="craftToggleCraftable"') ||
+      !craftSrc.includes("hubCraftQueue"))
+    failures.push("craft search/tabs/craftable-only/queue not maintained");
+  if (!hubJs.includes("searchComposing"))
+    failures.push("IME composing guard missing");
+  const version = (read("index.html").match(
+    /efr_hub\.js\?v=(\d{8})-(\d+)/) || []);
+  if (!(version[1] > "20261220" ||
+        (version[1] === "20261220" && +version[2] >= 5)))
+    failures.push(`hub JS cache version=${version[0] || "none"}`);
+  const cssVersion = (read("index.html").match(
+    /style\.css\?v=(\d{8})-(\d+)/) || []);
+  if (!(cssVersion[1] > "20261220" ||
+        (cssVersion[1] === "20261220" && +cssVersion[2] >= 2)))
+    failures.push(`style CSS cache version=${cssVersion[0] || "none"}`);
+  check("craft screen: 3-col scroll grid on top, detail pinned bottom, search/tabs/queue/IME kept (320/360/412px)",
+    failures.length === 0, failures.join(" | "));
+}
+
 console.log(`(skipped unsupported selectors: ${skippedSelectors})`);
 console.log(`\nlayout_smoke: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

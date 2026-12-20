@@ -24,6 +24,11 @@
   let searchComposing=false;
   let craftOnlyCraftable=false;
   let craftFacility="";
+  // クラフト画面（2026-12-20 きりあ）: 上部3列グリッドで選び、
+  // 下部詳細で製作する。選択とグリッドのスクロール位置は
+  // 再描画をまたいで保つ（選択のたびに先頭へ飛ばない）。
+  let craftSelectedId="";
+  let craftGridScroll=0;
   // 倉庫グリッドの単一選択は共通層の選択ストア（段4）へ寄せる。
   // 面は出撃準備と同じ "stash"（同じ倉庫グリッドのため）。
   function storageGridSelGet(){
@@ -3110,8 +3115,14 @@
         return;
       }
 
+      if(type==="selectCraftRecipe"){
+        craftSelectedId=String(action.dataset.recipeId||"");
+        render();
+        return;
+      }
+
       if(type==="craftQueueAdd"){
-        const row=action.closest(".hubRecipe");
+        const row=action.closest(".hubCraftDetail");
         const quantity=row?.querySelector("[data-craft-quantity]")?.value;
         window.EFRBaseCore?.enqueueCraft?.(
           action.dataset.recipeId,
@@ -3167,6 +3178,8 @@
 
       if(type==="setCraftFacility"){
         craftFacility=String(action.dataset.facility||"");
+        craftSelectedId="";
+        craftGridScroll=0;
         render();
         return;
       }
@@ -6221,50 +6234,71 @@
       return `<button type="button" data-action="setCraftFacility" data-facility="${esc(g.key)}" class="${g.key===craftFacility?"active":""}" aria-pressed="${g.key===craftFacility}">${esc(label)} <span>${g.list.length}</span>${ready?`<em>●${ready}</em>`:""}</button>`;
     }).join("");
 
-    const rows=(activeGroup?.list||[])
+    const sorted=(activeGroup?.list||[])
       .map(r=>({r,st:recipeState(r)}))
       .sort((a,b)=>
         (b.st.canCraft?1:0)-(a.st.canCraft?1:0)||
         a.st.level-b.st.level||
         String(a.r?.name||"").localeCompare(String(b.r?.name||""),"ja")
-      )
-      .map(({r,st})=>{
-        const displayName=recipeDisplayName(String(r?.name||""));
-        const wished=wishlistRecipeAdded(st.id);
-        const chips=Object.entries(st.cost).map(([n,c])=>{
-          const owned=available(n);
-          return `<span class="hubCraftChip${owned<c?" lack":""}">${esc(n)} ×${c}<i>${owned}</i></span>`;
-        }).join("")||`<span class="hubCraftChip">素材なし</span>`;
-        const duration=window.EFRBaseCore?.formatCraftHours?.(
-          window.EFRBaseCore?.craftDurationForRecipe?.(st.id)
-        )||"";
-        const icon=A()?.itemIconMarkup?.({name:String(r?.output?.name||displayName)},true)||"";
-        const massChip=r?.coreMassProduction
-          ? `<span class="hubRecipeStatus">量産 ×${Number(r.coreMassProduction.outputCount)||1}</span>`
-          : "";
-        return `
-          <div class="hubRecipe hubCraftRow${st.canCraft?" ready":""}" data-craft-card data-craftable="${st.canCraft?1:""}" data-item-info-name="${esc(displayName)}" data-search="${esc((displayName+" "+Object.keys(st.cost).join(" ")).toLowerCase())}">
-            ${icon}
-            <div class="hubCraftMain">
-              <div class="hubCraftName">
-                <strong>${esc(displayName)}</strong>
-                <span>Lv.${st.level}${duration?" · 約"+esc(duration):""}</span>
-                <button type="button" class="hubCraftWish${wished?" on":""}" data-action="wishlistRecipe" data-recipe-id="${esc(st.id)}" title="${wished?"欲しいもの解除":"欲しいものに追加"}" aria-label="${wished?"欲しいもの解除":"欲しいものに追加"}">${wished?"★":"☆"}</button>
-              </div>
-              <div class="hubCraftCost">${chips}${massChip}${st.status?`<span class="hubRecipeStatus">${esc(st.status)}</span>`:""}</div>
-            </div>
-            <div class="hubCraftActions">
-              <input type="number" data-craft-quantity min="1" max="99" value="1" inputmode="numeric" aria-label="回数">
-              <button type="button" data-action="craftQueueAdd" data-recipe-id="${esc(st.id)}" ${st.canCraft?"":"disabled"}>キュー</button>
-              <button type="button" data-action="craft" data-recipe-id="${esc(st.id)}" ${st.canCraft?"":"disabled"}>製作</button>
-            </div>
-          </div>`;
-      }).join("");
+      );
+    // 選択は台の中で保つ。台を替えた・選択が消えた時は
+    // 作れるものの先頭（無ければ先頭）を選び直す。
+    if(!sorted.some(({st})=>st.id===craftSelectedId)){
+      craftSelectedId=(sorted.find(({st})=>st.canCraft)||sorted[0])?.st.id||"";
+    }
+    const selected=sorted.find(({st})=>st.id===craftSelectedId)||null;
 
-    return `
-      <div class="hubSection hubCraftSection">
-        <h3>クラフト <small>長押しで詳細</small></h3>
-        ${queueRows.length?`
+    // 上部: 3列グリッド。名前中心で、作れるものは緑地、
+    // 選択中は金枠。素材・製作は下部詳細へ寄せる。
+    const cells=sorted.map(({r,st})=>{
+      const displayName=recipeDisplayName(String(r?.name||""));
+      const icon=A()?.itemIconMarkup?.({name:String(r?.output?.name||displayName)},true)||"";
+      const outputCount=Number(r?.coreMassProduction?.outputCount)||1;
+      return `
+        <div class="hubCraftCell${st.canCraft?" ready":""}${st.id===craftSelectedId?" selected":""}" role="button" tabindex="0" aria-pressed="${st.id===craftSelectedId}" data-action="selectCraftRecipe" data-recipe-id="${esc(st.id)}" data-craft-card data-craftable="${st.canCraft?1:""}" data-item-info-name="${esc(displayName)}" data-search="${esc((displayName+" "+Object.keys(st.cost).join(" ")).toLowerCase())}">
+          ${icon}
+          <strong>${esc(displayName)}</strong>
+          <span>${st.status?esc(st.status):"Lv."+st.level}${outputCount>1?" · ×"+outputCount:""}</span>
+        </div>`;
+    }).join("");
+
+    // 下部: 選択中レシピの情報と製作。素材は所持数/必要数、
+    // 不足は色で分かる。説明文は増やさず状態表示だけ。
+    const detail=selected?(()=>{
+      const {r,st}=selected;
+      const displayName=recipeDisplayName(String(r?.name||""));
+      const wished=wishlistRecipeAdded(st.id);
+      const chips=Object.entries(st.cost).map(([n,c])=>{
+        const owned=available(n);
+        return `<span class="hubCraftChip${owned<c?" lack":""}">${esc(n)} <i>${owned}/${c}</i></span>`;
+      }).join("")||`<span class="hubCraftChip">素材なし</span>`;
+      const duration=window.EFRBaseCore?.formatCraftHours?.(
+        window.EFRBaseCore?.craftDurationForRecipe?.(st.id)
+      )||"";
+      const icon=A()?.itemIconMarkup?.({name:String(r?.output?.name||displayName)},true)||"";
+      const massChip=r?.coreMassProduction
+        ? `<span class="hubRecipeStatus">量産 ×${Number(r.coreMassProduction.outputCount)||1}</span>`
+        : "";
+      return `
+      <section class="hubCraftDetail" data-item-info-name="${esc(displayName)}">
+        <div class="hubCraftDetailHead">
+          ${icon}
+          <div class="hubCraftDetailName">
+            <strong>${esc(displayName)}</strong>
+            <span>Lv.${st.level}${duration?" · 約"+esc(duration):""}${st.status?" · "+esc(st.status):""}</span>
+          </div>
+          <button type="button" class="hubCraftWish${wished?" on":""}" data-action="wishlistRecipe" data-recipe-id="${esc(st.id)}" title="${wished?"欲しいもの解除":"欲しいものに追加"}" aria-label="${wished?"欲しいもの解除":"欲しいものに追加"}">${wished?"★":"☆"}</button>
+        </div>
+        <div class="hubCraftCost">${chips}${massChip}</div>
+        <div class="hubCraftActions">
+          <input type="number" data-craft-quantity min="1" max="99" value="1" inputmode="numeric" aria-label="回数">
+          <button type="button" data-action="craftQueueAdd" data-recipe-id="${esc(st.id)}" ${st.canCraft?"":"disabled"}>キュー</button>
+          <button type="button" data-action="craft" data-recipe-id="${esc(st.id)}" ${st.canCraft?"":"disabled"}>製作</button>
+        </div>
+      </section>`;
+    })():"";
+
+    const queue=queueRows.length?`
         <section class="hubCraftQueue">
           <h4>製作キュー（${queueUnits}回）</h4>
           ${queueRows.map((job,index)=>{
@@ -6287,13 +6321,19 @@
               <button type="button" data-action="craftQueueCancel" data-queue-index="${index}">取り消し</button>
             </div>`;
           }).join("")}
-        </section>`:""}
+        </section>`:"";
+
+    return `
+      <div class="hubSection hubCraftSection">
+        <h3>クラフト <small>長押しで詳細</small></h3>
         <div class="hubCraftTabs" role="group" aria-label="台">${tabs}</div>
         <div class="hubCraftTools">
           <input type="search" data-craft-search placeholder="レシピ名・素材名で検索" value="${esc(craftQuery)}">
           <button type="button" data-action="craftToggleCraftable" class="${craftOnlyCraftable?"active":""}">作れるものだけ</button>
         </div>
-        <div class="hubCraftList">${rows||`<p>この台で作れるものはありません。</p>`}</div>
+        <div class="hubCraftGrid">${cells||`<p>この台で作れるものはありません。</p>`}</div>
+        ${detail}
+        ${queue}
       </div>
     `;
   }
@@ -7099,7 +7139,15 @@
     if(tab==="base")content.innerHTML=renderBase();
     if(tab==="commissions")content.innerHTML=window.EFRCommissions?.renderBoard?.()||"";
     if(tab==="storage")content.innerHTML=renderStorage();
-    if(tab==="craft"){content.innerHTML=renderCraft();applyCraftFilter();}
+    if(tab==="craft"){
+      // 選択・製作での再描画でグリッドが先頭へ飛ばないよう保つ。
+      const prevGrid=content.querySelector(".hubCraftGrid");
+      if(prevGrid)craftGridScroll=prevGrid.scrollTop;
+      content.innerHTML=renderCraft();
+      applyCraftFilter();
+      const grid=content.querySelector(".hubCraftGrid");
+      if(grid)grid.scrollTop=craftGridScroll;
+    }
     if(tab==="shop")content.innerHTML=renderShop();
     if(tab==="market")content.innerHTML=facilityBuilt("market")
       ? (window.EFRMarket?.render?.()||"")

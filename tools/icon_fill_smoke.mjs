@@ -18,7 +18,8 @@ const check = (name, ok) => {
 // 枠いっぱい表示の対象セレクタが揃っていること
 const fillBlock = css.slice(css.indexOf("一覧・詳細アイコンの絵を枠いっぱいに"));
 for (const sel of [
-  ".hubCraftRow>.efrItemIcon img",
+  ".hubCraftCell>.efrItemIcon img",
+  ".hubCraftDetailHead>.efrItemIcon img",
   ".hubMarketRow>.efrItemIcon img",
   ".hubRecipe:has(>.efrItemIcon)>.efrItemIcon img",
   ".efrStatusEquipIcon .efrItemIcon img",
