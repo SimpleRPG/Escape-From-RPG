@@ -48,8 +48,17 @@ check("grid scrolls alone, detail pinned at bottom",
 check("ready cells green, selected cell gold frame",
   /\.hubCraftCell\.ready\{background:rgba\(74,122,52/.test(css) &&
   /\.hubCraftCell\.selected\{border-color:var\(--efr-gold\)/.test(css));
-check("cell name clamps to 3 lines so longest name fits at 360px",
-  /\.hubCraftCell strong\{[^}]*-webkit-line-clamp:3/.test(css));
+check("cell name clamps to 3 lines (4 on narrow screens) so longest name fits at 360px",
+  /\.hubCraftCell strong\{[^}]*-webkit-line-clamp:3/.test(css) &&
+  /@media \(max-width:380px\)\{[\s\S]*?\.hubCraftCell strong\{font-size:11px;-webkit-line-clamp:4\}/.test(css));
+check("cell icon and name side by side, status under name",
+  /\.hubCraftCell\{display:flex;flex-direction:row;align-items:center/.test(css) &&
+  /\.hubCraftCellMain\{[^}]*flex:1 1 auto;min-width:0/.test(css) &&
+  craft.includes('class="hubCraftCellMain"'));
+check("recipe Lv shown only when facility level is lacking (in status), not on every cell/detail",
+  !craft.includes('"Lv."+st.level') &&
+  !craft.includes("Lv.${st.level}") &&
+  craft.includes('+" Lv."+level+"が必要"'));
 check("grid keeps min height and queue compacts on short screens",
   /\.hubCraftGrid\{[^}]*min-height:132px/.test(css) &&
   /@media \(max-height:820px\)\{[\s\S]*?\.hubCraftQueue\{max-height:78px\}/.test(css) &&

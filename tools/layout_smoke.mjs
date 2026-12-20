@@ -1309,6 +1309,9 @@ check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.len
     const c = styleOf(cell, vw);
     if (!c["border-color"] && !c["box-shadow"])
       failures.push(`craft cell ${vw}px selected state has no border/shadow`);
+    if (c.display !== "flex" || c["flex-direction"] !== "row" ||
+        c["align-items"] !== "center" || c["text-align"] !== "left")
+      failures.push(`craft cell ${vw}px display=${c.display} dir=${c["flex-direction"]} align=${c["align-items"]} text=${c["text-align"]} (icon and name must be side by side)`);
   }
   const gridAt = craftSrc.indexOf('<div class="hubCraftGrid">');
   const detailAt = craftSrc.indexOf("${detail}");
@@ -1324,6 +1327,14 @@ check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.len
     failures.push("craft search/tabs/craftable-only/queue not maintained");
   if (!hubJs.includes("searchComposing"))
     failures.push("IME composing guard missing");
+  // レシピLv（必要台Lv）は作れるセルでは情報にならないので常時出さない。
+  // 台Lv不足の時だけ status の「○○ Lv.Nが必要」で出す。
+  if (craftSrc.includes('"Lv."+st.level') || craftSrc.includes("Lv.${st.level}"))
+    failures.push("recipe Lv is shown on every cell/detail (only facility-lacking status may show it)");
+  if (!craftSrc.includes('+" Lv."+level+"が必要"'))
+    failures.push("facility level requirement status missing");
+  if (!craftSrc.includes('class="hubCraftCellMain"'))
+    failures.push("craft cell name/status wrapper missing (icon+name side by side)");
   // 上のメニューグリッド（拠点ナビ3段）とクラフト内の台タブ・検索は
   // 畳めること。畳み状態はモジュール状態で持ち、再描画・タブ遷移で
   // 勝手に戻らない（renderのたびにクラスを当て直す）。
@@ -1343,12 +1354,12 @@ check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.len
   const version = (read("index.html").match(
     /efr_hub\.js\?v=(\d{8})-(\d+)/) || []);
   if (!(version[1] > "20261220" ||
-        (version[1] === "20261220" && +version[2] >= 6)))
+        (version[1] === "20261220" && +version[2] >= 7)))
     failures.push(`hub JS cache version=${version[0] || "none"}`);
   const cssVersion = (read("index.html").match(
     /style\.css\?v=(\d{8})-(\d+)/) || []);
   if (!(cssVersion[1] > "20261220" ||
-        (cssVersion[1] === "20261220" && +cssVersion[2] >= 4)))
+        (cssVersion[1] === "20261220" && +cssVersion[2] >= 5)))
     failures.push(`style CSS cache version=${cssVersion[0] || "none"}`);
   check("craft screen: 3-col scroll grid on top, detail pinned bottom, search/tabs/queue/IME kept (320/360/412px)",
     failures.length === 0, failures.join(" | "));

@@ -6284,17 +6284,22 @@
     }
     const selected=sorted.find(({st})=>st.id===craftSelectedId)||null;
 
-    // 上部: 3列グリッド。名前中心で、作れるものは緑地、
-    // 選択中は金枠。素材・製作は下部詳細へ寄せる。
+    // 上部: 3列グリッド。アイコンと名前は横並びで、作れるものは
+    // 緑地、選択中は金枠。素材・製作は下部詳細へ寄せる。
+    // レシピLv（必要台Lv）は作れるセルでは情報にならないので出さず、
+    // 台Lv不足の時だけ status の「○○ Lv.Nが必要」で出す。
     const cells=sorted.map(({r,st})=>{
       const displayName=recipeDisplayName(String(r?.name||""));
       const icon=A()?.itemIconMarkup?.({name:String(r?.output?.name||displayName)},true)||"";
       const outputCount=Number(r?.coreMassProduction?.outputCount)||1;
+      const sub=[st.status,outputCount>1?"×"+outputCount:""].filter(Boolean).join(" · ");
       return `
         <div class="hubCraftCell${st.canCraft?" ready":""}${st.id===craftSelectedId?" selected":""}" role="button" tabindex="0" aria-pressed="${st.id===craftSelectedId}" data-action="selectCraftRecipe" data-recipe-id="${esc(st.id)}" data-craft-card data-craftable="${st.canCraft?1:""}" data-item-info-name="${esc(displayName)}" data-search="${esc((displayName+" "+Object.keys(st.cost).join(" ")).toLowerCase())}">
           ${icon}
-          <strong>${esc(displayName)}</strong>
-          <span>${st.status?esc(st.status):"Lv."+st.level}${outputCount>1?" · ×"+outputCount:""}</span>
+          <div class="hubCraftCellMain">
+            <strong>${esc(displayName)}</strong>
+            ${sub?`<span>${esc(sub)}</span>`:""}
+          </div>
         </div>`;
     }).join("");
 
@@ -6321,7 +6326,7 @@
           ${icon}
           <div class="hubCraftDetailName">
             <strong>${esc(displayName)}</strong>
-            <span>Lv.${st.level}${duration?" · 約"+esc(duration):""}${st.status?" · "+esc(st.status):""}</span>
+            ${duration||st.status?`<span>${[duration?"約"+duration:"",st.status].filter(Boolean).map(esc).join(" · ")}</span>`:""}
           </div>
           <button type="button" class="hubCraftWish${wished?" on":""}" data-action="wishlistRecipe" data-recipe-id="${esc(st.id)}" title="${wished?"欲しいもの解除":"欲しいものに追加"}" aria-label="${wished?"欲しいもの解除":"欲しいものに追加"}">${wished?"★":"☆"}</button>
         </div>

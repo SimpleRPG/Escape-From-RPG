@@ -8093,10 +8093,16 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
 .hubCraftTabs button.active em{color:#2e5b1e}
 .hubCraftSection .hubCraftTools{margin:0 0 8px;flex:0 0 auto}
 .hubCraftGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;flex:1 1 auto;min-height:132px;overflow-y:auto;align-content:start;padding:2px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-.hubCraftCell{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:8px 4px 6px;border:2px solid rgba(151,201,186,.16);border-radius:10px;background:rgba(22,42,50,.55);cursor:pointer;text-align:center}
-.hubCraftCell>.efrItemIcon{width:40px;height:40px;min-width:40px;min-height:40px}
-.hubCraftCell strong{font-size:12.5px;line-height:1.25;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;word-break:break-all}
-.hubCraftCell span{font-size:10.5px;color:#9fbbb3;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hubCraftCell{display:flex;flex-direction:row;align-items:center;gap:6px;min-width:0;padding:6px;border:2px solid rgba(151,201,186,.16);border-radius:10px;background:rgba(22,42,50,.55);cursor:pointer;text-align:left}
+.hubCraftCell>.efrItemIcon{flex:0 0 auto;width:34px;height:34px;min-width:34px;min-height:34px}
+.hubCraftCellMain{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.hubCraftCell strong{font-size:12px;line-height:1.25;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;word-break:break-all}
+.hubCraftCell span{display:block;font-size:10.5px;line-height:1.2;color:#9fbbb3;max-width:100%;word-break:break-all}
+@media (max-width:380px){
+.hubCraftCell{gap:4px;padding:4px}
+.hubCraftCell>.efrItemIcon{width:26px;height:26px;min-width:26px;min-height:26px}
+.hubCraftCell strong{font-size:11px;-webkit-line-clamp:4}
+}
 .hubCraftCell.ready{background:rgba(74,122,52,.38);border-color:rgba(143,209,138,.4)}
 .hubCraftCell:not(.ready){opacity:.72}
 .hubCraftCell.selected{border-color:var(--efr-gold);box-shadow:inset 0 0 0 1px var(--efr-gold);opacity:1}
