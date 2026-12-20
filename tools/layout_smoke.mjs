@@ -1324,15 +1324,31 @@ check(`fixed-modal windows have max-height + scroll (${unboundedModalWindows.len
     failures.push("craft search/tabs/craftable-only/queue not maintained");
   if (!hubJs.includes("searchComposing"))
     failures.push("IME composing guard missing");
+  // 上のメニューグリッド（拠点ナビ3段）とクラフト内の台タブ・検索は
+  // 畳めること。畳み状態はモジュール状態で持ち、再描画・タブ遷移で
+  // 勝手に戻らない（renderのたびにクラスを当て直す）。
+  const cssText = cssFiles.map(f => read(f)).join("\n");
+  if (!hubJs.includes("let hubMenuCollapsed=false") ||
+      !hubJs.includes('id="efrHubMenuToggle"') ||
+      !hubJs.includes("hubMenuCollapsed=!hubMenuCollapsed") ||
+      !hubJs.includes('classList.toggle("collapsed",hubMenuCollapsed)') ||
+      !/\.efrHubTabs\.collapsed\{display:none(!important)?\}/.test(cssText))
+    failures.push("hub menu grid is not collapsible with kept state");
+  if (!hubJs.includes("let craftMenuCollapsed=false") ||
+      !craftSrc.includes("hubCraftMenu") ||
+      !craftSrc.includes('data-action="craftToggleMenu"') ||
+      !hubJs.includes('type==="craftToggleMenu"') ||
+      !/\.hubCraftMenu\.collapsed\{display:none\}/.test(cssText))
+    failures.push("craft facility/search menu is not collapsible with kept state");
   const version = (read("index.html").match(
     /efr_hub\.js\?v=(\d{8})-(\d+)/) || []);
   if (!(version[1] > "20261220" ||
-        (version[1] === "20261220" && +version[2] >= 5)))
+        (version[1] === "20261220" && +version[2] >= 6)))
     failures.push(`hub JS cache version=${version[0] || "none"}`);
   const cssVersion = (read("index.html").match(
     /style\.css\?v=(\d{8})-(\d+)/) || []);
   if (!(cssVersion[1] > "20261220" ||
-        (cssVersion[1] === "20261220" && +cssVersion[2] >= 3)))
+        (cssVersion[1] === "20261220" && +cssVersion[2] >= 4)))
     failures.push(`style CSS cache version=${cssVersion[0] || "none"}`);
   check("craft screen: 3-col scroll grid on top, detail pinned bottom, search/tabs/queue/IME kept (320/360/412px)",
     failures.length === 0, failures.join(" | "));

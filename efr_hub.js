@@ -29,6 +29,12 @@
   // 再描画をまたいで保つ（選択のたびに先頭へ飛ばない）。
   let craftSelectedId="";
   let craftGridScroll=0;
+  // 上のメニューグリッド（拠点ナビ3段）とクラフト内の台タブ・検索は
+  // 畳んでグリッドを広げられる（2026-12-20 きりあ）。畳み状態は
+  // 他のUI状態と同じくモジュール状態で持ち、再描画・タブ遷移・
+  // パネルの開閉では戻らない（セーブには残さない）。
+  let hubMenuCollapsed=false;
+  let craftMenuCollapsed=false;
   // 倉庫グリッドの単一選択は共通層の選択ストア（段4）へ寄せる。
   // 面は出撃準備と同じ "stash"（同じ倉庫グリッドのため）。
   function storageGridSelGet(){
@@ -2157,6 +2163,19 @@
     }
   }
 
+  // 畳み状態をDOMへ当てる。renderのたびにも当て直すので、
+  // タブ遷移や再描画で勝手に開かない。
+  function applyHubMenuCollapsed(){
+    if(!panel)return;
+    const nav=panel.querySelector("#efrHubTabs");
+    if(nav)nav.classList.toggle("collapsed",hubMenuCollapsed);
+    const toggle=panel.querySelector("#efrHubMenuToggle");
+    if(toggle){
+      toggle.textContent=hubMenuCollapsed?"メニュー ▼":"メニュー ▲";
+      toggle.setAttribute("aria-expanded",String(!hubMenuCollapsed));
+    }
+  }
+
   function ensure(){
     if(panel)return;
 
@@ -2174,10 +2193,13 @@
             <p id="efrHubNotice" class="efrHubNotice" hidden></p>
             <p data-efr-clock></p>
           </div>
-          <button id="efrHubClose">閉じる</button>
+          <div class="efrHubHeaderButtons">
+            <button id="efrHubMenuToggle" type="button" aria-expanded="true" aria-controls="efrHubTabs">メニュー ▲</button>
+            <button id="efrHubClose">閉じる</button>
+          </div>
         </header>
 
-        <nav class="efrHubTabs" aria-label="ホームメニュー">
+        <nav id="efrHubTabs" class="efrHubTabs" aria-label="ホームメニュー">
           <span class="efrHubTabGroup">拠点</span>
           <button data-tab="garden">🏠 拠点</button>
           <button data-tab="base">施設</button>
@@ -2313,6 +2335,14 @@
     tap(
       panel.querySelector("#efrHubClose"),
       close
+    );
+
+    tap(
+      panel.querySelector("#efrHubMenuToggle"),
+      ()=>{
+        hubMenuCollapsed=!hubMenuCollapsed;
+        applyHubMenuCollapsed();
+      }
     );
 
     panel
@@ -3172,6 +3202,12 @@
 
       if(type==="craftToggleCraftable"){
         craftOnlyCraftable=!craftOnlyCraftable;
+        render();
+        return;
+      }
+
+      if(type==="craftToggleMenu"){
+        craftMenuCollapsed=!craftMenuCollapsed;
         render();
         return;
       }
@@ -6323,13 +6359,19 @@
           }).join("")}
         </section>`:"";
 
+    const menuMark=(craftQuery||craftOnlyCraftable)?" ●":"";
     return `
       <div class="hubSection hubCraftSection">
-        <h3>クラフト <small>長押しで詳細</small></h3>
-        <div class="hubCraftTabs" role="group" aria-label="台">${tabs}</div>
-        <div class="hubCraftTools">
-          <input type="search" data-craft-search placeholder="レシピ名・素材名で検索" value="${esc(craftQuery)}">
-          <button type="button" data-action="craftToggleCraftable" class="${craftOnlyCraftable?"active":""}">作れるものだけ</button>
+        <div class="hubCraftHead">
+          <h3>クラフト <small>長押しで詳細</small></h3>
+          <button type="button" class="hubCraftMenuToggle" data-action="craftToggleMenu" aria-expanded="${!craftMenuCollapsed}" aria-controls="hubCraftMenu">台・検索${menuMark} ${craftMenuCollapsed?"▼":"▲"}</button>
+        </div>
+        <div id="hubCraftMenu" class="hubCraftMenu${craftMenuCollapsed?" collapsed":""}">
+          <div class="hubCraftTabs" role="group" aria-label="台">${tabs}</div>
+          <div class="hubCraftTools">
+            <input type="search" data-craft-search placeholder="レシピ名・素材名で検索" value="${esc(craftQuery)}">
+            <button type="button" data-action="craftToggleCraftable" class="${craftOnlyCraftable?"active":""}">作れるものだけ</button>
+          </div>
         </div>
         <div class="hubCraftGrid">${cells||`<p>この台で作れるものはありません。</p>`}</div>
         ${detail}
@@ -7102,6 +7144,7 @@
 
   function render(){
     ensure();
+    applyHubMenuCollapsed();
 
     const a=A();
     if(!a)return;

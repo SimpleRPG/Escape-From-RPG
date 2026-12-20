@@ -57,6 +57,17 @@ check("grid keeps min height and queue compacts on short screens",
 check("grid scroll position kept across re-render",
   hub.includes("craftGridScroll=prevGrid.scrollTop") &&
   hub.includes("grid.scrollTop=craftGridScroll"));
+check("hub menu grid and craft menu collapse with state kept across renders",
+  hub.includes("let hubMenuCollapsed=false") &&
+  hub.includes('id="efrHubMenuToggle"') &&
+  hub.includes("hubMenuCollapsed=!hubMenuCollapsed") &&
+  hub.includes('classList.toggle("collapsed",hubMenuCollapsed)') &&
+  /\.efrHubTabs\.collapsed\{display:none(!important)?\}/.test(css) &&
+  hub.includes("let craftMenuCollapsed=false") &&
+  craft.includes("hubCraftMenu") &&
+  craft.includes('data-action="craftToggleMenu"') &&
+  hub.includes('type==="craftToggleMenu"') &&
+  /\.hubCraftMenu\.collapsed\{display:none\}/.test(css));
 
 check("market compact rows with price then grid size",
   market.includes("hubMarketRow") && market.includes("gridSizeSuffix(item)") &&
