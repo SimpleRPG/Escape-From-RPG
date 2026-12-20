@@ -2602,26 +2602,34 @@ button:disabled{
 }
 
 .efrWheelZoomCtl{
-  display:inline-flex;
-  gap:6px;
-  margin-left:auto;
+  display:flex;
+  flex:0 0 auto;
+  gap:4px;
 }
 
 .efrWheelSectors{
   display:flex;
-  flex-wrap:wrap;
+  flex-wrap:nowrap;
   gap:6px;
   margin-top:6px;
 }
 
-.efrWheelSectors button{
-  flex:1;
-  padding:8px 4px;
+.efrHubWindow .efrWheelSectors button{
+  flex:1 1 0;
+  min-width:0;
+  padding:9px 2px;
   border-radius:10px;
   border:1px solid var(--efr-line);
   background:var(--efr-bg-3);
   color:inherit;
   font-size:12px;
+  white-space:nowrap;
+}
+
+.efrHubWindow .efrWheelZoomCtl button{
+  flex:0 0 auto;
+  min-width:34px;
+  padding:9px 6px;
 }
 
 .efrWheelSectors button.active{
@@ -2631,9 +2639,8 @@ button:disabled{
 
 .efrWheelDetail{
   display:flex;
-  gap:10px;
-  align-items:center;
-  justify-content:space-between;
+  flex-direction:column;
+  gap:4px;
   margin-top:10px;
   padding:10px 12px;
   border-radius:12px;
@@ -2641,14 +2648,36 @@ button:disabled{
   background:rgba(255,255,255,.035);
 }
 
-.efrWheelDetailMain{
+.efrWheelDetailHead{
   display:flex;
-  flex-direction:column;
-  gap:2px;
-  min-width:0;
+  align-items:center;
+  gap:8px;
 }
 
-.efrWheelDetailMain small{
+.efrWheelDetailHead strong{
+  flex:1 1 auto;
+  min-width:0;
+  font-size:15px;
+  line-height:1.35;
+}
+
+.efrWheelRank{
+  flex:0 0 auto;
+  padding:2px 8px;
+  border:1px solid var(--efr-line);
+  border-radius:999px;
+  color:var(--efr-muted);
+  font-size:11px;
+  white-space:nowrap;
+}
+
+.efrWheelDetailDesc{
+  color:var(--efr-muted);
+  font-size:12px;
+  line-height:1.5;
+}
+
+.efrWheelDetailReason{
   color:var(--efr-muted);
   font-size:11px;
   line-height:1.45;
@@ -2656,11 +2685,34 @@ button:disabled{
 
 .efrWheelDetailSide{
   flex:0 0 auto;
+  margin-left:auto;
+}
+
+.efrWheelDetailSide button{
+  padding:8px 12px;
+  white-space:nowrap;
 }
 
 .efrWheelState{
+  display:inline-block;
+  padding:4px 10px;
+  border:1px solid var(--efr-line);
+  border-radius:999px;
+  background:rgba(255,255,255,.04);
   font-size:12px;
   color:var(--efr-muted);
+  white-space:nowrap;
+}
+
+@media (max-width:380px){
+  .efrWheelSectors{gap:4px}
+  .efrHubWindow .efrWheelSectors button{font-size:11px;padding:9px 1px}
+  .efrHubWindow .efrWheelZoomCtl button{min-width:30px;padding:9px 4px}
+  .efrWheelDetail{padding:10px}
+  .efrWheelDetailHead{gap:5px}
+  .efrWheelDetailHead strong{font-size:13px}
+  .efrWheelRank{padding:2px 5px;font-size:10px}
+  .efrWheelState{padding:3px 7px;font-size:11px}
 }
 
 .efrWheelRespec{

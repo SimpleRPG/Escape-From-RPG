@@ -3787,7 +3787,7 @@ function wheelIsMultKey(key){
   return WHEEL_TRAVEL_MULT[key]!==undefined;
 }
 function wheelFmtValue(v){
-  return String(Math.round(v*100)/100);
+  return String(Math.round(v*1000)/1000);
 }
 function wheelEffectDesc(effects,maxRank){
   const parts=[];
@@ -3797,8 +3797,10 @@ function wheelEffectDesc(effects,maxRank){
     if(wheelIsMultKey(k)){
       const pct=Math.round(Math.abs(v-1)*1000)/10;
       parts.push(label+" "+(v>1?"+":"−")+pct+"%");
+    }else if(k==="zoneDurationAdd"||k==="decoyDurationAdd"){
+      parts.push(label+" +"+wheelFmtValue(v/1000)+"秒");
     }else{
-      parts.push(label+" +"+wheelFmtValue(v)+((k==="zoneDurationAdd"||k==="decoyDurationAdd")?"ms":""));
+      parts.push(label+" +"+wheelFmtValue(v));
     }
   }
   return parts.join("・")+((maxRank||1)>1?"（1ランク毎）":"");
@@ -3837,6 +3839,11 @@ function wheelInnerRankable(node){
 function buildJobWheelGraph(classId,def){
   const rand=wheelRng(wheelHashSeed("efr-wheel:"+classId));
   const nodes=def.nodes;
+  /* 開始領域（旧21ノード）のスナップショット。テーマ・最強値はここからだけ
+     取る。生成済みノード（nodesへ追加済み）まで含めると、極致の1.5倍が
+     次の極致へ複利で積み上がり、+25628.93msや−100%・Infinityになる
+     （2026-12-20 きりあ指摘、全8750ノード中1175件が範囲超過だった）。 */
+  const innerNodes=[...def.nodes];
   const byId=new Map(nodes.map(n=>[n.id,n]));
   const link=(a,b)=>{
     const na=byId.get(a),nb=byId.get(b);
@@ -3882,7 +3889,7 @@ function buildJobWheelGraph(classId,def){
   /* --- テーマプール（方向の色） --- */
   const themeKeys=sector=>{
     const set=new Set();
-    for(const n of nodes){
+    for(const n of innerNodes){
       if(n.sector!==sector||n.ring<2)continue;
       for(const [k,v] of Object.entries(n.effects||{})){
         if(typeof v==="number"&&wheelTravelValue(k)!==undefined)set.add(k);
@@ -3892,7 +3899,7 @@ function buildJobWheelGraph(classId,def){
   };
   const strongValue=key=>{
     let best=undefined;
-    for(const n of def.nodes){
+    for(const n of innerNodes){
       const v=n.effects?.[key];
       if(typeof v!=="number")continue;
       if(best===undefined){best=v;continue;}

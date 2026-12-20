@@ -4596,6 +4596,7 @@
       const selRank=wheelNodeRank(a,job,selNode);
       const selMax=selNode.maxRank||1;
       let actionHtml="";
+      let reasonHtml="";
       if(state==="owned"){
         actionHtml=`<span class="efrWheelState">${selMax>1?"最大ランク":"取得済み"}</span>`;
       }else if(state==="available"){
@@ -4603,15 +4604,17 @@
       }else if(state==="nopoints"){
         actionHtml=`<span class="efrWheelState">ポイント不足（1pt）</span>`;
       }else{
-        actionHtml=`<span class="efrWheelState">未接続：開始点か取得済みノードとつながっていません</span>`;
+        actionHtml=`<span class="efrWheelState">未接続</span>`;
+        reasonHtml=`<small class="efrWheelDetailReason">開始点か取得済みノードとつながっていません</small>`;
       }
       detail=`
       <div class="efrWheelDetail">
-        <div class="efrWheelDetailMain">
-          <strong>${esc(selNode.name)}</strong>${selMax>1?` <small>ランク ${selRank}/${selMax}</small>`:""}
-          <small>${esc(selNode.desc||"")}</small>
+        <div class="efrWheelDetailHead">
+          <strong>${esc(selNode.name)}</strong>${selMax>1?`<span class="efrWheelRank">ランク ${selRank}/${selMax}</span>`:""}
+          <div class="efrWheelDetailSide">${actionHtml}</div>
         </div>
-        <div class="efrWheelDetailSide">${actionHtml}</div>
+        <small class="efrWheelDetailDesc">${esc(selNode.desc||"")}</small>
+        ${reasonHtml}
       </div>`;
     }
 
