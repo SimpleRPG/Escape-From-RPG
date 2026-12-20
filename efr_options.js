@@ -183,7 +183,7 @@
         !(def.group && usedGroups.has(def.group))
       );
       if(!candidates.length) break;
-      const picked = candidates[Math.floor(random() * candidates.length)];
+      const picked = candidates[Math.floor(random() * candidates.length) % candidates.length];
       current.push(picked.id);
       if(picked.group) usedGroups.add(picked.group);
     }

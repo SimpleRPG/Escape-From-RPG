@@ -794,6 +794,15 @@
     return cards;
   }
 
+  // 詳細ステータスの長文行（説明・使い道・オプション・効果）は
+  // 4列セルの1マスに入れると縦に潰れる（360幅で1セル約63px）。
+  // スキルホイール詳細と同じ原則で、長文だけ全幅行へ落とす。
+  function detailStatWideClass(label,value){
+    const longLabels=["説明","使い道","オプション","効果","毒性汚染軽減"];
+    return (longLabels.includes(String(label||"")) ||
+      String(value??"").length>12) ? " wide" : "";
+  }
+
   function esc(x){
     return String(x ?? "")
       .replace(/&/g,"&amp;")
@@ -1009,7 +1018,7 @@
 
           <div class="weaponDetailStats">
             ${rows.map(([label,value])=>`
-              <div class="weaponDetailStat">
+              <div class="weaponDetailStat${detailStatWideClass(label,value)}">
                 <span>${esc(label)}</span>
                 <strong>${esc(value)}</strong>
               </div>
@@ -1347,7 +1356,7 @@
           <div class="weaponDetailStats">
             ${ipStatHtml}
             ${rows.map(([label,value])=>`
-              <div class="weaponDetailStat">
+              <div class="weaponDetailStat${detailStatWideClass(label,value)}">
                 <span>${esc(label)}</span>
                 <strong>${esc(value)}</strong>
               </div>
@@ -2135,7 +2144,7 @@
           <div class="weaponDetailStats">
             ${ipStatHtml}
             ${stats.map(([label,value])=>`
-              <div class="weaponDetailStat">
+              <div class="weaponDetailStat${detailStatWideClass(label,value)}">
                 <span>${esc(label)}</span>
                 <strong>${esc(value)}</strong>
               </div>

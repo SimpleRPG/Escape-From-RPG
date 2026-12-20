@@ -3549,13 +3549,13 @@
   // 倉庫Lvの強化コスト（目標レベル→素材＋所持金）。素材は入手経路の
   // 異なるものを広く散らし、高Lvほど重くする（2026-12-09方針）。
   const WAREHOUSE_LEVEL_COSTS=Object.freeze({
-    2:{materials:Object.freeze({"木材":4,"鉄くず":3,"布":2}),currency:20000},
+    2:{materials:Object.freeze({"木材":4,"鉄くず":3,"布":2}),currency:2000},
     3:{materials:Object.freeze({"木材":5,"金属板":2,"麻縄":2,"釘":2}),currency:3500},
     4:{materials:Object.freeze({"金属板":3,"金属部品":2,"革":2,"松材":2}),currency:5500},
     5:{materials:Object.freeze({"加工金属":2,"杉材":3,"綿布":2,"ヒンジ":2,"ロープ":2}),currency:8000},
     6:{materials:Object.freeze({"加工金属":3,"金属部品":3,"集成材":2,"竹材":2,"補強ストラップ":2}),currency:11000},
     7:{materials:Object.freeze({"加工金属":4,"精密機械部品":2,"木製フレーム":2,"革":3,"金属フレーム":1}),currency:15000},
-    8:{materials:Object.freeze({"強化素材":1,"加工金属":4,"鋼材":2,"収納ポーチ":2,"チェーン":2}),currency:2000},
+    8:{materials:Object.freeze({"強化素材":1,"加工金属":4,"鋼材":2,"収納ポーチ":2,"チェーン":2}),currency:20000},
     9:{materials:Object.freeze({"強化素材":2,"精密機械部品":3,"ステンレス鋼":2,"複合繊維材":2,"駆動ユニット":1}),currency:26000},
     10:{materials:Object.freeze({"強化素材":3,"加工金属":6,"チタン合金材":1,"装甲板":1,"統合センサー":1,"木製フレーム":3}),currency:33000}
   });

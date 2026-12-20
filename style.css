@@ -2725,7 +2725,13 @@ button:disabled{
   color:var(--efr-muted);
 }
 
+.efrWheelRespec span{
+  flex:1 1 auto;
+  min-width:0;
+}
 .efrWheelRespec button{
+  flex:0 0 auto;
+  white-space:nowrap;
   padding:8px 12px;
   border-radius:10px;
   border:1px solid var(--efr-line);
@@ -6475,6 +6481,8 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 .weaponDetailStat{background:var(--efr-bg-2);border:1px solid var(--efr-panel);border-radius:8px;padding:6px 8px}
 .weaponDetailStat span{display:block;color:var(--efr-muted-2);font-size:11px}
 .weaponDetailStat strong{display:block;font-size:15px;margin-top:2px}
+.weaponDetailStat.wide{grid-column:1/-1}
+.weaponDetailStat.wide strong{font-size:13px;line-height:1.45}
 @media(max-width:700px){
   .weaponDetailStats{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
   .weaponDetailStat{padding:5px 6px}
@@ -8132,10 +8140,12 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
 .hubCraftMenu.collapsed{display:none}
 .hubCraftQueue{flex:0 0 auto;max-height:118px;overflow-y:auto;margin-top:8px}
 .hubCraftQueue h4{margin:4px 0;font-size:13px}
-.hubCraftQueueRow{display:flex;align-items:center;gap:8px;padding:4px 8px;border:1px solid rgba(216,207,174,.18);border-radius:8px;margin-bottom:4px;font-size:13px}
+.hubCraftQueueRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 8px;border:1px solid rgba(216,207,174,.18);border-radius:8px;margin-bottom:4px;font-size:13px}
 .hubCraftQueueRow span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hubCraftQueueRow small{flex:0 0 auto}
 .hubCraftQueueRow button{flex:0 0 auto;min-height:28px;padding:3px 10px;font-size:12px;margin-top:0}
+/* 設備状態の長い文は名前と同行で幅を取り合わず全幅2行目へ（名前潰れ防止） */
+.hubCraftQueueRow .hubRecipeStatus{order:4;flex:1 1 100%}
 .hubCraftTabs{display:flex;gap:6px;overflow-x:auto;max-width:100%;min-width:0;padding:2px 0 6px;scrollbar-width:none;flex:0 0 auto}
 .hubCraftTabs::-webkit-scrollbar{display:none}
 .hubCraftTabs button{flex:0 0 auto;min-height:36px;padding:6px 12px;border:1px solid rgba(151,201,186,.25);border-radius:999px;background:rgba(22,42,50,.86);color:#9fbbb3;font-size:13px;font-weight:700;margin-top:0}
