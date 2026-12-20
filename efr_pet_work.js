@@ -46,6 +46,16 @@
   const GROWTH=[0,120,480]; // Lv到達に要る累計時間（1→2:120、2→3:+360）
   const NOCTURNAL=new Set(["owl","bat"]);
   const BARN_CYCLE_HOURS=6;
+  // 適性覚醒（§21.2柱1）: 仕事10種を核3種へ割り当てる。
+  // 生産は生命・自然側として変異核。核1個で適性なし仕事にLv1が付く。
+  const AWAKEN_CORE={
+    fire:"毒性核", heal:"毒性核", guard:"毒性核",
+    process:"エネルギー核", shop:"エネルギー核", carry:"エネルギー核",
+    cultivate:"変異核", water:"変異核", lumber:"変異核", produce:"変異核"
+  };
+  const GUARD_WARNING_COST=20; // 警備ポイント20で脱出時襲撃の警告1回分
+  const INJURY_STRAIN_LIMIT=8; // 低世話状態で働いた累計時間
+  const INJURY_HOURS=48;
 
   function state(){
     const a=G(); if(!a?.save)return null;
@@ -53,6 +63,7 @@
     const s=a.save.base.petWork=a.save.base.petWork||{};
     s.assignments=s.assignments||{};
     s.hours=s.hours||{};
+    s.awakened=s.awakened||{};
     s.care=s.care||{};
     s.pool=s.pool||{};
     s.barn=s.barn||{slots:[]};
@@ -70,9 +81,30 @@
         .map(e=>String(e?.animal?.id||e?.id||"")).filter(Boolean));
     }catch{ return new Set(); }
   }
-  function aptitude(pet,job){
+  function baseAptitude(pet,job){
     const bits=APTITUDE[pet?.type]||"";
     return bits[JOB_KEYS.indexOf(job)]==="1";
+  }
+  function aptitude(pet,job){
+    if(baseAptitude(pet,job))return true;
+    return state()?.awakened?.[pet?.id]?.[job]===true;
+  }
+  function awakenCore(job){ return AWAKEN_CORE[job]||null; }
+  function awaken(petId,job){
+    const s=state(); if(!s)return false;
+    const pet=animals().find(p=>String(p.id)===String(petId));
+    const core=awakenCore(job);
+    if(!pet||!core||aptitude(pet,job))return false;
+    if(!window.EFRBaseCore?.consumeMaterials?.({[core]:1})){
+      G()?.logMessage?.(core+"が不足しています");
+      return false;
+    }
+    s.awakened[petId]=s.awakened[petId]||{};
+    s.awakened[petId][job]=true;
+    note(s,petName(pet)+"が"+JOB_NAME[job]+"適性を覚醒した");
+    G()?.persist?.();
+    window.EFRHub?.render?.();
+    return true;
   }
   function jobHours(petId,job){
     return Number(state()?.hours?.[petId]?.[job]||0);
@@ -84,10 +116,13 @@
   }
   function care(petId){
     const s=state(); if(!s)return {hunger:100,mood:100,rest:100};
-    const c=s.care[petId]=s.care[petId]||{hunger:100,mood:100,rest:100};
+    const c=s.care[petId]=s.care[petId]||
+      {hunger:100,mood:100,rest:100,strain:0,injuredHours:0};
     for(const k of ["hunger","mood","rest"]){
       c[k]=Math.max(0,Math.min(100,Number(c[k]??100)));
     }
+    c.strain=Math.max(0,Number(c.strain)||0);
+    c.injuredHours=Math.max(0,Number(c.injuredHours)||0);
     return c;
   }
   function facilityLevel(key){
@@ -114,7 +149,66 @@
   }
   function canWork(pet){
     const c=care(pet.id);
-    return c.hunger>=5&&c.mood>=5&&c.rest>=5;
+    return c.injuredHours<=0&&c.hunger>=5&&c.mood>=5&&c.rest>=5;
+  }
+  function careObjectCounts(){
+    const objects=window.EFRGarden?.ensureBase?.()?.objects||[];
+    const count=types=>Math.min(3,
+      objects.filter(o=>types.includes(o?.type)).length);
+    return {
+      feeder:count(["pet_feeder"]),
+      bed:count(["bed","pet_bed"]),
+      bath:count(["pet_bath"]),
+      play:count(["pet_play"])
+    };
+  }
+  // 餌箱: 空腹のペットが倉庫の食料（バフなし優先・小さいものから）を自動で食べる。
+  function autoFeed(counts){
+    if(!counts.feeder)return;
+    const stash=G()?.save?.stash||[];
+    for(const pet of animals()){
+      const c=care(pet.id);
+      if(c.hunger>=35)continue;
+      let best=-1,bestScore=Infinity;
+      stash.forEach((item,i)=>{
+        const food=Number(item?.foodRestore)||0;
+        if(item?.kind!=="heal"||food<=0)return;
+        const score=food+(item.foodBuff||item.drinkBuff?1000:0);
+        if(score<bestScore){bestScore=score;best=i;}
+      });
+      if(best<0)return;
+      const item=stash[best];
+      const food=Number(item.foodRestore)||0;
+      if(Number(item.amount)>1)item.amount-=1; else stash.splice(best,1);
+      c.hunger+=food;
+      c.mood+=Math.min(10,food/5);
+      care(pet.id);
+    }
+  }
+  function wear(s,pet,hours){
+    const c=care(pet.id);
+    c.hunger-=hours*1.2; c.mood-=hours*.6; c.rest-=hours*1.5;
+    care(pet.id);
+    if(Math.min(c.hunger,c.mood,c.rest)<20){
+      c.strain+=hours;
+      if(c.strain>=INJURY_STRAIN_LIMIT&&c.injuredHours<=0){
+        c.strain=0;
+        c.injuredHours=INJURY_HOURS;
+        note(s,petName(pet)+"が怪我をして休養に入った");
+      }
+    }else{
+      c.strain=Math.max(0,c.strain-hours);
+    }
+  }
+  function guardWarningCharges(){
+    return Math.floor(Number(state()?.guardPoints||0)/GUARD_WARNING_COST);
+  }
+  function consumeGuardWarning(){
+    const s=state(); if(!s)return false;
+    if(Number(s.guardPoints||0)<GUARD_WARNING_COST)return false;
+    s.guardPoints-=GUARD_WARNING_COST;
+    G()?.persist?.();
+    return true;
   }
   function efficiency(pet,fixed){
     const c=care(pet.id);
@@ -174,7 +268,12 @@
       let done=0;
       for(const p of animals()){
         if(done>=whole)break;
-        if(Number(p.hp)<Number(p.maxHp||p.hp)){ p.hp=Math.min(p.maxHp,p.hp+10); done++; }
+        const c=care(p.id);
+        if(c.injuredHours>0){
+          c.injuredHours=Math.max(0,c.injuredHours-12); done++;
+        }else if(Number(p.hp)<Number(p.maxHp||p.hp)){
+          p.hp=Math.min(p.maxHp,p.hp+10); done++;
+        }
       }
       s.pool[job]-=done; return;
     }
@@ -211,8 +310,7 @@
     s.hours[pet.id][job]=jobHours(pet.id,job)+hours*eff;
     const after=jobLevel(pet,job);
     if(after>before)note(s,petName(pet)+"の"+JOB_NAME[job]+"適性がLv."+after+"になった");
-    const c=care(pet.id);
-    c.hunger-=hours*1.2; c.mood-=hours*.6; c.rest-=hours*1.5;
+    wear(s,pet,hours);
     if(job==="fire"||job==="process"){
       window.EFRBaseCore?.advanceCrafting?.(worked*.25);
     }else if(RATE[job]){
@@ -247,8 +345,7 @@
         s.assignments[pet.id]==="produce");
       s.hours[pet.id]=s.hours[pet.id]||{};
       s.hours[pet.id].produce=jobHours(pet.id,"produce")+hours;
-      const c=care(pet.id);
-      c.hunger-=hours*1.2; c.mood-=hours*.6; c.rest-=hours*1.5;
+      wear(s,pet,hours);
       while(slot.progress>=BARN_CYCLE_HOURS){
         slot.progress-=BARN_CYCLE_HOURS;
         const product=PRODUCTS[pet.type];
@@ -271,6 +368,8 @@
       const step=Math.min(1,left); left-=step;
       const tod=Number(window.EFRGarden?.timeOfDay?.()??12);
       const night=tod>=21||tod<5;
+      const careObjects=careObjectCounts();
+      autoFeed(careObjects);
       const cap=caps();
       const workers=[];
       // 固定割り振り優先
@@ -299,9 +398,10 @@
       for(const pet of animals()){
         if(workingIds.has(String(pet.id)))continue;
         const c=care(pet.id);
-        c.rest+=step*(night?12:4);
-        c.mood+=step*2;
-        c.hunger+=step*(night?6:1);
+        c.injuredHours=Math.max(0,c.injuredHours-step);
+        c.rest+=step*((night?12:4)+careObjects.bed*3);
+        c.mood+=step*(2+careObjects.bath*2+careObjects.play*2);
+        c.hunger+=step*(night?6:1)-step*careObjects.play*.3;
       }
       for(const pet of animals())care(pet.id);
     }
@@ -315,6 +415,9 @@
       fixedCount:Object.keys(s?.assignments||{}).length,
       assignments:{...(s?.assignments||{})},
       guardPoints:Number(s?.guardPoints||0),
+      guardWarningCharges:guardWarningCharges(),
+      careObjects:careObjectCounts(),
+      awakened:JSON.parse(JSON.stringify(s?.awakened||{})),
       log:[...(s?.log||[])]
     };
   }
@@ -337,22 +440,30 @@
           ).join("")
           +(assigned?`<button type="button" data-action="petWorkAssign" data-pet-id="${escapeHtml(pet.id)}" data-job="">解除</button>`:"")
         : "";
+      const awakenButtons=JOB_KEYS.filter(j=>!aptitude(pet,j)).map(j=>{
+        const core=AWAKEN_CORE[j];
+        const have=Number(window.EFRBaseCore?.materialCount?.(core)||0);
+        return `<button type="button" data-action="petWorkAwaken" data-pet-id="${escapeHtml(pet.id)}" data-job="${j}" ${have<1?"disabled":""}>${JOB_NAME[j]}覚醒 ${core} ${have}</button>`;
+      }).join("");
       return `<div class="petWorkRow"><strong>${escapeHtml(petName(pet))}</strong>
         <span>${escapeHtml(jobs||"適性なし")}</span>
         <span>${assigned?"固定:"+JOB_NAME[assigned]:"自律"}</span>
-        <span>空腹${Math.round(c.hunger)} 機嫌${Math.round(c.mood)} 休息${Math.round(c.rest)}</span>
-        <div class="gardenFieldActions">${buttons}</div></div>`;
+        <span>空腹${Math.round(c.hunger)} 機嫌${Math.round(c.mood)} 休息${Math.round(c.rest)}${c.injuredHours>0?" 怪我 あと"+Math.ceil(c.injuredHours)+"時間":""}</span>
+        <div class="gardenFieldActions">${buttons}</div>
+        <div class="gardenFieldActions">${awakenButtons}</div></div>`;
     }).join("");
     return `<section class="hubSection petWorkSection">
       <h3>ペット仕事</h3>
-      <p class="gardenFieldStatus">仕事枠 ${st.workCap} / 固定 ${st.fixedCount}/${st.fixedCap} / 指示台Lv.${st.commandLevel} / 小屋Lv.${st.barnLevel}</p>
+      <p class="gardenFieldStatus">仕事枠 ${st.workCap} / 固定 ${st.fixedCount}/${st.fixedCap} / 指示台Lv.${st.commandLevel} / 小屋Lv.${st.barnLevel} / 警備 ${st.guardPoints}（警告${st.guardWarningCharges}回分） / 餌箱${st.careObjects.feeder} ベッド${st.careObjects.bed} 風呂${st.careObjects.bath} 遊び場${st.careObjects.play}</p>
       ${rows||"<p>ペットなし</p>"}
       ${st.log.length?`<p>${st.log.map(escapeHtml).join("<br>")}</p>`:""}
     </section>`;
   }
   window.EFRPetWork={
     JOBS,JOB_KEYS,JOB_NAME,APTITUDE,PRODUCTS,
-    aptitude,jobLevel,jobHours,care,caps,assign,advance,status,renderPanel,
-    BARN_CYCLE_HOURS,GROWTH
+    aptitude,baseAptitude,awaken,awakenCore,AWAKEN_CORE,
+    jobLevel,jobHours,care,careObjectCounts,caps,assign,advance,status,renderPanel,
+    guardWarningCharges,consumeGuardWarning,
+    BARN_CYCLE_HOURS,GROWTH,GUARD_WARNING_COST,INJURY_HOURS
   };
 })();

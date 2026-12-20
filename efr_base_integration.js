@@ -1392,6 +1392,15 @@
       return Math.max(0,Math.floor(Number(item.value)||0));
     }
 
+    if(kind==="relic"){
+      // 遺物の売却出口（通常通貨）。主用途は再抽選・強化素材で、
+      // 売却は余りの出口。未浄化は半額、強化1段ごとに+20%。
+      const rarity=Math.max(1,Math.min(5,Math.trunc(Number(item.rarity)||1)));
+      const base=[0,1000,2500,6000,15000,35000][rarity];
+      const enhance=Math.max(0,Math.min(5,Math.trunc(Number(item.enhance)||0)));
+      return Math.round(base*(1+.2*enhance)*(item.purified===true?1:.5));
+    }
+
     return fallbackUnitBaseValue(item);
   }
 

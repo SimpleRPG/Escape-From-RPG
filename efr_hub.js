@@ -3568,6 +3568,15 @@
         return;
       }
 
+      if(type==="petWorkAwaken"){
+        window.EFRPetWork?.awaken?.(
+          action.dataset.petId,
+          action.dataset.job||null
+        );
+        render();
+        return;
+      }
+
       if(type==="gardenSleep"){
         window.EFRGarden?.sleep?.();
         return;

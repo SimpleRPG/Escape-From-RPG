@@ -16640,12 +16640,20 @@ function shareEnemyAlert(source){
 function maybeSpawnExitAmbush(){
   if(exitAmbushRolled)return;
   exitAmbushRolled=true;
-  if(Math.random()>=.5)return;
+  const roll=Math.random();
+  if(roll>=.5)return;
+  // 警備ポイントの使い道: 警備仕事で溜めた警告1回分（20点）で
+  // 襲撃確率を半分にし、来る場合も遠くから気づける。
+  const warned=Boolean(window.EFRPetWork?.consumeGuardWarning?.());
+  if(warned&&roll>=.25){
+    logMessage("警備の知らせで、脱出口の待ち伏せを避けた");
+    return;
+  }
   let spawned=0;
   for(let i=0;i<2;i++){
     for(let attempt=0;attempt<16;attempt++){
       const angle=Math.random()*Math.PI*2;
-      const distance=260+Math.random()*80;
+      const distance=(warned?340:260)+Math.random()*80;
       const x=player.x+Math.cos(angle)*distance;
       const y=player.y+Math.sin(angle)*distance;
       if(blocked({x,y,r:15}))continue;
@@ -16658,7 +16666,9 @@ function maybeSpawnExitAmbush(){
     }
   }
   if(spawned>0){
-    logMessage("遠くで物音がした。何かが近づいてくる気配がある");
+    logMessage(warned
+      ? "警備の知らせどおり、遠くから何かが近づいてくる"
+      : "遠くで物音がした。何かが近づいてくる気配がある");
   }
 }
 

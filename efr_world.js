@@ -138,7 +138,8 @@ function generateInteriorWalls(x,y,w,h,rng,extraRng){
   return {walls,rooms:rooms.length?rooms:[inner]};
 }
 
-// エリア分け（2列×3行）。建物名・色はエリアで決める。エリア名は画面に出さない。
+// エリア分け（2列×3行）。種類の配置と境界はseedでシャッフルする
+// （§21.2順序4）。建物名・色はエリアで決める。エリア名は画面に出さない。
 const AREA_KINDS=["住宅街","工場","商店街","研究","公園","畑"];
 const AREA_BUILDING_NAMES={
   "住宅街":["民家","住宅","店舗","診療所"],
@@ -187,20 +188,38 @@ function generateWorld(seedOverride){
   const buildings=[];
   const occupied=[];
 
-  // エリア（2列×3行）。建物名・色はエリアで決める。エリア名は画面に出さない。
+  // エリア（2列×3行）。種類はseedでシャッフルし、列・行の境界も
+  // 少しずらして大きさに差を付ける。専用派生乱数を使うため、
+  // 建物配置そのものの乱数列は変えない。
+  const districtRng=mulberry32((seed ^ 0xD15721C7)>>>0);
+  const districtKinds=[...AREA_KINDS];
+  for(let i=districtKinds.length-1;i>0;i--){
+    const j=Math.floor(districtRng()*(i+1));
+    [districtKinds[i],districtKinds[j]]=[districtKinds[j],districtKinds[i]];
+  }
+  const colSplit=WORLD_W*(.42+districtRng()*.16);
+  const rowSplit1=WORLD_H*(.28+districtRng()*.10);
+  const rowSplit2=WORLD_H*(.62+districtRng()*.10);
+  const colBounds=[0,colSplit,WORLD_W];
+  const rowBounds=[0,rowSplit1,rowSplit2,WORLD_H];
   const areas=[];
   for(let row=0;row<3;row++){
     for(let col=0;col<2;col++){
       areas.push({
         id:"area-"+(row*2+col),
-        kind:AREA_KINDS[row*2+col],
-        x:col*(WORLD_W/2),
-        y:row*(WORLD_H/3),
-        w:WORLD_W/2,
-        h:WORLD_H/3
+        kind:districtKinds[row*2+col],
+        x:colBounds[col],
+        y:rowBounds[row],
+        w:colBounds[col+1]-colBounds[col],
+        h:rowBounds[row+1]-rowBounds[row]
       });
     }
   }
+  const areaKindAt=(x,y)=>{
+    const col=x<colSplit?0:1;
+    const row=y<rowSplit1?0:y<rowSplit2?1:2;
+    return districtKinds[row*2+col];
+  };
 
   const attempts=1500;
 
@@ -261,9 +280,7 @@ function generateWorld(seedOverride){
       };
     }
 
-    const areaCol=(x+w/2)<WORLD_W/2?0:1;
-    const areaRow=Math.min(2,Math.floor((y+h/2)/(WORLD_H/3)));
-    const areaKind=AREA_KINDS[areaRow*2+areaCol];
+    const areaKind=areaKindAt(x+w/2,y+h/2);
     const areaNames=AREA_BUILDING_NAMES[areaKind];
     const buildingName=areaNames[buildings.length%areaNames.length];
     const interior=generateInteriorWalls(x,y,w,h,rng,wallRng);
@@ -530,6 +547,7 @@ function generateWorld(seedOverride){
     obstacles,
     trenches,
     areas,
+    areaKindAt,
     roads,
     plaza,
     rivers:[river],
