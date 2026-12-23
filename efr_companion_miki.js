@@ -83,10 +83,20 @@
     if (!("lastRaid" in cm)) cm.lastRaid = null;
     return cm;
   }
+  // 2人探索 (きりあ 2026-12-23): みきがプレイヤーの時はビービーが同行し、
+  // ビービーがプレイヤーの時はみきが同行する。きりあの時はみきが同行。
+  // 性格: ビービーは戦士寄り (近接・前衛)、みきは魔法使い寄り (遠距離)。
+  function companionPersona() {
+    const profile = G()?.profile;
+    if (profile === "miki") return { id: "beebe", name: "ビービー",
+      style: "戦士寄り", attackRange: 48, damageScale: 1.3,
+      followDistance: 40, attackScoreScale: 1.4 };
+    return { id: "miki", name: "みき", style: "魔法使い寄り",
+      attackRange: 140, damageScale: 0.85, followDistance: 90,
+      attackScoreScale: 0.8 };
+  }
   function enabled() {
     const g = G();
-    // みきプロファイルではみき自身がプレイヤーなので同行者は出さない。
-    if (g?.profile === "miki") return false;
     if (!g || !g.save) return true;
     return ensureSave(g.save).enabled;
   }
@@ -146,7 +156,8 @@
       const hurtWeight = 2.2 + (1 - hpRatio) * 4;
       const danger = hpRatio < PARAMS.retreatHpRatio;
       c.score = c.predicted.lootValue * (danger ? 0.08 : 0.6)
-        + c.predicted.damageDealt * (danger ? 0.25 : 1.1)
+        + c.predicted.damageDealt * (danger ? 0.25 : 1.1) *
+          companionPersona().attackScoreScale
         - c.predicted.damageTaken * hurtWeight
         + (c.kind === "follow" ? 2 : 0)
         + (c.kind === "retreat" && danger ? 22 : 0);
@@ -157,8 +168,8 @@
     const fx = player.facingX || 1, fy = player.facingY || 0;
     push({
       id: "follow", kind: "follow", label: KIND_LABEL.follow,
-      targetX: player.x - fx * PARAMS.followDistance - fy * 26,
-      targetY: player.y - fy * PARAMS.followDistance + fx * 26,
+      targetX: player.x - fx * companionPersona().followDistance - fy * 26,
+      targetY: player.y - fy * companionPersona().followDistance + fx * 26,
       predicted: { damageTaken: threat * 3, damageDealt: 0, lootValue: 0 }
     });
 
@@ -167,7 +178,8 @@
       const dps = (PARAMS.attackDamageMin + PARAMS.attackDamageMax) / 2
         / PARAMS.attackCooldown;
       const windowSec = PARAMS.reflectWindow;
-      const dealt = Math.min(v.e.hp, dps * windowSec * (v.d > PARAMS.attackRange ? 0.55 : 1));
+      const dealt = Math.min(v.e.hp, dps * companionPersona().damageScale *
+        windowSec * (v.d > companionPersona().attackRange ? 0.55 : 1));
       const taken = (Number(v.e.contactDamage) || 8) * PARAMS.enemyHitMultiplier
         * (windowSec / PARAMS.enemyHitCooldown)
         * (v.e.alerted ? 0.75 : 0.3)
@@ -341,7 +353,7 @@
         state.hp = Math.round(state.maxHp * PARAMS.reviveHpRatio);
         state.x = g.player.x - 36; state.y = g.player.y + 28;
         metrics.revives += 1;
-        g.logMessage?.("みきが起き上がった");
+        g.logMessage?.(companionPersona().name + "が起き上がった");
         renderHud();
       }
       return;
@@ -381,14 +393,15 @@
       const enemy = (g.enemies || []).find(e => e.__mikiId === intent.enemyId && !e.dead && e.hp > 0);
       if (!enemy) { state.decisionTimer = 0; return; }
       const d = Math.hypot(enemy.x - state.x, enemy.y - state.y);
-      if (d > PARAMS.attackRange) moveToward(enemy.x, enemy.y, dt, speed);
+      if (d > companionPersona().attackRange) moveToward(enemy.x, enemy.y, dt, speed);
       else if (state.attackTimer <= 0) {
         state.attackTimer = PARAMS.attackCooldown;
         state.swingPulse = 1;
         state.facingX = (enemy.x - state.x) / (d || 1);
         state.facingY = (enemy.y - state.y) / (d || 1);
-        const dmg = PARAMS.attackDamageMin
-          + Math.random() * (PARAMS.attackDamageMax - PARAMS.attackDamageMin);
+        const dmg = (PARAMS.attackDamageMin
+          + Math.random() * (PARAMS.attackDamageMax - PARAMS.attackDamageMin)) *
+          companionPersona().damageScale;
         const res = g.resolveEnemyDamage
           ? g.resolveEnemyDamage(enemy, dmg, {})
           : { applied: 0, killed: false };
@@ -406,7 +419,7 @@
         state.pouch.push(loot);
         metrics.lootCount += 1;
         metrics.lootValue += Number(item.value) || (Number(item.rarity) || 1) * 30;
-        g.logMessage?.("みきが「" + (item.name || "アイテム") + "」を拾った");
+        g.logMessage?.(companionPersona().name + "が「" + (item.name || "アイテム") + "」を拾った");
         state.decisionTimer = 0;
         renderHud();
       }
@@ -432,7 +445,7 @@
         state.hp = 0; state.downed = true;
         state.reviveTimer = PARAMS.reviveSeconds;
         metrics.downs += 1;
-        g.logMessage?.("みきが倒れた…少しで起き上がる");
+        g.logMessage?.(companionPersona().name + "が倒れた…少しで起き上がる");
         renderHud();
         break;
       }
@@ -480,7 +493,7 @@
     ctx.font = "bold 11px sans-serif";
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(0,0,0,.55)";
-    const label = "みき" + (s.downed ? " (ダウン)" :
+    const label = companionPersona().name + (s.downed ? " (ダウン)" :
       s.intent ? "・" + s.intent.label : "");
     const w = ctx.measureText(label).width + 10;
     ctx.beginPath(); ctx.roundRect(s.x - w / 2, s.y - 34, w, 15, 7); ctx.fill();
@@ -604,7 +617,7 @@
   }
 
   root.EFRCompanionMiki = {
-    PARAMS, KIND_LABEL,
+    PARAMS, KIND_LABEL, companionPersona,
     prepareRaid, update, draw,
     onExtract: () => settle(true),
     onFail: () => settle(false),

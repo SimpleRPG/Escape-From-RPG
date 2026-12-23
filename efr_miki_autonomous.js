@@ -36,6 +36,24 @@
   const C = () => root.EFRCommissions;
 
   const MIKI_SAVE_KEY = "efr:miki:save:v1";
+  const BEEBE_SAVE_KEY = "efr:beebe:save:v1";
+  // 性格 (きりあ 2026-12-23): みきは魔法使い寄り、ビービーは戦士寄り。
+  // 固定ではなく職業・武器・行動の重み付け (傾向) として効かせる。
+  const PERSONAS = {
+    miki: { id: "miki", name: "みき", partner: "ビービー",
+      style: "魔法使い寄り",
+      jobBonus: { mage: 10, support: 7, alchemist: 5, farmer: 2 },
+      attackEvScale: 0.85, collectEvScale: 1.1, extractEvScale: 1.1,
+      preferRanged: true },
+    beebe: { id: "beebe", name: "ビービー", partner: "みき",
+      style: "戦士寄り",
+      jobBonus: { melee: 7, rogue: 4, gunner: 3, trainer: 2 },
+      attackEvScale: 1.25, collectEvScale: 0.95, extractEvScale: 0.9,
+      preferRanged: false }
+  };
+  function persona() {
+    return PERSONAS[G()?.profile] || PERSONAS.miki;
+  }
   const HISTORY_CAP = 200;
   // 職業候補 (efr_magic.js CLASS と同じ10職)。足場スコアは
   // 自給・探索適性・拠点ループ・消耗品非依存の4軸 (各0-5)。
@@ -83,7 +101,8 @@
 
   function isMikiProfile() {
     const g = G();
-    return !!g && g.profile === "miki" && g.saveKey === MIKI_SAVE_KEY;
+    return !!g && ((g.profile === "miki" && g.saveKey === MIKI_SAVE_KEY) ||
+      (g.profile === "beebe" && g.saveKey === BEEBE_SAVE_KEY));
   }
 
   function ensureState() {
@@ -93,7 +112,7 @@
       g.save.mikiAutonomous = {
         version: 1, seeded: false, steps: 0, scored: 0, signHits: 0,
         absErr: 0, startWorth: null, startClockHours: null,
-        kinds: {}, history: [], mix: {},
+        kinds: {}, history: [], mix: {}, playLog: [],
         player: { started: false, jobId: null, jobName: null,
           reason: null, confidence: null, decidedBy: null,
           candidates: [], explorations: 0 }
@@ -103,12 +122,73 @@
     if (!st.kinds || typeof st.kinds !== "object") st.kinds = {};
     if (!Array.isArray(st.history)) st.history = [];
     if (!st.mix || typeof st.mix !== "object") st.mix = {};
+    if (!Array.isArray(st.playLog)) st.playLog = [];
     if (!st.player || typeof st.player !== "object") {
       st.player = { started: false, jobId: null, jobName: null,
         reason: null, confidence: null, decidedBy: null,
         candidates: [], explorations: 0 };
     }
     return st;
+  }
+
+  /* ---------- プレイログと会話 ----------
+   * アイテム使用・クラフト・施設・探索・戦闘・回収・脱出・依頼・庭・
+   * レベル・資産を、時刻・判断理由・確信度・性格の効き付きで残す。
+   * 差分イベントだけ記録し上限2000件 (古いものから落とす)。 */
+  const PLAY_LOG_CAP = 2000;
+  const lastTalkAt = {};
+  function logEvent(type, detail) {
+    const st = ensureState(); const g = G();
+    if (!st || !g) return;
+    const pe = persona();
+    st.playLog.push({
+      t: new Date().toISOString(),
+      clockHours: Math.round(clockHours() * 100) / 100,
+      persona: pe.id, partner: pe.partner, style: pe.style,
+      type, ...detail,
+      level: g.save?.player?.level || 1,
+      xp: g.save?.player?.xp || 0,
+      worth: Math.round(worth()),
+      hp: Math.round(g.player?.hp ?? 0),
+      loot: (g.player?.loot || []).length,
+      escapes: g.save?.escapes || 0
+    });
+    if (st.playLog.length > PLAY_LOG_CAP) {
+      st.playLog.splice(0, st.playLog.length - PLAY_LOG_CAP);
+    }
+  }
+  // 2人の会話: 状況の数字を織り込み、性格で言い回しを変える。
+  // 定型文の繰り返しを避けるため文面は複数候補から状況で選ぶ。
+  function talk(event, ctx) {
+    // 同じ節目の会話を連呼しない (30秒に1回まで)。
+    const now = Date.now();
+    if (now - (lastTalkAt[event] || 0) < 30000) return;
+    lastTalkAt[event] = now;
+    const pe = persona();
+    const me = pe.name, you = pe.partner;
+    const n = ctx?.n ?? "";
+    const lines = {
+      job: pe.id === "miki"
+        ? [[me, `私は${ctx.job}でいくね。遠くから援護する`],
+           [you, "じゃあ前は任せて。近づく敵は私が止める"]]
+        : [[me, `私は${ctx.job}。前で受け止めるよ`],
+           [you, "助かる。私は後ろから魔法で援護するね"]],
+      collect: [[me, `「${ctx.name}」見つけたよ`],
+        [you, pe.id === "miki" ? "いいね、持ち帰ろう" : "よし、帰るまで守る"]],
+      extract: [[me, `回収${n}点。そろそろ帰ろう`],
+        [you, "うん、出口まで気を抜かないで"]],
+      escaped: [[me, "帰れたね"], [you, `戦利品${n}点、仕分けしよう`]],
+      lowhp: [[me, "ちょっと危ないかも"], [you, "下がって。私が前に出る"]],
+      kill: [[me, "倒したよ"], [you, pe.id === "miki" ? "さすが前衛" : "援護ありがとう"]],
+      craft: [[me, `${ctx.name}を作るね`], [you, "素材は足りてる？"]],
+      facility: [[me, `${ctx.name}を整えよう`], [you, "拠点が育つと探索も楽になるね"]],
+      base: [[me, "拠点の様子を見よう"], [you, "探索の準備も忘れずに"]]
+    }[event];
+    if (!lines) return;
+    logEvent("conversation", { event, lines,
+      reason: ctx?.reason || null, confidence: ctx?.confidence ?? null });
+    try { G()?.logMessage?.(lines.map(([w, t]) => `${w}「${t}」`).join(" ")); }
+    catch { /* 会話表示の失敗でプレイを止めない */ }
   }
 
   // プレイヤーとして新規開始する。既に遊んでいるセーブは壊さず、
@@ -123,7 +203,11 @@
     const g = G();
     if (!st || !g?.save?.player) return { ok: false, reason: "no save" };
     if (st.player.started) return { ok: true, already: true, player: st.player };
-    const ranked = [...JOB_CANDIDATES].sort((a, b) => b.total - a.total);
+    const pe = persona();
+    const ranked = [...JOB_CANDIDATES]
+      .map(j => ({ ...j, total: j.total + (pe.jobBonus[j.id] || 0),
+        personalityBonus: pe.jobBonus[j.id] || 0 }))
+      .sort((a, b) => b.total - a.total);
     let chosen = ranked[0];
     let decidedBy = "scaffold";
     let confidence = Math.round(
@@ -138,7 +222,7 @@
     } else if (decider) {
       try {
         const picked = decider(
-          { type: "job_choice", profile: "miki",
+          { type: "job_choice", profile: pe.id, style: pe.style,
             note: "プレイヤーとして新規開始する職業を選ぶ" },
           JOB_CANDIDATES.map(({ id, name, starter, scores, total, reason: r }) =>
             ({ id, name, starter, scores, total, reason: r })));
@@ -164,13 +248,24 @@
     st.player = {
       started: true, jobId: chosen.id, jobName: chosen.name,
       starter: chosen.starter, reason, confidence, decidedBy,
-      candidates: ranked.map(j => ({ id: j.id, name: j.name, total: j.total })),
+      persona: pe.id, style: pe.style,
+      candidates: ranked.map(j => ({ id: j.id, name: j.name, total: j.total,
+        personalityBonus: j.personalityBonus })),
       explorations: 0
     };
     if (st.startWorth == null) {
       st.startWorth = worth();
       st.startClockHours = clockHours();
     }
+    // みきのプレイヤー設定: 調査で判明した戦利品は自動回収する
+    // (ゲーム内の自動回収機能。判明前の品は取れない)。
+    if (!(Number(g.save.autoCollectMinValue) > 0)) {
+      g.save.autoCollectMinValue = 1;
+    }
+    logEvent("job_choice", { job: chosen.name, jobId: chosen.id,
+      reason, confidence, decidedBy,
+      personalityBonus: pe.jobBonus[chosen.id] || 0 });
+    talk("job", { job: chosen.name, reason, confidence });
     g.persist?.();
     return { ok: true, player: st.player };
   }
@@ -331,6 +426,36 @@
         }
       });
     }
+    // 施設: 建設・強化できるもの (素材が揃う時だけ候補にする)。
+    if (b.facilities && b.materialCount) {
+      for (const [key, f] of Object.entries(b.facilities)) {
+        if (!f || f.always || key === "training") continue;
+        const built = b.isFacilityBuilt?.(key);
+        const cost = built ? b.facilityCost?.(key) : b.facilityBuildCost?.(key);
+        if (!cost || !Object.keys(cost).length) continue;
+        if (!Object.entries(cost).every(([name, count]) =>
+            Number(b.materialCount(name) || 0) >= count)) continue;
+        const garden = GD()?.ensureBase?.();
+        let spot = null;
+        if (!built && garden) {
+          outer: for (let y = 0; y < garden.height; y++) {
+            for (let x = 0; x < garden.width; x++) {
+              if (!garden.objects.some(o => o.x === x && o.y === y)) {
+                spot = { x, y }; break outer;
+              }
+            }
+          }
+          if (!spot) continue;
+        }
+        out.push({
+          id: "facility:" + key, kind: "facility", dur: 1, ev: 150,
+          label: built ? `施設強化 ${f.name}` : `施設建設 ${f.name}`,
+          act: () => built ? b.upgradeFacility(key)
+            : b.buildFacility(key, spot.x, spot.y)
+        });
+        break; // 1手に1施設まで
+      }
+    }
     // 待つ: 時間を進めてクラフト完成・作物の成長を回す。
     out.push({
       id: "wait", kind: "wait", dur: 6, ev: 0,
@@ -366,6 +491,12 @@
     if (!st) return { ok: false, refused: true, reason: "no save" };
     if (G()?.save?.raidActive) return raidTick();
     startAsPlayer();
+    if ((G().save.escapes || 0) > (st.player.lastEscapes || 0)) {
+      logEvent("escaped", { count: G().save.escapes,
+        loot: (G().player?.loot || []).length });
+      talk("escaped", { n: (G().player?.loot || []).length });
+      st.player.lastEscapes = G().save.escapes;
+    }
     if (st.startWorth == null) {
       st.startWorth = worth();
       st.startClockHours = clockHours();
@@ -377,8 +508,8 @@
       cand.predicted = cand.ev + ks.bias;
       cand.confidence = 1 / (1 + ks.sigma / 500);
     }
-    let chosen = null;
-    if (decider) {
+    let chosen = cands.find(cand => cand.kind === "loot_stash") || null;
+    if (!chosen && decider) {
       try {
         const picked = decider({ type: "action_choice", ...observe() },
           cands.map(({ id, kind, label, ev, predicted, confidence }) =>
@@ -418,6 +549,17 @@
       st.player.explorations = (st.player.explorations || 0) + 1;
       st.player.raidTicks = 0;
     }
+    logEvent(chosen.kind, { action: chosen.label,
+      reason: "ev=" + Math.round(chosen.ev) + " predicted=" +
+        Math.round(chosen.predicted),
+      confidence: Math.round(chosen.confidence * 1000) / 1000,
+      delta: Math.round(delta), acted,
+      decidedBy: chosen.kind === "loot_stash" ? "scaffold" :
+        (decider ? "miki" : "scaffold") });
+    if (chosen.kind === "craft") talk("craft",
+      { name: chosen.label.replace("クラフト ", "") });
+    if (chosen.kind === "facility") talk("facility",
+      { name: chosen.label.replace(/施設(建設|強化) /, "") });
     st.history.push({
       step: st.steps, day: today(), action: chosen.label,
       predicted: Math.round(chosen.predicted),
@@ -449,6 +591,8 @@
   let raidAnchor = null; // 詰まり検出の窓 {x, y, tick, strikes}
   let raidPrevChoice = null; // 候補フリップ防止 {kind, tx, ty, ev}
   let raidSidestep = null; // 詰まり脱出の横移動 {until, dx, dy} (方向は固定、交互反転しない)
+  let raidPanelTicks = 0, raidPanelIdle = 0, raidPanelLoot = -1; // 調査画面の待ち
+  let raidCollectSince = null; // 同じ回収目標を追い始めた tick と回収数
 
   function navPathTo(p, tx, ty) {
     const grid = root.getEnemyNavigationGrid?.();
@@ -544,38 +688,96 @@
     const p = g.player;
     const hpRatio = (p.hp ?? 100) / Math.max(1, p.maxHp || 100);
     raidTickCount++;
+    // コンテナ/死体の調査画面: 判明した品の自動回収を待ってから閉じる。
+    // 開いたままだと interact が全部塞がれて回収も脱出も進まない。
+    const lootPanelEl = typeof document !== "undefined"
+      ? document.getElementById("lootPanel") : null;
+    if (lootPanelEl && !lootPanelEl.classList.contains("hidden")) {
+      g.setMoveInput?.(0, 0);
+      raidPanelTicks++;
+      const lootNow = (p.loot || []).length;
+      if (lootNow !== raidPanelLoot) {
+        raidPanelLoot = lootNow;
+        raidPanelIdle = 0;
+      } else raidPanelIdle++;
+      if (raidPanelTicks > 70 || (raidPanelTicks > 25 && raidPanelIdle > 20)) {
+        document.getElementById("closeLootBtn")?.click();
+        raidPanelTicks = 0; raidPanelIdle = 0; raidPanelLoot = -1;
+      }
+      st.player.raidTicks = (st.player.raidTicks || 0) + 1;
+      st.player.lastRaidAction = "戦利品を調べる";
+    st.player.lastRaidDebug = { kind: "loot_panel",
+        tx: Math.round(p.x), ty: Math.round(p.y),
+        steerX: Math.round(p.x), steerY: Math.round(p.y),
+        targetDist: 0, navIndex: null, navLen: null, strikes: null };
+      return { ok: true, action: "戦利品を調べる", kind: "loot_panel",
+        decidedBy: "scaffold", hp: p.hp,
+        x: Math.round(p.x), y: Math.round(p.y) };
+    }
+    raidPanelTicks = 0; raidPanelIdle = 0; raidPanelLoot = -1;
+    // アイテム使用: HPが減ったら回復薬を使う (クイックスロット経由)。
+    if (hpRatio < 0.45 && raidTickCount > (st.player.lastItemUseTick || 0) + 100) {
+      const healIdx = (p.loot || []).findIndex(it =>
+        it && (it.kind === "heal" || it.kind === "mpRestore"));
+      if (healIdx >= 0 && g.registerQuickUseSlot && g.useQuickUseSlot) {
+        const name = p.loot[healIdx].name;
+        try {
+          g.registerQuickUseSlot(0, p.loot[healIdx]);
+          if (g.useQuickUseSlot(0)) {
+            st.player.lastItemUseTick = raidTickCount;
+            logEvent("item_use", { name, hpRatio: Math.round(hpRatio * 100) / 100,
+              reason: "HP低下", confidence: 0.8 });
+          }
+        } catch { errors++; }
+      }
+    }
     const cooled = (x, y) => (raidCooldown.get(
       Math.round(x / 96) + "," + Math.round(y / 96)) || 0) > raidTickCount;
     const enemies = (g.enemies || []).filter(e => !e.dead && e.hp > 0 && !cooled(e.x, e.y))
       .map(e => ({ e, d: Math.hypot(e.x - p.x, e.y - p.y) }))
       .sort((a, b) => a.d - b.d);
-    const items = (g.items || []).filter(it => {
-        if (it.taken || cooled(it.x, it.y)) return false;
-        // 施錠建物の中のアイテムは外から壁越しに張り付くだけなので除く。
-        if (it.buildingId != null && p.inside?.id !== it.buildingId) {
-          const b = (g.world?.buildings || []).find(bb => bb.id === it.buildingId);
-          if (b?.locked && !b.door?.unlocked) return false;
-        }
-        return true;
-      })
-      .map(it => ({ it, d: Math.hypot(it.x - p.x, it.y - p.y) }))
+    const reachable = (x, y, buildingId) => {
+      if (cooled(x, y)) return false;
+      // 施錠建物の中の物は外から壁越しに張り付くだけなので除く。
+      if (buildingId != null && p.inside?.id !== buildingId) {
+        const b = (g.world?.buildings || []).find(bb => bb.id === buildingId);
+        if (b?.locked && !b.door?.unlocked) return false;
+      }
+      return true;
+    };
+    // 回収対象は床アイテムだけではない。コンテナと倒した敵の死体が
+    // 主な戦利品源で、床だけ見ていると回収ほぼ0になる (2026-12-23実測)。
+    const items = [
+      ...(g.items || []).filter(it => !it.taken &&
+        reachable(it.x, it.y, it.buildingId))
+        .map(it => ({ it, name: it.name || "アイテム" })),
+      ...(g.containers || []).filter(cn => !cn.searched && !cn.explosive &&
+        reachable(cn.x, cn.y, cn.buildingId))
+        .map(cn => ({ it: cn, name: cn.type || "コンテナ" })),
+      ...(g.enemies || []).filter(e => (e.dead || e.hp <= 0) &&
+        !e.lootedByMiki && reachable(e.x, e.y, e.buildingId))
+        .map(e => ({ it: e, name: "死体" }))
+    ]
+      .map(o => ({ ...o, d: Math.hypot(o.it.x - p.x, o.it.y - p.y) }))
       .sort((a, b) => a.d - b.d);
     // 経路長での目標選択は掴み直す時だけ (毎tickのA*連打がfpsを殺していた)。
     const pickByPath = (arr, get) => {
       let best = null, bestLen = Infinity;
-      for (const o of arr.slice(0, 4)) {
+      for (const o of arr.slice(0, 8)) {
         const t = get(o);
         const len = pathLengthTo(p, t.x, t.y);
         if (len < bestLen) { bestLen = len; best = o; }
       }
-      return best || arr[0] || null;
+      // 経路が無い目標 (閉扉の向こう等) を掴むと壁に張り付く。
+      // 有限経路の目標が無ければ候補にしない。
+      return Number.isFinite(bestLen) ? best : null;
     };
     const cands = [];
     // 脱出判断: 回収が溜まった / 長く探索した / HPが減ったら
     // 使える脱出口へ向かう (これが無いと探索が終わらない)。
     const lootCount = (p.loot || []).length;
     const raidTicks = st.player.raidTicks || 0;
-    const wantExtract = lootCount >= 3 || raidTicks > 1800 || hpRatio < 0.5;
+    const wantExtract = lootCount >= 2 || raidTicks > 1200 || hpRatio < 0.55;
     if (wantExtract) {
       const exits = [];
       for (const pt of root.EFRMissions?.getConditionalExits?.() || []) {
@@ -589,42 +791,75 @@
       if (paid && credits >= paid.fee) {
         exits.push({ ...paid, id: "paid", exitKind: "paid" });
       }
-      exits.sort((a, b2) =>
-        Math.hypot(a.x - p.x, a.y - p.y) -
-        Math.hypot(b2.x - p.x, b2.y - p.y));
-      if (exits.length) {
+      // 出口は直線距離でなく経路長で選ぶ。合図は60秒防衛が要るので
+      // 即時脱出 (軽装/有料) を距離換算で優遇する。
+      for (const ex of exits) {
+        ex.pathLen = pathLengthTo(p, ex.x, ex.y);
+        ex.score = ex.pathLen + (ex.exitKind === "signal" ? 1500 : 0);
+      }
+      exits.sort((a, b2) => a.score - b2.score);
+      if (exits.length && Number.isFinite(exits[0].pathLen)) {
         const ex = exits[0];
         cands.push({ id: "extract", kind: "extract",
           label: "脱出口へ向かう (" + ex.exitKind + ")",
-          ev: 150, predicted: 150, confidence: 0.65,
-          tx: ex.x, ty: ex.y,
+          ev: Math.round(400 * persona().extractEvScale),
+          predicted: Math.round(400 * persona().extractEvScale),
+          confidence: 0.65,
+          tx: ex.x, ty: ex.y, exitId: ex.id, exitKind: ex.exitKind,
           exitDist: Math.hypot(ex.x - p.x, ex.y - p.y) });
       }
     }
     if (enemies.length && hpRatio < 0.35) {
       cands.push({ id: "retreat", kind: "retreat", label: "撤退",
-        ev: 120, predicted: 120, confidence: 0.7,
+        ev: 350, predicted: 350, confidence: 0.7,
         tx: p.x + (p.x - enemies[0].e.x), ty: p.y + (p.y - enemies[0].e.y) });
     }
     if (items.length) {
       // 目標の固定: 最寄りが入れ替わるたびに行き先を変えると
       // どれにも着かない。掴んだアイテムが残る間はそれを追う。
-      const sticky = items.find(({ it }) =>
+      let sticky = items.find(({ it }) =>
         raidCollectTarget &&
         Math.hypot(it.x - raidCollectTarget.x, it.y - raidCollectTarget.y) < 4);
+      if (sticky && !Number.isFinite(
+          pathLengthTo(p, sticky.it.x, sticky.it.y))) sticky = null;
+      // 同じ目標を35秒追って回収が増えなければ諦めて次へ
+      // (壁際で往復し続ける実測への対策)。
+      if (sticky && raidCollectSince &&
+          raidTickCount - raidCollectSince.tick > 350 &&
+          lootCount <= raidCollectSince.loot) {
+        raidCooldown.set(Math.round(sticky.it.x / 96) + "," +
+          Math.round(sticky.it.y / 96), raidTickCount + 600);
+        sticky = null;
+        raidCollectTarget = null;
+        raidCollectSince = null;
+      }
       const target = sticky || pickByPath(items, o => o.it);
-      raidCollectTarget = { x: target.it.x, y: target.it.y };
-      cands.push({ id: "collect", kind: "collect", label: "回収 " + (target.it.name || ""),
-        ev: target.d < 160 ? 130 : 80,
-        predicted: target.d < 160 ? 130 : 80, confidence: 0.6,
-        tx: target.it.x, ty: target.it.y, itemDist: target.d });
+      if (target && (!raidCollectSince ||
+          Math.hypot(target.it.x - raidCollectSince.x,
+            target.it.y - raidCollectSince.y) > 4)) {
+        raidCollectSince = { x: target.it.x, y: target.it.y,
+          tick: raidTickCount, loot: lootCount };
+      }
+      if (!target) { raidCollectTarget = null; }
+      else raidCollectTarget = { x: target.it.x, y: target.it.y };
+      if (target) {
+      // 回収は攻撃より優先する (敵が至近の時だけ迎撃が上)。
+      // 旧evでは攻撃145-170 > 回収80-130 で回収候補が一度も選ばれなかった。
+      const collectEv = Math.round((target.d < 220 ? 300 : 190) *
+        persona().collectEvScale);
+      cands.push({ id: "collect", kind: "collect", label: "回収 " + target.name,
+        ev: collectEv, predicted: collectEv, confidence: 0.6,
+        tx: target.it.x, ty: target.it.y, itemDist: target.d,
+        targetRef: target.it });
+      }
     } else raidCollectTarget = null;
     const nearEnemy = enemies.find(({ e }) =>
       raidAttackTarget && e === raidAttackTarget) ||
       (enemies[0]?.d < 180 ? pickByPath(enemies, o => o.e) : null);
     if (nearEnemy && nearEnemy.d < 220 && hpRatio >= 0.35) {
       raidAttackTarget = nearEnemy.e;
-      const atkEv = nearEnemy.d < 90 ? 170 : 145;
+      const atkEv = Math.round((nearEnemy.d < 70 ? 320 :
+        nearEnemy.d < 90 ? 170 : 145) * persona().attackEvScale);
       cands.push({ id: "attack", kind: "attack", label: "攻撃",
         ev: atkEv, predicted: atkEv, confidence: 0.55,
         tx: nearEnemy.e.x, ty: nearEnemy.e.y, enemyDist: nearEnemy.d });
@@ -726,15 +961,34 @@
       g.setAim?.((chosen.tx - p.x) / alen, (chosen.ty - p.y) / alen);
     } else g.setAim?.(dx, dy);
     // 目標に着いたら止まる (行き過ぎて戻る往復を消す)。
-    if ((chosen.kind === "collect" && chosen.itemDist < 28) ||
-        (chosen.kind === "extract" && chosen.exitDist < 48)) {
+    if ((chosen.kind === "collect" && chosen.itemDist < 14) ||
+        (chosen.kind === "extract" && chosen.exitDist < 18)) {
       g.setMoveInput?.(0, 0);
     } else g.setMoveInput?.(dx, dy);
-    if (chosen.kind === "extract" && chosen.exitDist < 48) {
+    if (chosen.kind === "extract" && chosen.exitDist < 52) {
       try { g.refreshInteraction?.(); g.interact?.(); } catch { errors++; }
+      // 近くの別対象 (扉/コンテナ) が interact を横取りすると
+      // 出口の前で止まり続ける (2026-12-23実測: 距離28で90秒)。
+      // 出口に着いている時は脱出APIを直接呼ぶ (プレイヤーの脱出操作と同等)。
+      if (g.save.raidActive) {
+        try {
+          if (chosen.exitKind === "paid") {
+            root.EFRMissions?.extractAtPoint?.();
+          } else if (chosen.exitId) {
+            root.EFRMissions?.interactConditionalExit?.(chosen.exitId);
+          }
+        } catch { errors++; }
+      }
     }
-    if (chosen.kind === "collect" && chosen.itemDist < 28) {
+    if (chosen.kind === "collect" && chosen.itemDist < 36) {
+      const lootBefore = (p.loot || []).length;
       try { g.refreshInteraction?.(); g.interact?.(); } catch { errors++; }
+      // 死体は一度調べたら対象から外す (空の死体に張り付かない)。
+      if (chosen.targetRef && (chosen.targetRef.dead ||
+          chosen.targetRef.hp <= 0)) {
+        chosen.targetRef.lootedByMiki = true;
+      }
+      if ((p.loot || []).length > lootBefore) raidCollectTarget = null;
     }
     if (chosen.kind === "attack") {
       // 武器射程(農家スコップ52/斧42)内でのみ振る。射程外で振ると
@@ -744,7 +998,13 @@
         const w1 = g.equippedWeapon?.(1), w2 = g.equippedWeapon?.(2);
         const cur = g.equippedWeapon?.();
         const best = [w1, w2].filter(w => w && w.kind === "weapon")
-          .sort((a, b) => (b.damage || 0) - (a.damage || 0))[0];
+          .sort((a, b) => {
+            const score = w => (w.damage || 0) +
+              (persona().preferRanged
+                ? ((w.range || 0) >= 80 ? 30 : 0)
+                : ((w.range || 0) < 80 ? 30 : 0));
+            return score(b) - score(a);
+          })[0];
         if (best && cur && (best.damage || 0) > (cur.damage || 0)) {
           g.toggleWeaponSlot?.();
         }
@@ -756,10 +1016,28 @@
       }
     }
     st.player.raidTicks = (st.player.raidTicks || 0) + 1;
+      if (chosen.kind !== st.player.lastRaidKind) {
+      logEvent("raid_" + chosen.kind, { action: chosen.label,
+        reason: "ev=" + Math.round(chosen.ev),
+        confidence: chosen.confidence, decidedBy,
+        targetDist: Math.round(Math.hypot(chosen.tx - p.x, chosen.ty - p.y)) });
+      if (chosen.kind === "extract") talk("extract", { n: lootCount });
+      if (chosen.kind === "retreat") talk("lowhp", {});
+      st.player.lastRaidKind = chosen.kind;
+    }
+    if (lootCount > (st.player.lastLootCount || 0)) {
+      const got = (p.loot || []).slice(-1)[0];
+      logEvent("collect", { name: got?.name || "アイテム",
+        count: lootCount, decidedBy });
+      talk("collect", { name: got?.name || "アイテム" });
+    }
+    st.player.lastLootCount = lootCount;
     st.player.lastRaidDebug = {
       kind: chosen.kind, tx: Math.round(chosen.tx), ty: Math.round(chosen.ty),
       steerX: Math.round(steer.x), steerY: Math.round(steer.y),
       targetDist: Math.round(Math.hypot(chosen.tx - p.x, chosen.ty - p.y)),
+      weight: Math.round((g.carriedWeight?.() || 0) * 10) / 10,
+      loot: (p.loot || []).length,
       navIndex: raidNav?.index ?? null,
       navLen: raidNav?.points?.length ?? null,
       strikes: raidAnchor?.strikes ?? null
@@ -860,6 +1138,8 @@
     MIKI_SAVE_KEY, isMikiProfile, observe, candidates, step, run,
     start, stop, metrics, worth,
     startAsPlayer, raidTick, jobCandidates: JOB_CANDIDATES,
+    persona, playLog: () => ensureState()?.playLog || [],
+    talk,
     efr43Decider, useEfr43Decider,
     setDecider(fn) {
       decider = typeof fn === "function" ? fn : null;

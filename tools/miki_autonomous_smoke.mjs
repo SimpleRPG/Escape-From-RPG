@@ -17,9 +17,11 @@ const indexSrc = readFileSync(new URL("../index.html", import.meta.url), "utf8")
 // --- 配線 (静的) ---
 check("index loads autonomous module with cache version",
   /efr_miki_autonomous\.js\?v=\d+-\d+/.test(indexSrc));
-check("game.js selects miki key only for ?profile=miki",
-  gameSrc.includes('get("profile")==="miki"') &&
-  gameSrc.includes('"efr:miki:save:v1":"efr-save"'));
+check("game.js selects miki/beebe keys only for their profiles",
+  gameSrc.includes('v==="miki"||v==="beebe"') &&
+  gameSrc.includes('"efr:miki:save:v1"') &&
+  gameSrc.includes('"efr:beebe:save:v1"') &&
+  gameSrc.includes('"efr-save"'));
 check("game.js load/persist use EFR_SAVE_KEY (no hardcoded efr-save io)",
   gameSrc.includes("localStorage.getItem(EFR_SAVE_KEY)") &&
   gameSrc.includes("localStorage.setItem(EFR_SAVE_KEY") &&
@@ -149,11 +151,11 @@ function makeWorld(profile) {
     !w.calls.some(c => c.startsWith("buy:") || c.startsWith("list:")));
   check("player start: job chosen with reason/confidence",
     r.metrics.player.started === true &&
-    r.metrics.player.jobId === "farmer" &&
+    r.metrics.player.jobId === "mage" &&
     r.metrics.player.decidedBy === "scaffold" &&
     r.metrics.player.confidence > 0.5 &&
     typeof r.metrics.player.reason === "string" &&
-    w.save.player.classId === "farmer" &&
+    w.save.player.classId === "mage" &&
     w.save.player.introDone === true);
   check("market arbitrage banned in candidates/metrics",
     r.metrics.marketArbitrage === "banned" &&

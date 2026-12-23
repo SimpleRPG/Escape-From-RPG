@@ -1541,11 +1541,15 @@ let save;
 // みき専用プロファイル (系統A裏自律プレイ): ?profile=miki のときだけ
 // セーブキーを切り替える。既定は従来どおり "efr-save" (きりあ) で、
 // みき側の読み書きがきりあのキーに触れることはない。
-const EFR_PROFILE_MIKI=(()=>{
-  try{return new URLSearchParams(location.search).get("profile")==="miki";}
-  catch{return false;}
+const EFR_PROFILE=(()=>{
+  try{
+    const v=new URLSearchParams(location.search).get("profile");
+    return v==="miki"||v==="beebe"?v:"kiria";
+  }catch{return "kiria";}
 })();
-const EFR_SAVE_KEY=EFR_PROFILE_MIKI?"efr:miki:save:v1":"efr-save";
+const EFR_PROFILE_MIKI=EFR_PROFILE==="miki";
+const EFR_SAVE_KEY=EFR_PROFILE==="miki"?"efr:miki:save:v1":
+  EFR_PROFILE==="beebe"?"efr:beebe:save:v1":"efr-save";
 
 try{
   const raw=JSON.parse(localStorage.getItem(EFR_SAVE_KEY) || "{}");
@@ -16311,7 +16315,7 @@ window.EFRGame={
   get containers(){return containers},
   get save(){return save},
   get saveKey(){return EFR_SAVE_KEY},
-  get profile(){return EFR_PROFILE_MIKI?"miki":"kiria"},
+  get profile(){return EFR_PROFILE},
   get running(){return running},
   get moveInputStrength(){
     return Math.min(
