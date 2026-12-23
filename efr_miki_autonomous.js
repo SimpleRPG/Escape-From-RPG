@@ -78,8 +78,6 @@
   let decider = null;
   let stExplorations = 0;
   let explorePending = false;
-  let raidLastPos = null;
-  let raidStuck = 0;
   let timer = null;
   let errors = 0;
 
@@ -438,106 +436,103 @@
   }
 
 
-  /* ---------- 経路探索: 壁矩形からグリッドA* (直進だと壁で詰まる) ---------- */
-  let navCache = null;
-  function navGrid() {
-    const w = G()?.world;
-    if (!w || !Array.isArray(w.walls)) return null;
-    const key = (w.seed ?? "") + ":" + w.walls.length;
-    if (navCache?.key === key) return navCache;
-    let maxX = 0, maxY = 0;
-    for (const r of w.walls) {
-      maxX = Math.max(maxX, r.x + r.w); maxY = Math.max(maxY, r.y + r.h);
-    }
-    const cell = 24, cols = Math.ceil(maxX / cell), rows = Math.ceil(maxY / cell);
-    const blocked = new Uint8Array(cols * rows);
-    const rects = [...w.walls, ...(w.buildings || [])];
-    for (const r of rects) {
-      if (!Number.isFinite(r.x + r.y + r.w + r.h)) continue;
-      const x0 = Math.max(0, Math.floor((r.x - 12) / cell));
-      const x1 = Math.min(cols - 1, Math.floor((r.x + r.w + 12) / cell));
-      const y0 = Math.max(0, Math.floor((r.y - 12) / cell));
-      const y1 = Math.min(rows - 1, Math.floor((r.y + r.h + 12) / cell));
-      for (let y = y0; y <= y1; y++)
-        for (let x = x0; x <= x1; x++) blocked[y * cols + x] = 1;
-    }
-    navCache = { key, cell, cols, rows, blocked };
-    return navCache;
-  }
-  function findPath(sx, sy, tx, ty) {
-    const nav = navGrid();
-    if (!nav) return null;
-    const { cell, cols, rows, blocked } = nav;
-    const idx = (x, y) => y * cols + x;
-    const clampCell = (v, max) => Math.max(0, Math.min(max - 1, Math.floor(v / cell)));
-    let start = idx(clampCell(sx, cols), clampCell(sy, rows));
-    let goal = idx(clampCell(tx, cols), clampCell(ty, rows));
-    const freeNear = (c) => {
-      if (!blocked[c]) return c;
-      const cx = c % cols, cy = Math.floor(c / cols);
-      for (let r = 1; r < 8; r++)
-        for (let dy = -r; dy <= r; dy++)
-          for (let dx = -r; dx <= r; dx++) {
-            const x = cx + dx, y = cy + dy;
-            if (x >= 0 && y >= 0 && x < cols && y < rows && !blocked[idx(x, y)])
-              return idx(x, y);
-          }
-      return c;
+  /* ---------- 経路追従: 既存の敵ナビ格子 (全障害物+扉対応・ヒープA*) を使う ----------
+   * 旧実装は壁+建物だけの粗い格子A*を毎tick最大10本・線形探索で回し、
+   * 建物を固体扱いして室内目標に届かず壁際で往復していた (2026-12-23実測:
+   * raidTick 24ms・60秒で回収0・方向反転19回)。経路は目標が動いた時だけ
+   * 再計算し、ウェイポイントは見通しで間引いて追う。 */
+  let raidNav = null; // {points, index, tx, ty, version, tick}
+  let raidCollectTarget = null;
+  let raidAttackTarget = null;
+  const raidCooldown = new Map();
+  let raidTickCount = 0;
+  let raidAnchor = null; // 詰まり検出の窓 {x, y, tick, strikes}
+  let raidPrevChoice = null; // 候補フリップ防止 {kind, tx, ty, ev}
+  let raidSidestep = null; // 詰まり脱出の横移動 {until, dx, dy} (方向は固定、交互反転しない)
+
+  function navPathTo(p, tx, ty) {
+    const grid = root.getEnemyNavigationGrid?.();
+    const find = root.findEnemyNavigationPath;
+    if (!grid || typeof find !== "function") return null;
+    const cells = find(grid, p.x, p.y, tx, ty);
+    if (!cells?.length) return null;
+    return {
+      points: cells.map(c => ({
+        x: (c % grid.cols + 0.5) * grid.cellSize,
+        y: (Math.floor(c / grid.cols) + 0.5) * grid.cellSize
+      })),
+      index: 0, tx, ty, version: grid.version, tick: raidTickCount
     };
-    start = freeNear(start); goal = freeNear(goal);
-    const open = [start], came = new Map(), gScore = new Map([[start, 0]]);
-    const gx = goal % cols, gy = Math.floor(goal / cols);
-    const h = c => Math.abs(c % cols - gx) + Math.abs(Math.floor(c / cols) - gy);
-    const seen = new Set();
-    while (open.length) {
-      let bi = 0;
-      for (let i = 1; i < open.length; i++)
-        if (gScore.get(open[i]) + h(open[i]) < gScore.get(open[bi]) + h(open[bi])) bi = i;
-      const cur = open.splice(bi, 1)[0];
-      if (cur === goal) {
-        const path = [];
-        let c = cur;
-        while (c !== undefined) {
-          path.push({ x: (c % cols) * cell + cell / 2,
-            y: Math.floor(c / cols) * cell + cell / 2 });
-          c = came.get(c);
-        }
-        return path.reverse();
-      }
-      if (seen.has(cur)) continue;
-      seen.add(cur);
-      const cx = cur % cols, cy = Math.floor(cur / cols);
-      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-        const x = cx + dx, y = cy + dy;
-        if (x < 0 || y < 0 || x >= cols || y >= rows) continue;
-        const n = idx(x, y);
-        if (blocked[n]) continue;
-        const g = gScore.get(cur) + 1;
-        if (g < (gScore.get(n) ?? Infinity)) {
-          gScore.set(n, g); came.set(n, cur); open.push(n);
-        }
-      }
-    }
-    return null;
   }
-  let raidPath = null, raidPathTarget = null, raidCollectTarget = null;
-  const raidCooldown = new Map(); let raidTickCount = 0;
+  function segmentClear(p, tx, ty) {
+    const blockedFn = root.blocked;
+    if (typeof blockedFn !== "function") return true;
+    const d = Math.hypot(tx - p.x, ty - p.y);
+    const steps = Math.max(1, Math.ceil(d / 6));
+    for (let i = 1; i < steps; i++) {
+      const x = p.x + (tx - p.x) * i / steps;
+      const y = p.y + (ty - p.y) * i / steps;
+      if (blockedFn({ x, y, r: 16, isPlayer: true })) return false;
+    }
+    return true;
+  }
+  // 目標までの経路長 (目標選択時にだけ呼ぶ。毎tickは呼ばない)。
+  function pathLengthTo(p, tx, ty) {
+    const nav = navPathTo(p, tx, ty);
+    if (!nav) return Infinity;
+    let len = 0, prev = p;
+    for (const pt of nav.points) { len += Math.hypot(pt.x - prev.x, pt.y - prev.y); prev = pt; }
+    return len + Math.hypot(tx - prev.x, ty - prev.y);
+  }
   function steerTo(p, tx, ty) {
-    const tKey = Math.round(tx / 192) + "," + Math.round(ty / 192);
-    if (!raidPath || raidPathTarget !== tKey) {
-      raidPath = findPath(p.x, p.y, tx, ty);
-      if (raidPath?.length > 2) raidPath = raidPath.slice(1);
-      raidPathTarget = tKey;
+    const dist = Math.hypot(tx - p.x, ty - p.y);
+    if (dist < 70 && segmentClear(p, tx, ty)) { raidNav = null; return { x: tx, y: ty }; }
+    const grid = root.getEnemyNavigationGrid?.();
+    const stale = !raidNav ||
+      Math.hypot(tx - raidNav.tx, ty - raidNav.ty) > 48 ||
+      (grid && raidNav.version !== grid.version) ||
+      raidTickCount - raidNav.tick > 80;
+    if (stale) raidNav = navPathTo(p, tx, ty);
+    if (!raidNav?.points?.length) return { x: tx, y: ty };
+    const pts = raidNav.points;
+    // 通過済みウェイポイントを進める (近接 or 通り過ぎ)。
+    while (raidNav.index < pts.length - 1) {
+      const wp = pts[raidNav.index];
+      const d = Math.hypot(wp.x - p.x, wp.y - p.y);
+      const next = pts[raidNav.index + 1];
+      const passed = (next.x - wp.x) * (p.x - wp.x) +
+        (next.y - wp.y) * (p.y - wp.y) > 0 && d < 30;
+      if (d < 14 || passed) raidNav.index++;
+      else break;
     }
-    if (raidPath?.length) {
-      while (raidPath.length > 1 &&
-             Math.hypot(raidPath[0].x - p.x, raidPath[0].y - p.y) < 18)
-        raidPath.shift();
-      const wp = raidPath[0];
-      if (Math.hypot(tx - p.x, ty - p.y) < 60) return { x: tx, y: ty };
-      return wp;
+    // 見通しの効く範囲で一番遠いウェイポイントを狙い、格子の階段を消す。
+    let aim = pts[raidNav.index];
+    for (let i = raidNav.index + 1; i < pts.length; i++) {
+      if (Math.hypot(pts[i].x - p.x, pts[i].y - p.y) > 150) break;
+      if (!segmentClear(p, pts[i].x, pts[i].y)) break;
+      aim = pts[i];
+      raidNav.index = i;
     }
-    return { x: tx, y: ty };
+    if (raidNav.index >= pts.length - 1 &&
+        Math.hypot(aim.x - p.x, aim.y - p.y) < 20) {
+      return { x: tx, y: ty };
+    }
+    return aim;
+  }
+  // 閉扉が経路上にある時だけ開ける (開いた扉は二度と触らない)。
+  function openDoorIfBlocking(p, tx, ty) {
+    const g = G();
+    for (const b of g?.world?.buildings || []) {
+      const door = b.door;
+      if (!door || door.open || (b.locked && !door.unlocked)) continue;
+      const cx = door.x + door.w / 2, cy = door.y + door.h / 2;
+      if (Math.hypot(cx - p.x, cy - p.y) > 54) continue;
+      const targetInside = tx > b.x && tx < b.x + b.w && ty > b.y && ty < b.y + b.h;
+      const playerInside = p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h;
+      if (targetInside === playerInside) continue;
+      try { g.refreshInteraction?.(); g.interact?.(); } catch { errors++; }
+      return;
+    }
   }
 
   /* ---------- 探索中: プレイヤーとして自分で動く ---------- */
@@ -554,19 +549,27 @@
     const enemies = (g.enemies || []).filter(e => !e.dead && e.hp > 0 && !cooled(e.x, e.y))
       .map(e => ({ e, d: Math.hypot(e.x - p.x, e.y - p.y) }))
       .sort((a, b) => a.d - b.d);
-    const items = (g.items || []).filter(it => !it.taken && !cooled(it.x, it.y))
+    const items = (g.items || []).filter(it => {
+        if (it.taken || cooled(it.x, it.y)) return false;
+        // 施錠建物の中のアイテムは外から壁越しに張り付くだけなので除く。
+        if (it.buildingId != null && p.inside?.id !== it.buildingId) {
+          const b = (g.world?.buildings || []).find(bb => bb.id === it.buildingId);
+          if (b?.locked && !b.door?.unlocked) return false;
+        }
+        return true;
+      })
       .map(it => ({ it, d: Math.hypot(it.x - p.x, it.y - p.y) }))
       .sort((a, b) => a.d - b.d);
-    // 壁越しの最寄りを追って詰まるのを避け、経路長で選び直す。
-    const byPath = (arr, get) => arr.slice(0, 5).map(o => {
-      const t = get(o); const path = findPath(p.x, p.y, t.x, t.y);
-      return { o, plen: path ? path.length : 1e9 };
-    }).sort((a, b) => a.plen - b.plen).map(x => x.o)
-      .concat(arr.slice(5));
-    const enemiesR = byPath(enemies, o => o.e);
-    const itemsR = byPath(items, o => o.it);
-    enemies.length = 0; enemies.push(...enemiesR);
-    items.length = 0; items.push(...itemsR);
+    // 経路長での目標選択は掴み直す時だけ (毎tickのA*連打がfpsを殺していた)。
+    const pickByPath = (arr, get) => {
+      let best = null, bestLen = Infinity;
+      for (const o of arr.slice(0, 4)) {
+        const t = get(o);
+        const len = pathLengthTo(p, t.x, t.y);
+        if (len < bestLen) { bestLen = len; best = o; }
+      }
+      return best || arr[0] || null;
+    };
     const cands = [];
     // 脱出判断: 回収が溜まった / 長く探索した / HPが減ったら
     // 使える脱出口へ向かう (これが無いと探索が終わらない)。
@@ -609,21 +612,31 @@
       const sticky = items.find(({ it }) =>
         raidCollectTarget &&
         Math.hypot(it.x - raidCollectTarget.x, it.y - raidCollectTarget.y) < 4);
-      const target = sticky || items[0];
+      const target = sticky || pickByPath(items, o => o.it);
       raidCollectTarget = { x: target.it.x, y: target.it.y };
       cands.push({ id: "collect", kind: "collect", label: "回収 " + (target.it.name || ""),
         ev: target.d < 160 ? 130 : 80,
         predicted: target.d < 160 ? 130 : 80, confidence: 0.6,
         tx: target.it.x, ty: target.it.y, itemDist: target.d });
     } else raidCollectTarget = null;
-    if (enemies.length && enemies[0].d < 180 && hpRatio >= 0.35) {
-      const atkEv = enemies[0].d < 90 ? 170 : 145;
+    const nearEnemy = enemies.find(({ e }) =>
+      raidAttackTarget && e === raidAttackTarget) ||
+      (enemies[0]?.d < 180 ? pickByPath(enemies, o => o.e) : null);
+    if (nearEnemy && nearEnemy.d < 220 && hpRatio >= 0.35) {
+      raidAttackTarget = nearEnemy.e;
+      const atkEv = nearEnemy.d < 90 ? 170 : 145;
       cands.push({ id: "attack", kind: "attack", label: "攻撃",
         ev: atkEv, predicted: atkEv, confidence: 0.55,
-        tx: enemies[0].e.x, ty: enemies[0].e.y, enemyDist: enemies[0].d });
-    }
+        tx: nearEnemy.e.x, ty: nearEnemy.e.y, enemyDist: nearEnemy.d });
+    } else raidAttackTarget = null;
+    const grid = root.getEnemyNavigationGrid?.();
+    const worldW = grid ? grid.cols * grid.cellSize : 4800;
+    const worldH = grid ? grid.rows * grid.cellSize : 2700;
+    const quad = [[0.75, 0.3], [0.75, 0.7], [0.3, 0.7], [0.3, 0.3]][
+      Math.floor(raidTicks / 600) % 4];
     cands.push({ id: "explore", kind: "explore", label: "探索を進める",
-      ev: 40, predicted: 40, confidence: 0.5, tx: p.x + 240, ty: p.y });
+      ev: 40, predicted: 40, confidence: 0.5,
+      tx: worldW * quad[0], ty: worldH * quad[1] });
     let chosen = cands.reduce((a, c) => (c.ev > a.ev ? c : a), cands[0]);
     let decidedBy = "scaffold";
     if (decider) {
@@ -637,37 +650,90 @@
         if (hit) { chosen = hit; decidedBy = "miki"; }
       } catch { errors++; }
     }
-    const steer = steerTo(p, chosen.tx, chosen.ty);
+    // 候補フリップ防止は操舵層として decider 経路にも効かせる
+    // (efr43のUCB値は候補間で近く、距離変化で毎tick入れ替わって往復した)。
+    if (raidPrevChoice) {
+      const prev = cands.find(c => c.kind === raidPrevChoice.kind &&
+        Math.hypot(c.tx - raidPrevChoice.tx, c.ty - raidPrevChoice.ty) < 96);
+      if (prev && chosen !== prev && chosen.ev < prev.ev + 25 &&
+          chosen.kind !== "retreat" && prev.kind !== "extract") {
+        chosen = prev;
+        if (decider) decidedBy = "scaffold-hysteresis";
+      }
+    }
+    raidPrevChoice = { kind: chosen.kind, tx: chosen.tx, ty: chosen.ty, ev: chosen.ev };
+    openDoorIfBlocking(p, chosen.tx, chosen.ty);
+    const steer = raidSidestep && raidTickCount < raidSidestep.until
+      ? { x: p.x + raidSidestep.dx * 70, y: p.y + raidSidestep.dy * 70 }
+      : chosen.kind === "retreat"
+        ? { x: chosen.tx, y: chosen.ty }
+        : steerTo(p, chosen.tx, chosen.ty);
     let dx = steer.x - p.x, dy = steer.y - p.y;
     const len = Math.hypot(dx, dy) || 1;
     dx /= len; dy /= len;
-    // 壁詰まり検出: 位置がほぼ変わらない tick が続いたら横へ回る。
-    if (raidLastPos && Math.hypot(p.x - raidLastPos.x, p.y - raidLastPos.y) < 2) {
-      raidStuck++;
-    } else raidStuck = 0;
-    raidLastPos = { x: p.x, y: p.y };
-    if (raidStuck >= 8 && (chosen.kind === "attack" || chosen.kind === "collect")) {
-      // 壁越しの目標に張り付く欠陥対策: その目標をしばらく外す。
-      raidCooldown.set(Math.round(chosen.tx / 96) + "," +
-        Math.round(chosen.ty / 96), raidTickCount + 120);
-      raidPath = null; raidPathTarget = null; raidCollectTarget = null;
-      raidStuck = 0;
-    }
-    if (raidStuck >= 3) {
-      const side = raidStuck % 6 < 3 ? 1 : -1;
-      const px = -dy * side, py = dx * side;
-      dx = px; dy = py;
-      if (raidStuck > 12) raidStuck = 0;
+    // 詰まり検出: 3秒窓の変位で見る (低fpsでは1tickの変位が小さく、
+    // 旧来の横移動交互反転そのものが壁際往復になっていた)。
+    // 1回目は経路を引き直し、2回続いたらその目標を外す。
+    // 攻撃で止まっている場合も、敵HPが減らなければ壁越し空振りとして
+    // 詰まり扱いにする (HPが減っていれば下で窓をリセット)。
+    const tryingToMove = chosen.kind !== "retreat";
+    if (!raidAnchor || raidAnchor.kind !== chosen.kind ||
+        Math.hypot(chosen.tx - raidAnchor.tx, chosen.ty - raidAnchor.ty) > 96) {
+      raidAnchor = { x: p.x, y: p.y, tick: raidTickCount,
+        kind: chosen.kind, tx: chosen.tx, ty: chosen.ty, strikes: 0,
+        enemyHp: raidAttackTarget?.hp ?? null };
+    } else if (raidTickCount - raidAnchor.tick >= 30) {
+      const moved = Math.hypot(p.x - raidAnchor.x, p.y - raidAnchor.y);
+      const enemyDamaged = chosen.kind === "attack" &&
+        raidAnchor.enemyHp != null && raidAttackTarget &&
+        raidAttackTarget.hp < raidAnchor.enemyHp;
+      if (tryingToMove && !enemyDamaged && moved < 25 &&
+          (Math.hypot(chosen.tx - p.x, chosen.ty - p.y) > 24 ||
+           chosen.kind === "collect")) {
+        raidAnchor.strikes++;
+        raidNav = null;
+        if (raidAnchor.strikes === 1) {
+          // 角に張り付いたら、見通しの効く側へ一定方向に横移動して抜ける。
+          const adx = chosen.tx - p.x, ady = chosen.ty - p.y;
+          const alen = Math.hypot(adx, ady) || 1;
+          const px = -ady / alen, py = adx / alen;
+          const side = segmentClear(p, p.x + px * 70, p.y + py * 70) ? 1 : -1;
+          raidSidestep = { until: raidTickCount + 20,
+            dx: px * side, dy: py * side };
+        }
+        if (raidAnchor.strikes >= 2) {
+          if (chosen.kind === "collect" || chosen.kind === "attack") {
+            raidCooldown.set(Math.round(chosen.tx / 96) + "," +
+              Math.round(chosen.ty / 96), raidTickCount + 300);
+          }
+          if (chosen.kind === "collect") raidCollectTarget = null;
+          if (chosen.kind === "attack") raidAttackTarget = null;
+          raidPrevChoice = null;
+          raidAnchor = null;
+        } else {
+          raidAnchor.x = p.x; raidAnchor.y = p.y;
+          raidAnchor.tick = raidTickCount;
+          raidAnchor.enemyHp = raidAttackTarget?.hp ?? null;
+        }
+      } else {
+        raidAnchor.x = p.x; raidAnchor.y = p.y;
+        raidAnchor.tick = raidTickCount; raidAnchor.strikes = 0;
+        raidAnchor.enemyHp = raidAttackTarget?.hp ?? null;
+      }
     }
     if (chosen.kind === "attack") {
       const alen = Math.hypot(chosen.tx - p.x, chosen.ty - p.y) || 1;
       g.setAim?.((chosen.tx - p.x) / alen, (chosen.ty - p.y) / alen);
     } else g.setAim?.(dx, dy);
-    g.setMoveInput?.(dx, dy);
+    // 目標に着いたら止まる (行き過ぎて戻る往復を消す)。
+    if ((chosen.kind === "collect" && chosen.itemDist < 28) ||
+        (chosen.kind === "extract" && chosen.exitDist < 48)) {
+      g.setMoveInput?.(0, 0);
+    } else g.setMoveInput?.(dx, dy);
     if (chosen.kind === "extract" && chosen.exitDist < 48) {
       try { g.refreshInteraction?.(); g.interact?.(); } catch { errors++; }
     }
-    if (chosen.kind === "collect" && chosen.itemDist < 44) {
+    if (chosen.kind === "collect" && chosen.itemDist < 28) {
       try { g.refreshInteraction?.(); g.interact?.(); } catch { errors++; }
     }
     if (chosen.kind === "attack") {
@@ -690,6 +756,14 @@
       }
     }
     st.player.raidTicks = (st.player.raidTicks || 0) + 1;
+    st.player.lastRaidDebug = {
+      kind: chosen.kind, tx: Math.round(chosen.tx), ty: Math.round(chosen.ty),
+      steerX: Math.round(steer.x), steerY: Math.round(steer.y),
+      targetDist: Math.round(Math.hypot(chosen.tx - p.x, chosen.ty - p.y)),
+      navIndex: raidNav?.index ?? null,
+      navLen: raidNav?.points?.length ?? null,
+      strikes: raidAnchor?.strikes ?? null
+    };
     st.player.lastRaidAction = chosen.label;
     st.player.lastRaidDecidedBy = decidedBy;
     return { ok: true, action: chosen.label, kind: chosen.kind, decidedBy,

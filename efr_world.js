@@ -824,13 +824,34 @@ function findEnemyNavigationPath(grid,startX,startY,targetX,targetY){
   if(start===goal)return [start];
 
   const size=grid.walkable.length;
-  const previous=new Int32Array(size);
-  previous.fill(-1);
-  const scores=new Float32Array(size);
-  scores.fill(Infinity);
-  const closed=new Uint8Array(size);
-  const heapNodes=[];
-  const heapPriorities=[];
+  // バッファ再利用: 敵135体が0.8秒ごとに経路を引き直すため、
+  // 毎回14万セルの配列を確保するとGCと初期化がfpsを食う。
+  // 触れたセルだけ次回冒頭で戻す。
+  let buf=grid._astarBuf;
+  if(!buf || buf.size!==size){
+    buf=grid._astarBuf={
+      size,
+      previous:new Int32Array(size).fill(-1),
+      scores:new Float32Array(size).fill(Infinity),
+      closed:new Uint8Array(size),
+      touched:[],
+      heapNodes:[],
+      heapPriorities:[]
+    };
+  }
+  for(const n of buf.touched){
+    buf.previous[n]=-1;
+    buf.scores[n]=Infinity;
+    buf.closed[n]=0;
+  }
+  buf.touched.length=0;
+  buf.heapNodes.length=0;
+  buf.heapPriorities.length=0;
+  const previous=buf.previous;
+  const scores=buf.scores;
+  const closed=buf.closed;
+  const heapNodes=buf.heapNodes;
+  const heapPriorities=buf.heapPriorities;
 
   function push(node,priority){
     let index=heapNodes.length;
@@ -892,6 +913,7 @@ function findEnemyNavigationPath(grid,startX,startY,targetX,targetY){
   }
 
   scores[start]=0;
+  buf.touched.push(start);
   push(start,heuristic(start,goal));
 
   const directions=[
@@ -961,6 +983,7 @@ function findEnemyNavigationPath(grid,startX,startY,targetX,targetY){
       const nextScore=scores[current]+cost;
       if(nextScore>=scores[next])continue;
 
+      if(scores[next]===Infinity)buf.touched.push(next);
       previous[next]=current;
       scores[next]=nextScore;
       push(next,nextScore+heuristic(next,goal));
