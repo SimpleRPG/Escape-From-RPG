@@ -16328,7 +16328,16 @@ window.EFRGame={
   bindTap,
   bindTapDelegate,
   refreshInteraction:updateInteraction,
+  interact,
   setAim:(x,y)=>efrSetAim(x,y),
+  // みきがプレイヤーとして探索する時の移動入力口 (スティック相当)。
+  setMoveInput:(x,y)=>{
+    const len=Math.hypot(Number(x)||0,Number(y)||0);
+    const scale=len>1?1/len:1;
+    stick.x=(Number(x)||0)*scale;
+    stick.y=(Number(y)||0)*scale;
+    stick.active=len>0.08;
+  },
   attack,
   equipItem,
   itemMoves:{

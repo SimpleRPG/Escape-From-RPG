@@ -3456,7 +3456,15 @@ function clearProjectiles(){
     drawProjectiles,
     clearProjectiles,
     render,
-    applyClassPlayerBonuses
+    applyClassPlayerBonuses,
+    // みきがプレイヤーとして新規開始する入口: 初回モーダルと同じ
+    // classId確定+introDone+初期装備支給をプログラムから行う。
+    chooseClass(classId){
+      if(!CLASS[classId])return false;
+      closeIntro(classId);
+      return true;
+    },
+    get starterLabels(){return INTRO_STARTER_LABELS;}
   };
 
   const INTRO_STARTER_LABELS=Object.freeze({

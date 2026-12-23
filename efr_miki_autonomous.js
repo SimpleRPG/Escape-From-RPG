@@ -1,9 +1,13 @@
 /*
  * efr_miki_autonomous.js — みき裏自律プレイ (系統A) の実ゲーム配線
  *
- * きりあの訂正 (2026-12-23): みきは裏で自分のEFRセーブを自律プレイし
- * (拠点/経済/クラフト/市場/庭/依頼、予測→行動→反省)、探索だけ
- * きりあと一緒にやる (系統B = efr_companion_miki.js)。
+ * きりあの指示 (2026-12-23): みきがプレイヤーとして遊び出す。
+ * 職業選択から始め、裏で自分のEFRセーブを自律プレイし
+ * (探索/採取/依頼/庭/装備/クラフト、予測→行動→反省)、探索は
+ * きりあと一緒にやる同行者 (系統B = efr_companion_miki.js) と接続する。
+ * 禁止 (きりあ 2026-12-23): 市場で買ってクラフトして市場で売る裁定は
+ * しない。市場買い/市場出品は行動候補に入れず、測定の純資産にも
+ * 出品価値を数えない。
  *
  * セーブ分離 (絶対条件):
  * - このモジュールは ?profile=miki で開いたページでしか動かない。
@@ -18,10 +22,9 @@
  * setDecider(fn) でみき本体へ差し替え可 (同行者と同じ口)。
  * decider(observation, candidates) -> candidateId | {id, confidence}
  *
- * 候補は実APIのみ: EFRMarket.buyNpcListing/listPlayerItem、
- * EFRBaseCore.enqueueCraft/sellStashItem/purchaseShopProduct/
- * upgradeFacility、EFRGarden.harvest/waterAll/advanceTime、
- * EFRCommissions.acceptOffer/deliver。市場価格の修正はしない。
+ * 候補は実APIのみ: EFRBaseCore.enqueueCraft/upgradeFacility、
+ * EFRGarden.harvest/waterAll/advanceTime、EFRCommissions.acceptOffer/
+ * deliver、EFRGame.start (探索開始)。市場APIは候補に使わない。
  */
 (function () {
   "use strict";
@@ -34,12 +37,49 @@
 
   const MIKI_SAVE_KEY = "efr:miki:save:v1";
   const HISTORY_CAP = 200;
-  // 初回だけの開始キット (sim側 miki_autonomous.py の初期条件と同等)。
-  // みきのセーブにだけ入る。きりあのセーブには一切触れない。
-  const SEED_CASH = 5000;
-  const SEED_MATERIALS = { "鉄くず": 5, "電子部品": 2, "布": 3 };
+  // 職業候補 (efr_magic.js CLASS と同じ10職)。足場スコアは
+  // 自給・探索適性・拠点ループ・消耗品非依存の4軸 (各0-5)。
+  // みき本体の decider が居ればそちらの選択を優先し、足場は
+  // 引退条件 (彼女の判断部品が職業選択を担う) 付きで分けて数える。
+  const JOB_CANDIDATES = [
+    { id: "melee", name: "戦士", starter: "ショートソード",
+      scores: { selfSufficiency: 2, exploration: 4, baseLoop: 1, consumableIndependence: 5 },
+      reason: "消耗品なしで戦えるが拠点で育てる要素が薄い" },
+    { id: "gunner", name: "銃士", starter: "ハンドガン",
+      scores: { selfSufficiency: 1, exploration: 4, baseLoop: 1, consumableIndependence: 1 },
+      reason: "弾薬依存が強く自給しにくい" },
+    { id: "rogue", name: "盗賊", starter: "狩猟弓",
+      scores: { selfSufficiency: 3, exploration: 5, baseLoop: 2, consumableIndependence: 4 },
+      reason: "探索と機動は最良だが拠点ループは弱い" },
+    { id: "mage", name: "魔術師", starter: "ファイアの杖",
+      scores: { selfSufficiency: 2, exploration: 4, baseLoop: 2, consumableIndependence: 3 },
+      reason: "MP回復で戦えるが素材集めは探索頼み" },
+    { id: "support", name: "支援", starter: "ヒールの杖",
+      scores: { selfSufficiency: 2, exploration: 4, baseLoop: 2, consumableIndependence: 3 },
+      reason: "一緒に探索する時の支援は強いが単独の自給は弱い" },
+    { id: "alchemist", name: "錬金術師", starter: "火炎瓶",
+      scores: { selfSufficiency: 3, exploration: 3, baseLoop: 4, consumableIndependence: 2 },
+      reason: "クラフト中心で素材の自給が要る" },
+    { id: "trainer", name: "ペット好き", starter: "ペットと一緒に出撃",
+      scores: { selfSufficiency: 3, exploration: 5, baseLoop: 3, consumableIndependence: 3 },
+      reason: "ペット連携は探索向きだが育成の手間がかかる" },
+    { id: "farmer", name: "農家", starter: "スコップ・斧",
+      scores: { selfSufficiency: 5, exploration: 3, baseLoop: 5, consumableIndependence: 5 },
+      reason: "採取・栽培・品種改良で裏の拠点プレイが自給でき、探索でも採取が効く" },
+    { id: "fisher", name: "釣り人", starter: "釣り竿",
+      scores: { selfSufficiency: 4, exploration: 2, baseLoop: 4, consumableIndependence: 5 },
+      reason: "食料自給は強いが探索の戦闘適性が低い" },
+    { id: "cook", name: "料理人", starter: "包丁",
+      scores: { selfSufficiency: 4, exploration: 2, baseLoop: 4, consumableIndependence: 4 },
+      reason: "料理で回復を自給できるが材料は採取頼み" }
+  ].map(j => ({ ...j,
+    total: Object.values(j.scores).reduce((a, b) => a + b, 0) }));
 
   let decider = null;
+  let stExplorations = 0;
+  let explorePending = false;
+  let raidLastPos = null;
+  let raidStuck = 0;
   let timer = null;
   let errors = 0;
 
@@ -55,30 +95,86 @@
       g.save.mikiAutonomous = {
         version: 1, seeded: false, steps: 0, scored: 0, signHits: 0,
         absErr: 0, startWorth: null, startClockHours: null,
-        kinds: {}, history: [], mix: {}
+        kinds: {}, history: [], mix: {},
+        player: { started: false, jobId: null, jobName: null,
+          reason: null, confidence: null, decidedBy: null,
+          candidates: [], explorations: 0 }
       };
     }
     const st = g.save.mikiAutonomous;
     if (!st.kinds || typeof st.kinds !== "object") st.kinds = {};
     if (!Array.isArray(st.history)) st.history = [];
     if (!st.mix || typeof st.mix !== "object") st.mix = {};
+    if (!st.player || typeof st.player !== "object") {
+      st.player = { started: false, jobId: null, jobName: null,
+        reason: null, confidence: null, decidedBy: null,
+        candidates: [], explorations: 0 };
+    }
     return st;
   }
 
-  function seedIfFresh(st) {
-    if (st.seeded) return false;
-    const b = B();
-    if (!b) return false;
-    b.addCurrency?.(SEED_CASH);
-    for (const [name, amount] of Object.entries(SEED_MATERIALS)) {
-      b.addStashItem?.({ name, kind: "material", amount, slots: 1, weight: 1 },
-        { silent: true });
+  // プレイヤーとして新規開始する。既に遊んでいるセーブは壊さず、
+  // 現在の職業を記録だけする。職業選択は decider (みき本体) 優先、
+  // 無ければ足場スコアで選ぶ (decidedBy で分けて数える)。
+  function startAsPlayer() {
+    if (!isMikiProfile()) {
+      return { ok: false, refused: true,
+        reason: "not miki profile (kiria save untouched)" };
     }
-    st.seeded = true;
-    st.startWorth = worth();
-    st.startClockHours = clockHours();
-    G()?.persist?.();
-    return true;
+    const st = ensureState();
+    const g = G();
+    if (!st || !g?.save?.player) return { ok: false, reason: "no save" };
+    if (st.player.started) return { ok: true, already: true, player: st.player };
+    const ranked = [...JOB_CANDIDATES].sort((a, b) => b.total - a.total);
+    let chosen = ranked[0];
+    let decidedBy = "scaffold";
+    let confidence = Math.round(
+      (0.5 + (ranked[0].total - ranked[1].total) / (2 * ranked[0].total)) * 1000) / 1000;
+    let reason = chosen.reason;
+    if (g.save.player.introDone) {
+      // 既存プレイ: 職業は変えず記録のみ。
+      chosen = JOB_CANDIDATES.find(j => j.id === g.save.player.classId) || ranked[0];
+      decidedBy = "existing";
+      confidence = 1;
+      reason = "既存セーブの職業をそのまま引き継ぐ";
+    } else if (decider) {
+      try {
+        const picked = decider(
+          { type: "job_choice", profile: "miki",
+            note: "プレイヤーとして新規開始する職業を選ぶ" },
+          JOB_CANDIDATES.map(({ id, name, starter, scores, total, reason: r }) =>
+            ({ id, name, starter, scores, total, reason: r })));
+        const id = typeof picked === "string" ? picked : picked?.id;
+        const hit = JOB_CANDIDATES.find(j => j.id === id);
+        if (hit) {
+          chosen = hit;
+          decidedBy = "miki";
+          if (Number.isFinite(picked?.confidence)) confidence = picked.confidence;
+          if (picked?.reason) reason = String(picked.reason);
+        }
+      } catch { errors++; }
+    }
+    if (!g.save.player.introDone) {
+      const applied = root.EFRMagic?.chooseClass?.(chosen.id);
+      if (!applied) {
+        // EFRMagic 未読込時のフォールバック (初期装備は次回ロードで支給)。
+        g.save.player.classId = chosen.id;
+        g.save.player.introDone = true;
+        delete g.save.player.introPending;
+      }
+    }
+    st.player = {
+      started: true, jobId: chosen.id, jobName: chosen.name,
+      starter: chosen.starter, reason, confidence, decidedBy,
+      candidates: ranked.map(j => ({ id: j.id, name: j.name, total: j.total })),
+      explorations: 0
+    };
+    if (st.startWorth == null) {
+      st.startWorth = worth();
+      st.startClockHours = clockHours();
+    }
+    g.persist?.();
+    return { ok: true, player: st.player };
   }
 
   function clockHours() {
@@ -92,7 +188,8 @@
       Number(G()?.save?.base?.garden?.completedExpeditions || 0)));
   }
 
-  // 純資産の近似: 現金 + 倉庫の店売り価値 + 出品中 (売れる見込み 0.9)。
+  // 純資産の近似: 現金 + 倉庫の店売り価値。市場出品の価値は
+  // 裁定禁止のため数えない。
   function worth() {
     const g = G(), b = B();
     if (!g || !b) return 0;
@@ -102,8 +199,6 @@
         v += Number(b.itemSellPrice?.(item) || 0);
       }
     }
-    const listings = g.save.base?.market?.listings || [];
-    for (const l of listings) v += Number(l.price || 0) * 0.9;
     return v;
   }
 
@@ -120,40 +215,7 @@
     const cash = Number(b.currency?.() || 0);
     const day = today();
 
-    // 市場: 参照価格より安いNPC出品を買う (転売/素材用)。
-    if (m?.npcListings && m?.buyNpcListing) {
-      for (const l of m.npcListings(day) || []) {
-        if (l.bought || l.price > cash) continue;
-        const ev = l.reference * 0.93 - l.price;
-        if (ev <= 0) continue;
-        out.push({
-          id: "market_buy:" + l.id, kind: "market_buy", dur: 0.25, ev,
-          label: `市場買い ${l.item?.name} ${l.price} (参照${l.reference})`,
-          act: () => m.buyNpcListing(l.id)
-        });
-      }
-    }
-    // 市場: 倉庫品を参照価格で出品 (店売りより高ければ)。
-    if (m?.listPlayerItem && m?.referencePrice) {
-      const slots = Number(m.listingSlots?.() || 8);
-      const used = (g.save.base?.market?.listings || []).length;
-      if (used < slots) {
-        (g.save.stash || []).forEach((item, index) => {
-          if (!item || typeof item !== "object" || item.kind === "pet") return;
-          if (item.sellProtected === true) return;
-          const ref = Number(m.referencePrice(item, day) || 0);
-          const sell = Number(b.itemSellPrice?.(item) || 0);
-          const ev = ref * 0.93 - sell; // 手数料・売れ残り込みの近似
-          if (ref <= 0 || ev <= 0) return;
-          out.push({
-            id: "market_list:" + index + ":" + item.name,
-            kind: "market_list", dur: 0.25, ev,
-            label: `市場出品 ${item.name} ${ref} (店売り${sell})`,
-            act: () => m.listPlayerItem(index, ref)
-          });
-        });
-      }
-    }
+    // 市場買い・市場出品は裁定禁止のため候補に入れない。
     // クラフト: 素材が揃い、完成品の店売り価値が素材価値を上回るもの。
     const recipes = root.EFRContentExpansion?.EXTRA_RECIPES
       || root.EFRContentExpansion?.__recipes || [];
@@ -227,7 +289,33 @@
         }
       }
     }
-    // 待つ: 時間を進めて市場判定・クラフト完成を回す。
+    // 庭: 水やり (作物がある畑)。
+    if (gd?.waterAll && gd?.ensureBase) {
+      const base = gd.ensureBase();
+      const thirsty = (base?.objects || []).some(o => {
+        if (o?.type !== "field" || !o.crop) return false;
+        const prog = gd.fieldProgress?.(o, base);
+        return prog && !prog.ready && !prog.wateredToday;
+      });
+      if (thirsty) {
+        out.push({
+          id: "garden_water", kind: "garden_water", dur: 0.5, ev: 60,
+          label: "畑に水やり", act: () => gd.waterAll()
+        });
+      }
+    }
+    // 探索: 自分のセーブで出撃する (探索中は候補にしない)。
+    if (!g.save.raidActive && !explorePending && typeof g.start === "function") {
+      out.push({
+        id: "explore_start", kind: "explore_start", dur: 2, ev: 300,
+        label: "探索へ出撃",
+        act: () => { stExplorations++; explorePending = true;
+          g.start();
+          setTimeout(() => { explorePending = false; }, 3000);
+          return true; }
+      });
+    }
+    // 待つ: 時間を進めてクラフト完成・作物の成長を回す。
     out.push({
       id: "wait", kind: "wait", dur: 6, ev: 0,
       label: "待つ (6h)", act: () => true
@@ -243,7 +331,12 @@
       clockHours: clockHours(), day: today(),
       stashCount: (g?.save?.stash || []).length,
       listings: (g?.save?.base?.market?.listings || []).length,
-      craftQueue: (b?.craftingQueue?.() || []).length
+      craftQueue: (b?.craftingQueue?.() || []).length,
+      jobId: g?.save?.player?.classId || null,
+      level: g?.save?.player?.level || 1,
+      xp: g?.save?.player?.xp || 0,
+      escapes: g?.save?.escapes || 0,
+      raidActive: !!g?.save?.raidActive
     };
   }
 
@@ -255,7 +348,8 @@
     }
     const st = ensureState();
     if (!st) return { ok: false, refused: true, reason: "no save" };
-    seedIfFresh(st);
+    if (G()?.save?.raidActive) return raidTick();
+    startAsPlayer();
     if (st.startWorth == null) {
       st.startWorth = worth();
       st.startClockHours = clockHours();
@@ -270,7 +364,7 @@
     let chosen = null;
     if (decider) {
       try {
-        const picked = decider(observe(),
+        const picked = decider({ type: "action_choice", ...observe() },
           cands.map(({ id, kind, label, ev, predicted, confidence }) =>
             ({ id, kind, label, ev, predicted, confidence })));
         const id = typeof picked === "string" ? picked : picked?.id;
@@ -304,6 +398,9 @@
     st.absErr += Math.abs(err);
     if ((chosen.predicted > 0) === (delta > 0)) st.signHits++;
     st.mix[chosen.kind] = (st.mix[chosen.kind] || 0) + 1;
+    if (chosen.kind === "explore_start") {
+      st.player.explorations = (st.player.explorations || 0) + 1;
+    }
     st.history.push({
       step: st.steps, day: today(), action: chosen.label,
       predicted: Math.round(chosen.predicted),
@@ -319,6 +416,81 @@
     return { ok: true, action: chosen.label, kind: chosen.kind,
       predicted: Math.round(chosen.predicted), delta: Math.round(delta),
       acted };
+  }
+
+
+  /* ---------- 探索中: プレイヤーとして自分で動く ---------- */
+  function raidTick() {
+    if (!isMikiProfile()) return { ok: false, refused: true };
+    const g = G();
+    if (!g?.save?.raidActive || !g.player) return { ok: false, reason: "not in raid" };
+    const st = ensureState();
+    const p = g.player;
+    const hpRatio = (p.hp ?? 100) / Math.max(1, p.maxHp || 100);
+    const enemies = (g.enemies || []).filter(e => !e.dead && e.hp > 0)
+      .map(e => ({ e, d: Math.hypot(e.x - p.x, e.y - p.y) }))
+      .sort((a, b) => a.d - b.d);
+    const items = (g.items || []).filter(it => !it.taken)
+      .map(it => ({ it, d: Math.hypot(it.x - p.x, it.y - p.y) }))
+      .sort((a, b) => a.d - b.d);
+    const cands = [];
+    if (enemies.length && hpRatio < 0.35) {
+      cands.push({ id: "retreat", kind: "retreat", label: "撤退",
+        ev: 120, predicted: 120, confidence: 0.7,
+        tx: p.x + (p.x - enemies[0].e.x), ty: p.y + (p.y - enemies[0].e.y) });
+    }
+    if (items.length) {
+      cands.push({ id: "collect", kind: "collect", label: "回収 " + (items[0].it.name || ""),
+        ev: 80, predicted: 80, confidence: 0.6,
+        tx: items[0].it.x, ty: items[0].it.y, itemDist: items[0].d });
+    }
+    if (enemies.length && enemies[0].d < 300 && hpRatio >= 0.35) {
+      cands.push({ id: "attack", kind: "attack", label: "攻撃",
+        ev: 60, predicted: 60, confidence: 0.55,
+        tx: enemies[0].e.x, ty: enemies[0].e.y, enemyDist: enemies[0].d });
+    }
+    cands.push({ id: "explore", kind: "explore", label: "探索を進める",
+      ev: 40, predicted: 40, confidence: 0.5, tx: p.x + 240, ty: p.y });
+    let chosen = cands.reduce((a, c) => (c.ev > a.ev ? c : a), cands[0]);
+    let decidedBy = "scaffold";
+    if (decider) {
+      try {
+        const picked = decider({ type: "raid_choice", hpRatio,
+          enemyDist: enemies[0]?.d ?? null, itemDist: items[0]?.d ?? null },
+          cands.map(({ id, kind, label, ev, predicted, confidence }) =>
+            ({ id, kind, label, ev, predicted, confidence })));
+        const id = typeof picked === "string" ? picked : picked?.id;
+        const hit = cands.find(c => c.id === id);
+        if (hit) { chosen = hit; decidedBy = "miki"; }
+      } catch { errors++; }
+    }
+    let dx = chosen.tx - p.x, dy = chosen.ty - p.y;
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len; dy /= len;
+    // 壁詰まり検出: 位置がほぼ変わらない tick が続いたら横へ回る。
+    if (raidLastPos && Math.hypot(p.x - raidLastPos.x, p.y - raidLastPos.y) < 2) {
+      raidStuck++;
+    } else raidStuck = 0;
+    raidLastPos = { x: p.x, y: p.y };
+    if (raidStuck >= 3) {
+      const side = raidStuck % 6 < 3 ? 1 : -1;
+      const px = -dy * side, py = dx * side;
+      dx = px; dy = py;
+      if (raidStuck > 12) raidStuck = 0;
+    }
+    g.setAim?.(dx, dy);
+    g.setMoveInput?.(dx, dy);
+    if (chosen.kind === "collect" && chosen.itemDist < 34) {
+      try { g.refreshInteraction?.(); g.interact?.(); } catch { errors++; }
+    }
+    if (chosen.kind === "attack" && chosen.enemyDist < 76) {
+      try { g.attack?.(); } catch { errors++; }
+    }
+    st.player.raidTicks = (st.player.raidTicks || 0) + 1;
+    st.player.lastRaidAction = chosen.label;
+    st.player.lastRaidDecidedBy = decidedBy;
+    return { ok: true, action: chosen.label, kind: chosen.kind, decidedBy,
+      hp: p.hp, x: Math.round(p.x), y: Math.round(p.y) };
   }
 
   function run(steps) {
@@ -371,6 +543,12 @@
       signAccuracy: Math.round(st.signHits / scored * 1000) / 1000,
       mae: Math.round(st.absErr / scored),
       mix: { ...st.mix },
+      marketArbitrage: "banned",
+      player: st.player,
+      jobId: G()?.save?.player?.classId || null,
+      level: G()?.save?.player?.level || 1,
+      xp: G()?.save?.player?.xp || 0,
+      escapes: G()?.save?.escapes || 0,
       recent: st.history.slice(-5)
     };
   }
@@ -378,7 +556,12 @@
   root.EFRMikiAutonomous = {
     MIKI_SAVE_KEY, isMikiProfile, observe, candidates, step, run,
     start, stop, metrics, worth,
-    setDecider(fn) { decider = typeof fn === "function" ? fn : null; },
+    startAsPlayer, raidTick, jobCandidates: JOB_CANDIDATES,
+    setDecider(fn) {
+      decider = typeof fn === "function" ? fn : null;
+      // 探索同行者 (系統B) と同じ判断口を共有する。
+      try { root.EFRCompanionMiki?.setDecider?.(decider); } catch { /* 同行者未読込でも止めない */ }
+    },
     get running() { return !!timer; }
   };
   if (typeof module !== "undefined" && module.exports) {
@@ -389,6 +572,17 @@
     try {
       const params = new URLSearchParams(location.search);
       const n = Math.trunc(Number(params.get("mikiSteps")) || 0);
+      if (params.get("mikiPlayer") === "1" && isMikiProfile()) {
+        const bootPlayer = () => {
+          const started = startAsPlayer();
+          root.__mikiPlayerResult = started;
+          document.title = "miki-player:" + JSON.stringify(started.player || started);
+        };
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", () =>
+            setTimeout(bootPlayer, 500));
+        } else setTimeout(bootPlayer, 500);
+      }
       if (n > 0 && isMikiProfile()) {
         const boot = () => {
           const result = run(n);

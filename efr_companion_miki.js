@@ -85,6 +85,8 @@
   }
   function enabled() {
     const g = G();
+    // みきプロファイルではみき自身がプレイヤーなので同行者は出さない。
+    if (g?.profile === "miki") return false;
     if (!g || !g.save) return true;
     return ensureSave(g.save).enabled;
   }

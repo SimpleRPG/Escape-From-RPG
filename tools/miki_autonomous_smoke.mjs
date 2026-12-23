@@ -39,7 +39,12 @@ function makeWorld(profile) {
     setItem: (k, v) => store.set(k, String(v)),
     removeItem: k => store.delete(k)
   };
-  const save = { currency: 0, stash: [], base: { clockHours: 8, garden: { completedExpeditions: 0, objects: [] }, market: { listings: [] } }, research: { unlocked: {} } };
+  const save = { currency: 0, escapes: 0,
+    player: { classId: "melee", level: 1, xp: 0 },
+    equipment: {},
+    // 採取済み素材 (市場で買ったものではない)
+    stash: [{ name: "鉄くず", kind: "material", amount: 6 }],
+    base: { clockHours: 8, garden: { completedExpeditions: 0, objects: [] }, market: { listings: [] } }, research: { unlocked: {} } };
   const calls = [];
   const window = {
     EFRGame: {
@@ -54,7 +59,7 @@ function makeWorld(profile) {
       addStashItem(item) { save.stash.push({ ...item }); return true; },
       materialCount: name => save.stash.filter(i => i.name === name)
         .reduce((s, i) => s + (i.amount || 1), 0),
-      itemSellPrice: item => (item.name === "鉄くず" ? 30 : 100) * (item.amount || 1),
+      itemSellPrice: item => (item.name === "鉄くず" ? 10 : 100) * (item.amount || 1),
       facilityLevel: () => 1,
       craftDurationForRecipe: () => 1,
       craftingQueue: () => [],
@@ -105,6 +110,15 @@ function makeWorld(profile) {
       getState: () => ({ offers: [], active: [] }),
       acceptOffer: () => false, deliver: () => false
     },
+    EFRMagic: {
+      chooseClass(classId) {
+        calls.push("chooseClass:" + classId);
+        save.player.classId = classId;
+        save.player.introDone = true;
+        save.equipment.weapon1 = { name: "スコップ", kind: "weapon" };
+        return true;
+      }
+    },
     EFRContentExpansion: {
       EXTRA_RECIPES: [{
         name: "金属板", facility: "workbench", level: 1, researchable: false,
@@ -129,9 +143,21 @@ function makeWorld(profile) {
   check("miki save written under miki key only",
     w.store.has("efr:miki:save:v1") &&
     JSON.parse(w.store.get("efr:miki:save:v1")).mikiAutonomous.steps === 60);
-  check("real APIs called (market/craft/advanceTime)",
-    w.calls.some(c => c.startsWith("buy:")) &&
-    w.calls.some(c => c.startsWith("advanceTime:")));
+  check("real APIs called (craft/advanceTime, no market)",
+    w.calls.some(c => c.startsWith("craft:")) &&
+    w.calls.some(c => c.startsWith("advanceTime:")) &&
+    !w.calls.some(c => c.startsWith("buy:") || c.startsWith("list:")));
+  check("player start: job chosen with reason/confidence",
+    r.metrics.player.started === true &&
+    r.metrics.player.jobId === "farmer" &&
+    r.metrics.player.decidedBy === "scaffold" &&
+    r.metrics.player.confidence > 0.5 &&
+    typeof r.metrics.player.reason === "string" &&
+    w.save.player.classId === "farmer" &&
+    w.save.player.introDone === true);
+  check("market arbitrage banned in candidates/metrics",
+    r.metrics.marketArbitrage === "banned" &&
+    !w.A.candidates().some(c => c.kind.startsWith("market")));
   const m = r.metrics;
   check("metrics: profit positive, errors 0",
     m.profit > 0 && m.errors === 0 && m.steps === 60);
@@ -142,10 +168,12 @@ function makeWorld(profile) {
 {
   const w = makeWorld("kiria");
   const beforeHash = sha(w.store.get("efr-save"));
+  const r0 = w.A.startAsPlayer();
   const r1 = w.A.step();
   const r2 = w.A.run(10);
   const r3 = w.A.start(1000);
   check("kiria profile: step/run/start refused",
+    r0.refused === true &&
     r1.refused === true && r2.refused === true && r3 === false);
   check("kiria profile: zero real-API calls, save untouched",
     w.calls.length === 0 && sha(w.store.get("efr-save")) === beforeHash &&
@@ -158,7 +186,26 @@ function makeWorld(profile) {
   let seen = 0;
   w.A.setDecider((obs, cands) => { seen++; return cands[0]?.id; });
   const r = w.A.run(3);
-  check("setDecider is consulted", r.ok && seen === 3);
+  check("setDecider is consulted (job + actions)", r.ok && seen >= 3);
+  w.A.setDecider(null);
+}
+
+// --- decider (みき本体) が職業を選ぶ ---
+{
+  const w = makeWorld("miki");
+  let sawJobChoice = false;
+  w.A.setDecider((obs, cands) => {
+    if (obs.type === "job_choice") {
+      sawJobChoice = cands.length === 10;
+      return { id: "rogue", confidence: 0.7, reason: "探索が好き" };
+    }
+    return cands[0]?.id;
+  });
+  const r = w.A.startAsPlayer();
+  check("decider chooses job (miki layer)",
+    sawJobChoice && r.player.jobId === "rogue" &&
+    r.player.decidedBy === "miki" && r.player.confidence === 0.7 &&
+    w.save.player.classId === "rogue");
   w.A.setDecider(null);
 }
 
