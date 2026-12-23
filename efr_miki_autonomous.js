@@ -5,9 +5,12 @@
  * 職業選択から始め、裏で自分のEFRセーブを自律プレイし
  * (探索/採取/依頼/庭/装備/クラフト、予測→行動→反省)、探索は
  * きりあと一緒にやる同行者 (系統B = efr_companion_miki.js) と接続する。
- * 禁止 (きりあ 2026-12-23): 市場で買ってクラフトして市場で売る裁定は
- * しない。市場買い/市場出品は行動候補に入れず、測定の純資産にも
- * 出品価値を数えない。
+ * 市場ルール (2026-12-24 きりあ「そうして」でみき専用禁止を撤廃):
+ * クラフト品だけ市場出品禁止・拾った分は出品可が全員共通ルール
+ * (crafted印、listableStashItems/listPlayerItem が構造的に弾く)。
+ * よって市場で買って自分用にクラフトするのも、拾った品を出品
+ * するのも候補に入れる。買って作って売る裁定は、完成品が
+ * crafted印で出品できないため成立しない。
  *
  * セーブ分離 (絶対条件):
  * - このモジュールは ?profile=miki で開いたページでしか動かない。
@@ -22,9 +25,14 @@
  * setDecider(fn) でみき本体へ差し替え可 (同行者と同じ口)。
  * decider(observation, candidates) -> candidateId | {id, confidence}
  *
- * 候補は実APIのみ: EFRBaseCore.enqueueCraft/upgradeFacility、
- * EFRGarden.harvest/waterAll/advanceTime、EFRCommissions.acceptOffer/
- * deliver、EFRGame.start (探索開始)。市場APIは候補に使わない。
+ * 候補は実API/実UIボタンのみ: クラフト/施設/庭 (配置・種まき・
+ * 収穫・寝る・拡張・農機・品種改良 (農家)・池釣り・施設移動/撤去)/
+ * 依頼/装備変更・持込・クイック登録/スキル/倉庫拡張/修理/ペット
+ * 仕事・育成/装備強化・分解・パーツ・核注入・レリック/杖編集/
+ * 鍵登録/プリセット/ケース/欲しい物/訓練場/探索開始。
+ * 探索中はミッション受注・リロード・近接必殺 (戦士ゲート)・
+ * 武器切替・換装・ペット指示 (trainer)・イベント・釣り・
+ * 戦利品パネル操作も候補。市場買い・出品 (crafted以外) も候補。
  */
 (function () {
   "use strict";
@@ -123,6 +131,9 @@
     if (!Array.isArray(st.history)) st.history = [];
     if (!st.mix || typeof st.mix !== "object") st.mix = {};
     if (!Array.isArray(st.playLog)) st.playLog = [];
+    // 購入履歴 (旧・出所台帳)。2026-12-24 に制限用途は撤廃し、
+    // セーブ互換のためフィールドだけ残す (候補判定には使わない)。
+    if (!st.purchased || typeof st.purchased !== "object") st.purchased = {};
     if (!st.player || typeof st.player !== "object") {
       st.player = { started: false, jobId: null, jobName: null,
         reason: null, confidence: null, decidedBy: null,
@@ -297,8 +308,9 @@
       Number(G()?.save?.base?.garden?.completedExpeditions || 0)));
   }
 
-  // 純資産の近似: 現金 + 倉庫の店売り価値。市場出品の価値は
-  // 裁定禁止のため数えない。
+  // 純資産の近似: 現金 + 倉庫の店売り価値 + 市場出品の相場価値。
+  // 出品は現金化前の資産なので数える (2026-12-24 判断: 数えないと
+  // 出品した瞬間に純資産が減って見え、bias学習が出品を避ける)。
   function worth() {
     const g = G(), b = B();
     if (!g || !b) return 0;
@@ -307,6 +319,13 @@
       if (item && typeof item === "object") {
         v += Number(b.itemSellPrice?.(item) || 0);
       }
+    }
+    for (const listing of g.save.base?.market?.listings || []) {
+      if (!listing?.item) continue;
+      const reference = Number(
+        M()?.referencePrice?.(listing.item, today()) || 0);
+      v += reference > 0 ? reference
+        : Math.round(Number(listing.price || 0) * 0.8);
     }
     return v;
   }
@@ -339,11 +358,188 @@
         const held = Number(b?.materialCount?.(name) || 0);
         if (held < count) missing[name] = count - held;
       }
-      return { ...stepDef, missing,
-        ready: !Object.keys(missing).length };
+      const unlock = Number(b?.facilities?.[stepDef.key]?.unlock || 1);
+      const baseLevel = Number(G()?.save?.base?.level || 1);
+      return { ...stepDef, missing, unlock, baseLevel,
+        blockedByUnlock: baseLevel < unlock,
+        ready: !Object.keys(missing).length && baseLevel >= unlock };
     }
     return { key: "craft", label: "資材で作って使う", cost: {},
       missing: {}, ready: true };
+  }
+
+  // 目標資材の予約: 目標チェーン未完の間、クラフト/研究/依頼納品が
+  // 目標建設に要る分まで食わない (実測: 棍棒クラフトが研究所用の
+  // 木材を食い潰して目標が後退した)。余剰分だけ使ってよい。
+  function eatsGoalMaterials(cost) {
+    const gl = goal();
+    if (gl.key === "craft") return false;
+    const b = B();
+    for (const [name, count] of Object.entries(cost || {})) {
+      const need = Number(gl.cost?.[name] || 0);
+      if (!need) continue;
+      const held = Number(b?.materialCount?.(name) || 0);
+      if (held - Number(count || 0) < need) return true;
+    }
+    return false;
+  }
+
+
+  /* ---------- 装備・持込の取引 (複製・消失防止) ----------
+   * equipItem は「バッグ内の品」しか装備できない (game.js 現物)。
+   * 倉庫の品は addToBackpack (クローンをバッグへ) → 成功後にだけ
+   * 倉庫原本を外す → equipItem (旧装備はバッグへ戻る) の順で移す。
+   * 装備失敗時はバッグのクローンを外して原本を倉庫へ戻し、戻せ
+   * なければクローンをバッグに残す (品は消えない・増えない)。 */
+  function equipSlotOf(item) {
+    if (!item) return null;
+    if (item.kind === "pet") {
+      return G()?.save?.player?.classId === "trainer" ? "weapon" : null;
+    }
+    if (item.kind === "weapon" || item.kind === "firearm" ||
+        item.magicStaff || item.kind === "throwable") return "weapon";
+    if (item.kind === "armor") return item.slotType || "chest";
+    if (item.kind === "relic") return "relic";
+    return null; // backpack 入替は中身こぼし規則が重いので候補にしない
+  }
+  function weaponScore(item) {
+    if (!item) return -1;
+    if (item.kind === "pet") return 40;
+    const dmg = Number(item.damage || 0);
+    const cd = Math.max(0.08, Number(item.cooldown || 0.4));
+    let score = dmg / cd;
+    const ranged = Number(item.range || 0) >= 80;
+    score *= persona().preferRanged === ranged ? 1.2 : 0.9;
+    if (item.magicStaff) score += persona().preferRanged ? 25 : 5;
+    if (item.kind === "throwable") score *= 0.35; // 使い切り
+    if (item.isShield) score += Number(item.reduction || 0) * 4;
+    const dur = item.durability, maxDur = item.maxDurability;
+    if (dur != null && maxDur) score *= 0.3 + 0.7 * Math.max(0, dur / maxDur);
+    return score;
+  }
+  function armorScore(item) {
+    if (!item) return -1;
+    let score = Number(item.reduction || 0) * 10;
+    if (item.contaminationResistance) score += item.contaminationResistance * 10;
+    if (item.headlamp || item.nightVision) score += 4;
+    const dur = item.durability, maxDur = item.maxDurability;
+    if (dur != null && maxDur) score *= 0.3 + 0.7 * Math.max(0, dur / maxDur);
+    return score;
+  }
+  function equipFromBag(item, slotName) {
+    const g = G();
+    if (!g || !item || !(g.player?.loot || []).includes(item)) return false;
+    if (typeof g.itemMoves?.equipBagItemToSlot === "function") {
+      return g.itemMoves.equipBagItemToSlot(item, slotName) === true;
+    }
+    if (typeof g.equipItem !== "function") return false;
+    if (slotName === "weapon1" || slotName === "weapon2") {
+      const prev = g.activeWeaponSlot;
+      g.activeWeaponSlot = Number(slotName.slice(-1));
+      const ok = g.equipItem(item) === true;
+      g.activeWeaponSlot = prev;
+      return ok;
+    }
+    return g.equipItem(item) === true;
+  }
+  function equipFromStash(index, slotName) {
+    const g = G(), b = B();
+    const stash = g?.save?.stash || [];
+    const item = stash[index];
+    if (!item || !equipSlotOf(item)) return false;
+    if (typeof g.addToBackpack !== "function" ||
+        typeof g.backpackCanFit !== "function") return false;
+    if (!g.backpackCanFit(item)) return false;
+    const loot = g.player?.loot || [];
+    const before = new Set(loot);
+    if (!g.addToBackpack(item)) return false;
+    const bagItem = loot.find(x => !before.has(x));
+    if (!bagItem) return false; // 装備品はマージされない前提。増やさない
+    const at = stash.indexOf(item);
+    if (at < 0) { // 原本が消えていたらクローンも外して二重化を防ぐ
+      loot.splice(loot.indexOf(bagItem), 1);
+      return false;
+    }
+    stash.splice(at, 1);
+    if (equipFromBag(bagItem, slotName)) { g.persist?.(); return true; }
+    // ロールバック: クローンを外し原本を倉庫へ。入らなければ
+    // クローンをバッグに残す (消失より持込のままが安全)。
+    const bi = loot.indexOf(bagItem);
+    if (bi >= 0) loot.splice(bi, 1);
+    if (!(b?.addStashItem && b.addStashItem(item))) loot.push(bagItem);
+    g.persist?.();
+    return false;
+  }
+  // 倉庫→バッグ持込 (回復・弾薬)。addToBackpack は入る時だけ
+  // マージ/追加する全か無かなので、成功後にだけ倉庫から外す。
+  function carryFromStash(index) {
+    const g = G();
+    const stash = g?.save?.stash || [];
+    const item = stash[index];
+    if (!item || typeof g.addToBackpack !== "function") return false;
+    if (g.backpackCanFit && !g.backpackCanFit(item)) return false;
+    if (!g.addToBackpack(item)) return false;
+    const at = stash.indexOf(item);
+    if (at >= 0) stash.splice(at, 1);
+    g.persist?.();
+    return true;
+  }
+  // 投資系 kind: 純資産 delta が負/0 なのが正常で、bias 学習に
+  // 混ぜると二度と選ばなくなる (施設・研究と同じ扱い)。
+  const INVEST_KINDS = new Set(["facility", "research", "blueprint",
+    "equip", "loadout_carry", "quick_register", "garden_place",
+    "garden_plant", "garden_upgrade", "garden_sleep", "skill_wheel",
+    "skill_character", "warehouse_upgrade", "repair", "pet_work",
+    "pet_awaken", "commission_exchange", "stash_consumable",
+    // 2026-12-24 追加: 強化・育成・登録・整理系は純資産が減っても
+    // bias 学習で選ばれなくならないよう投資系として扱う。
+    "garden_farm_machine", "garden_breed", "garden_pond_fish",
+    "garden_facility_move", "garden_facility_remove", "garden_remove",
+    "pet_skill", "pet_feed_core", "pet_cage", "weapon_part",
+    "equipment_level", "equipment_rarity", "weapon_part_rarity",
+    "core_infusion", "dismantle", "relic_purify", "relic_reroll",
+    "relic_enhance", "staff_edit", "key_register", "key_unregister",
+    "preset_save", "preset_apply", "preset_delete", "warehouse_case",
+    "sale_protection", "wishlist", "craft_queue_cancel", "wheel_respec",
+    "unequip_base", "training_session"]);
+
+
+  /* 探索中の武器選び: 杖・銃・投擲・近接を同じ物差しで比べる。
+   * 銃は装填+予備弾、杖はMP、投擲は使い切り、距離と射程、
+   * 性格 (魔法使い寄り/戦士寄り) を効かせる。 */
+  function raidWeaponScore(slot, enemyDist) {
+    const g = G();
+    const raw = g?.save?.equipment?.["weapon" + slot];
+    if (!raw) return -1;
+    if (raw.kind === "pet") {
+      return g.save.player?.classId === "trainer" ? 45 : -1;
+    }
+    const w = g.equippedWeapon?.(slot) || raw;
+    let score = weaponScore(w);
+    const range = Number(w.range || 42);
+    if (enemyDist != null && enemyDist > range) {
+      score *= range >= 80 ? 0.55 : 0.75; // 近づけば届く近接は残す
+    }
+    if (w.kind === "firearm") {
+      const loaded = Number(raw.ammo || 0);
+      const reserve = (g.player?.loot || [])
+        .filter(it => it?.kind === "ammo" && it.ammoType === w.ammoType)
+        .reduce((sum, it) => sum + Number(it.amount || 0), 0);
+      if (loaded + reserve <= 0) score *= 0.05; // 弾切れ銃は持たない
+      else if (loaded <= 0) score *= 0.4; // リロードが要る
+    }
+    if (w.magicStaff) {
+      const mpRatio = (g.player?.mp ?? 100) /
+        Math.max(1, g.player?.maxMP || 100);
+      score *= 0.35 + 0.65 * mpRatio;
+    }
+    return score;
+  }
+  function bestWeaponSlot(enemyDist) {
+    const s1 = raidWeaponScore(1, enemyDist);
+    const s2 = raidWeaponScore(2, enemyDist);
+    if (s1 < 0 && s2 < 0) return null;
+    return s2 > s1 ? 2 : 1;
   }
 
   function candidates() {
@@ -353,7 +549,6 @@
     const cash = Number(b.currency?.() || 0);
     const day = today();
 
-    // 市場買い・市場出品は裁定禁止のため候補に入れない。
     // クラフト: 素材が揃い、完成品の店売り価値が素材価値を上回るもの。
     const recipes = root.EFRContentExpansion?.EXTRA_RECIPES
       || root.EFRContentExpansion?.__recipes || [];
@@ -370,7 +565,8 @@
         inputValue += Number(b.itemSellPrice?.(
           { name, kind: "material", amount: count }) || 0);
       }
-      if (!ok) continue;
+      if (!ok || eatsGoalMaterials(r.cost)) continue;
+      // 購入素材もクラフトに使える (完成品はcrafted印で出品不可)。
       let outputValue = 0;
       try {
         outputValue = Number(b.itemSellPrice?.(r.make()) || 0);
@@ -384,30 +580,92 @@
         act: () => b.enqueueCraft(r.name, 1)
       });
     }
-    // 依頼: 納品できるもの / 受注 (納品系で素材が現実的なもの)。
+    // 依頼: 納品 / 受注 (納品・討伐・探索・生産・ペット) /
+    // 欠片交換 / 更新 / 放棄。非納品系は通常プレイ (探索・
+    // クラフト・収穫) で進むので、報酬/目標で割って候補化する。
+    // ペット系は職業ゲート明示: 仲間入りは trainer かペット所持時
+    // のみ (efr_commissions.js petTemplateFeasible と同じ条件)。
     if (c?.getState) {
       const board = c.getState();
+      const classId = g.save.player?.classId;
+      const ownsPet = (g.save.animals || []).length > 0;
       for (const e of board?.active || []) {
         if (e.kind !== "delivery") continue;
         const held = Number(b.materialCount?.(e.materialName) || 0);
         if (held <= 0) continue;
+        if (eatsGoalMaterials({ [e.materialName]: held })) continue;
         const completes = e.progress + held >= e.target;
         out.push({
           id: "commission_deliver:" + e.id, kind: "commission_deliver",
           dur: 0.25,
           ev: completes ? Number(e.rewardCredits || 0) : held,
           label: `依頼納品 ${e.label}`,
+          reason: completes ? "納品で依頼達成・報酬確定" : "手持ち分だけ先に納める",
           act: () => c.deliver(e.id)
         });
       }
-      if ((board?.active || []).length < 3) {
+      const active = board?.active || [];
+      if (active.length < 3) {
         for (const o of board?.offers || []) {
-          if (o.kind !== "delivery") continue;
+          if (o.kind === "pet" && o.counterKey === "petTame" &&
+              !ownsPet && classId !== "trainer") continue;
+          if (o.kind === "pet" && o.counterKey === "petLevel" &&
+              !ownsPet) continue;
+          const perUnit = Number(o.rewardCredits || 0) /
+            Math.max(1, Number(o.target || 1));
           out.push({
             id: "commission_accept:" + o.id, kind: "commission_accept",
-            dur: 0.25, ev: Number(o.rewardCredits || 0) * 0.1,
+            dur: 0.25,
+            ev: Math.min(420, 60 + perUnit * 0.6),
             label: `依頼受注 ${o.label}`,
+            reason: o.kind === "delivery"
+              ? "納品系。素材が集まれば報酬"
+              : `${o.kind}系。通常プレイで進む依頼`,
             act: () => c.acceptOffer(o.id)
+          });
+        }
+      }
+      // 欠片交換: 設計図1枚と交換 (未所持レシピが開く)。
+      const fragCost = Number(c.FRAGMENT_EXCHANGE_COST || 0);
+      if (fragCost > 0 &&
+          Number(g.save.blueprintFragments || 0) >= fragCost &&
+          typeof c.exchangeFragments === "function") {
+        out.push({
+          id: "commission_exchange", kind: "commission_exchange",
+          dur: 0.25, ev: 330, label: "設計図の欠片を交換",
+          reason: `欠片${fragCost}個で未所持の設計図が開く`,
+          act: () => c.exchangeFragments()
+        });
+      }
+      // 更新: 受注枠が満杯で、提示が全部「今進められない」時だけ
+      // 最も割の悪い提示を更新する (無限更新ループ防止)。
+      const offers = board?.offers || [];
+      if (active.length >= 3 && offers.length &&
+          typeof c.rerollOffer === "function" &&
+          offers.every(o => o.kind === "delivery" &&
+            Number(b.materialCount?.(o.materialName) || 0) <= 0)) {
+        const worst = [...offers].sort((x, y) =>
+          Number(x.rewardCredits || 0) - Number(y.rewardCredits || 0))[0];
+        out.push({
+          id: "commission_reroll:" + worst.id, kind: "commission_reroll",
+          dur: 0.25, ev: 90, label: `依頼を更新 ${worst.label}`,
+          reason: "受注枠満杯で提示が全部進められない",
+          act: () => c.rerollOffer(worst.id)
+        });
+      }
+      // 放棄: 期限切れ間近で進捗0の依頼だけ (枠を空ける)。
+      // acceptedDay は日 index。DEADLINE_DAYS-1 日以上経過が条件。
+      const deadline = Number(c.DEADLINE_DAYS || 0);
+      if (deadline > 0 && typeof c.abandonActive === "function") {
+        for (const e of active) {
+          if (Number(e.progress || 0) > 0) continue;
+          const dayIndex = Number(GD()?.calendar?.()?.dayIndex ?? day);
+          if (dayIndex - Number(e.acceptedDay || 0) < deadline - 1) continue;
+          out.push({
+            id: "commission_abandon:" + e.id, kind: "commission_abandon",
+            dur: 0.25, ev: 110, label: `依頼を放棄 ${e.label}`,
+            reason: "期限間近で進捗0。受注枠を空ける",
+            act: () => c.abandonActive(e.id)
           });
         }
       }
@@ -442,6 +700,39 @@
         });
       }
     }
+    // 設計図・研究: 研究所を建てても候補が無いと研究未解放280件が
+    // 永久に開かない (実測)。設計図使用→研究の順に実API候補を出す。
+    const expansion = root.EFRContentExpansion;
+    const bpIndex = (g.save.stash || []).findIndex(
+      item => item?.kind === "blueprint");
+    if (bpIndex >= 0 && typeof expansion?.useBlueprint === "function") {
+      out.push({
+        id: "blueprint:" + bpIndex, kind: "blueprint", dur: 0.25,
+        ev: 350, label: `設計図を使う ${(g.save.stash[bpIndex].name || "")}`,
+        act: () => expansion.useBlueprint(bpIndex)
+      });
+    }
+    if (typeof expansion?.research === "function"
+        && Number(b.facilityLevel?.("research") || 0) >= 1) {
+      const available = g.save.research?.available || {};
+      for (const r of recipes) {
+        if (!r?.name || r.researchable === false) continue;
+        if (!available[r.id] || unlocked[r.id]) continue;
+        if (Number(b.facilityLevel?.("research") || 0)
+            < Number(r.level || 1)) continue;
+        if (Number(b.facilityLevel?.(r.facility) ?? 0)
+            < Number(r.level || 1)) continue;
+        if (!Object.entries(r.cost || {}).every(([name, count]) =>
+            Number(b.materialCount?.(name) || 0) >= count)) continue;
+        if (eatsGoalMaterials(r.cost)) continue;
+        out.push({
+          id: "research:" + r.name, kind: "research", dur: 1,
+          ev: 380, label: `研究 ${r.name}`,
+          act: () => expansion.research(r.name)
+        });
+        break; // 1手に1研究まで
+      }
+    }
     // 探索: 自分のセーブで出撃する (探索中は候補にしない)。
     if (!g.save.raidActive && !explorePending && typeof g.start === "function") {
       out.push({
@@ -457,7 +748,8 @@
     // 戦利品の仕分け: 脱出後にバッグへ残った回収品を倉庫へ入れる
     // (プレイヤーが自分で仕分ける形。市場には出さない)。
     const loot = g.player?.loot || [];
-    if (!g.save.raidActive && loot.length && b.addStashItem) {
+    if (!g.save.raidActive && loot.length && b.addStashItem
+        && (!b.canAddStashItems || b.canAddStashItems([loot[0]]))) {
       out.push({
         id: "loot_stash", kind: "loot_stash", dur: 0.25,
         ev: 1000 + loot.length * 20,
@@ -465,17 +757,207 @@
         act: () => {
           let moved = 0;
           while (loot.length) {
-            const item = loot.shift();
-            if (item) { b.addStashItem(item); moved++; }
+            // 倉庫満杯で入らない品はバッグに残す (先に shift すると消える)。
+            if (!b.addStashItem(loot[0])) break;
+            loot.shift();
+            moved++;
           }
           return moved > 0;
         }
       });
     }
+    // ショップ・市場で自分で判断して買う。買った素材で自分用に
+    // クラフトしてよい (完成品はcrafted印で市場に出せない)。
+    {
+      const st = ensureState();
+      const missing = goal().missing;
+      const healHeld = (g.save.stash || []).some(it =>
+        it?.kind === "heal" || it?.kind === "mpRestore");
+      const bestWeaponDamage = Math.max(0,
+        ...[1, 2].map(s => Number(g.equippedWeapon?.(s)?.damage || 0)));
+      const utility = item => {
+        if (!item) return null;
+        if (missing[item.name]) {
+          return { ev: 520, why: `目標「${goal().label}」の不足資材` };
+        }
+        if ((item.kind === "heal" || item.kind === "mpRestore") && !healHeld) {
+          return { ev: 300, why: "回復手段が無い" };
+        }
+        if (item.kind === "weapon" &&
+            Number(item.damage || 0) > bestWeaponDamage) {
+          const ranged = Number(item.range || 0) >= 80;
+          const fit = persona().preferRanged === ranged ? 60 : 0;
+          return { ev: 320 + (Number(item.damage) - bestWeaponDamage) * 8 + fit,
+            why: `今の武器より強い (${persona().style})` };
+        }
+        if (item.kind === "staff" && persona().preferRanged) {
+          return { ev: 340, why: "魔法使い寄りの武器" };
+        }
+        return null;
+      };
+      const buys = [];
+      for (const p of b.shopProducts?.() || []) {
+        if (!p || p.placeholder || Number(p.price || 0) <= 0) continue;
+        if (p.stock != null && p.stock <= 0) continue;
+        if (Number(p.corePrice || 0) > 0) continue;
+        if (p.materialCost && eatsGoalMaterials(p.materialCost)) continue;
+        const u = utility(p.item);
+        if (!u || cash < p.price) continue;
+        buys.push({ id: "shop_buy:" + p.id, kind: "shop_buy", dur: 0.25,
+          ev: u.ev - p.price * 0.05,
+          label: `ショップで買う ${p.name} (${p.price})`,
+          buyReason: u.why, buyPrice: p.price, buyName: p.item.name,
+          act: () => {
+            const r = b.purchaseShopProduct(p.id);
+            if (r?.success) {
+              st.purchased[p.item.name] =
+                (st.purchased[p.item.name] || 0) + (p.item.amount || 1);
+            }
+            return !!r?.success;
+          } });
+      }
+      for (const l of m?.npcListings?.(day) || []) {
+        if (!l || l.bought || cash < l.price) continue;
+        const u = utility(l.item);
+        if (!u) continue;
+        buys.push({ id: "market_buy:" + l.id, kind: "market_buy", dur: 0.25,
+          ev: u.ev - l.price * 0.05,
+          label: `市場で買う ${l.item.name} (${l.price})`,
+          buyReason: u.why, buyPrice: l.price, buyName: l.item.name,
+          act: () => {
+            const ok = m.buyNpcListing(l.id);
+            if (ok) {
+              st.purchased[l.item.name] =
+                (st.purchased[l.item.name] || 0) + (l.item.amount || 1);
+            }
+            return ok;
+          } });
+      }
+      buys.sort((a, b2) => b2.ev - a.ev);
+      out.push(...buys.slice(0, 3));
+      // 買う資金作り: 余剰品をショップへ売る。
+      // 目標資材・装備・回復は売らない (購入品も売ってよい)。
+      if (cash < 500 && b.sellStashItem) {
+        const sellable = (g.save.stash || [])
+          .map((item, index) => ({ item, index,
+            price: Number(b.itemSellPrice?.(item) || 0) }))
+          .filter(({ item, price }) => price > 0 && item &&
+            !missing[item.name] && !item.sellProtected &&
+            !["weapon", "staff", "heal", "mpRestore", "blueprint"]
+              .includes(item.kind))
+          .sort((a, b2) => b2.price - a.price)[0];
+        if (sellable) {
+          out.push({ id: "shop_sell:" + sellable.index, kind: "shop_sell",
+            dur: 0.25, ev: Math.min(600, 220 + sellable.price * 0.05),
+            label: `ショップへ売る ${sellable.item.name} (${sellable.price})`,
+            buyReason: "購入資金作り", buyPrice: sellable.price,
+            buyName: sellable.item.name,
+            act: () => b.sellStashItem(sellable.index) !== false });
+        }
+      }
+      // 市場出品: 拾った品・購入品は出品可、クラフト品 (crafted印)
+      // は全員共通ルールで構造的に出品不可 (listableStashItems が
+      // 除外し listPlayerItem も弾く)。みき専用の禁止は 2026-12-24
+      // きりあ指示で撤廃。相場価格で出品し、目標資材・回復・設計図・
+      // 鍵・売却保護品は出さない。
+      if (m?.listPlayerItem) {
+        const listings = g.save.base?.market?.listings || [];
+        const slots = Number(m.listingSlots?.() || 0);
+        if (!slots || listings.length < slots) {
+          const facilityMats = ["木材", "鉄くず", "石材", "ガラス", "革"];
+          const eqNow = g.save.equipment || {};
+          // listableStashItems 相当 (実物は _test 内のみ公開のため
+          // 同条件をここで判定: pet/crafted/売却保護/価値0を除外)。
+          const listable = (g.save.stash || [])
+            .map((item, index) => ({ item, index }))
+            .filter(({ item }) => item && typeof item === "object" &&
+              item.kind !== "pet" && item.crafted !== true &&
+              item.sellProtected !== true &&
+              Number(b.itemBasicValue?.(item) ||
+                b.itemSellPrice?.(item) || 0) > 0)
+            .filter(({ item }) => item && item.crafted !== true &&
+              !missing[item.name] && !item.sellProtected &&
+              !["heal", "mpRestore", "blueprint", "key", "pet"]
+                .includes(item.kind) &&
+              !(b.isCaseItem?.(item)))
+            .filter(({ item, index }) => {
+              if (item.kind === "material") {
+                return !facilityMats.includes(item.name) &&
+                  Number(item.amount || 1) >= 3;
+              }
+              if (["weapon", "firearm", "armor"].includes(item.kind) ||
+                  item.magicStaff) {
+                if (Number(item.rarity || 1) > 2) return false;
+                const duplicate = (g.save.stash || []).some(
+                  (other, i) => i !== index && other?.name === item.name);
+                if (duplicate) return true;
+                const slot = equipSlotOf(item);
+                const equipped = slot === "weapon"
+                  ? [eqNow.weapon1, eqNow.weapon2].filter(Boolean)
+                  : slot ? [eqNow[slot]].filter(Boolean) : [];
+                if (!equipped.length) return false;
+                const scoreOf = slot === "weapon"
+                  ? weaponScore : armorScore;
+                return equipped.every(eq => scoreOf(item) < scoreOf(eq));
+              }
+              return Number(b.itemBasicValue?.(item) ||
+                b.itemSellPrice?.(item) || 0) >= 150;
+            })
+            .map(entry => ({ ...entry,
+              price: Math.max(1, Math.round(
+                Number(m.referencePrice?.(entry.item, day) || 0) ||
+                Number(b.itemSellPrice?.(entry.item) || 0) * 2)) }))
+            .filter(entry => entry.price > 0)
+            .sort((a, b2) => b2.price - a.price);
+          const target = listable[0];
+          if (target) {
+            out.push({ id: "market_list:" + target.index,
+              kind: "market_list", dur: 0.25,
+              ev: Math.min(380, 100 + target.price * 0.25),
+              label: `市場へ出品 ${target.item.name} (${target.price})`,
+              reason: "拾った/購入した余剰品を相場で出品する。" +
+                "クラフト品は出品不可ルールで対象外",
+              act: () => m.listPlayerItem(target.index, target.price)
+            });
+          }
+        }
+        // 出品取消: 期限間近/相場より高過ぎて売れない出品を取り下げる。
+        if (m.cancelListing) {
+          const stale = listings.find(listing => {
+            if (!listing?.item) return false;
+            const expiresIn = Number(listing.expiresDay ?? 999) - day;
+            const reference = Number(
+              m.referencePrice?.(listing.item, day) || 0);
+            return expiresIn <= 1 ||
+              (reference > 0 && listing.price > reference * 1.6);
+          });
+          if (stale) {
+            out.push({ id: "market_cancel:" + stale.id,
+              kind: "market_cancel", dur: 0.25, ev: 150,
+              label: `出品取消 ${stale.item.name}`,
+              reason: "期限間近/相場より高過ぎる出品を取り下げる",
+              act: () => m.cancelListing(stale.id)
+            });
+          }
+        }
+      }
+    }
     // 施設: 建設・強化できるもの (素材が揃う時だけ候補にする)。
+    // 辞書順の先頭で break すると目標外施設 (工房等) が目標施設を
+    // 塞ぎ、拠点Lv不足で建てられない候補も出続けた (実測)。
+    // 目標チェーン未完の間は目標施設だけを候補にし、unlock 未達は除く。
     if (b.facilities && b.materialCount) {
-      for (const [key, f] of Object.entries(b.facilities)) {
-        if (!f || f.always || key === "training") continue;
+      const gl = goal();
+      const baseLevel = Number(g.save.base?.level || 1);
+      const keys = Object.keys(b.facilities).sort((x, y) =>
+        (y === gl.key) - (x === gl.key));
+      for (const key of keys) {
+        const f = b.facilities[key];
+        if (!f || f.always) continue;
+        // 訓練場は目標チェーン完了後に建てる (訓練候補の前提)。
+        if (key === "training" && gl.key !== "craft") continue;
+        if (gl.key !== "craft" && key !== gl.key) continue;
+        if (baseLevel < Number(f.unlock || 1)) continue;
         const built = b.isFacilityBuilt?.(key);
         const cost = built ? b.facilityCost?.(key) : b.facilityBuildCost?.(key);
         if (!cost || !Object.keys(cost).length) continue;
@@ -495,12 +977,1483 @@
         }
         out.push({
           id: "facility:" + key, kind: "facility", dur: 1,
-          ev: 150 + (goal().key === key ? 250 : 0),
+          ev: 150 + (gl.key === key ? 250 : 0),
           label: built ? `施設強化 ${f.name}` : `施設建設 ${f.name}`,
           act: () => built ? b.upgradeFacility(key)
             : b.buildFacility(key, spot.x, spot.y)
         });
         break; // 1手に1施設まで
+      }
+    }
+
+    /* ---------- 装備変更・出撃準備 ----------
+     * 倉庫の強い武器/杖/防具を装備し、回復・弾薬をバッグへ入れ、
+     * クイック枠へ登録する。全部 decider が選べる候補で、理由付き。
+     * ペット装備は trainer 職業ゲート (equipSlotOf が null を返す)。 */
+    {
+      const stash = g.save.stash || [];
+      const eq = g.save.equipment || {};
+      const classId = g.save.player?.classId;
+      // 武器: 両枠と比較し、弱い枠を置き換える候補を最大2件。
+      const weaponCands = [];
+      stash.forEach((item, index) => {
+        if (equipSlotOf(item) !== "weapon") return;
+        const score = weaponScore(item);
+        for (const slot of [1, 2]) {
+          const cur = eq["weapon" + slot];
+          const curScore = cur ? weaponScore(cur) : 0;
+          if (score > curScore * 1.05 + 2) {
+            weaponCands.push({ item, index, slot, score,
+              gain: score - curScore });
+          }
+        }
+      });
+      weaponCands.sort((a, b2) => b2.gain - a.gain);
+      const seenWeapon = new Set();
+      for (const wc of weaponCands) {
+        if (seenWeapon.has(wc.slot) || seenWeapon.size >= 2) continue;
+        seenWeapon.add(wc.slot);
+        out.push({
+          id: `equip:weapon${wc.slot}:${wc.index}`, kind: "equip",
+          dur: 0.25, ev: 260 + Math.min(240, wc.gain * 2),
+          label: `装備 ${wc.item.name} (武器${wc.slot})`,
+          reason: wc.item.magicStaff
+            ? `${persona().style}。杖の方が今の武器より強い`
+            : `今の武器${wc.slot}より強い (${persona().style})`,
+          act: () => equipFromStash(wc.index, "weapon" + wc.slot)
+        });
+      }
+      // 防具: 部位ごとに最強の置き換え1件ずつ。
+      for (const slotName of ["head", "chest", "legs"]) {
+        const curScore = eq[slotName] ? armorScore(eq[slotName]) : 0;
+        let best = null;
+        stash.forEach((item, index) => {
+          if (equipSlotOf(item) !== slotName) return;
+          const score = armorScore(item);
+          if (score > curScore + 2 && (!best || score > best.score)) {
+            best = { item, index, score };
+          }
+        });
+        if (best) {
+          out.push({
+            id: `equip:${slotName}:${best.index}`, kind: "equip",
+            dur: 0.25, ev: 240 + (best.score - curScore) * 4,
+            label: `装備 ${best.item.name} (${slotName})`,
+            reason: eq[slotName] ? "今の防具より軽減が高い" : "防具が空いている",
+            act: () => equipFromStash(best.index, slotName)
+          });
+        }
+      }
+      // レリック: 空き枠なら装備。
+      if (!eq.relic) {
+        const idx = stash.findIndex(it => equipSlotOf(it) === "relic");
+        if (idx >= 0) {
+          out.push({
+            id: "equip:relic:" + idx, kind: "equip", dur: 0.25, ev: 200,
+            label: `装備 ${stash[idx].name} (レリック)`,
+            reason: "レリック枠が空いている",
+            act: () => equipFromStash(idx, "relic")
+          });
+        }
+      }
+      // 持込: バッグに回復が無ければ倉庫から、装備銃の弾が
+      // バッグに無ければ対応弾を入れる。
+      const loot = g.player?.loot || [];
+      const bagHas = pred => loot.some(pred);
+      if (!bagHas(it => it?.kind === "heal" || it?.kind === "mpRestore")) {
+        const idx = stash.findIndex(it =>
+          it?.kind === "heal" || it?.kind === "mpRestore");
+        if (idx >= 0) {
+          out.push({
+            id: "loadout_carry:heal:" + idx, kind: "loadout_carry",
+            dur: 0.25, ev: 300,
+            label: `持込 ${stash[idx].name}`,
+            reason: "バッグに回復手段が無いまま出撃しない",
+            act: () => carryFromStash(idx)
+          });
+        }
+      }
+      for (const slot of [1, 2]) {
+        const w = eq["weapon" + slot];
+        if (w?.kind !== "firearm" || !w.ammoType) continue;
+        if (bagHas(it => it?.kind === "ammo" &&
+            it.ammoType === w.ammoType)) continue;
+        const idx = stash.findIndex(it => it?.kind === "ammo" &&
+          it.ammoType === w.ammoType);
+        if (idx >= 0) {
+          out.push({
+            id: "loadout_carry:ammo:" + idx, kind: "loadout_carry",
+            dur: 0.25, ev: 290,
+            label: `持込 ${stash[idx].name} (弾薬)`,
+            reason: `${w.name} の予備弾がバッグに無い`,
+            act: () => carryFromStash(idx)
+          });
+          break;
+        }
+      }
+      // クイック枠: 回復を枠1、MP/食料を枠2へ (未登録・別品の時)。
+      if (typeof g.registerQuickUseSlot === "function") {
+        const slots = g.save.quickUseSlots || [null, null];
+        const want = [
+          loot.find(it => it?.kind === "heal"),
+          loot.find(it => it?.kind === "mpRestore") ||
+            loot.find(it => it?.kind === "heal")
+        ];
+        want.forEach((item, i) => {
+          if (!item) return;
+          if (slots[i]?.name === item.name &&
+              slots[i]?.kind === item.kind) return;
+          out.push({
+            id: `quick_register:${i}:${item.name}`,
+            kind: "quick_register", dur: 0.1, ev: 150,
+            label: `クイック${i + 1}に ${item.name} を登録`,
+            reason: "探索中にすぐ回復できるようにする",
+            act: () => g.registerQuickUseSlot(i, item)
+          });
+        });
+      }
+      void classId;
+    }
+    /* ---------- 庭の拡張行動 ----------
+     * 畑配置→種まき (肥料込み)、枯れ片付け、木/果樹の収穫、
+     * ベッド配置→寝る、庭拡張。place/plantSeed 等の実APIのみ。
+     * 種まきは selectSeed→selectFertilizer→plantSeed の順が実物の
+     * 選択状態の作法。候補生成では選択状態を触らない。 */
+    if (gd?.ensureBase) {
+      const base = gd.ensureBase();
+      const objects = base?.objects || [];
+      const occupied = new Set(objects.map(o => o.x + "," + o.y));
+      let emptyCell = null;
+      if (Number.isFinite(base?.width) && Number.isFinite(base?.height)) {
+        outer2: for (let y = 0; y < base.height; y++) {
+          for (let x = 0; x < base.width; x++) {
+            if (!occupied.has(x + "," + y)) {
+              emptyCell = { x, y }; break outer2;
+            }
+          }
+        }
+      }
+      const types = gd.TYPES || {};
+      const canAfford = cost => Object.entries(cost || {}).every(
+        ([name, n]) => Number(b.materialCount?.(name) || 0) >= n);
+      const fields = objects.filter(o => o?.type === "field");
+      const emptyFields = fields.filter(o => !o.crop);
+      // 種まき: 空き畑 + 倉庫の種 (季節は selectSeed が判定するので
+      // 候補では cropCatalog の seasons で粗く絞る)。
+      const season = gd.calendar?.()?.season;
+      const seedDefs = Object.values(gd.cropCatalog || {});
+      let planted = false;
+      for (const field of emptyFields) {
+        if (planted) break;
+        for (const def of seedDefs) {
+          if (!def?.seedName) continue;
+          if (season && Array.isArray(def.seasons) &&
+              !def.seasons.includes(season)) continue;
+          if (def.cashCrop && g.save.player?.classId !== "farmer") continue;
+          if (Number(b.materialCount?.(def.seedName) || 0) < 1) continue;
+          if (eatsGoalMaterials({ [def.seedName]: 1 })) continue;
+          const fert = Number(b.materialCount?.("成長肥料") || 0) > 0 &&
+              !eatsGoalMaterials({ "成長肥料": 1 })
+            ? "growth"
+            : Number(b.materialCount?.("品質肥料") || 0) > 0
+              ? "quality" : "none";
+          out.push({
+            id: `garden_plant:${field.x},${field.y}:${def.seedName}`,
+            kind: "garden_plant", dur: 0.5, ev: 210,
+            label: `種まき ${def.label || def.seedName}` +
+              (fert !== "none" ? " (肥料あり)" : ""),
+            reason: "空き畑を遊ばせない。収穫が食料・収入になる",
+            act: () => gd.selectSeed?.(def.seedName) &&
+              gd.selectFertilizer?.(fert) !== false &&
+              gd.plantSeed?.(field.x, field.y)
+          });
+          planted = true;
+          break;
+        }
+      }
+      // 畑配置: 空きマスがあり、畑が3未満で、種がある/作れる時。
+      if (emptyCell && fields.length < 3 && types.field &&
+          canAfford(types.field.cost) &&
+          !eatsGoalMaterials(types.field.cost)) {
+        out.push({
+          id: `garden_place:field:${emptyCell.x},${emptyCell.y}`,
+          kind: "garden_place", dur: 0.5, ev: 190,
+          label: "畑を配置",
+          reason: "栽培枠を増やして自給を広げる",
+          act: () => gd.place?.("field", emptyCell.x, emptyCell.y)
+        });
+      }
+      // ベッド配置: 寝るため。夜の回復手段。
+      if (emptyCell && !objects.some(o => o?.type === "bed") &&
+          types.bed && canAfford(types.bed.cost) &&
+          !eatsGoalMaterials(types.bed.cost)) {
+        out.push({
+          id: `garden_place:bed:${emptyCell.x},${emptyCell.y}`,
+          kind: "garden_place", dur: 0.5, ev: 170,
+          label: "ベッドを配置",
+          reason: "寝て朝まで回復できるようにする",
+          act: () => gd.place?.("bed", emptyCell.x, emptyCell.y)
+        });
+      }
+      // 木/果樹の配置: 苗がある時だけ (目標資材は食わない)。
+      if (emptyCell) {
+        for (const [type, def] of Object.entries(types)) {
+          if (type !== "tree" && !def?.fruitTree) continue;
+          if (!canAfford(def.cost)) continue;
+          if (objects.some(o => o?.type === type ||
+              (def.fruitTree && o?.type === "fruitTree" &&
+               o.fruitTreeType === type.replace(/^fruit_/, "")))) continue;
+          out.push({
+            id: `garden_place:${type}:${emptyCell.x},${emptyCell.y}`,
+            kind: "garden_place", dur: 0.5, ev: 160,
+            label: `配置 ${def.name}`,
+            reason: type === "tree"
+              ? "育てば木材を収穫できる" : "果実が定期的に取れる",
+            act: () => gd.place?.(type, emptyCell.x, emptyCell.y)
+          });
+          break;
+        }
+      }
+      // 枯れ片付け / 木の伐採 / 果樹収穫。
+      for (const obj of objects) {
+        if (obj?.type === "field" && obj.crop?.wilted) {
+          out.push({
+            id: `garden_clear_wilted:${obj.x},${obj.y}`,
+            kind: "garden_clear_wilted", dur: 0.25, ev: 180,
+            label: `枯れた作物を片付け (${obj.x},${obj.y})`,
+            reason: "畑を再利用できるようにする",
+            act: () => gd.clearWiltedCrop?.(obj.x, obj.y)
+          });
+        }
+        if (obj?.type === "tree" &&
+            Number(base.completedExpeditions || 0) -
+              Number(obj.plantedAtExpedition || 0) >= 3) {
+          out.push({
+            id: `garden_tree_harvest:${obj.x},${obj.y}`,
+            kind: "garden_tree_harvest", dur: 0.5, ev: 200,
+            label: `拠点の木を伐採 (${obj.x},${obj.y})`,
+            reason: "育った木から木材を回収する",
+            act: () => gd.harvestTree?.(obj.x, obj.y)
+          });
+        }
+        if (obj?.type === "fruitTree" &&
+            Array.isArray(obj.fruits) && obj.fruits.length) {
+          out.push({
+            id: `garden_fruit_harvest:${obj.x},${obj.y}`,
+            kind: "garden_fruit_harvest", dur: 0.5, ev: 190,
+            label: `果樹の収穫 (${obj.x},${obj.y})`,
+            reason: "実った果実を倉庫へ回収する",
+            act: () => gd.harvestFruitTree?.(obj.x, obj.y)
+          });
+        }
+      }
+      // 寝る: ベッドがあり夜 (17時〜5時、efr_garden.js の条件)。
+      const tod = ((clockHours() % 24) + 24) % 24;
+      if (objects.some(o => o?.type === "bed") &&
+          (tod >= 17 || tod < 5) && typeof gd.sleep === "function") {
+        out.push({
+          id: "garden_sleep", kind: "garden_sleep", dur: 8, ev: 220,
+          label: "寝る (朝まで)",
+          reason: "夜は寝てHP全回復と日付進行",
+          act: () => gd.sleep()
+        });
+      }
+      // 庭拡張: 空きマスが無い/少ない時だけ (素材を食い過ぎない)。
+      if (typeof gd.canUpgrade === "function" && gd.canUpgrade() &&
+          !emptyCell) {
+        const cost = gd.nextUpgradeCost?.() || {};
+        if (!eatsGoalMaterials(cost)) {
+          out.push({
+            id: "garden_upgrade", kind: "garden_upgrade",
+            dur: 1, ev: 230, label: "庭を拡張",
+            reason: "空きマスが無く配置が詰まっている",
+            act: () => gd.upgrade?.()
+          });
+        }
+      }
+    }
+    /* ---------- スキル ----------
+     * 職業ホイール (takeJobNode) と汎用技能 (spendCharacterSkill)。
+     * ポイントがある時だけ。取得可否は canTakeJobNode が正本。 */
+    {
+      const classId = g.save.player?.classId;
+      const job = classId ? g.save.player?.jobs?.[classId] : null;
+      const points = Number(job?.points ?? g.save.player?.skillPoints ?? 0);
+      if (points > 0 && classId && typeof g.takeJobNode === "function") {
+        const nodes = g.JOB_WHEELS?.[classId]?.nodes || [];
+        const takeable = nodes.filter(n =>
+          g.canTakeJobNode?.(classId, n.id)?.ok);
+        // 性格寄り: 魔法使い寄りはMP/魔法、戦士寄りは近接/HPを優先。
+        const want = persona().preferRanged
+          ? /maxMp|spell|mpRegen|castTime|behaviorMp/
+          : /maxHp|melee|damageTaken|meleeSpecial/;
+        takeable.sort((a, b2) => {
+          const score = n => (want.test(Object.keys(n.effects || {})
+            .join(",")) ? 2 : 0) + (n.tier === "keystone" ? 3
+            : n.tier === "notable" ? 1 : 0);
+          return score(b2) - score(a);
+        });
+        for (const n of takeable.slice(0, 3)) {
+          out.push({
+            id: "skill_wheel:" + n.id, kind: "skill_wheel",
+            dur: 0.1, ev: 280, label: `スキル取得 ${n.name}`,
+            reason: `${persona().style}に合う成長。ポイント${points}残り`,
+            act: () => g.takeJobNode(classId, n.id)
+          });
+        }
+      }
+      if (points > 0 && typeof g.spendCharacterSkill === "function" &&
+          typeof g.getCharacterSkills === "function") {
+        const skills = g.getCharacterSkills() || {};
+        const order = persona().preferRanged
+          ? ["magic", "survival", "exploration", "gunPower", "meleePower"]
+          : ["meleePower", "survival", "exploration", "gunPower", "magic"];
+        for (const key of order) {
+          const def = skills[key];
+          if (!def) continue;
+          const lv = Number(g.getCharacterSkillLevel?.(key) || 0);
+          if (lv >= Number(def.max || 0)) continue;
+          out.push({
+            id: "skill_character:" + key, kind: "skill_character",
+            dur: 0.1, ev: 260, label: `技能 ${def.name} Lv.${lv + 1}`,
+            reason: `${persona().style}の基礎能力を上げる`,
+            act: () => g.spendCharacterSkill(key)
+          });
+          break; // 1手に1技能まで (ホイールと競わせる)
+        }
+      }
+    }
+    /* ---------- 倉庫拡張・修理・拠点消耗品 ---------- */
+    {
+      const stash = g.save.stash || [];
+      const wCost = b.warehouseUpgradeCost?.();
+      if (wCost && cash >= Number(wCost.currency || 0) &&
+          Object.entries(wCost.materials || {}).every(([name, n]) =>
+            Number(b.materialCount?.(name) || 0) >= n) &&
+          !eatsGoalMaterials(wCost.materials) &&
+          (stash.length >= 90 || (g.player?.loot || []).length > 0)) {
+        out.push({
+          id: "warehouse_upgrade", kind: "warehouse_upgrade",
+          dur: 1, ev: 240, label: `倉庫を拡張 Lv.${wCost.level}`,
+          reason: "倉庫が詰まると戦利品の仕分けが止まる",
+          act: () => b.upgradeWarehouse?.()
+        });
+      }
+      const expansion = root.EFRContentExpansion;
+      if (typeof expansion?.repair === "function" &&
+          typeof expansion?.repairInfo === "function") {
+        for (const slotName of ["weapon1", "weapon2",
+            "head", "chest", "legs"]) {
+          const info = expansion.repairInfo(slotName);
+          if (!info?.canRepair) continue;
+          const item = g.save.equipment?.[slotName];
+          out.push({
+            id: "repair:" + slotName, kind: "repair",
+            dur: 0.5, ev: 250,
+            label: `修理 ${item?.name || slotName}`,
+            reason: "耐久が減った装備は性能が落ちる",
+            act: () => expansion.repair(slotName)
+          });
+          break;
+        }
+      }
+      // 拠点消耗品: 空腹/水分が減った時だけ食料・飲料を使う。
+      const p = g.player || {};
+      const hungry = Number(p.food ?? 100) < 60 ||
+        Number(p.water ?? 100) < 60;
+      if (hungry && typeof g.useStashConsumable === "function") {
+        const idx = stash.findIndex(it =>
+          g.isFoodDrinkConsumable?.(it));
+        if (idx >= 0) {
+          out.push({
+            id: "stash_consumable:" + idx, kind: "stash_consumable",
+            dur: 0.25, ev: 200,
+            label: `拠点で ${stash[idx].name} を使う`,
+            reason: "空腹/水分を回復してから出撃する",
+            act: () => g.useStashConsumable(idx)
+          });
+        }
+      }
+    }
+    /* ---------- ペット仕事 (職業ゲート明示) ----------
+     * 仕事割当は指示台 (command) が要り、適性のある仕事だけ。
+     * ペット装備/仲間入りは trainer 限定だが、拠点の仕事は
+     * ペットを所持していれば職業を問わない (efr_pet_work.js)。
+     * 覚醒は核素材が余っている時だけ。 */
+    {
+      const pw = root.EFRPetWork;
+      const animals = g.save.animals || [];
+      if (pw?.assign && animals.length) {
+        const status = pw.status?.() || {};
+        const assignments = status.assignments || {};
+        if (Number(status.commandLevel || 0) > 0 &&
+            Number(status.fixedCount || 0) <
+              Number(status.fixedCap || 0)) {
+          for (const pet of animals) {
+            if (assignments[pet.id]) continue;
+            const jobKey = (pw.JOB_KEYS || []).find(j =>
+              j !== "produce" && pw.aptitude?.(pet, j));
+            if (!jobKey) continue;
+            out.push({
+              id: `pet_work:${pet.id}:${jobKey}`, kind: "pet_work",
+              dur: 0.25, ev: 180,
+              label: `ペット仕事 ${pet.name || pet.type}→` +
+                `${pw.JOB_NAME?.[jobKey] || jobKey}`,
+              reason: "拠点の自動生産に固定割当する",
+              act: () => pw.assign(pet.id, jobKey)
+            });
+            break;
+          }
+        }
+        if (typeof pw.awaken === "function") {
+          outer3: for (const pet of animals) {
+            for (const jobKey of pw.JOB_KEYS || []) {
+              if (pw.aptitude?.(pet, jobKey)) continue;
+              const core = pw.awakenCore?.(jobKey);
+              if (!core || eatsGoalMaterials({ [core]: 1 })) continue;
+              if (Number(b.materialCount?.(core) || 0) < 2) continue;
+              out.push({
+                id: `pet_awaken:${pet.id}:${jobKey}`, kind: "pet_awaken",
+                dur: 0.25, ev: 150,
+                label: `ペット覚醒 ${pet.name || pet.type} ` +
+                  `${pw.JOB_NAME?.[jobKey] || jobKey}`,
+                reason: `${core}が余っている。仕事の幅が広がる`,
+                act: () => pw.awaken(pet.id, jobKey)
+              });
+              break outer3;
+            }
+          }
+        }
+      }
+    }
+    /* ---------- 未カバー行動の候補化 (2026-12-24) ----------
+     * 庭残り・ペット・成長・装備強化/分解/パーツ/核注入/レリック/
+     * 杖編集・訓練・鍵登録・プリセット・ケース・欲しい物等を、
+     * 実API/実UIボタンで実行できる候補にする。職業・施設ゲートで
+     * できないものは候補自体を出さず、理由は action_coverage.py の
+     * COVERS/GATED 宣言に残す (農家=品種改良、trainer=ペット技能/
+     * 装備、整備台Lv=強化/核注入、遺物工房Lv=レリック、鍵登録施設、
+     * 訓練場)。市場出品は従来どおり候補に入れない。購入品は
+     * 市場出品は crafted 品だけ構造的に不可 (全員共通ルール)。 */
+    {
+      const stashAll = g.save.stash || [];
+      const bagAll = g.player?.loot || [];
+      const eqAll = g.save.equipment || {};
+      const classIdAll = g.save.player?.classId;
+      const mat = name => Number(b.materialCount?.(name) || 0);
+      const canPayCost = cost => !!cost &&
+        Object.entries(cost).every(([name, n]) => mat(name) >= n) &&
+        !eatsGoalMaterials(cost);
+      const stashCountOf = name => stashAll
+        .filter(it => it?.name === name)
+        .reduce((s, it) => s + Math.max(1, Number(it.amount) || 1), 0);
+
+      /* ----- 庭残り: 農機・品種改良・池釣り・施設移動/撤去・除去 ----- */
+      if (gd?.ensureBase) {
+        const base = gd.ensureBase();
+        const objects = base?.objects || [];
+        const occupiedCells = new Set(objects.map(o => o.x + "," + o.y));
+        const emptyCells = [];
+        if (Number.isFinite(base?.width) && Number.isFinite(base?.height)) {
+          for (let y = 0; y < base.height; y++) {
+            for (let x = 0; x < base.width; x++) {
+              if (!occupiedCells.has(x + "," + y)) emptyCells.push({ x, y });
+            }
+          }
+        }
+        // 農機: 完成品回収 / 余剰素材の加工開始。
+        for (const machine of objects.filter(o => o?.type === "farmMachine")) {
+          if (machine.outputItem) {
+            out.push({
+              id: "garden_farm_machine:collect:" + machine.id,
+              kind: "garden_farm_machine", dur: 0.25, ev: 270,
+              label: `農機の完成品を回収 ${machine.outputItem.name}`,
+              reason: "完成品を倉庫へ入れて次の加工を空ける",
+              act: () => gd.collectFarmMachine?.(machine.id)
+            });
+            break;
+          }
+          if (machine.processing) continue;
+          const cropDefs = Object.values(gd.cropCatalog || {});
+          const inputs = machine.machineType === "flour_mill"
+            ? ["小麦", "トウモロコシ"]
+            : cropDefs
+              .filter(def => machine.machineType === "seed_maker" ||
+                !def.cashCrop)
+              .map(def => def.harvestName);
+          const input = inputs.find(name => name &&
+            stashCountOf(name) >= 3 &&
+            !eatsGoalMaterials({ [name]: 1 }));
+          if (input) {
+            out.push({
+              id: "garden_farm_machine:start:" + machine.id,
+              kind: "garden_farm_machine", dur: 0.5, ev: 190,
+              label: `農機で加工 ${input}`,
+              reason: "余剰の収穫物を種/保存食/粉に変える",
+              act: () => gd.startFarmMachine?.(machine.id, input)
+            });
+            break;
+          }
+        }
+        // 品種改良: 農家+温室ゲート。成果回収は職業を問わない。
+        if (base?.breeding?.ready) {
+          out.push({
+            id: "garden_breed:collect", kind: "garden_breed",
+            dur: 0.25, ev: 310, label: "品種改良の成果を受け取る",
+            reason: "交配が完了している。種を倉庫へ",
+            act: () => gd.collectBreeding?.()
+          });
+        } else if (!base?.breeding && classIdAll === "farmer" &&
+            objects.some(o => o?.type === "greenhouse")) {
+          const parentCount = def => def
+            ? mat(def.seedName) + stashCountOf(def.harvestName) : 0;
+          const catalog = gd.cropCatalog || {};
+          let breedCand = null;
+          for (const cross of gd.crosses || []) {
+            const defA = catalog[cross.a], defB = catalog[cross.b];
+            const defR = catalog[cross.result];
+            if (parentCount(defA) >= 2 && parentCount(defB) >= 2 &&
+                defR && mat(defR.seedName) === 0) {
+              breedCand = {
+                id: "garden_breed:cross:" + cross.id,
+                label: `異種交配 ${defA.label}×${defB.label}`,
+                reason: "新作物の種が得られる。親は余剰分だけ使う",
+                act: () => gd.startCrossBreeding?.(cross.id)
+              };
+              break;
+            }
+          }
+          if (!breedCand) {
+            for (const [key, def] of Object.entries(catalog)) {
+              if (parentCount(def) >= 3) {
+                breedCand = {
+                  id: "garden_breed:start:" + key,
+                  label: `品種改良 ${def.label}`,
+                  reason: "同種交配で特性持ちの品種種子を作る",
+                  act: () => gd.startBreeding?.(key)
+                };
+                break;
+              }
+            }
+          }
+          if (breedCand) {
+            out.push({ ...breedCand, kind: "garden_breed",
+              dur: 0.5, ev: 220 });
+          }
+        }
+        // 池釣り: 池+釣り竿。アタリは実時間なので、開始後に
+        // ボタン表示 (今だ) を見張って合わせる (プレイヤーと同じ面)。
+        const pond = objects.find(o => o?.type === "pond");
+        if (pond && stashAll.some(it => it?.name === "釣り竿") &&
+            typeof gd.pondFishAction === "function") {
+          out.push({
+            id: "garden_pond_fish", kind: "garden_pond_fish",
+            dur: 0.5, ev: 150, label: "池で釣る",
+            reason: "食料を自給する。餌があれば優先消費される",
+            act: () => {
+              gd.selectPond?.(pond.x, pond.y);
+              gd.pondFishAction();
+              if (typeof document !== "undefined" &&
+                  typeof setInterval === "function") {
+                let waited = 0;
+                const timer = setInterval(() => {
+                  waited += 200;
+                  const btn = document.querySelector(
+                    '[data-action="gardenPondFish"]');
+                  if (btn && /今だ/.test(btn.textContent || "")) {
+                    clearInterval(timer);
+                    gd.pondFishAction();
+                    logEvent("garden_pond_fish", {
+                      action: "池で魚を釣り上げた", confidence: 0.7 });
+                  } else if (waited > 14000) {
+                    clearInterval(timer);
+                  }
+                }, 200);
+              }
+              return true;
+            }
+          });
+        }
+        // 施設移動: 施設を上の行へ寄せて空きをまとめる (整理)。
+        // 隣接ボーナスは無いので、散らばっている時だけ低evで出す。
+        const facilitiesPlaced = objects.filter(o => o?.type === "facility");
+        if (facilitiesPlaced.length >= 2 && emptyCells.length) {
+          const stray = facilitiesPlaced.find(o => o.y >= 2 &&
+            emptyCells.some(c => c.y < o.y));
+          if (stray) {
+            const dest = emptyCells
+              .filter(c => c.y < stray.y)
+              .sort((a, b2) => a.y - b2.y || a.x - b2.x)[0];
+            out.push({
+              id: "garden_facility_move:" + stray.facilityKey,
+              kind: "garden_facility_move", dur: 0.5, ev: 60,
+              label: `施設を移動 ${stray.facilityKey}`,
+              reason: "施設を上の行へ寄せて空きマスをまとめる",
+              act: () => gd.selectFacilityObject?.(stray.x, stray.y) &&
+                gd.startFacilityMove?.() &&
+                gd.moveSelectedFacility?.(dest.x, dest.y)
+            });
+          }
+        }
+        // 施設撤去: 空きが無く、目標外の訓練場/錬金台が場所を
+        // 塞いでいる時だけ (レベルは保持され再設置できる)。
+        if (!emptyCells.length) {
+          const removable = facilitiesPlaced.find(o =>
+            (o.facilityKey === "training" ||
+              o.facilityKey === "alchemy") &&
+            goal().key !== o.facilityKey);
+          if (removable) {
+            out.push({
+              id: "garden_facility_remove:" + removable.facilityKey,
+              kind: "garden_facility_remove", dur: 0.5, ev: 70,
+              label: `施設を撤去 ${removable.facilityKey}`,
+              reason: "空きマスが無く配置が詰まっている。レベルは保持",
+              act: () => gd.selectFacilityObject?.(
+                  removable.x, removable.y) &&
+                gd.requestFacilityRemoval?.() &&
+                gd.confirmFacilityRemoval?.()
+            });
+          }
+        }
+        // 庭オブジェクト除去: 重複ベッド/池、余った空き畑だけ。
+        const dupOf = type => {
+          const list = objects.filter(o => o?.type === type);
+          return list.length > 1 ? list[list.length - 1] : null;
+        };
+        const emptyFieldsAll = objects.filter(o =>
+          o?.type === "field" && !o.crop);
+        const removeTarget = dupOf("bed") || dupOf("pond") ||
+          (objects.filter(o => o?.type === "field").length > 3 &&
+            emptyFieldsAll.length ? emptyFieldsAll[0] : null);
+        if (removeTarget) {
+          out.push({
+            id: `garden_remove:${removeTarget.x},${removeTarget.y}`,
+            kind: "garden_remove", dur: 0.25, ev: 80,
+            label: `庭の${gd.TYPES?.[removeTarget.type]?.name ||
+              removeTarget.type}を撤去`,
+            reason: "重複/余剰の配置を空けて使い回す",
+            act: () => gd.remove?.(removeTarget.x, removeTarget.y)
+          });
+        }
+      }
+
+      /* ----- ペット育成: スキル取得 (trainer)・核給餌 ----- */
+      {
+        const petApi = root.EFRPet;
+        const animals = g.save.animals || [];
+        if (classIdAll === "trainer" && petApi?.spendSkillCell) {
+          outerPetSkill: for (const pet of animals) {
+            if (Number(pet.skillPoints || 0) <= 0) continue;
+            for (const cell of pet.skillBoard || []) {
+              if (cell.selected) continue;
+              if (petApi.skillBoardAvailable &&
+                  !petApi.skillBoardAvailable(pet.skillBoard, cell.index)) {
+                continue;
+              }
+              const skill = petApi.PET_SKILLS?.[cell.skill];
+              if (!skill) continue;
+              if (petApi.skillLevel &&
+                  petApi.skillLevel(cell.skill, pet.id) >=
+                    Number(skill.max || 99)) continue;
+              out.push({
+                id: `pet_skill:${pet.id}:${cell.index}`,
+                kind: "pet_skill", dur: 0.25, ev: 230,
+                label: `ペットスキル取得 ${pet.name || pet.type} ` +
+                  `${skill.name || cell.skill}`,
+                reason: "スキルポイントが余っている",
+                act: () => petApi.spendSkillCell(cell.index, pet.id)
+              });
+              break outerPetSkill;
+            }
+          }
+        }
+        const feedTarget = animals.find(pet =>
+          Number(pet.level || 1) < Number(petApi?.MAX_PET_LEVEL || 5));
+        if (feedTarget && mat("変異核") >= 2 &&
+            typeof petApi?.gainXP === "function" &&
+            typeof b.consumeMaterials === "function" &&
+            !eatsGoalMaterials({ "変異核": 1 })) {
+          out.push({
+            id: "pet_feed_core:" + feedTarget.id,
+            kind: "pet_feed_core", dur: 0.25, ev: 160,
+            label: `ペットに変異核を与える ${feedTarget.name ||
+              feedTarget.type}`,
+            reason: "変異核が余っている。経験値+100で育成",
+            act: () => b.consumeMaterials({ "変異核": 1 }) &&
+              (petApi.gainXP(100, "変異核", feedTarget.id), true)
+          });
+        }
+        // ケージ: 持込ペット参照を戻す / ケージから装備 (trainer)。
+        const bagPet = bagAll.find(it => it?.kind === "pet" && it.petId);
+        if (bagPet && classIdAll !== "trainer") {
+          out.push({
+            id: "pet_cage:return:" + bagPet.petId, kind: "pet_cage",
+            dur: 0.25, ev: 150,
+            label: `ペットをケージへ戻す ${bagPet.name || ""}`,
+            reason: "ペット装備はtrainer限定。参照を持込から外す",
+            act: () => {
+              const at = bagAll.indexOf(bagPet);
+              if (at < 0) return false;
+              if (!animals.some(a =>
+                  String(a?.id) === String(bagPet.petId))) return false;
+              bagAll.splice(at, 1);
+              g.persist?.();
+              return true;
+            }
+          });
+        }
+        if (classIdAll === "trainer" && petApi?.equipAnimal) {
+          const emptySlot = ["weapon1", "weapon2"]
+            .find(slot => !eqAll[slot]);
+          const cagePet = (petApi.cageAnimals?.() || [])[0] ||
+            animals.find(pet => !["weapon1", "weapon2"].some(slot =>
+              eqAll[slot]?.kind === "pet" &&
+              String(eqAll[slot].petId) === String(pet.id)));
+          if (emptySlot && cagePet) {
+            out.push({
+              id: `pet_cage:equip:${cagePet.id}:${emptySlot}`,
+              kind: "pet_cage", dur: 0.25, ev: 240,
+              label: `ペットを装備 ${cagePet.name || cagePet.type}`,
+              reason: "武器枠が空いている。探索で同行させる",
+              act: () => petApi.equipAnimal(cagePet.id, emptySlot)
+            });
+          }
+        }
+      }
+
+      /* ----- 装備成長: パーツ・レベル/レア度・核注入・分解 ----- */
+      {
+        const expansion = root.EFRContentExpansion;
+        const partDefs = root.EFRBaseParts?.definitions || {};
+        const partIdOf = part => String(part?.id || part?.partId || "");
+        // パーツ装着: 空き枠 or 同枠より高レア。外し: 壊れた銃から回収。
+        let partCand = null;
+        for (const slot of ["weapon1", "weapon2"]) {
+          const weapon = eqAll[slot];
+          if (!weapon || weapon.kind !== "firearm" || weapon.isBow) continue;
+          const broken = weapon.durability != null &&
+            Number(weapon.durability) <= 0;
+          if (broken && (weapon.mods || []).length &&
+              root.EFRWeaponStorage?.removeEquipment) {
+            const mod = weapon.mods[0];
+            partCand = {
+              id: `weapon_part:remove:${slot}:${mod.id}`,
+              label: `武器パーツを外す ${partDefs[mod.id]?.name || mod.id}`,
+              reason: "壊れた銃からパーツを回収する",
+              act: () => root.EFRWeaponStorage
+                .removeEquipment(slot, mod.id)
+            };
+            break;
+          }
+          for (const part of stashAll.filter(it =>
+              it?.kind === "weaponPart")) {
+            const def = partDefs[partIdOf(part)];
+            if (!def) continue;
+            const current = (weapon.mods || []).find(mod =>
+              partDefs[mod.id]?.slot === def.slot);
+            if (current &&
+                Number(current.rarity || 1) >= Number(part.rarity || 1)) {
+              continue;
+            }
+            if (!root.EFRWeaponStorage?.attachEquipment) continue;
+            partCand = {
+              id: `weapon_part:equip:${slot}:${partIdOf(part)}`,
+              label: `武器パーツ装着 ${def.name} (${slot})`,
+              reason: current ? "同枠より高レアのパーツへ交換"
+                : "空いているパーツ枠を埋める",
+              act: () => root.EFRWeaponStorage.attachEquipment(
+                slot, partIdOf(part), Number(part.rarity || 1))
+            };
+            break;
+          }
+          if (partCand) break;
+        }
+        if (partCand) {
+          out.push({ ...partCand, kind: "weapon_part",
+            dur: 0.25, ev: 210 });
+        }
+        // レベル/レア度強化: 整備台上限内・成功率60%以上・素材余剰。
+        const limits = expansion?.maintenanceLimits?.() || null;
+        if (expansion && limits && Number(limits.level || 0) >= 3) {
+          const chanceOf = (mode, target) =>
+            Number(expansion.equipmentUpgradeChance?.(mode, target) || 0);
+          let levelCand = null, rarityCand = null;
+          for (const slot of ["weapon1", "weapon2",
+              "head", "chest", "legs", "backpack"]) {
+            const item = eqAll[slot];
+            if (!item) continue;
+            const isArmor = item.kind === "armor";
+            const isBackpack = item.kind === "backpack";
+            if (!levelCand && !isBackpack &&
+                (item.kind === "weapon" || item.kind === "firearm" ||
+                  item.magicStaff || isArmor)) {
+              const level = Number(isArmor
+                ? item.armorLevel || 1 : item.weaponLevel || 1);
+              const target = level + 1;
+              const cost = isArmor
+                ? expansion.armorLevelCost?.(target, item)
+                : expansion.weaponLevelCost?.(target, item);
+              if (target <= Number(limits.maxLevel || 0) &&
+                  chanceOf("level", target) >= 60 && canPayCost(cost)) {
+                levelCand = {
+                  id: `equipment_level:${slot}:${target}`,
+                  label: `装備レベル強化 ${item.name} Lv.${target}`,
+                  reason: `成功率${chanceOf("level", target)}%。` +
+                    "素材が余っている",
+                  act: () => isArmor
+                    ? expansion.upgradeArmorLevel?.(slot)
+                    : expansion.upgradeWeaponLevel?.(slot)
+                };
+              }
+            }
+            if (!rarityCand &&
+                (item.kind === "weapon" || item.kind === "firearm" ||
+                  item.magicStaff || isArmor || isBackpack)) {
+              const rarity = Number(item.rarity || 1);
+              const target = rarity + 1;
+              const cost = isArmor
+                ? expansion.armorRarityCost?.(target, item)
+                : isBackpack
+                  ? expansion.backpackRarityCost?.(target, item)
+                  : expansion.weaponRarityCost?.(target, item);
+              if (target <= Number(limits.maxRarity || 0) &&
+                  chanceOf("rarity", target) >= 60 && canPayCost(cost)) {
+                rarityCand = {
+                  id: `equipment_rarity:${slot}:${target}`,
+                  label: `装備レア度強化 ${item.name} →${target}`,
+                  reason: `成功率${chanceOf("rarity", target)}%。` +
+                    "オプション枠も増える",
+                  act: () => isArmor
+                    ? expansion.upgradeArmorRarity?.(slot)
+                    : isBackpack
+                      ? expansion.upgradeBackpackRarity?.(slot)
+                      : expansion.upgradeWeaponRarity?.(slot)
+                };
+              }
+            }
+          }
+          if (levelCand) {
+            out.push({ ...levelCand, kind: "equipment_level",
+              dur: 0.5, ev: 200 });
+          }
+          if (rarityCand) {
+            out.push({ ...rarityCand, kind: "equipment_rarity",
+              dur: 0.5, ev: 205 });
+          }
+          // パーツレア度強化 (倉庫のパーツ)。
+          const partIndex = stashAll.findIndex(part => {
+            if (part?.kind !== "weaponPart") return false;
+            const target = Number(part.rarity || 1) + 1;
+            return target <= Number(limits.maxRarity || 0) &&
+              chanceOf("rarity", target) >= 60 &&
+              canPayCost(expansion.weaponRarityCost?.(target, part));
+          });
+          if (partIndex >= 0 &&
+              typeof expansion.upgradeWeaponPartRarity === "function") {
+            const part = stashAll[partIndex];
+            out.push({
+              id: "weapon_part_rarity:" + partIndex,
+              kind: "weapon_part_rarity", dur: 0.5, ev: 170,
+              label: `パーツレア度強化 ` +
+                `${partDefs[partIdOf(part)]?.name || part.name}`,
+              reason: "装着前にパーツ自体を強くする",
+              act: () => expansion
+                .upgradeWeaponPartRarity("stash", partIndex)
+            });
+          }
+        }
+        // 核注入: 整備台Lv4・未付与・核が余っている時だけ。
+        if (typeof expansion?.coreInfusionInfo === "function") {
+          outerInfusion: for (const slot of ["weapon1", "weapon2",
+              "head", "chest", "legs"]) {
+            if (!eqAll[slot] || eqAll[slot].coreInfusion) continue;
+            for (const coreName of ["毒性核", "エネルギー核", "変異核"]) {
+              const info = expansion.coreInfusionInfo(slot, coreName);
+              if (!info?.canInfuse || mat(coreName) < 2 ||
+                  eatsGoalMaterials({ [coreName]: 1 })) continue;
+              out.push({
+                id: `core_infusion:${slot}:${coreName}`,
+                kind: "core_infusion", dur: 0.5, ev: 225,
+                label: `核注入 ${eqAll[slot].name} (${coreName})`,
+                reason: "未付与の装備に恒常効果を付ける。核は余剰分",
+                act: () => expansion.infuseEquipmentCore?.(slot, coreName)
+              });
+              break outerInfusion;
+            }
+          }
+        }
+        // 分解: 装備中より弱い/重複する低レア装備だけ。
+        // 売却保護品は対象にしない (購入品も分解してよい)。
+        if (typeof expansion?.dismantleStashEquipment === "function" &&
+            Number(b.facilityLevel?.("maintenance") || 0) >= 1) {
+          const dismantleIndex = stashAll.findIndex((item, index) => {
+            if (!item || item.sellProtected) return false;
+            if (!expansion.isDismantleTarget?.(item)) return false;
+            if (expansion.dismantleBlockReason?.(item)) return false;
+            if (Number(item.rarity || 1) > 2) return false;
+            const slot = equipSlotOf(item);
+            const duplicate = stashAll.some((other, i) =>
+              i !== index && other?.name === item.name);
+            if (duplicate) return true;
+            if (!slot) return false;
+            const equipped = slot === "weapon"
+              ? [eqAll.weapon1, eqAll.weapon2].filter(Boolean)
+              : [eqAll[slot]].filter(Boolean);
+            if (!equipped.length) return false;
+            const scoreOf = slot === "weapon" ? weaponScore : armorScore;
+            return equipped.every(eq => scoreOf(item) < scoreOf(eq));
+          });
+          if (dismantleIndex >= 0) {
+            const item = stashAll[dismantleIndex];
+            out.push({
+              id: "dismantle:" + dismantleIndex, kind: "dismantle",
+              dur: 0.5, ev: 155,
+              label: `装備を分解 ${item.name}`,
+              reason: `今の装備より弱い/重複。回収: ` +
+                `${expansion.dismantleYieldText?.(item) || "素材"}`,
+              act: () => expansion
+                .dismantleStashEquipment(dismantleIndex)
+            });
+          }
+        }
+        // レリック: 浄化 (工房Lv1)・再抽選 (Lv2)・核強化 (Lv3)。
+        const relicApi = root.EFRRelic;
+        const relicLevel = Number(relicApi?.facilityLevel?.() || 0);
+        const stashRelics = stashAll.filter(it => it?.kind === "relic");
+        if (relicApi && relicLevel >= 1) {
+          const purifying = relicApi.state?.()?.purifying?.length || 0;
+          const slots = Number(relicApi.purifySlots?.() || 0);
+          const unpurified = stashRelics.find(it => !it.purified);
+          if (unpurified && purifying < slots) {
+            out.push({
+              id: "relic_purify:" + unpurified.id, kind: "relic_purify",
+              dur: 0.25, ev: 240,
+              label: `レリック浄化 ${unpurified.name}`,
+              reason: "汚染を落として効果を使えるようにする",
+              act: () => relicApi.startPurify?.(unpurified.id)
+            });
+          }
+        }
+        if (relicApi && relicLevel >= 2 && stashRelics.length >= 4) {
+          const weakest = [...stashRelics]
+            .sort((a, b2) => Number(a.rarity || 1) -
+              Number(b2.rarity || 1)).slice(0, 3);
+          if (weakest.every(it => Number(it.rarity || 1) <= 2)) {
+            out.push({
+              id: "relic_reroll:" + weakest.map(it => it.id).join(","),
+              kind: "relic_reroll", dur: 0.5, ev: 140,
+              label: "レリック再抽選 (弱い3個)",
+              reason: "余った低レア3個を1個に引き直す。最良は残す",
+              act: () => !!relicApi.reroll?.(weakest.map(it => it.id))
+            });
+          }
+        }
+        if (relicApi && relicLevel >= 3) {
+          const target = eqAll.relic || [...stashRelics]
+            .sort((a, b2) => Number(b2.rarity || 1) -
+              Number(a.rarity || 1))[0];
+          const coreName = ["毒性核", "エネルギー核", "変異核"]
+            .find(name => mat(name) >= 2 &&
+              !eatsGoalMaterials({ [name]: 1 }));
+          if (target && coreName &&
+              Number(target.enhance || 0) <
+                Number(relicApi.MAX_ENHANCE || 5)) {
+            out.push({
+              id: `relic_enhance:${target.id}:${coreName}`,
+              kind: "relic_enhance", dur: 0.5, ev: 215,
+              label: `レリック強化 ${target.name} (${coreName})`,
+              reason: "余剰の核で効果を底上げする",
+              act: () => relicApi.enhance?.(target.id, coreName)
+            });
+          }
+        }
+      }
+
+      /* ----- 杖編集: 所持パーツだけを実エディタ経由で組む ----- */
+      {
+        const magic = root.EFRMagic;
+        const staffSlot = ["weapon1", "weapon2"]
+          .find(slot => eqAll[slot]?.magicStaff);
+        const staff = staffSlot ? eqAll[staffSlot] : null;
+        if (magic && staff && typeof document !== "undefined") {
+          const nodes = Array.isArray(staff.construction)
+            ? staff.construction : [];
+          const spellNodes = nodes.filter(n => n.kind === "spell");
+          const locked = new Set(staff.lockedSpells || []);
+          const catalog = magic.spellCatalog?.() || [];
+          const spellDef = id => catalog.find(s => s.id === id);
+          const totalCost = Number(
+            magic.constructionCost?.(nodes) || 0);
+          const maxMP = Number(g.player?.maxMP || 100);
+          const ownedParts = [...stashAll, ...bagAll];
+          const editAct = click => () => {
+            if (!magic.openStaffEditor?.(staff,
+                { source: "equipment" })) return false;
+            try { return click(); }
+            finally { magic.closeStaffEditor?.(); }
+          };
+          const clickBtn = selector => {
+            const btn = document.querySelector(selector);
+            if (!btn || btn.disabled) return false;
+            btn.click();
+            return true;
+          };
+          // 魔法追加: 3つ未満/魔法なし、MP内に収まる最良のパーツ。
+          const ownedSpells = ownedParts
+            .filter(it => it?.kind === "spellPart")
+            .map(it => spellDef(it.spellId)).filter(Boolean)
+            .filter(def => totalCost + Number(def.cost || 0) <= maxMP)
+            .sort((a, b2) => (Number(b2.power || 0) /
+              Math.max(1, Number(b2.cost || 1))) -
+              (Number(a.power || 0) / Math.max(1, Number(a.cost || 1))));
+          if (ownedSpells.length &&
+              (spellNodes.length < 3 || !spellNodes.length)) {
+            const def = ownedSpells[0];
+            out.push({
+              id: "staff_edit:add_spell:" + def.id, kind: "staff_edit",
+              dur: 0.25, ev: 245,
+              label: `杖に魔法を組む ${def.name}`,
+              reason: `${persona().style}。所持パーツで構成を強くする`,
+              act: editAct(() => clickBtn(
+                `[data-staff-add-spell="${def.id}"]`))
+            });
+          }
+          // 挙動追加: 未使用の挙動を最初の魔法の前へ入れる。
+          const ownedBehaviors = ownedParts
+            .filter(it => it?.kind === "behaviorPart")
+            .filter(it => !nodes.some(n =>
+              n.kind === "behavior" && n.id === it.behaviorId));
+          if (ownedBehaviors.length && spellNodes.length) {
+            const part = ownedBehaviors[0];
+            const insertAt = nodes.findIndex(n => n.kind === "spell");
+            out.push({
+              id: "staff_edit:add_behavior:" + part.behaviorId,
+              kind: "staff_edit", dur: 0.25, ev: 205,
+              label: `杖に挙動を組む ${part.name}`,
+              reason: "挙動は次の魔法に効く。魔法の前へ入れる",
+              act: editAct(() => {
+                const select = document.getElementById(
+                  "efrStaffEditorInsertIndex");
+                if (select) select.value = String(Math.max(0, insertAt));
+                return clickBtn(
+                  `[data-staff-add-behavior="${part.behaviorId}"]`);
+              })
+            });
+          }
+          // 除去: 末尾の挙動 (効かない) / MP超過の重い魔法。
+          const lastNode = nodes[nodes.length - 1];
+          let removeIndex = -1, removeWhy = "";
+          if (lastNode?.kind === "behavior") {
+            removeIndex = nodes.length - 1;
+            removeWhy = "末尾の挙動は次の魔法が無く効かない";
+          } else if (totalCost > maxMP && spellNodes.length > 1) {
+            let heaviest = -1;
+            nodes.forEach((node, index) => {
+              if (node.kind !== "spell" || locked.has(node.id)) return;
+              const cost = Number(spellDef(node.id)?.cost || 0);
+              if (cost > heaviest) { heaviest = cost; removeIndex = index; }
+            });
+            removeWhy = "合計MPが上限を超えている。重い魔法を外す";
+          }
+          if (removeIndex >= 0) {
+            out.push({
+              id: "staff_edit:remove:" + removeIndex, kind: "staff_edit",
+              dur: 0.25, ev: 195,
+              label: "杖構成から外す", reason: removeWhy,
+              act: editAct(() => clickBtn(
+                `[data-staff-remove="${removeIndex}"]`))
+            });
+          }
+          // 並び替え: 魔法の後ろにある挙動を前へ送る。
+          const strayBehavior = nodes.findIndex((node, index) =>
+            node.kind === "behavior" &&
+            !nodes.slice(index + 1).some(n => n.kind === "spell"));
+          if (strayBehavior > 0 && spellNodes.length &&
+              removeIndex !== strayBehavior) {
+            out.push({
+              id: "staff_edit:move:" + strayBehavior, kind: "staff_edit",
+              dur: 0.25, ev: 185,
+              label: "杖構成を並び替える",
+              reason: "挙動を魔法の前へ送って効かせる",
+              act: editAct(() => clickBtn(
+                `[data-staff-move="-1"][data-staff-index="${strayBehavior}"]`))
+            });
+          }
+          // 全解除: 魔法が無く挙動だけ残った杖からパーツを回収。
+          if (!spellNodes.length &&
+              nodes.some(n => n.kind === "behavior")) {
+            out.push({
+              id: "staff_edit:clear", kind: "staff_edit",
+              dur: 0.25, ev: 175,
+              label: "杖構成を全解除",
+              reason: "魔法の無い杖から挙動パーツを回収する",
+              act: editAct(() => clickBtn("[data-staff-editor-clear]"))
+            });
+          }
+        }
+      }
+
+      /* ----- 鍵登録・プリセット・ケース・保護・欲しい物・取消 ----- */
+      {
+        const registry = root.EFRKeyRegistry;
+        if (registry?.registerItem && registry.canRegister?.()) {
+          const keyItem = stashAll.find(it => it?.kind === "key") ||
+            bagAll.find(it => it?.kind === "key");
+          if (keyItem) {
+            const source = stashAll.includes(keyItem) ? stashAll : bagAll;
+            out.push({
+              id: "key_register:" + keyItem.keyType, kind: "key_register",
+              dur: 0.25, ev: 205,
+              label: `鍵を登録 ${keyItem.name}`,
+              reason: "持ち歩かずに対応する扉を開けられる",
+              act: () => registry.registerItem(keyItem, source)?.ok === true
+            });
+          }
+        }
+        if (registry?.unregister && registry.registeredKeys) {
+          const registered = registry.registeredKeys();
+          const capacity = Number(registry.capacity?.() || 0);
+          const byType = {};
+          registered.forEach(entry => {
+            byType[entry.keyType] = (byType[entry.keyType] || 0) + 1;
+          });
+          const waitingOther = [...stashAll, ...bagAll].some(it =>
+            it?.kind === "key" && !byType[it.keyType]);
+          let unregisterIndex = -1, unregisterWhy = "";
+          if (registered.length > capacity && registered.length) {
+            unregisterIndex = registered.length - 1;
+            unregisterWhy = "登録枠の外に出て使えない鍵を倉庫へ戻す";
+          } else if (capacity && registered.length >= capacity &&
+              waitingOther) {
+            unregisterIndex = registered.findIndex(entry =>
+              byType[entry.keyType] >= 2);
+            unregisterWhy = "重複した鍵を外して別種の鍵の枠を空ける";
+          }
+          if (unregisterIndex >= 0) {
+            out.push({
+              id: "key_unregister:" + unregisterIndex,
+              kind: "key_unregister", dur: 0.25, ev: 130,
+              label: "鍵登録を解除", reason: unregisterWhy,
+              act: () => registry.unregister(unregisterIndex)?.ok === true
+            });
+          }
+        }
+        const presetsApi = root.EFRLoadout?.presets;
+        if (presetsApi?.list) {
+          const presets = presetsApi.list();
+          const summaryOf = entry => entry
+            ? Object.values(entry.slots || {}).filter(Boolean)
+              .map(rec => rec.name).join("/") : "";
+          const currentSummary = ["weapon1", "weapon2", "head",
+            "chest", "legs", "backpack", "relic"]
+            .map(slot => eqAll[slot]?.name).filter(Boolean).join("/");
+          const emptyIndex = presets.findIndex(entry => !entry);
+          if (emptyIndex >= 0 && eqAll.weapon1 &&
+              !presets.some(entry =>
+                summaryOf(entry) === currentSummary)) {
+            out.push({
+              id: "preset_save:" + emptyIndex, kind: "preset_save",
+              dur: 0.25, ev: 115,
+              label: "装備プリセットを保存",
+              reason: "今の装備構成を後で一括適用できるようにする",
+              act: () => (presetsApi.save(emptyIndex), true)
+            });
+          }
+          const applyIndex = presets.findIndex(entry => {
+            if (!entry) return false;
+            const weaponRec = entry.slots?.weapon1;
+            if (!weaponRec || eqAll.weapon1) return false;
+            return stashAll.some(it => it?.name === weaponRec.name);
+          });
+          if (applyIndex >= 0) {
+            out.push({
+              id: "preset_apply:" + applyIndex, kind: "preset_apply",
+              dur: 0.25, ev: 190,
+              label: `プリセット適用 ${presets[applyIndex].name}`,
+              reason: "武器枠が空いている。保存した構成へ戻す",
+              act: () => (presetsApi.apply(applyIndex), true)
+            });
+          }
+          const deleteIndex = presets.findIndex((entry, index) => {
+            if (!entry) return false;
+            const duplicate = presets.some((other, i) =>
+              i < index && summaryOf(other) === summaryOf(entry));
+            if (duplicate) return true;
+            const records = Object.values(entry.slots || {})
+              .filter(Boolean);
+            return records.length > 0 && records.every(rec =>
+              ![...stashAll, ...bagAll,
+                ...Object.values(eqAll).filter(Boolean)]
+                .some(it => it?.name === rec.name));
+          });
+          if (deleteIndex >= 0) {
+            out.push({
+              id: "preset_delete:" + deleteIndex, kind: "preset_delete",
+              dur: 0.25, ev: 85,
+              label: `プリセット削除 ${presets[deleteIndex].name}`,
+              reason: "重複/実物の無い古いプリセットを片付ける",
+              act: () => (presetsApi.remove(deleteIndex), true)
+            });
+          }
+        }
+        // 倉庫ケース: 空き枠へ装着 / 良いケース待ちで空ケースを外す。
+        const warehouse = b.warehouseState?.();
+        const caseSlots = Number(b.warehouseSlotCount?.() || 0);
+        if (warehouse && caseSlots > 0) {
+          const cases = warehouse.cases || [];
+          const hasEmptySlot = Array.from({ length: caseSlots },
+            (_, i) => cases[i]).some(entry => !b.isCaseItem?.(entry));
+          const stashCaseIndex = stashAll.findIndex(it =>
+            b.isCaseItem?.(it));
+          if (hasEmptySlot && stashCaseIndex >= 0) {
+            out.push({
+              id: "warehouse_case:equip:" + stashCaseIndex,
+              kind: "warehouse_case", dur: 0.25, ev: 235,
+              label: `倉庫ケースを装着 ${stashAll[stashCaseIndex].name}`,
+              reason: "装着枠が空いている。倉庫容量を広げる",
+              act: () => b.equipCase?.(stashCaseIndex)
+            });
+          } else if (!hasEmptySlot && stashCaseIndex >= 0) {
+            const betterLevel = Number(b.caseLevelOf?.(
+              stashAll[stashCaseIndex]) || 1);
+            const detachSlot = cases.findIndex(entry =>
+              b.isCaseItem?.(entry) &&
+              !(entry.items || []).length &&
+              Number(b.caseLevelOf?.(entry) || 1) < betterLevel);
+            if (detachSlot >= 0) {
+              out.push({
+                id: "warehouse_case:detach:" + detachSlot,
+                kind: "warehouse_case", dur: 0.25, ev: 145,
+                label: "空の倉庫ケースを外す",
+                reason: "より良いケースと入れ替えるため枠を空ける",
+                act: () => b.detachCase?.(detachSlot)
+              });
+            }
+          }
+        }
+        // 売却保護: 高レア装備・設計図・鍵を誤売却から守る。
+        const protectIndex = stashAll.findIndex(it => it &&
+          !it.sellProtected &&
+          ((Number(it.rarity || 1) >= 4 &&
+            ["weapon", "firearm", "armor", "relic"].includes(it.kind)) ||
+            it.kind === "blueprint" || it.kind === "key"));
+        if (protectIndex >= 0) {
+          const item = stashAll[protectIndex];
+          out.push({
+            id: "sale_protection:" + protectIndex,
+            kind: "sale_protection", dur: 0.1, ev: 105,
+            label: `売却保護 ${item.name}`,
+            reason: "大事な品を資金作りの売却対象から外す",
+            act: () => {
+              item.sellProtected = true;
+              g.persist?.();
+              return true;
+            }
+          });
+        }
+        // 欲しい物リスト: 目標レシピ登録・強化目標・古い項目除去。
+        {
+          const wishlist = Array.isArray(g.save.wishlist)
+            ? g.save.wishlist : [];
+          const staleIndex = wishlist.findIndex(entry => {
+            if (entry.type === "recipe") {
+              return !!(g.save.research?.unlocked?.[entry.recipeId]);
+            }
+            if (entry.type === "upgrade") {
+              const item = eqAll[entry.slot];
+              if (!item) return true;
+              const current = entry.mode === "rarity"
+                ? Number(item.rarity || 1)
+                : Number(item.weaponLevel || item.armorLevel || 1);
+              return current >= Number(entry.target || 0);
+            }
+            return false;
+          });
+          if (staleIndex >= 0) {
+            out.push({
+              id: "wishlist:remove:" + staleIndex, kind: "wishlist",
+              dur: 0.1, ev: 95, label: "欲しい物リストを整理",
+              reason: "達成済み/対象の無い項目を外す",
+              act: () => {
+                if (!Array.isArray(g.save.wishlist)) return false;
+                g.save.wishlist.splice(staleIndex, 1);
+                g.persist?.();
+                return true;
+              }
+            });
+          } else if (wishlist.length < 10) {
+            const wantRecipe = recipes.find(r => r?.id &&
+              r.researchable !== false && !unlocked[r.id] &&
+              !wishlist.some(entry => entry.type === "recipe" &&
+                String(entry.recipeId) === String(r.id)));
+            if (wantRecipe) {
+              out.push({
+                id: "wishlist:recipe:" + wantRecipe.id, kind: "wishlist",
+                dur: 0.1, ev: 90,
+                label: `欲しい物に登録 ${wantRecipe.name}`,
+                reason: "未解放レシピを目標として見える化する",
+                act: () => {
+                  if (!Array.isArray(g.save.wishlist)) {
+                    g.save.wishlist = [];
+                  }
+                  g.save.wishlist.push({ type: "recipe",
+                    recipeId: String(wantRecipe.id) });
+                  g.persist?.();
+                  return true;
+                }
+              });
+            }
+            const upgradeSlot = ["weapon1", "weapon2", "chest"]
+              .find(slot => eqAll[slot] &&
+                !wishlist.some(entry => entry.type === "upgrade" &&
+                  entry.slot === slot && entry.mode === "level"));
+            if (upgradeSlot) {
+              const item = eqAll[upgradeSlot];
+              const target = Number(item.weaponLevel ||
+                item.armorLevel || 1) + 1;
+              out.push({
+                id: "wishlist:upgrade:" + upgradeSlot, kind: "wishlist",
+                dur: 0.1, ev: 88,
+                label: `強化目標を登録 ${item.name} Lv.${target}`,
+                reason: "次に要る素材を見える化する",
+                act: () => {
+                  if (!Array.isArray(g.save.wishlist)) {
+                    g.save.wishlist = [];
+                  }
+                  g.save.wishlist.push({ type: "upgrade",
+                    slot: upgradeSlot, mode: "level", target,
+                    itemName: String(item.name || "") });
+                  g.persist?.();
+                  return true;
+                }
+              });
+            }
+          }
+        }
+        // クラフト取消: 目標素材を食う/重複し過ぎた予約だけ。
+        const queue = b.craftingQueue?.() || [];
+        if (queue.length && typeof b.cancelCraftQueue === "function") {
+          const cancelIndex = queue.findIndex((job, index) =>
+            eatsGoalMaterials(job.cost || {}) ||
+            queue.filter(other => other.name === job.name).length >= 3 &&
+              index === queue.map(j => j.name).lastIndexOf(job.name));
+          if (cancelIndex >= 0) {
+            out.push({
+              id: "craft_queue_cancel:" + cancelIndex,
+              kind: "craft_queue_cancel", dur: 0.25, ev: 120,
+              label: `クラフト取消 ${queue[cancelIndex].name}`,
+              reason: "目標素材を予約が塞いでいる/重複し過ぎ",
+              act: () => b.cancelCraftQueue(cancelIndex)
+            });
+          }
+        }
+        // スキル振り直し: 性格に合わない取得が大半で資金に余裕。
+        if (typeof g.respecJobWheel === "function" &&
+            typeof g.respecCostForJob === "function" && classIdAll) {
+          const job = g.save.player?.jobs?.[classIdAll];
+          const nodes = g.JOB_WHEELS?.[classIdAll]?.nodes || [];
+          const owned = nodes.filter(n =>
+            Number(g.wheelRankOf?.(job, n.id) || 0) > 0);
+          const want = persona().preferRanged
+            ? /maxMp|spell|mpRegen|castTime|behaviorMp/
+            : /maxHp|melee|damageTaken|meleeSpecial/;
+          const wanted = owned.filter(n =>
+            want.test(Object.keys(n.effects || {}).join(",")));
+          const cost = Number(g.respecCostForJob(classIdAll) || 0);
+          if (owned.length >= 3 && wanted.length * 2 < owned.length &&
+              cost > 0 && cash > cost * 3) {
+            out.push({
+              id: "wheel_respec:" + classIdAll, kind: "wheel_respec",
+              dur: 0.5, ev: 135,
+              label: "スキルを振り直す",
+              reason: `${persona().style}に合わない取得が大半。` +
+                `費用${cost}Gでも資金に余裕がある`,
+              act: () => g.respecJobWheel(classIdAll)
+            });
+          }
+        }
+        // 装備を外す (拠点): 壊れた装備 / 職業外ペット参照。
+        for (const slot of ["weapon1", "weapon2",
+            "head", "chest", "legs", "relic"]) {
+          const item = eqAll[slot];
+          if (!item) continue;
+          const broken = item.durability != null &&
+            Number(item.durability) <= 0;
+          const strayPet = item.kind === "pet" &&
+            classIdAll !== "trainer";
+          if (!broken && !strayPet) continue;
+          out.push({
+            id: "unequip_base:" + slot, kind: "unequip_base",
+            dur: 0.25, ev: 180,
+            label: `装備を外す ${item.name || slot}`,
+            reason: broken ? "耐久0の装備は性能が出ない"
+              : "ペット装備はtrainer限定",
+            act: () => strayPet
+              ? (eqAll[slot] = null, g.persist?.(), true)
+              : g.itemMoves?.unequipToBag?.(slot)
+          });
+          break;
+        }
+      }
+
+      /* ----- 訓練場: 新しい装備構成を1回試してから出撃する -----
+       * 開く→攻撃/射撃/魔法/パーツ着脱/倉庫武器入替→閉じるを
+       * 1候補で完結させる (訓練中はスナップショット復元で
+       * 消費・獲得なし)。同じ構成では繰り返さない。 */
+      if (!g.save.raidActive && b.isFacilityBuilt?.("training") &&
+          root.EFRTraining?.open && typeof document !== "undefined") {
+        const signature = ["weapon1", "weapon2"].map(slot => {
+          const w = eqAll[slot];
+          return w ? w.name + ":" +
+            (w.mods || []).map(m => m.id).join(",") : "-";
+        }).join("|") + "#" + stashAll
+          .filter(it => it?.kind === "weaponPart" ||
+            it?.kind === "weapon" || it?.kind === "firearm")
+          .map(it => it.name).join(",");
+        const trained = ensureState()?.player?.trainedSignatures || [];
+        if (!trained.includes(signature)) {
+          out.push({
+            id: "training_session", kind: "training_session",
+            dur: 1, ev: 165, label: "訓練場で試す",
+            reason: "新しい武器/パーツ構成を消費なしで確認する",
+            act: () => {
+              const training = root.EFRTraining;
+              training.open();
+              try {
+                const click = selector => {
+                  const btn = document.querySelector(selector);
+                  if (btn && !btn.disabled) { btn.click(); return true; }
+                  return false;
+                };
+                // 倉庫の強い武器と入れ替えて試す。
+                const stashWeaponBtn = [...document.querySelectorAll(
+                  "[data-training-stash]")][0];
+                if (stashWeaponBtn) stashWeaponBtn.click();
+                click("[data-training-attack]");
+                click("[data-training-fire]");
+                document.querySelectorAll("[data-training-magic]")
+                  .forEach(btn => btn.click());
+                click("[data-training-attach-part]");
+                click("[data-training-remove-part]");
+              } finally {
+                training.close();
+              }
+              const st = ensureState();
+              if (st) {
+                if (!Array.isArray(st.player.trainedSignatures)) {
+                  st.player.trainedSignatures = [];
+                }
+                st.player.trainedSignatures.push(signature);
+                if (st.player.trainedSignatures.length > 20) {
+                  st.player.trainedSignatures.splice(0,
+                    st.player.trainedSignatures.length - 20);
+                }
+              }
+              g.persist?.();
+              return true;
+            }
+          });
+        }
       }
     }
     // 待つ: 時間を進めてクラフト完成・作物の成長を回す。
@@ -553,15 +2506,19 @@
     if (!cands.length) return { ok: false, reason: "no candidates" };
     for (const cand of cands) {
       const ks = kindState(st, cand.kind);
-      cand.predicted = cand.ev + ks.bias;
+      // 投資系は過去の負 delta で予測を下げない (上の bias 除外と対)。
+      cand.predicted = cand.ev + (INVEST_KINDS.has(cand.kind)
+        ? 0 : ks.bias);
       cand.confidence = 1 / (1 + ks.sigma / 500);
     }
     let chosen = cands.find(cand => cand.kind === "loot_stash") || null;
     if (!chosen && decider) {
       try {
         const picked = decider({ type: "action_choice", goal: goal(), ...observe() },
-          cands.map(({ id, kind, label, ev, predicted, confidence }) =>
-            ({ id, kind, label, ev, predicted, confidence })));
+          cands.map(({ id, kind, label, ev, predicted, confidence,
+              reason }) =>
+            ({ id, kind, label, ev, predicted, confidence,
+              reason: reason || null })));
         const id = typeof picked === "string" ? picked : picked?.id;
         chosen = cands.find(cand => cand.id === id) || null;
       } catch { errors++; }
@@ -585,7 +2542,12 @@
     const ks = kindState(st, chosen.kind);
     const err = delta - chosen.predicted;
     // wait の delta は他行動の遅延結果 (市場売却等) なので bias に混ぜない。
-    if (chosen.kind !== "wait") ks.bias += 0.1 * err;
+    // 施設建設・研究・設計図は投資で delta が負になるのが正常。混ぜると
+    // 2棟建てた時点で施設予測が探索を下回りチェーンが止まる (実測:
+    // 工作台・調理台の後、研究所 ev400→予測294 < 探索300 で出撃を選んだ)。
+    if (chosen.kind !== "wait" && !INVEST_KINDS.has(chosen.kind)) {
+      ks.bias += 0.1 * err;
+    }
     ks.sigma = Math.max(10, 0.9 * ks.sigma + 0.1 * Math.abs(err));
     ks.n++;
     st.steps++;
@@ -598,8 +2560,12 @@
       st.player.raidTicks = 0;
     }
     logEvent(chosen.kind, { action: chosen.label,
-      reason: "ev=" + Math.round(chosen.ev) + " predicted=" +
+      reason: ((chosen.reason || chosen.buyReason)
+        ? (chosen.reason || chosen.buyReason) + " / " : "") +
+        "ev=" + Math.round(chosen.ev) + " predicted=" +
         Math.round(chosen.predicted),
+      ...(chosen.buyName ? { name: chosen.buyName,
+        price: chosen.buyPrice } : {}),
       confidence: Math.round(chosen.confidence * 1000) / 1000,
       delta: Math.round(delta), acted,
       decidedBy: chosen.kind === "loot_stash" ? "scaffold" :
@@ -749,6 +2715,115 @@
         raidPanelLoot = lootNow;
         raidPanelIdle = 0;
       } else raidPanelIdle++;
+      /* 戦利品パネル内の操作も候補化する (2026-12-24)。
+       * パネル表示中は decider を通さない足場判断だが、実ボタン/
+       * 実選択経由でプレイヤーと同じ面を使う。市場出品は無関係。
+       * - strip_bag_swap: 判明した大きいバッグと入れ替え
+       * - strip_to_loot: バッグが詰まったら安い素材を戻して空ける
+       * - loot_settings: 調査停止/再開・自動回収しきい値の調整
+       *   (OFF/−/＋/確定ボタン) */
+      if (raidTickCount > (st.player.lastPanelActionTick ?? -999) + 40) {
+        const panelDone = (kind, label) => {
+          st.player.lastPanelActionTick = raidTickCount;
+          st.player.raidTicks = (st.player.raidTicks || 0) + 1;
+          st.player.lastRaidAction = label;
+          st.player.lastRaidDebug = { kind,
+            tx: Math.round(p.x), ty: Math.round(p.y),
+            steerX: Math.round(p.x), steerY: Math.round(p.y),
+            targetDist: 0, navIndex: null, navLen: null, strikes: null };
+          logEvent(kind, { action: label, confidence: 0.65,
+            decidedBy: "scaffold" });
+          return { ok: true, action: label, kind,
+            decidedBy: "scaffold", hp: p.hp,
+            x: Math.round(p.x), y: Math.round(p.y) };
+        };
+        const clickStrip = (selection, action) => {
+          if (!g.setItemStripSelection) return false;
+          g.setItemStripSelection(selection);
+          const btn = document.querySelector(
+            `[data-strip-action="${action}"]`);
+          if (!btn) return false;
+          btn.click();
+          return true;
+        };
+        const lootItems = root.EFRItemUI?.surfaceItems?.("loot") || [];
+        const identified = new Set(
+          [...document.querySelectorAll(
+            "[data-loot-index].efrLootIdentified")]
+            .map(el => Number(el.dataset.lootIndex)));
+        const curBackpackCap = Number(
+          g.save.equipment?.backpack?.capacity || 20);
+        const betterBag = lootItems.find((item, index) =>
+          item?.kind === "backpack" &&
+          Number(item.capacity || 0) > curBackpackCap &&
+          identified.has(index));
+        if (betterBag && clickStrip(
+            { surface: "loot", item: betterBag }, "bagSwap")) {
+          return panelDone("strip_bag_swap",
+            `バッグ入れ替え ${betterBag.name}`);
+        }
+        const weightRatio = Number(g.carriedWeight?.() || 0) /
+          Math.max(1, Number(g.backpackWeightCapacity?.() || 1));
+        const junk = (p.loot || []).find(item => item &&
+          item.kind === "material" && !goal().missing[item.name] &&
+          Number(root.EFRBaseCore?.itemBasicValue?.(item) || 999) <= 30);
+        const revealedValuable = lootItems.some((item, index) =>
+          item && identified.has(index) &&
+          Number(root.EFRBaseCore?.itemBasicValue?.(item) || 0) > 60);
+        if (junk && revealedValuable &&
+            ((p.loot || []).length >= 18 || weightRatio > 0.9) &&
+            clickStrip({ surface: "bag", item: junk }, "toLoot")) {
+          return panelDone("strip_to_loot",
+            `安い素材をルートへ戻す ${junk.name}`);
+        }
+        const enemyDistPanel = Math.min(Infinity,
+          ...(g.enemies || []).filter(e => !e.dead && e.hp > 0)
+            .map(e => Math.hypot(e.x - p.x, e.y - p.y)));
+        const pauseBtn = document.getElementById("lootPauseBtn");
+        if (pauseBtn && !pauseBtn.disabled) {
+          const pauseText = pauseBtn.textContent || "";
+          if (enemyDistPanel < 110 && pauseText.includes("調査停止")) {
+            pauseBtn.click();
+            return panelDone("loot_settings",
+              "敵が近いので調査を一時停止");
+          }
+          if (enemyDistPanel > 220 && pauseText.includes("調査再開")) {
+            pauseBtn.click();
+            return panelDone("loot_settings", "調査を再開");
+          }
+        }
+        const threshold = g.save.autoCollectMinValue;
+        const openEditor = () => {
+          const editor = document.getElementById(
+            "lootAutoCollectEditor");
+          if (editor?.classList.contains("hidden")) {
+            document.getElementById("lootAutoCollectBtn")?.click();
+          }
+          return editor && !editor.classList.contains("hidden");
+        };
+        if (weightRatio > 0.95 && threshold != null && openEditor()) {
+          document.getElementById("lootAutoCollectOffBtn")?.click();
+          return panelDone("loot_settings",
+            "重量いっぱいなので自動回収をOFF");
+        }
+        if (weightRatio < 0.8 &&
+            (threshold == null || Number(threshold) > 50) &&
+            openEditor()) {
+          // OFFからは＋、高過ぎる時は−を押してから1G以上へ確定。
+          document.getElementById(threshold == null
+            ? "lootAutoCollectPlusBtn" : "lootAutoCollectMinusBtn")
+            ?.click();
+          const input = document.getElementById(
+            "lootAutoCollectInput");
+          if (input) {
+            input.value = "1";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          document.getElementById("lootAutoCollectSetBtn")?.click();
+          return panelDone("loot_settings",
+            "自動回収を1G以上に設定");
+        }
+      }
       if (raidPanelTicks > 70 || (raidPanelTicks > 25 && raidPanelIdle > 20)) {
         document.getElementById("closeLootBtn")?.click();
         raidPanelTicks = 0; raidPanelIdle = 0; raidPanelLoot = -1;
@@ -764,20 +2839,31 @@
         x: Math.round(p.x), y: Math.round(p.y) };
     }
     raidPanelTicks = 0; raidPanelIdle = 0; raidPanelLoot = -1;
-    // アイテム使用: HPが減ったら回復薬を使う (クイックスロット経由)。
-    if (hpRatio < 0.45 && raidTickCount > (st.player.lastItemUseTick || 0) + 100) {
-      const healIdx = (p.loot || []).findIndex(it =>
-        it && (it.kind === "heal" || it.kind === "mpRestore"));
-      if (healIdx >= 0 && g.registerQuickUseSlot && g.useQuickUseSlot) {
-        const name = p.loot[healIdx].name;
-        try {
-          g.registerQuickUseSlot(0, p.loot[healIdx]);
-          if (g.useQuickUseSlot(0)) {
-            st.player.lastItemUseTick = raidTickCount;
-            logEvent("item_use", { name, hpRatio: Math.round(hpRatio * 100) / 100,
-              reason: "HP低下", confidence: 0.8 });
-          }
-        } catch { errors++; }
+    // アイテム使用: HP低下で回復 (枠1)、MP低下でMP品 (枠2)。
+    if (raidTickCount > (st.player.lastItemUseTick || 0) + 100 &&
+        g.registerQuickUseSlot && g.useQuickUseSlot) {
+      const mpRatio = (p.mp ?? 100) / Math.max(1, p.maxMP || 100);
+      const wantUse = hpRatio < 0.45
+        ? { slot: 0, kinds: ["heal"], why: "HP低下" }
+        : mpRatio < 0.3
+          ? { slot: 1, kinds: ["mpRestore"], why: "MP低下" }
+          : null;
+      if (wantUse) {
+        const idx = (p.loot || []).findIndex(it =>
+          it && wantUse.kinds.includes(it.kind));
+        if (idx >= 0) {
+          const name = p.loot[idx].name;
+          try {
+            g.registerQuickUseSlot(wantUse.slot, p.loot[idx]);
+            if (g.useQuickUseSlot(wantUse.slot)) {
+              st.player.lastItemUseTick = raidTickCount;
+              logEvent("item_use", { name,
+                hpRatio: Math.round(hpRatio * 100) / 100,
+                reason: wantUse.why + ` (クイック${wantUse.slot + 1})`,
+                confidence: 0.8 });
+            }
+          } catch { errors++; }
+        }
       }
     }
     const cooled = (x, y) => (raidCooldown.get(
@@ -805,7 +2891,13 @@
         .map(cn => ({ it: cn, name: cn.type || "コンテナ" })),
       ...(g.enemies || []).filter(e => (e.dead || e.hp <= 0) &&
         !e.lootedByMiki && reachable(e.x, e.y, e.buildingId))
-        .map(e => ({ it: e, name: "死体" }))
+        .map(e => ({ it: e, name: "死体" })),
+      // 木材不足の間は木も回収対象 (斧で伐採すると木材1-2)。
+      // コンテナ抽選(約5%)だけでは工作台の木材2に届かなかった実測への対策。
+      ...(goal().missing["木材"]
+        ? (g.world?.trees || []).filter(t => !t.cut && reachable(t.x, t.y, null))
+            .map(t => ({ it: t, name: "木材", tree: true }))
+        : [])
     ]
       .map(o => ({ ...o, d: Math.hypot(o.it.x - p.x, o.it.y - p.y) }))
       .sort((a, b) => a.d - b.d);
@@ -826,7 +2918,19 @@
     // 使える脱出口へ向かう (これが無いと探索が終わらない)。
     const lootCount = (p.loot || []).length;
     const raidTicks = st.player.raidTicks || 0;
-    const wantExtract = lootCount >= 2 || raidTicks > 1200 || hpRatio < 0.55;
+    // 目標資材が不足している間は回収を続ける (loot2で帰ると抽選回数が
+    // 足りず木材が集まらなかった実測)。HP低下・長時間は従来通り脱出。
+    const goalShort = Object.keys(goal().missing).length > 0;
+    // バッグ内の目標資材で不足が埋まったら帰る (materialCountは倉庫のみ)。
+    const lootByName = {};
+    for (const it of p.loot || []) {
+      lootByName[it.name] = (lootByName[it.name] || 0) + (it.amount || 1);
+    }
+    const goalInLoot = goalShort && Object.entries(goal().missing)
+      .every(([name, n]) => (lootByName[name] || 0) >= n);
+    const wantExtract = goalInLoot ||
+      (lootCount >= (goalShort ? 5 : 2)) ||
+      raidTicks > 2400 || hpRatio < 0.55;
     if (wantExtract) {
       const exits = [];
       for (const pt of root.EFRMissions?.getConditionalExits?.() || []) {
@@ -883,7 +2987,19 @@
         raidCollectSince = null;
       }
       const goalMissing = goal().missing;
-      const goalItems = items.filter(o => goalMissing[o.name]);
+      // コンテナは中身が抽選なので、目標資材が出る種別を優先する
+      // (efr_loot.js の materialPool 由来。木材: 木箱/箱/棚/書棚、
+      //  鉄くず: 工具箱/部品棚/車、ガラス: 書棚/棚/箱、革: ロッカー/箱)。
+      const CONTAINER_AFFINITY = {
+        "木材": ["木箱", "箱", "棚", "書棚"],
+        "鉄くず": ["工具箱", "部品棚", "車", "木箱", "箱"],
+        "ガラス": ["書棚", "棚", "箱", "キャビネット"],
+        "革": ["ロッカー", "箱", "木箱", "棚"],
+        "石材": ["木箱", "箱", "棚"]
+      };
+      const goalItems = items.filter(o => goalMissing[o.name] ||
+        Object.keys(goalMissing).some(m =>
+          (CONTAINER_AFFINITY[m] || []).includes(o.name)));
       const target = sticky
         || (goalItems.length ? pickByPath(goalItems, o => o.it) : null)
         || pickByPath(items, o => o.it);
@@ -918,11 +3034,356 @@
         ev: atkEv, predicted: atkEv, confidence: 0.55,
         tx: nearEnemy.e.x, ty: nearEnemy.e.y, enemyDist: nearEnemy.d });
     } else raidAttackTarget = null;
+    // ミッション受注: 提示地点へ行き、近づいたら受注する
+    // (プレイヤーの interact→受注ボタンと同じ距離条件48)。
+    for (const offer of root.EFRMissions?.getOffers?.() || []) {
+      const d = Math.hypot(offer.x - p.x, offer.y - p.y);
+      if (d > 900) continue;
+      cands.push({ id: "mission_accept:" + offer.id,
+        kind: "mission_accept", label: "ミッション受注 " + offer.kind,
+        ev: 200, predicted: 200, confidence: 0.6,
+        reason: `報酬${offer.reward || ""}の任務を受ける`,
+        tx: offer.x, ty: offer.y, missionId: offer.id,
+        missionDist: d });
+      break;
+    }
+    // リロード: 銃の装填が減り、予備弾があり、リロード中でない時。
+    {
+      const raw = g.save.equipment?.["weapon" + (g.activeWeaponSlot || 1)];
+      const w = g.equippedWeapon?.();
+      const reloading = root.EFRCombat?.reloadRatio?.() != null;
+      if (raw?.kind === "firearm" && w?.kind === "firearm" && !reloading) {
+        const mag = Math.max(1, Number(raw.magSize || w.magSize || 1));
+        const loaded = Number(raw.ammo || 0);
+        const reserve = (p.loot || []).some(it =>
+          it?.kind === "ammo" && it.ammoType === w.ammoType &&
+          Number(it.amount || 0) > 0);
+        if (loaded < mag && reserve) {
+          cands.push({ id: "reload", kind: "reload", label: "リロード",
+            ev: loaded <= 0 ? 330 : 150,
+            predicted: loaded <= 0 ? 330 : 150, confidence: 0.75,
+            reason: `装填${loaded}/${mag}。撃てる状態に戻す`,
+            tx: p.x, ty: p.y });
+        }
+      }
+    }
+    // 近接必殺: 戦士 (melee) 職業ゲート + 近接武器 + CD明け + 敵至近。
+    const meleeTarget = enemies[0]?.d < 90 ? enemies[0] : null;
+    if (meleeTarget &&
+        typeof g.useMeleeSpecial === "function" &&
+        g.meleeSpecialAvailable?.()) {
+      const spec = g.meleeSpecialOf?.(g.equippedWeapon?.());
+      const cd = spec ? Number(p.meleeSpecialCds?.[spec.kind] || 0) : 1;
+      if (spec && cd <= 0) {
+        cands.push({ id: "melee_special", kind: "melee_special",
+          label: "近接必殺", ev: 340, predicted: 340, confidence: 0.7,
+          reason: "戦士の必殺。敵が至近でCD明け",
+          tx: meleeTarget.e.x, ty: meleeTarget.e.y,
+          enemyDist: meleeTarget.d });
+      }
+    }
+    // 武器切替: もう片方の枠が今の状況で明確に強い時。
+    {
+      const cur = g.activeWeaponSlot || 1;
+      const other = cur === 1 ? 2 : 1;
+      const dist = enemies[0]?.d ?? null;
+      const curScore = raidWeaponScore(cur, dist);
+      const otherScore = raidWeaponScore(other, dist);
+      if (otherScore > curScore * 1.25 + 5) {
+        const w = g.save.equipment?.["weapon" + other];
+        cands.push({ id: "weapon_switch:" + other,
+          kind: "weapon_switch",
+          label: `武器切替 ${w?.name || ("武器" + other)}`,
+          ev: 165, predicted: 165, confidence: 0.65,
+          reason: w?.magicStaff ? "杖の方が今の距離・MPで強い"
+            : w?.kind === "firearm" ? "銃の方が今の距離で強い"
+            : w?.kind === "throwable" ? "投擲で一気に削る"
+            : "近接の方が今の距離で強い",
+          tx: p.x, ty: p.y, weaponSlot: other });
+      }
+    }
+    // 探索中の換装: バッグの装備が今より強い時 (敵が遠い時のみ)。
+    if (!enemies.length || enemies[0].d > 160) {
+      const eq = g.save.equipment || {};
+      let bestSwap = null;
+      (p.loot || []).forEach(item => {
+        const slot = equipSlotOf(item);
+        if (!slot) return;
+        if (slot === "weapon") {
+          for (const n of [1, 2]) {
+            const cur = eq["weapon" + n];
+            const gain = weaponScore(item) -
+              (cur ? weaponScore(cur) : 0);
+            if (gain > 8 && (!bestSwap || gain > bestSwap.gain)) {
+              bestSwap = { item, slotName: "weapon" + n, gain };
+            }
+          }
+        } else {
+          const cur = eq[slot];
+          const gain = armorScore(item) - (cur ? armorScore(cur) : 0);
+          if (gain > 8 && (!bestSwap || gain > bestSwap.gain)) {
+            bestSwap = { item, slotName: slot, gain };
+          }
+        }
+      });
+      if (bestSwap) {
+        cands.push({ id: "equip_raid:" + bestSwap.slotName,
+          kind: "equip_raid",
+          label: `換装 ${bestSwap.item.name}`,
+          ev: 175, predicted: 175, confidence: 0.65,
+          reason: "拾った装備の方が今より強い",
+          tx: p.x, ty: p.y,
+          swapItem: bestSwap.item, swapSlot: bestSwap.slotName });
+      }
+    }
     const grid = root.getEnemyNavigationGrid?.();
     const worldW = grid ? grid.cols * grid.cellSize : 4800;
     const worldH = grid ? grid.rows * grid.cellSize : 2700;
     const quad = [[0.75, 0.3], [0.75, 0.7], [0.3, 0.7], [0.3, 0.3]][
       Math.floor(raidTicks / 600) % 4];
+    /* ---------- 探索中の未カバー行動の候補化 (2026-12-24) ----------
+     * ペット指示/能力/回収ONOFF (trainerゲート)・野生ペット逃がし・
+     * イベント (行商人売買/生存者治療/護衛)・釣り・情報バー使用
+     * (投擲/設置/ランタン/治療)・装備外し・クイック解除。
+     * 実行は下の kind 別分岐で実API/実UIボタン経由。行商人への
+     * 売却は購入品・目標資材・装備・回復・鍵・設計図を除く
+     * (crafted品の出品だけが全員共通で不可)。 */
+    {
+      const bag = p.loot || [];
+      const classId = g.save.player?.classId;
+      // ペット: trainer のみ (setCommand/useAbility 自体がゲート)。
+      const petApi = root.EFRPet;
+      const equippedPets = classId === "trainer"
+        ? (petApi?.equippedAnimals?.() || []) : [];
+      for (const { animal } of equippedPets.slice(0, 1)) {
+        const command = animal.command || "follow";
+        const desired = enemies[0]?.d < 220 ? "attack"
+          : wantExtract || hpRatio < 0.4 ? "follow"
+          : command === "attack" ? "wait" : "follow";
+        if (desired !== command) {
+          cands.push({ id: "pet_command:" + desired,
+            kind: "pet_command",
+            label: `ペット指示 ${desired}`,
+            ev: desired === "attack" ? 210 : 170,
+            predicted: desired === "attack" ? 210 : 170,
+            confidence: 0.65,
+            reason: desired === "attack" ? "敵が近い。ペットも攻撃へ"
+              : desired === "wait" ? "敵が遠い。待機させて暴走を止める"
+              : "脱出/回復優先。ペットを付いてこさせる",
+            tx: p.x, ty: p.y, petId: animal.id, command: desired });
+        }
+        if (enemies[0]?.d < 170 &&
+            raidTickCount > (st.player.lastPetAbilityTick ?? -999) + 200) {
+          cands.push({ id: "pet_ability", kind: "pet_ability",
+            label: "ペット能力", ev: 265, predicted: 265,
+            confidence: 0.6, reason: "敵が近い。ペット能力を使う",
+            tx: p.x, ty: p.y, petId: animal.id });
+        }
+        if (petApi?.canPetFetch?.(animal) &&
+            petApi.petFetchEnabled?.(animal) === false) {
+          cands.push({ id: "pet_fetch:on", kind: "pet_fetch",
+            label: "ペット回収ON", ev: 155, predicted: 155,
+            confidence: 0.65,
+            reason: "運搬できるペットの回収がOFFになっている",
+            tx: p.x, ty: p.y, petId: animal.id });
+        }
+      }
+      // 野生ペット逃がし: 所持上限モーダルが出ている時だけ。
+      if (typeof document !== "undefined") {
+        const releaseNew = document.querySelector(
+          "[data-wild-release-new]");
+        if (releaseNew) {
+          cands.push({ id: "wild_release:new", kind: "wild_release",
+            label: "捕まえた野生ペットを逃がす",
+            ev: 310, predicted: 310, confidence: 0.7,
+            reason: "所持上限。既存の育てた個体を優先する",
+            tx: p.x, ty: p.y, releaseWhich: "new" });
+          const existingBtns = [...document.querySelectorAll(
+            "[data-wild-release-existing]")];
+          if (existingBtns.length) {
+            cands.push({ id: "wild_release:existing",
+              kind: "wild_release",
+              label: "既存ペットを逃がして入れ替える",
+              ev: 120, predicted: 120, confidence: 0.5,
+              reason: "新しい個体を残す選択肢 (通常は選ばない)",
+              tx: p.x, ty: p.y, releaseWhich: "existing" });
+          }
+        }
+      }
+      // イベント: 行商人 (売買)・生存者 (治療/護衛)。
+      {
+        const eventsApi = root.EFREvents;
+        const eventState = eventsApi?.getState?.() || {};
+        const credits = Number(
+          root.EFRMissions?.getRaidCredits?.() || 0);
+        for (const target of eventsApi?.getInteractables?.() || []) {
+          const d = Math.hypot(target.x - p.x, target.y - p.y);
+          if (d > 1200) continue;
+          if (target.type === "eventMerchant") {
+            const stock = eventState.merchant?.stock || [];
+            const buyIndex = stock.findIndex(entry => {
+              if (!entry || entry.sold || credits < entry.price) {
+                return false;
+              }
+              const item = entry.item || {};
+              return item.kind === "heal" || item.kind === "mpRestore" ||
+                item.kind === "blueprint" || !!goal().missing[item.name];
+            });
+            if (buyIndex >= 0) {
+              cands.push({ id: "event_buy:" + buyIndex,
+                kind: "event_buy",
+                label: `行商人から買う ${stock[buyIndex].item.name}`,
+                ev: 215, predicted: 215, confidence: 0.6,
+                reason: "回復/設計図/目標資材。クレジットで買える",
+                tx: target.x, ty: target.y,
+                eventType: target.type, eventDist: d,
+                eventIndex: buyIndex });
+            }
+            const sellIndex = bag.findIndex(item => item &&
+              item.kind === "material" &&
+              !goal().missing[item.name] &&
+              !item.sellProtected &&
+              Number(root.EFRBaseCore?.itemBasicValue?.(item) || 0) >= 40);
+            if (sellIndex >= 0) {
+              cands.push({ id: "event_sell:" + sellIndex,
+                kind: "event_sell",
+                label: `行商人へ売る ${bag[sellIndex].name}`,
+                ev: 185, predicted: 185, confidence: 0.6,
+                reason: "不要素材をクレジット化する",
+                tx: target.x, ty: target.y,
+                eventType: target.type, eventDist: d,
+                eventIndex: sellIndex });
+            }
+          } else if (target.type === "eventSurvivor") {
+            if (bag.some(item => item?.name === "包帯")) {
+              cands.push({ id: "event_heal", kind: "event_heal",
+                label: "生存者を治療", ev: 235, predicted: 235,
+                confidence: 0.7,
+                reason: "包帯で治療して報酬と恩返しを得る",
+                tx: target.x, ty: target.y,
+                eventType: target.type, eventDist: d });
+            }
+            if (hpRatio > 0.55 && !wantExtract) {
+              cands.push({ id: "event_escort", kind: "event_escort",
+                label: "生存者を護衛", ev: 225, predicted: 225,
+                confidence: 0.6,
+                reason: "脱出口まで連れて行けば大きな報酬",
+                tx: target.x, ty: target.y,
+                eventType: target.type, eventDist: d });
+            }
+          }
+        }
+        // 護衛中は脱出を優先させる (生存者を置いていかない)。
+        if (eventState.survivor?.mode === "following") {
+          const extract = cands.find(c => c.kind === "extract");
+          if (extract) { extract.ev += 120; extract.predicted += 120; }
+        }
+      }
+      // 釣り: fishBtn の表示が状態 (釣りをする/待ってる/今だ)。
+      if (typeof document !== "undefined") {
+        const fishBtn = document.getElementById("fishBtn");
+        if (fishBtn && !fishBtn.hidden && !fishBtn.disabled) {
+          const text = fishBtn.textContent || "";
+          const phase = /今だ|大物/.test(text) ? "bite"
+            : /待ってる/.test(text) ? "waiting" : "idle";
+          if (phase !== "idle" ||
+              (!enemies.length || enemies[0].d > 200) &&
+                hpRatio > 0.5 && !wantExtract) {
+            const ev = phase === "bite" ? 360
+              : phase === "waiting" ? 270 : 145;
+            cands.push({ id: "fish:" + phase, kind: "fish",
+              label: phase === "bite" ? "釣り上げる"
+                : phase === "waiting" ? "アタリを待つ" : "釣りをする",
+              ev, predicted: ev, confidence: 0.65,
+              reason: phase === "bite" ? "アタリ中。今合わせる"
+                : phase === "waiting" ? "待ち中に押すとやめてしまう"
+                : "水辺で食料を釣る",
+              tx: p.x, ty: p.y, fishPhase: phase });
+          }
+        }
+      }
+      // 情報バー使用: 投擲/設置/ランタン/治療品。
+      {
+        let useCand = null;
+        const throwable = bag.find(item => item?.kind === "throwable");
+        const placeable = bag.find(item => item?.kind === "placeable");
+        const lantern = bag.find(item => item?.lantern === true);
+        const bandage = bag.find(item => item?.name === "包帯");
+        const splint = bag.find(item =>
+          item?.name === "添え木" || item?.name === "副木");
+        if (p.bleeding && bandage) {
+          useCand = { item: bandage, ev: 330,
+            why: "出血中。包帯で止血する" };
+        } else if (p.legInjury && splint) {
+          useCand = { item: splint, ev: 320,
+            why: "脚を痛めている。添え木で治す" };
+        } else if (throwable && enemies[0] &&
+            enemies[0].d >= 70 && enemies[0].d <= 230) {
+          useCand = { item: throwable, ev: 245,
+            why: "敵の群れへ投擲で一気に削る",
+            aimX: enemies[0].e.x, aimY: enemies[0].e.y };
+        } else if (placeable && enemies[0]?.d < 150 && hpRatio < 0.6) {
+          useCand = { item: placeable, ev: 230,
+            why: "設置物で追撃を止める",
+            aimX: enemies[0].e.x, aimY: enemies[0].e.y };
+        } else if (lantern && typeof g.raidIsNight === "function") {
+          const night = !!g.raidIsNight();
+          if (night && !lantern.lit) {
+            useCand = { item: lantern, ev: 205,
+              why: "夜間。ランタンを灯す" };
+          } else if (!night && lantern.lit) {
+            useCand = { item: lantern, ev: 120,
+              why: "昼間。ランタンを消して電池を温存" };
+          }
+        }
+        if (useCand) {
+          cands.push({ id: "strip_use:" + useCand.item.name,
+            kind: "strip_use",
+            label: `使う ${useCand.item.name}`,
+            ev: useCand.ev, predicted: useCand.ev, confidence: 0.65,
+            reason: useCand.why, tx: p.x, ty: p.y,
+            useItem: useCand.item,
+            aimX: useCand.aimX, aimY: useCand.aimY });
+        }
+      }
+      // 装備を外す (探索中): 壊れた装備をバッグへ。
+      if (!enemies.length || enemies[0].d > 160) {
+        const eq = g.save.equipment || {};
+        for (const slot of ["weapon1", "weapon2",
+            "head", "chest", "legs", "relic"]) {
+          const item = eq[slot];
+          if (!item || item.durability == null ||
+              Number(item.durability) > 0) continue;
+          cands.push({ id: "strip_unequip:" + slot,
+            kind: "strip_unequip",
+            label: `壊れた装備を外す ${item.name || slot}`,
+            ev: 175, predicted: 175, confidence: 0.65,
+            reason: "耐久0は性能が出ない。バッグへ戻す",
+            tx: p.x, ty: p.y, unequipSlot: slot });
+          break;
+        }
+      }
+      // クイック解除: 枠の役割と逆に登録されている時だけ。
+      {
+        const slots = g.save.quickUseSlots || [];
+        for (let s = 0; s < 2; s++) {
+          const def = slots[s];
+          if (!def) continue;
+          const wantKind = s === 0 ? "heal" : "mpRestore";
+          if (def.kind === wantKind) continue;
+          const item = bag.find(it => it &&
+            it.name === def.name && it.kind === def.kind);
+          if (!item) continue;
+          cands.push({ id: "quick_clear:" + (s + 1),
+            kind: "quick_clear",
+            label: `クイック${s + 1}を解除`,
+            ev: 135, predicted: 135, confidence: 0.6,
+            reason: `枠${s + 1}は${s === 0 ? "回復" : "MP"}用に空ける`,
+            tx: p.x, ty: p.y, clearSlot: s + 1, clearItem: item });
+          break;
+        }
+      }
+    }
     cands.push({ id: "explore", kind: "explore", label: "探索を進める",
       ev: 40, predicted: 40, confidence: 0.5,
       tx: worldW * quad[0], ty: worldH * quad[1] });
@@ -932,8 +3393,10 @@
       try {
         const picked = decider({ type: "raid_choice", hpRatio,
           enemyDist: enemies[0]?.d ?? null, itemDist: items[0]?.d ?? null },
-          cands.map(({ id, kind, label, ev, predicted, confidence }) =>
-            ({ id, kind, label, ev, predicted, confidence })));
+          cands.map(({ id, kind, label, ev, predicted, confidence,
+              reason }) =>
+            ({ id, kind, label, ev, predicted, confidence,
+              reason: reason || null })));
         const id = typeof picked === "string" ? picked : picked?.id;
         const hit = cands.find(c => c.id === id);
         if (hit) { chosen = hit; decidedBy = decider === efr43Decider ? "miki-efr43" : "miki"; }
@@ -944,8 +3407,16 @@
     if (raidPrevChoice) {
       const prev = cands.find(c => c.kind === raidPrevChoice.kind &&
         Math.hypot(c.tx - raidPrevChoice.tx, c.ty - raidPrevChoice.ty) < 96);
+      const instant = ["reload", "melee_special", "weapon_switch",
+        "equip_raid", "mission_accept",
+        // 2026-12-24: 即時系はフリップ防止の対象外。
+        "pet_command", "pet_ability", "pet_fetch", "wild_release",
+        "event_buy", "event_sell", "event_heal", "event_escort",
+        "fish", "strip_use", "strip_unequip", "quick_clear"];
       if (prev && chosen !== prev && chosen.ev < prev.ev + 25 &&
-          chosen.kind !== "retreat" && prev.kind !== "extract") {
+          chosen.kind !== "retreat" && prev.kind !== "extract" &&
+          !instant.includes(chosen.kind) &&
+          !instant.includes(prev.kind)) {
         chosen = prev;
         if (decider) decidedBy = "scaffold-hysteresis";
       }
@@ -1036,7 +3507,25 @@
     }
     if (chosen.kind === "collect" && chosen.itemDist < 36) {
       const lootBefore = (p.loot || []).length;
-      try { g.refreshInteraction?.(); g.interact?.(); } catch { errors++; }
+      if (chosen.targetRef && chosen.targetRef.cut === false &&
+          chosen.targetRef.r != null) {
+        // 木の伐採: 斧類を向けて振る (game.js の伐採判定)。
+        // 斧が別スロットなら切り替える (魔法使い寄りでも伐採は斧)。
+        try {
+          const isAxe = w => w && /斧/.test(w.name || "");
+          if (!isAxe(g.equippedWeapon?.())) {
+            const axeSlot = isAxe(g.equippedWeapon?.(1)) ? 1
+              : isAxe(g.equippedWeapon?.(2)) ? 2 : null;
+            if (axeSlot) g.toggleWeaponSlot?.(axeSlot);
+          }
+        } catch { errors++; }
+        const alen = Math.hypot(chosen.tx - p.x, chosen.ty - p.y) || 1;
+        g.setAim?.((chosen.tx - p.x) / alen, (chosen.ty - p.y) / alen);
+        g.setMoveInput?.(0, 0);
+        try { g.attack?.(); } catch { errors++; }
+      } else {
+        try { g.refreshInteraction?.(); g.interact?.(); } catch { errors++; }
+      }
       // 死体は一度調べたら対象から外す (空の死体に張り付かない)。
       if (chosen.targetRef && (chosen.targetRef.dead ||
           chosen.targetRef.hp <= 0)) {
@@ -1044,23 +3533,166 @@
       }
       if ((p.loot || []).length > lootBefore) raidCollectTarget = null;
     }
+    if (chosen.kind === "mission_accept" && chosen.missionDist < 48) {
+      g.setMoveInput?.(0, 0);
+      try {
+        if (root.EFRMissions?.acceptOffer?.(chosen.missionId)) {
+          logEvent("mission_accept", { missionId: chosen.missionId,
+            reason: chosen.reason, confidence: chosen.confidence,
+            decidedBy });
+        }
+      } catch { errors++; }
+    }
+    if (chosen.kind === "reload") {
+      try {
+        if (root.EFRCombat?.reload?.()) {
+          logEvent("reload", { reason: chosen.reason,
+            confidence: chosen.confidence, decidedBy });
+        }
+      } catch { errors++; }
+    }
+    if (chosen.kind === "melee_special") {
+      const alen = Math.hypot(chosen.tx - p.x, chosen.ty - p.y) || 1;
+      g.setAim?.((chosen.tx - p.x) / alen, (chosen.ty - p.y) / alen);
+      g.setMoveInput?.(0, 0);
+      try {
+        g.useMeleeSpecial?.();
+        logEvent("melee_special", { reason: chosen.reason,
+          confidence: chosen.confidence, decidedBy });
+      } catch { errors++; }
+    }
+    if (chosen.kind === "weapon_switch") {
+      try {
+        g.toggleWeaponSlot?.(chosen.weaponSlot);
+        logEvent("weapon_switch", { slot: chosen.weaponSlot,
+          reason: chosen.reason, confidence: chosen.confidence,
+          decidedBy });
+      } catch { errors++; }
+    }
+    if (chosen.kind === "equip_raid") {
+      g.setMoveInput?.(0, 0);
+      try {
+        if (equipFromBag(chosen.swapItem, chosen.swapSlot)) {
+          logEvent("equip_raid", { name: chosen.swapItem.name,
+            slot: chosen.swapSlot, reason: chosen.reason,
+            confidence: chosen.confidence, decidedBy });
+        }
+      } catch { errors++; }
+    }
+    // 2026-12-24 追加分の実行: 実API/実UIボタン経由のみ。
+    if (["pet_command", "pet_ability", "pet_fetch", "wild_release",
+        "fish", "strip_use", "strip_unequip", "quick_clear"]
+        .includes(chosen.kind)) {
+      g.setMoveInput?.(0, 0);
+      try {
+        if (chosen.kind === "pet_command") {
+          if (root.EFRPet?.setCommand?.(chosen.command, chosen.petId)) {
+            logEvent("pet_command", { command: chosen.command,
+              reason: chosen.reason, confidence: chosen.confidence,
+              decidedBy });
+          }
+        } else if (chosen.kind === "pet_ability") {
+          st.player.lastPetAbilityTick = raidTickCount;
+          if (root.EFRPet?.useAbility?.(chosen.petId) !== false) {
+            logEvent("pet_ability", { reason: chosen.reason,
+              confidence: chosen.confidence, decidedBy });
+          }
+        } else if (chosen.kind === "pet_fetch") {
+          if (root.EFRPet?.setFetchEnabled?.(true, chosen.petId)) {
+            logEvent("pet_fetch", { reason: chosen.reason,
+              confidence: chosen.confidence, decidedBy });
+          }
+        } else if (chosen.kind === "wild_release" &&
+            typeof document !== "undefined") {
+          const btn = chosen.releaseWhich === "new"
+            ? document.querySelector("[data-wild-release-new]")
+            : document.querySelector("[data-wild-release-existing]");
+          if (btn) {
+            btn.click();
+            logEvent("wild_release", { which: chosen.releaseWhich,
+              reason: chosen.reason, confidence: chosen.confidence,
+              decidedBy });
+          }
+        } else if (chosen.kind === "fish" &&
+            typeof document !== "undefined" &&
+            chosen.fishPhase !== "waiting") {
+          const fishBtn = document.getElementById("fishBtn");
+          if (fishBtn && !fishBtn.hidden && !fishBtn.disabled) {
+            fishBtn.click();
+            logEvent("fish", { phase: chosen.fishPhase,
+              reason: chosen.reason, confidence: chosen.confidence,
+              decidedBy });
+          }
+        } else if (chosen.kind === "strip_use" &&
+            typeof document !== "undefined") {
+          if (chosen.aimX != null) {
+            const alen = Math.hypot(chosen.aimX - p.x,
+              chosen.aimY - p.y) || 1;
+            g.setAim?.((chosen.aimX - p.x) / alen,
+              (chosen.aimY - p.y) / alen);
+          }
+          g.setItemStripSelection?.(
+            { surface: "bag", item: chosen.useItem });
+          const btn = document.querySelector(
+            '[data-strip-action="use"]');
+          if (btn) {
+            btn.click();
+            logEvent("strip_use", { name: chosen.useItem.name,
+              reason: chosen.reason, confidence: chosen.confidence,
+              decidedBy });
+          }
+        } else if (chosen.kind === "strip_unequip") {
+          if (g.itemMoves?.unequipToBag?.(chosen.unequipSlot)) {
+            logEvent("strip_unequip", { slot: chosen.unequipSlot,
+              reason: chosen.reason, confidence: chosen.confidence,
+              decidedBy });
+          }
+        } else if (chosen.kind === "quick_clear" &&
+            typeof document !== "undefined") {
+          g.setItemStripSelection?.(
+            { surface: "bag", item: chosen.clearItem });
+          const btn = document.querySelector(
+            `[data-strip-action="quickClear${chosen.clearSlot}"]`);
+          if (btn) {
+            btn.click();
+            logEvent("quick_clear", { slot: chosen.clearSlot,
+              reason: chosen.reason, confidence: chosen.confidence,
+              decidedBy });
+          }
+        }
+      } catch { errors++; }
+    }
+    if (["event_buy", "event_sell", "event_heal", "event_escort"]
+        .includes(chosen.kind) && chosen.eventDist < 64 &&
+        typeof document !== "undefined") {
+      g.setMoveInput?.(0, 0);
+      try {
+        const eventsApi = root.EFREvents;
+        if (eventsApi?.interact?.(chosen.eventType)) {
+          const action = chosen.kind.replace("event_", "");
+          const selector = chosen.eventIndex != null
+            ? `[data-event-action="${action}"]` +
+              `[data-index="${chosen.eventIndex}"]`
+            : `[data-event-action="${action}"]`;
+          const btn = document.querySelector(selector);
+          if (btn && !btn.disabled) {
+            btn.click();
+            logEvent(chosen.kind, { reason: chosen.reason,
+              confidence: chosen.confidence, decidedBy });
+          }
+          if (eventsApi.isModalOpen?.()) eventsApi.closeModal?.();
+        }
+      } catch { errors++; }
+    }
     if (chosen.kind === "attack") {
       // 武器射程(農家スコップ52/斧42)内でのみ振る。射程外で振ると
       // 空振りでクールダウンだけ消費し撃破0になるのが旧欠陥。
       let range = 46;
       try {
-        const w1 = g.equippedWeapon?.(1), w2 = g.equippedWeapon?.(2);
-        const cur = g.equippedWeapon?.();
-        const best = [w1, w2].filter(w => w && w.kind === "weapon")
-          .sort((a, b) => {
-            const score = w => (w.damage || 0) +
-              (persona().preferRanged
-                ? ((w.range || 0) >= 80 ? 30 : 0)
-                : ((w.range || 0) < 80 ? 30 : 0));
-            return score(b) - score(a);
-          })[0];
-        if (best && cur && (best.damage || 0) > (cur.damage || 0)) {
-          g.toggleWeaponSlot?.();
+        // 杖・銃・投擲・近接から今の距離で最良の枠を選ぶ。
+        const bestSlot = bestWeaponSlot(chosen.enemyDist);
+        if (bestSlot && bestSlot !== (g.activeWeaponSlot || 1)) {
+          g.toggleWeaponSlot?.(bestSlot);
         }
         range = Number(g.equippedWeapon?.()?.range) || range;
       } catch { errors++; }
@@ -1072,7 +3704,8 @@
     st.player.raidTicks = (st.player.raidTicks || 0) + 1;
       if (chosen.kind !== st.player.lastRaidKind) {
       logEvent("raid_" + chosen.kind, { action: chosen.label,
-        reason: "ev=" + Math.round(chosen.ev),
+        reason: (chosen.reason ? chosen.reason + " / " : "") +
+          "ev=" + Math.round(chosen.ev),
         confidence: chosen.confidence, decidedBy,
         targetDist: Math.round(Math.hypot(chosen.tx - p.x, chosen.ty - p.y)) });
       if (chosen.kind === "extract") talk("extract", { n: lootCount });
@@ -1136,7 +3769,8 @@
    * 彼女が解いた部品の式 (ucb-score / candidate-margin /
    * candidate-confidence / action-decision) で候補を選び直す。
    * 式の形は彼女の課題契約そのもの。足場の ev 順位付けと差し替え、
-   * decidedBy="miki-efr43" で分けて数える。市場裁定は候補に無い。 */
+   * decidedBy="miki-efr43" で分けて数える。crafted品の出品は
+   * 市場APIが構造的に弾くため候補にも入らない。 */
   function efr43Decider(obs, cands) {
     if (!cands?.length) return null;
     const scored = cands.map(c => {
@@ -1183,7 +3817,7 @@
       signAccuracy: Math.round(st.signHits / scored * 1000) / 1000,
       mae: Math.round(st.absErr / scored),
       mix: { ...st.mix },
-      marketArbitrage: "banned",
+      marketArbitrage: "crafted-listing-banned-global",
       player: st.player,
       jobId: G()?.save?.player?.classId || null,
       level: G()?.save?.player?.level || 1,

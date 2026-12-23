@@ -62,6 +62,7 @@ function makeWorld(profile) {
       materialCount: name => save.stash.filter(i => i.name === name)
         .reduce((s, i) => s + (i.amount || 1), 0),
       itemSellPrice: item => (item.name === "鉄くず" ? 10 : 100) * (item.amount || 1),
+      itemBasicValue: item => (item.name === "鉄くず" ? 10 : 500) * (item.amount || 1),
       facilityLevel: () => 1,
       craftDurationForRecipe: () => 1,
       craftingQueue: () => [],
@@ -84,10 +85,24 @@ function makeWorld(profile) {
         save.stash.push({ name: "鉄くず", kind: "material", amount: 1 });
         return true;
       },
+      listableStashItems() {
+        return save.stash.map((item, index) => ({ item, index }))
+          .filter(({ item }) => item && item.kind !== "pet" &&
+            item.crafted !== true && item.sellProtected !== true);
+      },
       listPlayerItem(index, price) {
+        const item = save.stash[index];
+        if (!item || item.crafted === true) return false;
         calls.push("list:" + index);
-        const [item] = save.stash.splice(index, 1);
-        save.base.market.listings.push({ item, price });
+        save.stash.splice(index, 1);
+        save.base.market.listings.push({ id: "mine:1", item, price,
+          expiresDay: 99 });
+        return true;
+      },
+      cancelListing(id) {
+        calls.push("cancel:" + id);
+        save.base.market.listings =
+          save.base.market.listings.filter(l => l.id !== id);
         return true;
       }
     },
@@ -145,10 +160,9 @@ function makeWorld(profile) {
   check("miki save written under miki key only",
     w.store.has("efr:miki:save:v1") &&
     JSON.parse(w.store.get("efr:miki:save:v1")).mikiAutonomous.steps === 60);
-  check("real APIs called (craft/advanceTime, no market)",
+  check("real APIs called (craft/advanceTime)",
     w.calls.some(c => c.startsWith("craft:")) &&
-    w.calls.some(c => c.startsWith("advanceTime:")) &&
-    !w.calls.some(c => c.startsWith("buy:") || c.startsWith("list:")));
+    w.calls.some(c => c.startsWith("advanceTime:")));
   check("player start: job chosen with reason/confidence",
     r.metrics.player.started === true &&
     r.metrics.player.jobId === "mage" &&
@@ -157,9 +171,8 @@ function makeWorld(profile) {
     typeof r.metrics.player.reason === "string" &&
     w.save.player.classId === "mage" &&
     w.save.player.introDone === true);
-  check("market arbitrage banned in candidates/metrics",
-    r.metrics.marketArbitrage === "banned" &&
-    !w.A.candidates().some(c => c.kind.startsWith("market")));
+  check("market rule is global crafted-ban, not miki-only",
+    r.metrics.marketArbitrage === "crafted-listing-banned-global");
   const m = r.metrics;
   check("metrics: profit positive, errors 0",
     m.profit > 0 && m.errors === 0 && m.steps === 60);
@@ -209,6 +222,35 @@ function makeWorld(profile) {
     r.player.decidedBy === "miki" && r.player.confidence === 0.7 &&
     w.save.player.classId === "rogue");
   w.A.setDecider(null);
+}
+
+// --- 市場新ルール (2026-12-24): crafted出品不可・拾った品は出品可・
+// 購入素材でクラフト可。みき専用禁止は撤廃済み。 ---
+{
+  const w = makeWorld("miki");
+  w.A.startAsPlayer();
+  w.save.currency = 1000;
+  w.save.stash.push(
+    { name: "作った宝石", kind: "loot", crafted: true },
+    { name: "拾った宝石", kind: "loot" });
+  const cands = w.A.candidates();
+  const list = cands.find(c => c.kind === "market_list");
+  check("looted item is a market_list candidate",
+    !!list && list.label.includes("拾った宝石"));
+  check("crafted item is never a market_list candidate",
+    !cands.some(c => c.kind === "market_list" &&
+      c.label.includes("作った宝石")));
+  const craftedIndex = w.save.stash.findIndex(i => i.crafted);
+  check("crafted listing rejected by market API",
+    w.window.EFRMarket.listPlayerItem(craftedIndex, 500) === false &&
+    w.save.stash.some(i => i.crafted));
+  check("looted listing executes",
+    list?.act() === true &&
+    w.save.base.market.listings.some(l => l.item.name === "拾った宝石"));
+  // 購入素材 (purchased履歴あり) でもクラフト候補になる
+  w.save.mikiAutonomous.purchased = { "鉄くず": 6 };
+  check("purchased material can be crafted",
+    w.A.candidates().some(c => c.kind === "craft"));
 }
 
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
