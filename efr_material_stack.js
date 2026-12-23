@@ -33,6 +33,7 @@
       String(item.produceQuality||""),
       String(item.varietyId||""),
       item.wildOrigin ? "wild" : "",
+      item.crafted ? "crafted" : "",
       item.sellProtected ? "protected" : ""
     ].join("\u0000");
   }

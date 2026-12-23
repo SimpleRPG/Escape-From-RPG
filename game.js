@@ -8951,6 +8951,7 @@ function backpackPotionPlan(item){
   for(const existing of player.loot){
     if(remaining<=0)break;
     if(!isPotionItem(existing) || existing?.name!==item.name)continue;
+    if((existing.crafted===true)!==(item.crafted===true))continue;
 
     const current=Math.min(
       stackLimit,

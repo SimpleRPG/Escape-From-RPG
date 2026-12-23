@@ -1597,7 +1597,8 @@
           if(remaining<=0)break;
           if(
             !G().isPotionItem(existing) ||
-            existing?.name!==candidate.name
+            existing?.name!==candidate.name ||
+            (existing.crafted===true)!==(candidate.crafted===true)
           )continue;
 
           const current=Math.min(

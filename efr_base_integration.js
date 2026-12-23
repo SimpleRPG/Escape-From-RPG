@@ -2993,6 +2993,7 @@
             existing?.kind==="material"&&
             existing.name===item.name&&
             existing.sellProtected!==true&&
+            (existing.crafted===true)===(item.crafted===true)&&
             // 品質付き素材（金策作物の収穫物）は品質ごとに分けて積む。
             (existing.produceQuality||null)===(item.produceQuality||null)
           );
@@ -3017,6 +3018,7 @@
           // 品種・原種フラグが違う収穫物は混ぜない（種製造機・交配で意味が変わる）。
           (existing.varietyId||null)!==(item.varietyId||null)||
           (existing.wildOrigin===true)!==(item.wildOrigin===true)||
+          (existing.crafted===true)!==(item.crafted===true)||
           existing.sellProtected!==item.sellProtected
         )continue;
 
@@ -3052,6 +3054,7 @@
           if(
             existing?.kind!=="ammo"||
             existing.name!==item.name||
+            (existing.crafted===true)!==(item.crafted===true)||
             existing.sellProtected===true||
             item.sellProtected===true
           )continue;
@@ -4036,6 +4039,10 @@
       ...Object.entries(materials)
         .map(([name,amount])=>({...materialItem(name,1,1),amount}))
     ];
+    // クラフト品を分解しても出品可にはならない（印を引き継ぐ）。
+    if(item.crafted===true){
+      for(const reward of rewards)reward.crafted=true;
+    }
     const original=clone(a.save.stash);
 
     a.save.stash.splice(index,1);
@@ -4884,6 +4891,10 @@
     const candidateStash=paymentPlan.stash;
 
     const result=Array.isArray(recipe)?recipe[2]():recipe.make();
+    // クラフト品の印（2026-12-24 きりあ決定）: 市場出品不可。
+    // 拾った同名品とはスタックを混ぜない（appendStashItemToList /
+    // EFRMaterialStack 側で crafted の一致を要求する）。
+    if(result&&typeof result==="object")result.crafted=true;
     /* スキルホイールの経済キー: バッチ倍率（生産数の増加。弾薬は専用倍率も重ねる） */
     if(result&&typeof result.amount==="number"&&result.amount>0&&!Array.isArray(recipe)){
       const fx=G()?.jobWheelEffects?.();

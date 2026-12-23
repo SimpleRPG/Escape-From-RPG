@@ -223,5 +223,39 @@ function makeWorld(saveOverrides = {}) {
   check("price line shows grid size", /価格：\d+（相場比\d+%） \/ \d+×\d+マス/.test(market.render()));
 }
 
+// 9. Crafted items cannot be listed; looted twins can (2026-12-24).
+{
+  const { save, game, market } = makeWorld({
+    stash: [
+      { name: "ナイフ", kind: "weapon", damage: 22, slots: 1, crafted: true },
+      { name: "ナイフ", kind: "weapon", damage: 22, slots: 1 },
+      { name: "加工金属", kind: "material", amount: 3, rarity: 3, slots: 1, crafted: true },
+      { name: "加工金属", kind: "material", amount: 2, rarity: 3, slots: 1 }
+    ]
+  });
+  const targets = market._test.listableStashItems();
+  check("crafted excluded from listable",
+    targets.length === 2 && targets.every(t => t.item.crafted !== true));
+  const before = save.currency;
+  check("crafted listing rejected", market.listPlayerItem(0, 100) === false);
+  check("crafted stays in stash", save.stash.length === 4);
+  check("no fee on crafted rejection", save.currency === before);
+  check("crafted rejection logged",
+    game.logs.some(m => m.includes("クラフト品は市場に出品できません")));
+  const lootedIndex = save.stash.findIndex(i => i.name === "ナイフ" && !i.crafted);
+  check("looted twin listable", market.listPlayerItem(lootedIndex, 100) === true);
+  // Material stacks: crafted and looted never merge into one stack.
+  eval(readFileSync(join(here, "..", "efr_material_stack.js"), "utf8"));
+  const stack = globalThis.window.EFRMaterialStack;
+  const list = [{ name: "加工金属", kind: "material", amount: 2, weight: 1 }];
+  check("crafted material does not merge into looted stack",
+    stack.mergeInto(list,
+      { name: "加工金属", kind: "material", amount: 3, weight: 1.5, crafted: true }) === false
+    && list[0].amount === 2);
+  list.push({ name: "加工金属", kind: "material", amount: 3, weight: 1.5, crafted: true });
+  check("split-stack merge keeps crafted separate",
+    stack.mergeSplitStacks(list) === 0 && list.length === 2);
+}
+
 console.log(failures === 0 ? "ALL PASS" : failures + " FAIL");
 process.exit(failures === 0 ? 0 : 1);

@@ -10,9 +10,11 @@
  *   walk, amplitude by rarity: basic 0.8-1.3x, rare 0.5-2.5x) x supply/
  *   demand pressure. Buying pushes an item's price up, a sold player
  *   listing pushes it down; pressure decays toward baseline each day.
- *   Crafting materials ARE listed; the safeguard against buy-to-craft is
- *   the dynamic price itself (bulk buying quickly exceeds the shop's 1.5x,
- *   while looting stays cheapest). Core loop stays explore -> loot -> craft.
+ *   Crafting materials ARE listed. Player-crafted items (crafted:true,
+ *   stamped at craft completion) can NEVER be listed (2026-12-24 Kiria):
+ *   buy materials -> craft -> sell arbitrage is closed structurally,
+ *   while looted/bought items stay listable. Core loop: explore -> loot
+ *   -> craft for own use.
  * - Player listings: free pricing, fee by deviation from the market
  *   reference price (5% at market price, up to 20% at 2x), charged at
  *   listing time, no refund. Daily sell check on day advance; 7-day
@@ -478,6 +480,7 @@
     stash.forEach((item,index)=>{
       if(!item||typeof item==="string")return;
       if(item.kind==="pet")return;
+      if(item.crafted===true)return;
       if(item.sellProtected===true)return;
       if(Number(B()?.itemBasicValue?.(item)||0)<=0)return;
       targets.push({index,item});
@@ -500,6 +503,11 @@
     if(!item||typeof item==="string"||item.kind==="pet"||
        item.sellProtected===true){
       log("出品できるアイテムが見つかりません");
+      window.EFRHub?.render?.();
+      return false;
+    }
+    if(item.crafted===true){
+      log("クラフト品は市場に出品できません: "+displayName(item));
       window.EFRHub?.render?.();
       return false;
     }
@@ -806,7 +814,7 @@
       </section>
       ${draftPanel}
       <section class="hubSection">
-        <h4>倉庫から出品</h4>
+        <h4>倉庫から出品 <small>クラフト品は出品不可</small></h4>
         <div class="hubCraftList">
           ${targets.length?targets.map(({index,item})=>{
             const amount=item.kind==="material"||item.kind==="ammo"
@@ -931,7 +939,7 @@
     _test:{
       hash,hash01,bandFor,baseMultiplier,feeRate,listingFee,
       sellProbability,pressureDelta,addPressure,pressureOf,
-      itemKey,rarityOf,marketState,today
+      itemKey,rarityOf,marketState,today,listableStashItems
     }
   };
 })();
