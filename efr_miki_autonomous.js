@@ -315,6 +315,24 @@
           return true; }
       });
     }
+    // 戦利品の仕分け: 脱出後にバッグへ残った回収品を倉庫へ入れる
+    // (プレイヤーが自分で仕分ける形。市場には出さない)。
+    const loot = g.player?.loot || [];
+    if (!g.save.raidActive && loot.length && b.addStashItem) {
+      out.push({
+        id: "loot_stash", kind: "loot_stash", dur: 0.25,
+        ev: 200 + loot.length * 20,
+        label: `戦利品を倉庫へ仕分け (${loot.length}点)`,
+        act: () => {
+          let moved = 0;
+          while (loot.length) {
+            const item = loot.shift();
+            if (item) { b.addStashItem(item); moved++; }
+          }
+          return moved > 0;
+        }
+      });
+    }
     // 待つ: 時間を進めてクラフト完成・作物の成長を回す。
     out.push({
       id: "wait", kind: "wait", dur: 6, ev: 0,
@@ -400,6 +418,7 @@
     st.mix[chosen.kind] = (st.mix[chosen.kind] || 0) + 1;
     if (chosen.kind === "explore_start") {
       st.player.explorations = (st.player.explorations || 0) + 1;
+      st.player.raidTicks = 0;
     }
     st.history.push({
       step: st.steps, day: today(), action: chosen.label,
@@ -419,6 +438,106 @@
   }
 
 
+  /* ---------- 経路探索: 壁矩形からグリッドA* (直進だと壁で詰まる) ---------- */
+  let navCache = null;
+  function navGrid() {
+    const w = G()?.world;
+    if (!w || !Array.isArray(w.walls)) return null;
+    const key = (w.seed ?? "") + ":" + w.walls.length;
+    if (navCache?.key === key) return navCache;
+    let maxX = 0, maxY = 0;
+    for (const r of w.walls) {
+      maxX = Math.max(maxX, r.x + r.w); maxY = Math.max(maxY, r.y + r.h);
+    }
+    const cell = 48, cols = Math.ceil(maxX / cell), rows = Math.ceil(maxY / cell);
+    const blocked = new Uint8Array(cols * rows);
+    const rects = [...w.walls, ...(w.buildings || [])];
+    for (const r of rects) {
+      if (!Number.isFinite(r.x + r.y + r.w + r.h)) continue;
+      const x0 = Math.max(0, Math.floor((r.x - 20) / cell));
+      const x1 = Math.min(cols - 1, Math.floor((r.x + r.w + 20) / cell));
+      const y0 = Math.max(0, Math.floor((r.y - 20) / cell));
+      const y1 = Math.min(rows - 1, Math.floor((r.y + r.h + 20) / cell));
+      for (let y = y0; y <= y1; y++)
+        for (let x = x0; x <= x1; x++) blocked[y * cols + x] = 1;
+    }
+    navCache = { key, cell, cols, rows, blocked };
+    return navCache;
+  }
+  function findPath(sx, sy, tx, ty) {
+    const nav = navGrid();
+    if (!nav) return null;
+    const { cell, cols, rows, blocked } = nav;
+    const idx = (x, y) => y * cols + x;
+    const clampCell = (v, max) => Math.max(0, Math.min(max - 1, Math.floor(v / cell)));
+    let start = idx(clampCell(sx, cols), clampCell(sy, rows));
+    let goal = idx(clampCell(tx, cols), clampCell(ty, rows));
+    const freeNear = (c) => {
+      if (!blocked[c]) return c;
+      const cx = c % cols, cy = Math.floor(c / cols);
+      for (let r = 1; r < 8; r++)
+        for (let dy = -r; dy <= r; dy++)
+          for (let dx = -r; dx <= r; dx++) {
+            const x = cx + dx, y = cy + dy;
+            if (x >= 0 && y >= 0 && x < cols && y < rows && !blocked[idx(x, y)])
+              return idx(x, y);
+          }
+      return c;
+    };
+    start = freeNear(start); goal = freeNear(goal);
+    const open = [start], came = new Map(), gScore = new Map([[start, 0]]);
+    const gx = goal % cols, gy = Math.floor(goal / cols);
+    const h = c => Math.abs(c % cols - gx) + Math.abs(Math.floor(c / cols) - gy);
+    const seen = new Set();
+    while (open.length) {
+      let bi = 0;
+      for (let i = 1; i < open.length; i++)
+        if (gScore.get(open[i]) + h(open[i]) < gScore.get(open[bi]) + h(open[bi])) bi = i;
+      const cur = open.splice(bi, 1)[0];
+      if (cur === goal) {
+        const path = [];
+        let c = cur;
+        while (c !== undefined) {
+          path.push({ x: (c % cols) * cell + cell / 2,
+            y: Math.floor(c / cols) * cell + cell / 2 });
+          c = came.get(c);
+        }
+        return path.reverse();
+      }
+      if (seen.has(cur)) continue;
+      seen.add(cur);
+      const cx = cur % cols, cy = Math.floor(cur / cols);
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const x = cx + dx, y = cy + dy;
+        if (x < 0 || y < 0 || x >= cols || y >= rows) continue;
+        const n = idx(x, y);
+        if (blocked[n]) continue;
+        const g = gScore.get(cur) + 1;
+        if (g < (gScore.get(n) ?? Infinity)) {
+          gScore.set(n, g); came.set(n, cur); open.push(n);
+        }
+      }
+    }
+    return null;
+  }
+  let raidPath = null, raidPathTarget = null, raidCollectTarget = null;
+  function steerTo(p, tx, ty) {
+    const tKey = Math.round(tx / 96) + "," + Math.round(ty / 96);
+    if (!raidPath || raidPathTarget !== tKey) {
+      raidPath = findPath(p.x, p.y, tx, ty);
+      raidPathTarget = tKey;
+    }
+    if (raidPath?.length) {
+      while (raidPath.length > 1 &&
+             Math.hypot(raidPath[0].x - p.x, raidPath[0].y - p.y) < 36)
+        raidPath.shift();
+      const wp = raidPath[0];
+      if (Math.hypot(tx - p.x, ty - p.y) < 120) return { x: tx, y: ty };
+      return wp;
+    }
+    return { x: tx, y: ty };
+  }
+
   /* ---------- 探索中: プレイヤーとして自分で動く ---------- */
   function raidTick() {
     if (!isMikiProfile()) return { ok: false, refused: true };
@@ -434,19 +553,58 @@
       .map(it => ({ it, d: Math.hypot(it.x - p.x, it.y - p.y) }))
       .sort((a, b) => a.d - b.d);
     const cands = [];
+    // 脱出判断: 回収が溜まった / 長く探索した / HPが減ったら
+    // 使える脱出口へ向かう (これが無いと探索が終わらない)。
+    const lootCount = (p.loot || []).length;
+    const raidTicks = st.player.raidTicks || 0;
+    const wantExtract = lootCount >= 3 || raidTicks > 360 || hpRatio < 0.5;
+    if (wantExtract) {
+      const exits = [];
+      for (const pt of root.EFRMissions?.getConditionalExits?.() || []) {
+        if (pt.kind === "light" && pt.weight != null &&
+            pt.weight > pt.weightLimit) continue;
+        if (pt.kind === "night" && !pt.isNight) continue;
+        exits.push({ ...pt, exitKind: pt.kind });
+      }
+      const paid = root.EFRMissions?.getExtractionPoint?.();
+      const credits = root.EFRMissions?.getRaidCredits?.() ?? 0;
+      if (paid && credits >= paid.fee) {
+        exits.push({ ...paid, id: "paid", exitKind: "paid" });
+      }
+      exits.sort((a, b2) =>
+        Math.hypot(a.x - p.x, a.y - p.y) -
+        Math.hypot(b2.x - p.x, b2.y - p.y));
+      if (exits.length) {
+        const ex = exits[0];
+        cands.push({ id: "extract", kind: "extract",
+          label: "脱出口へ向かう (" + ex.exitKind + ")",
+          ev: 150, predicted: 150, confidence: 0.65,
+          tx: ex.x, ty: ex.y,
+          exitDist: Math.hypot(ex.x - p.x, ex.y - p.y) });
+      }
+    }
     if (enemies.length && hpRatio < 0.35) {
       cands.push({ id: "retreat", kind: "retreat", label: "撤退",
         ev: 120, predicted: 120, confidence: 0.7,
         tx: p.x + (p.x - enemies[0].e.x), ty: p.y + (p.y - enemies[0].e.y) });
     }
     if (items.length) {
-      cands.push({ id: "collect", kind: "collect", label: "回収 " + (items[0].it.name || ""),
-        ev: 80, predicted: 80, confidence: 0.6,
-        tx: items[0].it.x, ty: items[0].it.y, itemDist: items[0].d });
-    }
-    if (enemies.length && enemies[0].d < 300 && hpRatio >= 0.35) {
+      // 目標の固定: 最寄りが入れ替わるたびに行き先を変えると
+      // どれにも着かない。掴んだアイテムが残る間はそれを追う。
+      const sticky = items.find(({ it }) =>
+        raidCollectTarget &&
+        Math.hypot(it.x - raidCollectTarget.x, it.y - raidCollectTarget.y) < 4);
+      const target = sticky || items[0];
+      raidCollectTarget = { x: target.it.x, y: target.it.y };
+      cands.push({ id: "collect", kind: "collect", label: "回収 " + (target.it.name || ""),
+        ev: target.d < 160 ? 130 : 80,
+        predicted: target.d < 160 ? 130 : 80, confidence: 0.6,
+        tx: target.it.x, ty: target.it.y, itemDist: target.d });
+    } else raidCollectTarget = null;
+    if (enemies.length && enemies[0].d < 120 && hpRatio >= 0.35) {
       cands.push({ id: "attack", kind: "attack", label: "攻撃",
-        ev: 60, predicted: 60, confidence: 0.55,
+        ev: enemies[0].d < 70 ? 140 : 70,
+        predicted: enemies[0].d < 70 ? 140 : 70, confidence: 0.55,
         tx: enemies[0].e.x, ty: enemies[0].e.y, enemyDist: enemies[0].d });
     }
     cands.push({ id: "explore", kind: "explore", label: "探索を進める",
@@ -464,7 +622,8 @@
         if (hit) { chosen = hit; decidedBy = "miki"; }
       } catch { errors++; }
     }
-    let dx = chosen.tx - p.x, dy = chosen.ty - p.y;
+    const steer = steerTo(p, chosen.tx, chosen.ty);
+    let dx = steer.x - p.x, dy = steer.y - p.y;
     const len = Math.hypot(dx, dy) || 1;
     dx /= len; dy /= len;
     // 壁詰まり検出: 位置がほぼ変わらない tick が続いたら横へ回る。
@@ -478,9 +637,15 @@
       dx = px; dy = py;
       if (raidStuck > 12) raidStuck = 0;
     }
-    g.setAim?.(dx, dy);
+    if (chosen.kind === "attack") {
+      const alen = Math.hypot(chosen.tx - p.x, chosen.ty - p.y) || 1;
+      g.setAim?.((chosen.tx - p.x) / alen, (chosen.ty - p.y) / alen);
+    } else g.setAim?.(dx, dy);
     g.setMoveInput?.(dx, dy);
-    if (chosen.kind === "collect" && chosen.itemDist < 34) {
+    if (chosen.kind === "extract" && chosen.exitDist < 48) {
+      try { g.refreshInteraction?.(); g.interact?.(); } catch { errors++; }
+    }
+    if (chosen.kind === "collect" && chosen.itemDist < 44) {
       try { g.refreshInteraction?.(); g.interact?.(); } catch { errors++; }
     }
     if (chosen.kind === "attack" && chosen.enemyDist < 76) {
