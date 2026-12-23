@@ -15,7 +15,7 @@ const check = (name, cond) => {
 const src = readFileSync(
   new URL("../efr_miki_autonomous.js", import.meta.url), "utf8");
 
-function makeWorld(profile = "miki") {
+function makeWorld(profile = "miki", pageSearch = null) {
   const messages = [];
   const save = { currency: 0, escapes: 0, raidActive: false,
     player: { classId: "mage", level: 1, xp: 0, introDone: true },
@@ -31,8 +31,15 @@ function makeWorld(profile = "miki") {
         : "efr:miki:save:v1",
       persist() {}, logMessage(m) { messages.push(m); } },
     EFRBaseCore: { currency: () => 0, itemSellPrice: () => 0 },
-    console, setInterval, clearInterval, Date, Math, JSON
+    console, setInterval, clearInterval, Date, Math, JSON, URLSearchParams
   };
+  if (pageSearch !== null) {
+    // 実ページ boot フックの面: document/location がある時だけ
+    // 自動有効化が走る (きりあページでは接続しない)。
+    window.document = { readyState: "complete", title: "",
+      addEventListener() {} };
+    window.location = { search: pageSearch };
+  }
   window.window = window; window.globalThis = window;
   vm.createContext(window);
   vm.runInContext(src, window);
@@ -108,6 +115,64 @@ function makeWorld(profile = "miki") {
   check("beebe persona generated",
     log.length === 1 && log[0].generatedBy === "miki-talk-46"
     && log[0].lines[0][0] === "ビービー");
+}
+
+// partner-reply-score / length-target の効き (efr-talk-46-4)
+{
+  const w = makeWorld("miki");
+  w.A.useTalk46Generator();
+  const pe = w.A.persona();
+  // base: partnerScore=0.7*0.44+0.3*0.75=0.533<0.55 で返しなし
+  const base = w.A.talk46Generator({ event: "base", ctx: {},
+    persona: pe, hp: 100, hpRatio: 1, loot: 0, worth: 0, level: 1 });
+  check("partner score low -> no reply line",
+    Array.isArray(base) && base.length === 1);
+  // job: partnerScore高で相方の返しあり
+  const job = w.A.talk46Generator({ event: "job",
+    ctx: { job: "魔法使い" }, persona: pe, hp: 100, hpRatio: 1,
+    loot: 0, worth: 0, level: 1 });
+  check("partner score high -> reply line",
+    Array.isArray(job) && job.length === 2 && job[1][0] === "ビービー");
+  // length-target: HP満タンは全文、瀕死(urgency高)は一文に切る
+  const full = w.A.talk46Generator({ event: "extract", ctx: { n: 3 },
+    persona: pe, hp: 100, hpRatio: 1, loot: 3, worth: 0, level: 1 });
+  const short = w.A.talk46Generator({ event: "extract", ctx: { n: 3 },
+    persona: pe, hp: 5, hpRatio: 0.05, loot: 3, worth: 0, level: 1 });
+  check("length target full vs short",
+    full[0][1].includes("そろそろ帰ろう")
+    && !short[0][1].includes("そろそろ帰ろう")
+    && short[0][1].includes("3点"));
+}
+
+// 実ページ自動有効化の面 (boot / run / きりあ不接続 / 明示優先)
+{
+  const w = makeWorld("miki", "?profile=miki");
+  check("boot auto-activates on miki page", w.A.talk46Active === true);
+  w.A.talk("collect", { name: "木材" });
+  check("auto-activated talk generated",
+    w.A.talkTask().counts.generated === 1
+    && w.messages.some(m => m.includes("木材")));
+  const wb = makeWorld("beebe", "?profile=beebe");
+  check("boot auto-activates on beebe page", wb.A.talk46Active === true);
+  // 故障注入面: きりあページでは接続せず定型のまま
+  const wk = makeWorld("kiria", "?profile=kiria");
+  check("kiria page not activated", wk.A.talk46Active === false);
+  wk.A.talk("collect", { name: "木材" });
+  check("kiria talk stays template",
+    wk.A.talkTask().counts.template === 1
+    && wk.A.talkTask().counts.generated === 0);
+  // 明示差し替えは自動有効化で上書きされない
+  const we = makeWorld("miki", "?profile=miki");
+  we.A.setTalkGenerator(() => [["みき", "明示の文"]]);
+  we.A.ensureTalk46Generator();
+  we.A.talk("kill", {});
+  check("explicit generator not overridden",
+    we.messages.some(m => m.includes("明示の文")));
+  // run() 経由でも有効化される (bootなし面)
+  const wr = makeWorld("miki");
+  check("not active before run", wr.A.talk46Active === false);
+  wr.A.run(1);
+  check("run auto-activates", wr.A.talk46Active === true);
 }
 
 console.log(`miki_talk46_smoke: ${pass}/${pass + fail} PASS`);

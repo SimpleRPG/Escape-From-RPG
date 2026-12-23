@@ -179,6 +179,7 @@
     "lowhp", "kill", "craft", "facility", "base"];
   const talkCounts = { template: 0, generated: 0, rejected: 0, silent: 0 };
   let talkGenerator = null;
+  let talkGeneratorExplicit = false;
   function talkTask() {
     const pe = persona();
     return {
@@ -193,7 +194,7 @@
       connect: "EFRMikiAutonomous.setTalkGenerator(fn) / " +
         "useTalk46Generator() (彼女の統合部品の式で内容選択、" +
         "文面組み立ては足場。null返しは彼女の沈黙判断で定型を出さない)",
-      repairTaskId: "efr-talk-46-2",
+      repairTaskId: "efr-talk-46-6",
       retirement: "全イベントで生成が検証を通り定型使用0になったら定型を引退",
       counts: { ...talkCounts }
     };
@@ -238,6 +239,8 @@
       try {
         const gen = talkGenerator({ event, ctx: ctx || {},
           persona: pe, hp: Math.round(G()?.player?.hp ?? 0),
+          hpRatio: (G()?.player?.hp ?? 100) /
+            Math.max(1, G()?.player?.maxHp || 100),
           loot: (G()?.player?.loot || []).length,
           worth: Math.round(worth()),
           level: G()?.save?.player?.level || 1 });
@@ -3879,6 +3882,7 @@
   }
 
   function run(steps) {
+    ensureTalk46Generator();
     if (!isMikiProfile()) {
       return { ok: false, refused: true,
         reason: "not miki profile (kiria save untouched)", steps: 0 };
@@ -3895,6 +3899,7 @@
 
   // 裏で回し続ける入口 (みきプロファイルのページ内タイマー)。
   function start(intervalMs) {
+    ensureTalk46Generator();
     if (!isMikiProfile()) return false;
     if (timer) return true;
     const ms = Math.max(100, Number(intervalMs) || 60000);
@@ -3975,7 +3980,15 @@
     const mention = clamp01(salience) * hasFact;
     const personality = pe.id === "miki" ? 0.8 : 0.35;
     const warmth = clamp01(personality - 0.5 * danger);
-    const replyNeed = clamp01(salience * 0.5);
+    // partner-reply-score: 返す必要(目立ち度)と口調の重み付き和
+    // (efr-talk-46-4で彼女が解いた部品の式。閾値は足場)。
+    const partnerScore = clamp01(0.7 * salience + 0.3 * warmth);
+    // urgency -> length-target: 急ぐ時は短く、大事な時は長く。
+    const hpRatio = clamp01(input.hpRatio ??
+      (input.hp != null ? input.hp / 100 : 1));
+    const urgency = clamp01(danger * (1 - hpRatio) * 2);
+    const lengthTarget = Math.min(1, Math.max(0.1,
+      0.3 + 0.7 * salience - 0.3 * urgency));
     const fact = ctx.name || ctx.job || (ctx.n != null ? `${ctx.n}点` : "");
     // 候補2案を彼女の utterance-score で選ぶ:
     // 事実接地案 (grounding高) と短い案 (接地低・新しさ同じ)。
@@ -3996,10 +4009,11 @@
       facility: grounded ? `${fact}を整えよう` : "拠点を整えよう",
       base: "拠点の様子を見よう"
     }[event];
-    const main = uGrounded >= uShort ? MAIN
-      : MAIN.split("。")[0];
+    // 長さ目標が低い時は一文に切り、高い時は全文を言う。
+    const main = (uGrounded >= uShort && lengthTarget >= 0.65)
+      ? MAIN : MAIN.split("。")[0];
     const lines = [[me, soft ? main : main.replace(/ね$/, "よ")]];
-    if (replyNeed >= 0.25) {
+    if (partnerScore >= 0.55) {
       const REPLY = {
         job: pe.id === "miki" ? "じゃあ前は任せて" : "助かる、援護お願い",
         collect: pe.id === "miki" ? "いいね、持ち帰ろう" : "よし、帰るまで守る",
@@ -4017,7 +4031,17 @@
   }
   function useTalk46Generator() {
     talkGenerator = talk46Generator;
+    talkGeneratorExplicit = true;
     return true;
+  }
+  // 実ページ自動有効化: みき/ビービープロファイルで自律が回る時、
+  // 明示差し替えが無ければ彼女の生成器を既定で接続する。
+  // きりあプロファイルでは isMikiProfile が偽で何もしない。
+  function ensureTalk46Generator() {
+    if (!talkGenerator && !talkGeneratorExplicit && isMikiProfile()) {
+      talkGenerator = talk46Generator;
+    }
+    return talkGenerator === talk46Generator;
   }
 
   function metrics() {
@@ -4060,8 +4084,11 @@
     talk, talkTask, talk46Generator, useTalk46Generator,
     setTalkGenerator(fn) {
       talkGenerator = typeof fn === "function" ? fn : null;
+      talkGeneratorExplicit = !!talkGenerator;
       return !!talkGenerator;
     },
+    ensureTalk46Generator,
+    get talk46Active() { return talkGenerator === talk46Generator; },
     efr43Decider, useEfr43Decider,
     setDecider(fn) {
       decider = typeof fn === "function" ? fn : null;
@@ -4078,6 +4105,10 @@
     try {
       const params = new URLSearchParams(location.search);
       const n = Math.trunc(Number(params.get("mikiSteps")) || 0);
+      // 実ページ自動有効化 (efr-talk-46-6): みき/ビービーの
+      // ページでは彼女の生成器を既定接続する。きりあのページ
+      // では isMikiProfile が偽で接続しない。
+      ensureTalk46Generator();
       if (params.get("mikiPlayer") === "1" && isMikiProfile()) {
         const bootPlayer = () => {
           const started = startAsPlayer();
