@@ -177,7 +177,7 @@
   // 彼女の言葉として数えない)。
   const TALK_EVENTS = ["job", "collect", "extract", "escaped",
     "lowhp", "kill", "craft", "facility", "base"];
-  const talkCounts = { template: 0, generated: 0, rejected: 0 };
+  const talkCounts = { template: 0, generated: 0, rejected: 0, silent: 0 };
   let talkGenerator = null;
   function talkTask() {
     const pe = persona();
@@ -190,7 +190,10 @@
       output: "[[speaker, text], ...] 1〜4行、話者は2人のどちらか、" +
         "各行1〜80文字、空行なし",
       fallback: "検証に落ちたら教師定型 (scaffold-template) を使う",
-      connect: "EFRMikiAutonomous.setTalkGenerator(fn)",
+      connect: "EFRMikiAutonomous.setTalkGenerator(fn) / " +
+        "useTalk46Generator() (彼女の統合部品の式で内容選択、" +
+        "文面組み立ては足場。null返しは彼女の沈黙判断で定型を出さない)",
+      repairTaskId: "efr-talk-46-2",
       retirement: "全イベントで生成が検証を通り定型使用0になったら定型を引退",
       counts: { ...talkCounts }
     };
@@ -238,6 +241,15 @@
           loot: (G()?.player?.loot || []).length,
           worth: Math.round(worth()),
           level: G()?.save?.player?.level || 1 });
+        if (gen === null) {
+          // 彼女の沈黙判断 (talk-decision=0)。定型で埋めず、
+          // generatedBy="miki-talk-46" の沈黙として数える。
+          talkCounts.silent++; talkCounts.generated++;
+          logEvent("conversation", { event, lines: [],
+            generatedBy: "miki-talk-46", silent: true,
+            reason: ctx?.reason || null });
+          return;
+        }
         if (validTalkLines(gen, pe)) {
           lines = gen.map(([w, t]) => [w, t.trim()]);
           generatedBy = "miki-talk-46";
@@ -3927,6 +3939,87 @@
     return true;
   }
 
+  /* ---------- efr-talk-46 生成器接続 ----------
+   * 彼女が解いた統合部品 (event-salience / grounding-score /
+   * talk-decision / utterance-score) の式で「触れるか・事実を
+   * 言うか・相方へ返すか・黙るか」を選び直す。式の形は彼女の
+   * 課題契約そのもの。文面の組み立ては足場に残し、内容選択が
+   * 彼女の部品で決まった生成だけ generatedBy="miki-talk-46"
+   * と数える (教師文面を彼女の増分に数えない)。材料部品の
+   * 未見転移は efr-talk-46-2 修理版で彼女が解き直す途中。 */
+  const talk46State = { lastKey: null, repeats: 0 };
+  function talk46Generator(input) {
+    const { event, ctx = {}, persona: pe } = input || {};
+    const me = pe?.name, you = pe?.partner;
+    if (!me || !you) return null;
+    const clamp01 = (x) => Math.min(1, Math.max(0, x));
+    // 出来事の新しさ・大事さ・危険 (状況の写像は足場)。
+    const EV = { job: [0.9, 0.8, 0.1], collect: [0.8, 0.6, 0.2],
+      extract: [0.7, 0.9, 0.4], escaped: [0.9, 0.9, 0.1],
+      lowhp: [0.8, 1, 0.9], kill: [0.7, 0.6, 0.5],
+      craft: [0.8, 0.7, 0.1], facility: [0.7, 0.7, 0.1],
+      base: [0.4, 0.5, 0.1] }[event];
+    if (!EV) return null;
+    const [novelty0, importance, danger] = EV;
+    const key = `${event}:${ctx.name || ""}:${ctx.n ?? ""}`;
+    const same = talk46State.lastKey === key ? 1 : 0;
+    talk46State.repeats = same ? talk46State.repeats + 1 : 0;
+    talk46State.lastKey = key;
+    const repeat = talk46State.repeats;
+    const novelty = novelty0 / (1 + repeat);
+    const salience = clamp01(0.6 * novelty + 0.4 * importance);
+    const penalty = clamp01(same * repeat / (repeat + 2));
+    // talk-decision: 目立たない/繰り返しなら黙る (null)。
+    if (!(salience > 0.35 && penalty < 0.6)) return null;
+    const hasFact = (ctx.name || ctx.n != null || ctx.job) ? 1 : 0;
+    const mention = clamp01(salience) * hasFact;
+    const personality = pe.id === "miki" ? 0.8 : 0.35;
+    const warmth = clamp01(personality - 0.5 * danger);
+    const replyNeed = clamp01(salience * 0.5);
+    const fact = ctx.name || ctx.job || (ctx.n != null ? `${ctx.n}点` : "");
+    // 候補2案を彼女の utterance-score で選ぶ:
+    // 事実接地案 (grounding高) と短い案 (接地低・新しさ同じ)。
+    const grounded = mention >= 0.3 && fact;
+    const gScore = clamp01(((grounded ? 1 : 0)
+      + (ctx.n != null ? 1 : 0) + (ctx.reason ? 1 : 0)) / 3);
+    const uGrounded = clamp01(0.5 * gScore + 0.5 * novelty - penalty);
+    const uShort = clamp01(0.5 * (gScore / 3) + 0.5 * novelty - penalty);
+    const soft = warmth >= 0.5;
+    const MAIN = {
+      job: grounded ? `私は${fact}でいくね` : "私の役割は決まったよ",
+      collect: grounded ? `「${fact}」見つけたよ` : "いいもの見つけたよ",
+      extract: grounded ? `回収${fact}。そろそろ帰ろう` : "そろそろ帰ろう",
+      escaped: grounded ? `帰れたね。戦利品${fact}` : "帰れたね",
+      lowhp: "ちょっと危ないかも",
+      kill: "倒したよ",
+      craft: grounded ? `${fact}を作るね` : "作ってみるね",
+      facility: grounded ? `${fact}を整えよう` : "拠点を整えよう",
+      base: "拠点の様子を見よう"
+    }[event];
+    const main = uGrounded >= uShort ? MAIN
+      : MAIN.split("。")[0];
+    const lines = [[me, soft ? main : main.replace(/ね$/, "よ")]];
+    if (replyNeed >= 0.25) {
+      const REPLY = {
+        job: pe.id === "miki" ? "じゃあ前は任せて" : "助かる、援護お願い",
+        collect: pe.id === "miki" ? "いいね、持ち帰ろう" : "よし、帰るまで守る",
+        extract: "うん、出口まで気を抜かないで",
+        escaped: "仕分けしよう",
+        lowhp: "下がって、私が前に出る",
+        kill: pe.id === "miki" ? "さすが前衛" : "援護ありがとう",
+        craft: "素材は足りてる？",
+        facility: "拠点が育つと探索も楽になるね",
+        base: "探索の準備も忘れずに"
+      }[event];
+      lines.push([you, REPLY]);
+    }
+    return lines;
+  }
+  function useTalk46Generator() {
+    talkGenerator = talk46Generator;
+    return true;
+  }
+
   function metrics() {
     const st = ensureState();
     if (!st) return null;
@@ -3964,7 +4057,7 @@
     start, stop, metrics, worth,
     startAsPlayer, raidTick, jobCandidates: JOB_CANDIDATES,
     persona, goal, playLog: () => ensureState()?.playLog || [],
-    talk, talkTask,
+    talk, talkTask, talk46Generator, useTalk46Generator,
     setTalkGenerator(fn) {
       talkGenerator = typeof fn === "function" ? fn : null;
       return !!talkGenerator;
