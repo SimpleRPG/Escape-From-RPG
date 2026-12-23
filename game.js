@@ -923,7 +923,7 @@ function treatmentKindOf(item){
   return null;
 }
 function healItemStopsBleeding(item){
-  return ["応急包帯","包帯","止血剤","救急キット"].includes(item?.name);
+  return window.EFRSpecTables.BLEED_STOPPING_HEAL_NAMES.includes(item?.name);
 }
 function healItemCuresLeg(item){
   return item?.name==="救急キット";
@@ -18007,8 +18007,7 @@ function applyEnemyAttackToPlayer(enemy,rawDamage){
   const enemyClass=enemy.weaponProfile?.class;
   rollPlayerInjury({
     damage:incomingDamage,
-    kind:["dagger","sword","axe","spear","katana","greatsword","special"]
-      .includes(enemyClass)
+    kind:window.EFRSpecTables.BLADE_WEAPON_CLASSES.includes(enemyClass)
       ? "blade"
       : enemyClass==="staff"
         ? "magic"

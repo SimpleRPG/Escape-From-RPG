@@ -6915,7 +6915,7 @@
                   .filter(({item})=>X()?.isDismantleTarget?.(item))
                   .map(({item,index})=>{
                     const rarity=Math.max(1,Math.min(5,Number(item?.rarity||1)));
-                    const hasLevel=item?.kind==="weapon"||item?.kind==="firearm"||item?.kind==="armor";
+                    const hasLevel=window.EFRSpecTables.LEVELED_GEAR_KIND_SET.has(item?.kind);
                     const level=item?.kind==="armor"?Number(item.armorLevel||1):Number(item?.weaponLevel||1);
                     const detail=(hasLevel?"Lv."+level+" / ":"")+(rarityLabels[rarity]||"コモン");
                     const yieldText=X()?.dismantleYieldText?.(item)||"素材";

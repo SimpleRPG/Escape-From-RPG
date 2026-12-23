@@ -943,8 +943,7 @@
             price: Number(b.itemSellPrice?.(item) || 0) }))
           .filter(({ item, price }) => price > 0 && item &&
             !missing[item.name] && !item.sellProtected &&
-            !["weapon", "staff", "heal", "mpRestore", "blueprint"]
-              .includes(item.kind))
+            !window.EFRSpecTables.SHOP_SELL_PROTECTED_KINDS.includes(item.kind))
           .sort((a, b2) => b2.price - a.price)[0];
         if (sellable) {
           out.push({ id: "shop_sell:" + sellable.index, kind: "shop_sell",
@@ -977,15 +976,14 @@
                 b.itemSellPrice?.(item) || 0) > 0)
             .filter(({ item }) => item && item.crafted !== true &&
               !missing[item.name] && !item.sellProtected &&
-              !["heal", "mpRestore", "blueprint", "key", "pet"]
-                .includes(item.kind) &&
+              !window.EFRSpecTables.MARKET_LISTING_EXCLUDED_KINDS.includes(item.kind) &&
               !(b.isCaseItem?.(item)))
             .filter(({ item, index }) => {
               if (item.kind === "material") {
                 return !facilityMats.includes(item.name) &&
                   Number(item.amount || 1) >= 3;
               }
-              if (["weapon", "firearm", "armor"].includes(item.kind) ||
+              if (window.EFRSpecTables.LEVELED_GEAR_KINDS.includes(item.kind) ||
                   item.magicStaff) {
                 if (Number(item.rarity || 1) > 2) return false;
                 const duplicate = (g.save.stash || []).some(
@@ -2354,7 +2352,7 @@
         const protectIndex = stashAll.findIndex(it => it &&
           !it.sellProtected &&
           ((Number(it.rarity || 1) >= 4 &&
-            ["weapon", "firearm", "armor", "relic"].includes(it.kind)) ||
+            window.EFRSpecTables.RARITY_PROTECTED_KINDS.includes(it.kind)) ||
             it.kind === "blueprint" || it.kind === "key"));
         if (protectIndex >= 0) {
           const item = stashAll[protectIndex];
@@ -3716,9 +3714,7 @@
       } catch { errors++; }
     }
     // 2026-12-24 追加分の実行: 実API/実UIボタン経由のみ。
-    if (["pet_command", "pet_ability", "pet_fetch", "wild_release",
-        "fish", "strip_use", "strip_unequip", "quick_clear"]
-        .includes(chosen.kind)) {
+    if (window.EFRSpecTables.DIRECT_ACTION_KINDS.includes(chosen.kind)) {
       g.setMoveInput?.(0, 0);
       try {
         if (chosen.kind === "pet_command") {
@@ -3798,8 +3794,7 @@
         }
       } catch { errors++; }
     }
-    if (["event_buy", "event_sell", "event_heal", "event_escort"]
-        .includes(chosen.kind) && chosen.eventDist < 64 &&
+    if (window.EFRSpecTables.EVENT_ACTION_KINDS.includes(chosen.kind) && chosen.eventDist < 64 &&
         typeof document !== "undefined") {
       g.setMoveInput?.(0, 0);
       try {

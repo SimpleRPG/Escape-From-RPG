@@ -144,6 +144,7 @@ function makeWorld(profile) {
     }
   };
   const ctx = vm.createContext({ window, console, Math, Date, setInterval, clearInterval });
+  vm.runInContext(readFileSync(new URL("../efr_spec_tables.js", import.meta.url), "utf8"), ctx);
   vm.runInContext(src, ctx);
   return { window, save, store, calls, kiriaSave, A: window.EFRMikiAutonomous };
 }

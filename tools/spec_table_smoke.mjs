@@ -66,12 +66,35 @@ const ORACLE = {
   ELEMENTAL_TRIO: ["fire", "ice", "lightning"],
   HUB_TABS: ["garden", "base", "storage", "craft", "shop", "market",
     "upgrade", "research", "wishlist", "character", "commissions"],
+  // 2026-12-24表化分（抽出前の散在集合そのまま）。
+  LEVELED_GEAR_KINDS: ["weapon", "firearm", "armor"],
+  STACKABLE_KINDS: ["material", "ammo", "heal", "mpRestore", "throwable"],
+  FEATHERED_PET_BODIES: ["bird", "eagle", "owl", "crow", "kite",
+    "cormorant", "penguin", "bat"],
+  AIRBORNE_PET_BODIES: ["bird", "eagle", "crow", "kite", "cormorant", "bat"],
+  SLOW_BOB_PET_BODIES: ["turtle", "crocodile", "penguin"],
+  SHOP_SELL_PROTECTED_KINDS: ["weapon", "staff", "heal", "mpRestore",
+    "blueprint"],
+  MARKET_LISTING_EXCLUDED_KINDS: ["heal", "mpRestore", "blueprint", "key",
+    "pet"],
+  RARITY_PROTECTED_KINDS: ["weapon", "firearm", "armor", "relic"],
+  DIRECT_ACTION_KINDS: ["pet_command", "pet_ability", "pet_fetch",
+    "wild_release", "fish", "strip_use", "strip_unequip", "quick_clear"],
+  EVENT_ACTION_KINDS: ["event_buy", "event_sell", "event_heal",
+    "event_escort"],
+  BLEED_STOPPING_HEAL_NAMES: ["応急包帯", "包帯", "止血剤", "救急キット"],
+  BLADE_WEAPON_CLASSES: ["dagger", "sword", "axe", "spear", "katana",
+    "greatsword", "special"],
+  LIGHT_SIDEARM_NAMES: ["ハンドガン", "Glock 26", "M1911", "Glock 18"],
 };
 const PROBES = [undefined, null, "", 0, 1, true, {}, [], "normal", "silver",
   "gold", "platinum", "military", "special", "unknown", "armor", "backpack",
   "weaponPart", "material", "weapon", "NORMAL", " armor",
   "weapon1", "weapon2", "weapon3", "head", "chest", "legs", "backpack",
-  "behaviorPart", "spellPart", "attack", "arc", "grid"];
+  "behaviorPart", "spellPart", "attack", "arc", "grid",
+  // オラクルの全要素もプローブにする（表の要素を書き換えたら
+  // 等価性で必ず落ちる。手書き列挙だと新表の要素が漏れる）。
+  ...Object.values(ORACLE).flat()];
 for (const [name, oracle] of Object.entries(ORACLE)) {
   const table = tables[name];
   check(`table ${name} exists`, Array.isArray(table));

@@ -306,7 +306,7 @@ function enemyFirearmPools(){
     // 偵察兵の軽量サイドアーム: ハンドガン級＋小型SMG（MAC-10）。
     sidearmLight:[
       ...pistol.filter(name=>
-        ["ハンドガン","Glock 26","M1911","Glock 18"].includes(name)),
+        window.EFRSpecTables.LIGHT_SIDEARM_NAMES.includes(name)),
       ...smg.filter(name=>name==="MAC-10")
     ],
     sidearm:[...pistol,...smg.filter(name=>name==="MAC-10")],

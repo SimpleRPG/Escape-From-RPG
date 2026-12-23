@@ -414,9 +414,7 @@
         taken++;
         const item=clone(template);
         const amount=listingAmount(item,day);
-        if(item.kind==="material"||item.kind==="ammo"||
-           item.kind==="heal"||item.kind==="mpRestore"||
-           item.kind==="throwable"){
+        if(window.EFRSpecTables.STACKABLE_KIND_SET.has(item.kind)){
           item.amount=amount;
           if(item.kind==="ammo"){
             item.weight=Number(item.ammoUnitWeight||0)*amount;
@@ -729,8 +727,7 @@
       <div class="hubCraftList">
         ${visible.length?visible.map(entry=>{
           const item=entry.item;
-          const amount=item.kind==="material"||item.kind==="ammo"||
-            item.kind==="heal"||item.kind==="mpRestore"||item.kind==="throwable"
+          const amount=window.EFRSpecTables.STACKABLE_KIND_SET.has(item.kind)
             ? Math.max(1,Number(item.amount||1)) : 1;
           const ratio=Math.round(entry.price/Math.max(1,entry.reference)*100);
           const enough=money>=entry.price;

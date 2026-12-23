@@ -1285,11 +1285,7 @@
           ? "rgba(245,232,211,.72)"
           : "rgba(245,235,216,.48)";
 
-      if(
-        ["hound","dog","golden","wolf","fox",
-         "weasel","badger","raccoon","raccoonDog",
-         "otter"].includes(key)
-      ){
+      if(window.EFRSpecTables.CANINE_PET_BODIES.includes(key)){
         ctx.beginPath();
         ctx.ellipse(
           (headX+.22)*r,
@@ -1619,8 +1615,7 @@
     }
 
     if(
-      ["bird","eagle","owl","crow","kite","cormorant",
-       "penguin","bat"].includes(key)
+      window.EFRSpecTables.FEATHERED_PET_BODIES.includes(key)
     ){
       /*
        * Feather structure.
@@ -8293,8 +8288,7 @@
         speciesRotate=
           Math.sin(phase*1.65)*.055;
       }else if(
-        ["bird","eagle","crow","kite","cormorant","bat"]
-          .includes(body)
+        window.EFRSpecTables.AIRBORNE_PET_BODIES.includes(body)
       ){
         speciesBob=
           Math.sin(phase*2.5)*
@@ -8304,8 +8298,7 @@
           Math.sin(phase*2.2)*
           r*.02;
       }else if(
-        ["turtle","crocodile","penguin"]
-          .includes(body)
+        window.EFRSpecTables.SLOW_BOB_PET_BODIES.includes(body)
       ){
         speciesBob=
           Math.sin(phase*1.4)*

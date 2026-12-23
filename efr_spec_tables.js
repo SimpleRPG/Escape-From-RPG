@@ -103,6 +103,61 @@
     ["garden","base","storage","craft","shop","market","upgrade",
      "research","wishlist","character","commissions"]);
 
+  // 以下2026-12-24表化: 12-19のbaseline設定後に増えた散在
+  // （inline 8→14、等値連鎖 17→19）を表へ寄せた分。意味は各旧箇所の
+  // 文脈そのまま（等価性は spec_table_smoke のオラクルで固定）。
+
+  // レベル・レアリティを持つ装備kind（バッグ・レリック除く）。
+  // 旧: efr_hub.js の hasLevel 連鎖と efr_miki_autonomous.js の
+  // 市場出品レアリティ判定。
+  const LEVELED_GEAR_KINDS=Object.freeze(["weapon","firearm","armor"]);
+  const LEVELED_GEAR_KIND_SET=new Set(LEVELED_GEAR_KINDS);
+
+  // 個数(amount)を持つkind。旧: efr_market.js の等値連鎖2箇所
+  // （出品生成の amount 設定と一覧表示の個数）。
+  const STACKABLE_KINDS=Object.freeze(
+    ["material","ammo","heal","mpRestore","throwable"]);
+  const STACKABLE_KIND_SET=new Set(STACKABLE_KINDS);
+
+  // 羽毛構造を描くペット体型（efr_pet_renderer.js）。
+  const FEATHERED_PET_BODIES=Object.freeze(
+    ["bird","eagle","owl","crow","kite","cormorant","penguin","bat"]);
+  // 移動時に浮遊ボブするペット体型（efr_pet_renderer.js）。
+  const AIRBORNE_PET_BODIES=Object.freeze(
+    ["bird","eagle","crow","kite","cormorant","bat"]);
+  // 移動時にゆっくりボブするペット体型（efr_pet_renderer.js）。
+  const SLOW_BOB_PET_BODIES=Object.freeze(["turtle","crocodile","penguin"]);
+
+  // みきの資金作り売却から守るkind（efr_miki_autonomous.js）。
+  const SHOP_SELL_PROTECTED_KINDS=Object.freeze(
+    ["weapon","staff","heal","mpRestore","blueprint"]);
+  // みきが市場へ出品しないkind（efr_miki_autonomous.js。
+  // クラフト品の出品禁止は市場側の全員共通ルールで別）。
+  const MARKET_LISTING_EXCLUDED_KINDS=Object.freeze(
+    ["heal","mpRestore","blueprint","key","pet"]);
+  // 高レア時に売却保護を付けるkind（efr_miki_autonomous.js）。
+  const RARITY_PROTECTED_KINDS=Object.freeze(
+    ["weapon","firearm","armor","relic"]);
+  // 実API/実UIボタン経由で実行する同行者アクションkind
+  // （efr_miki_autonomous.js）。
+  const DIRECT_ACTION_KINDS=Object.freeze(
+    ["pet_command","pet_ability","pet_fetch","wild_release",
+     "fish","strip_use","strip_unequip","quick_clear"]);
+  // イベント地点で実行する同行者アクションkind
+  // （efr_miki_autonomous.js）。
+  const EVENT_ACTION_KINDS=Object.freeze(
+    ["event_buy","event_sell","event_heal","event_escort"]);
+
+  // 出血を止める回復アイテム名（game.js healItemStopsBleeding）。
+  const BLEED_STOPPING_HEAL_NAMES=Object.freeze(
+    ["応急包帯","包帯","止血剤","救急キット"]);
+  // 出血させる刃物武器クラス（game.js。鈍器・素手・魔法は含めない）。
+  const BLADE_WEAPON_CLASSES=Object.freeze(
+    ["dagger","sword","axe","spear","katana","greatsword","special"]);
+  // 偵察兵の軽量サイドアーム名（efr_loot.js enemyFirearmPools）。
+  const LIGHT_SIDEARM_NAMES=Object.freeze(
+    ["ハンドガン","Glock 26","M1911","Glock 18"]);
+
   const api={
     PRODUCE_QUALITIES,
     KEY_TYPES,
@@ -129,7 +184,22 @@
     EQUIPMENT_KINDS_WITH_STAFF,
     PET_CARRY_KINDS,
     ELEMENTAL_TRIO,
-    HUB_TABS
+    HUB_TABS,
+    LEVELED_GEAR_KINDS,
+    LEVELED_GEAR_KIND_SET,
+    STACKABLE_KINDS,
+    STACKABLE_KIND_SET,
+    FEATHERED_PET_BODIES,
+    AIRBORNE_PET_BODIES,
+    SLOW_BOB_PET_BODIES,
+    SHOP_SELL_PROTECTED_KINDS,
+    MARKET_LISTING_EXCLUDED_KINDS,
+    RARITY_PROTECTED_KINDS,
+    DIRECT_ACTION_KINDS,
+    EVENT_ACTION_KINDS,
+    BLEED_STOPPING_HEAL_NAMES,
+    BLADE_WEAPON_CLASSES,
+    LIGHT_SIDEARM_NAMES
   };
 
   if(typeof window!=="undefined"){

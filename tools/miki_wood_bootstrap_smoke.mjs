@@ -200,6 +200,7 @@ function makeWorld(profile = "miki", opts = {}) {
     { random: () => 0.99 }); // epsilon探索を切って決定的に回す
   const ctx = vm.createContext({ window, console, Math: math, Date,
     setInterval, clearInterval, setTimeout: fn => { fn(); return 0; } });
+  vm.runInContext(readFileSync(new URL("../efr_spec_tables.js", import.meta.url), "utf8"), ctx);
   vm.runInContext(src, ctx);
   return { window, save, player, calls, A: window.EFRMikiAutonomous };
 }
