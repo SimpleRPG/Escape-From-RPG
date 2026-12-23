@@ -145,6 +145,7 @@
       t: new Date().toISOString(),
       clockHours: Math.round(clockHours() * 100) / 100,
       persona: pe.id, partner: pe.partner, style: pe.style,
+      goal: goal().label, goalMissing: goal().missing,
       type, ...detail,
       level: g.save?.player?.level || 1,
       xp: g.save?.player?.xp || 0,
@@ -316,6 +317,35 @@
   }
 
   /* ---------- 候補生成 (実APIの観測のみ、実行はしない) ---------- */
+
+  /* ---------- 目標: プレイヤーと同じように目標を立てて動く ----------
+   * 拠点の詰まり (施設未建設214レシピ・研究未解放280レシピ) を
+   * 解く順に目標を立てる: 工作台→調理台→研究所→工房。
+   * 目標資材が足りなければ探索で集め、揃えば建設/クラフトを優先。
+   * 判断は彼女の部品 (efr43 decider) が候補から選び、目標は
+   * 候補のevと回収対象に効く。足場と彼女の分は decidedBy で分ける。 */
+  const GOAL_CHAIN = [
+    { key: "workbench", label: "工作台を建てる", cost: { "木材": 2, "鉄くず": 1 } },
+    { key: "kitchen", label: "調理台を建てる", cost: { "木材": 2, "石材": 1 } },
+    { key: "research", label: "研究所を建てる", cost: { "木材": 2, "ガラス": 1 } },
+    { key: "workshop", label: "工房を建てる", cost: { "木材": 2, "革": 1 } },
+  ];
+  function goal() {
+    const b = B();
+    for (const stepDef of GOAL_CHAIN) {
+      if (b?.isFacilityBuilt?.(stepDef.key)) continue;
+      const missing = {};
+      for (const [name, count] of Object.entries(stepDef.cost)) {
+        const held = Number(b?.materialCount?.(name) || 0);
+        if (held < count) missing[name] = count - held;
+      }
+      return { ...stepDef, missing,
+        ready: !Object.keys(missing).length };
+    }
+    return { key: "craft", label: "資材で作って使う", cost: {},
+      missing: {}, ready: true };
+  }
+
   function candidates() {
     const g = G(), b = B(), m = M(), gd = GD(), c = C();
     const out = [];
@@ -415,7 +445,8 @@
     // 探索: 自分のセーブで出撃する (探索中は候補にしない)。
     if (!g.save.raidActive && !explorePending && typeof g.start === "function") {
       out.push({
-        id: "explore_start", kind: "explore_start", dur: 2, ev: 300,
+        id: "explore_start", kind: "explore_start", dur: 2,
+        ev: 300 + (Object.keys(goal().missing).length ? 150 : 0),
         label: "探索へ出撃",
         act: () => { stExplorations++; explorePending = true;
           g.start();
@@ -463,7 +494,8 @@
           if (!spot) continue;
         }
         out.push({
-          id: "facility:" + key, kind: "facility", dur: 1, ev: 150,
+          id: "facility:" + key, kind: "facility", dur: 1,
+          ev: 150 + (goal().key === key ? 250 : 0),
           label: built ? `施設強化 ${f.name}` : `施設建設 ${f.name}`,
           act: () => built ? b.upgradeFacility(key)
             : b.buildFacility(key, spot.x, spot.y)
@@ -473,7 +505,8 @@
     }
     // 待つ: 時間を進めてクラフト完成・作物の成長を回す。
     out.push({
-      id: "wait", kind: "wait", dur: 6, ev: 0,
+      id: "wait", kind: "wait", dur: 6,
+      ev: (b.craftingQueue?.() || []).length ? 80 : -50,
       label: "待つ (6h)", act: () => true
     });
     return out;
@@ -526,7 +559,7 @@
     let chosen = cands.find(cand => cand.kind === "loot_stash") || null;
     if (!chosen && decider) {
       try {
-        const picked = decider({ type: "action_choice", ...observe() },
+        const picked = decider({ type: "action_choice", goal: goal(), ...observe() },
           cands.map(({ id, kind, label, ev, predicted, confidence }) =>
             ({ id, kind, label, ev, predicted, confidence })));
         const id = typeof picked === "string" ? picked : picked?.id;
@@ -849,7 +882,11 @@
         raidCollectTarget = null;
         raidCollectSince = null;
       }
-      const target = sticky || pickByPath(items, o => o.it);
+      const goalMissing = goal().missing;
+      const goalItems = items.filter(o => goalMissing[o.name]);
+      const target = sticky
+        || (goalItems.length ? pickByPath(goalItems, o => o.it) : null)
+        || pickByPath(items, o => o.it);
       if (target && (!raidCollectSince ||
           Math.hypot(target.it.x - raidCollectSince.x,
             target.it.y - raidCollectSince.y) > 4)) {
@@ -862,7 +899,8 @@
       // 回収は攻撃より優先する (敵が至近の時だけ迎撃が上)。
       // 旧evでは攻撃145-170 > 回収80-130 で回収候補が一度も選ばれなかった。
       const collectEv = Math.round((target.d < 220 ? 300 : 190) *
-        persona().collectEvScale);
+        persona().collectEvScale)
+        + (goal().missing[target.name] ? 150 : 0);
       cands.push({ id: "collect", kind: "collect", label: "回収 " + target.name,
         ev: collectEv, predicted: collectEv, confidence: 0.6,
         tx: target.it.x, ty: target.it.y, itemDist: target.d,
@@ -1159,7 +1197,7 @@
     MIKI_SAVE_KEY, isMikiProfile, observe, candidates, step, run,
     start, stop, metrics, worth,
     startAsPlayer, raidTick, jobCandidates: JOB_CANDIDATES,
-    persona, playLog: () => ensureState()?.playLog || [],
+    persona, goal, playLog: () => ensureState()?.playLog || [],
     talk,
     setTalkGenerator(fn) {
       talkGenerator = typeof fn === "function" ? fn : null;
