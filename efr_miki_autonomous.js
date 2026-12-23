@@ -321,7 +321,7 @@
     if (!g.save.raidActive && loot.length && b.addStashItem) {
       out.push({
         id: "loot_stash", kind: "loot_stash", dur: 0.25,
-        ev: 200 + loot.length * 20,
+        ev: 1000 + loot.length * 20,
         label: `戦利品を倉庫へ仕分け (${loot.length}点)`,
         act: () => {
           let moved = 0;
@@ -449,15 +449,15 @@
     for (const r of w.walls) {
       maxX = Math.max(maxX, r.x + r.w); maxY = Math.max(maxY, r.y + r.h);
     }
-    const cell = 48, cols = Math.ceil(maxX / cell), rows = Math.ceil(maxY / cell);
+    const cell = 24, cols = Math.ceil(maxX / cell), rows = Math.ceil(maxY / cell);
     const blocked = new Uint8Array(cols * rows);
     const rects = [...w.walls, ...(w.buildings || [])];
     for (const r of rects) {
       if (!Number.isFinite(r.x + r.y + r.w + r.h)) continue;
-      const x0 = Math.max(0, Math.floor((r.x - 20) / cell));
-      const x1 = Math.min(cols - 1, Math.floor((r.x + r.w + 20) / cell));
-      const y0 = Math.max(0, Math.floor((r.y - 20) / cell));
-      const y1 = Math.min(rows - 1, Math.floor((r.y + r.h + 20) / cell));
+      const x0 = Math.max(0, Math.floor((r.x - 12) / cell));
+      const x1 = Math.min(cols - 1, Math.floor((r.x + r.w + 12) / cell));
+      const y0 = Math.max(0, Math.floor((r.y - 12) / cell));
+      const y1 = Math.min(rows - 1, Math.floor((r.y + r.h + 12) / cell));
       for (let y = y0; y <= y1; y++)
         for (let x = x0; x <= x1; x++) blocked[y * cols + x] = 1;
     }
@@ -521,18 +521,20 @@
     return null;
   }
   let raidPath = null, raidPathTarget = null, raidCollectTarget = null;
+  const raidCooldown = new Map(); let raidTickCount = 0;
   function steerTo(p, tx, ty) {
-    const tKey = Math.round(tx / 96) + "," + Math.round(ty / 96);
+    const tKey = Math.round(tx / 192) + "," + Math.round(ty / 192);
     if (!raidPath || raidPathTarget !== tKey) {
       raidPath = findPath(p.x, p.y, tx, ty);
+      if (raidPath?.length > 2) raidPath = raidPath.slice(1);
       raidPathTarget = tKey;
     }
     if (raidPath?.length) {
       while (raidPath.length > 1 &&
-             Math.hypot(raidPath[0].x - p.x, raidPath[0].y - p.y) < 36)
+             Math.hypot(raidPath[0].x - p.x, raidPath[0].y - p.y) < 18)
         raidPath.shift();
       const wp = raidPath[0];
-      if (Math.hypot(tx - p.x, ty - p.y) < 120) return { x: tx, y: ty };
+      if (Math.hypot(tx - p.x, ty - p.y) < 60) return { x: tx, y: ty };
       return wp;
     }
     return { x: tx, y: ty };
@@ -546,18 +548,31 @@
     const st = ensureState();
     const p = g.player;
     const hpRatio = (p.hp ?? 100) / Math.max(1, p.maxHp || 100);
-    const enemies = (g.enemies || []).filter(e => !e.dead && e.hp > 0)
+    raidTickCount++;
+    const cooled = (x, y) => (raidCooldown.get(
+      Math.round(x / 96) + "," + Math.round(y / 96)) || 0) > raidTickCount;
+    const enemies = (g.enemies || []).filter(e => !e.dead && e.hp > 0 && !cooled(e.x, e.y))
       .map(e => ({ e, d: Math.hypot(e.x - p.x, e.y - p.y) }))
       .sort((a, b) => a.d - b.d);
-    const items = (g.items || []).filter(it => !it.taken)
+    const items = (g.items || []).filter(it => !it.taken && !cooled(it.x, it.y))
       .map(it => ({ it, d: Math.hypot(it.x - p.x, it.y - p.y) }))
       .sort((a, b) => a.d - b.d);
+    // 壁越しの最寄りを追って詰まるのを避け、経路長で選び直す。
+    const byPath = (arr, get) => arr.slice(0, 5).map(o => {
+      const t = get(o); const path = findPath(p.x, p.y, t.x, t.y);
+      return { o, plen: path ? path.length : 1e9 };
+    }).sort((a, b) => a.plen - b.plen).map(x => x.o)
+      .concat(arr.slice(5));
+    const enemiesR = byPath(enemies, o => o.e);
+    const itemsR = byPath(items, o => o.it);
+    enemies.length = 0; enemies.push(...enemiesR);
+    items.length = 0; items.push(...itemsR);
     const cands = [];
     // 脱出判断: 回収が溜まった / 長く探索した / HPが減ったら
     // 使える脱出口へ向かう (これが無いと探索が終わらない)。
     const lootCount = (p.loot || []).length;
     const raidTicks = st.player.raidTicks || 0;
-    const wantExtract = lootCount >= 3 || raidTicks > 360 || hpRatio < 0.5;
+    const wantExtract = lootCount >= 3 || raidTicks > 1800 || hpRatio < 0.5;
     if (wantExtract) {
       const exits = [];
       for (const pt of root.EFRMissions?.getConditionalExits?.() || []) {
@@ -601,10 +616,10 @@
         predicted: target.d < 160 ? 130 : 80, confidence: 0.6,
         tx: target.it.x, ty: target.it.y, itemDist: target.d });
     } else raidCollectTarget = null;
-    if (enemies.length && enemies[0].d < 120 && hpRatio >= 0.35) {
+    if (enemies.length && enemies[0].d < 180 && hpRatio >= 0.35) {
+      const atkEv = enemies[0].d < 90 ? 170 : 145;
       cands.push({ id: "attack", kind: "attack", label: "攻撃",
-        ev: enemies[0].d < 70 ? 140 : 70,
-        predicted: enemies[0].d < 70 ? 140 : 70, confidence: 0.55,
+        ev: atkEv, predicted: atkEv, confidence: 0.55,
         tx: enemies[0].e.x, ty: enemies[0].e.y, enemyDist: enemies[0].d });
     }
     cands.push({ id: "explore", kind: "explore", label: "探索を進める",
@@ -631,6 +646,13 @@
       raidStuck++;
     } else raidStuck = 0;
     raidLastPos = { x: p.x, y: p.y };
+    if (raidStuck >= 8 && (chosen.kind === "attack" || chosen.kind === "collect")) {
+      // 壁越しの目標に張り付く欠陥対策: その目標をしばらく外す。
+      raidCooldown.set(Math.round(chosen.tx / 96) + "," +
+        Math.round(chosen.ty / 96), raidTickCount + 120);
+      raidPath = null; raidPathTarget = null; raidCollectTarget = null;
+      raidStuck = 0;
+    }
     if (raidStuck >= 3) {
       const side = raidStuck % 6 < 3 ? 1 : -1;
       const px = -dy * side, py = dx * side;
@@ -648,8 +670,24 @@
     if (chosen.kind === "collect" && chosen.itemDist < 44) {
       try { g.refreshInteraction?.(); g.interact?.(); } catch { errors++; }
     }
-    if (chosen.kind === "attack" && chosen.enemyDist < 76) {
-      try { g.attack?.(); } catch { errors++; }
+    if (chosen.kind === "attack") {
+      // 武器射程(農家スコップ52/斧42)内でのみ振る。射程外で振ると
+      // 空振りでクールダウンだけ消費し撃破0になるのが旧欠陥。
+      let range = 46;
+      try {
+        const w1 = g.equippedWeapon?.(1), w2 = g.equippedWeapon?.(2);
+        const cur = g.equippedWeapon?.();
+        const best = [w1, w2].filter(w => w && w.kind === "weapon")
+          .sort((a, b) => (b.damage || 0) - (a.damage || 0))[0];
+        if (best && cur && (best.damage || 0) > (cur.damage || 0)) {
+          g.toggleWeaponSlot?.();
+        }
+        range = Number(g.equippedWeapon?.()?.range) || range;
+      } catch { errors++; }
+      if (chosen.enemyDist <= range * 0.95) {
+        g.setMoveInput?.(0, 0);
+        try { g.attack?.(); } catch { errors++; }
+      }
     }
     st.player.raidTicks = (st.player.raidTicks || 0) + 1;
     st.player.lastRaidAction = chosen.label;
@@ -677,7 +715,7 @@
   function start(intervalMs) {
     if (!isMikiProfile()) return false;
     if (timer) return true;
-    const ms = Math.max(1000, Number(intervalMs) || 60000);
+    const ms = Math.max(100, Number(intervalMs) || 60000);
     timer = setInterval(() => { try { step(); } catch { errors++; } }, ms);
     return true;
   }
@@ -686,6 +724,32 @@
     timer = null;
     return true;
   }
+
+
+  /* ---------- efr-play-43 部品の decider 接続 ----------
+   * 彼女が解いた部品の式 (ucb-score / candidate-margin /
+   * candidate-confidence / action-decision) で候補を選び直す。
+   * 式の形は彼女の課題契約そのもの。足場の ev 順位付けと差し替え、
+   * decidedBy="miki-efr43" で分けて数える。市場裁定は候補に無い。 */
+  function efr43Decider(obs, cands) {
+    if (!cands?.length) return null;
+    const scored = cands.map(c => {
+      const pred = Number(c.predicted ?? c.ev ?? 0) / 1000;
+      const sigma = Math.max(0.05, (1 - Number(c.confidence ?? 0.5)) * 2);
+      return { c, ucb: pred + 0.5 * sigma, sigma };
+    }).sort((a, b) => b.ucb - a.ucb);
+    const best = scored[0], second = scored[1];
+    const margin = best.ucb - (second ? second.ucb : 0);
+    const pos = Math.max(margin, 0);
+    const conf = pos / (pos + best.sigma + 0.001);
+    const wait = cands.find(c => c.kind === "wait");
+    if (wait && best.c.kind !== "wait" &&
+        !(best.ucb > 0) && obs?.type === "action_choice") {
+      return { id: wait.id, confidence: conf, decidedBy: "miki-efr43" };
+    }
+    return { id: best.c.id, confidence: conf, decidedBy: "miki-efr43" };
+  }
+  function useEfr43Decider() { decider = efr43Decider; return true; }
 
   function metrics() {
     const st = ensureState();
@@ -722,6 +786,7 @@
     MIKI_SAVE_KEY, isMikiProfile, observe, candidates, step, run,
     start, stop, metrics, worth,
     startAsPlayer, raidTick, jobCandidates: JOB_CANDIDATES,
+    efr43Decider, useEfr43Decider,
     setDecider(fn) {
       decider = typeof fn === "function" ? fn : null;
       // 探索同行者 (系統B) と同じ判断口を共有する。
