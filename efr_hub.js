@@ -3688,7 +3688,7 @@
 
       if(type==="exportSave"){
         try{
-          const raw=localStorage.getItem("efr-save")||"{}";
+          const raw=localStorage.getItem(A()?.saveKey||"efr-save")||"{}";
           const text=buildSaveExport(raw,new Date().toISOString());
           const blob=new Blob([text],{type:"application/json"});
           const url=URL.createObjectURL(blob);
@@ -3759,7 +3759,7 @@
             }
             if(!(await window.EFRConfirm("上書きしますか？","現在のセーブを、読み込んだ内容で上書きします。\n\nこの操作は元に戻せません。","読み込む")))return;
             try{
-              localStorage.setItem("efr-save",JSON.stringify(imported));
+              localStorage.setItem(A()?.saveKey||"efr-save",JSON.stringify(imported));
             }catch{
               window.alert("セーブの保存に失敗しました。");
               return;

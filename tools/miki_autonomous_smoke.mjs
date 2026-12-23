@@ -1,0 +1,166 @@
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import vm from "node:vm";
+
+let pass = 0, fail = 0;
+const check = (name, cond) => {
+  if (cond) { pass++; console.log("PASS", name); }
+  else { fail++; console.log("FAIL", name); }
+};
+const sha = s => createHash("sha256").update(s).digest("hex");
+
+const src = readFileSync(new URL("../efr_miki_autonomous.js", import.meta.url), "utf8");
+const gameSrc = readFileSync(new URL("../game.js", import.meta.url), "utf8");
+const hubSrc = readFileSync(new URL("../efr_hub.js", import.meta.url), "utf8");
+const indexSrc = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+
+// --- 配線 (静的) ---
+check("index loads autonomous module with cache version",
+  /efr_miki_autonomous\.js\?v=\d+-\d+/.test(indexSrc));
+check("game.js selects miki key only for ?profile=miki",
+  gameSrc.includes('get("profile")==="miki"') &&
+  gameSrc.includes('"efr:miki:save:v1":"efr-save"'));
+check("game.js load/persist use EFR_SAVE_KEY (no hardcoded efr-save io)",
+  gameSrc.includes("localStorage.getItem(EFR_SAVE_KEY)") &&
+  gameSrc.includes("localStorage.setItem(EFR_SAVE_KEY") &&
+  !gameSrc.includes('localStorage.getItem("efr-save")') &&
+  !gameSrc.includes('localStorage.setItem("efr-save"'));
+check("hub export/import follow current profile key",
+  hubSrc.includes('localStorage.getItem(A()?.saveKey||"efr-save")') &&
+  hubSrc.includes('localStorage.setItem(A()?.saveKey||"efr-save"') &&
+  !hubSrc.includes('localStorage.setItem("efr-save"'));
+
+// --- 実APIスタブ世界 (市場/クラフト/庭/依頼の形だけ実物に合わせる) ---
+function makeWorld(profile) {
+  const kiriaSave = JSON.stringify({ currency: 777777, stash: [{ name: "きりあの宝" }] });
+  const store = new Map([["efr-save", kiriaSave]]);
+  const localStorage = {
+    getItem: k => store.has(k) ? store.get(k) : null,
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k)
+  };
+  const save = { currency: 0, stash: [], base: { clockHours: 8, garden: { completedExpeditions: 0, objects: [] }, market: { listings: [] } }, research: { unlocked: {} } };
+  const calls = [];
+  const window = {
+    EFRGame: {
+      save, profile,
+      saveKey: profile === "miki" ? "efr:miki:save:v1" : "efr-save",
+      persist() { localStorage.setItem(this.saveKey, JSON.stringify(save)); }
+    },
+    EFRBaseCore: {
+      currency: () => save.currency,
+      addCurrency(n) { save.currency += n; calls.push("addCurrency"); return true; },
+      spendCurrency(n) { if (save.currency < n) return false; save.currency -= n; return true; },
+      addStashItem(item) { save.stash.push({ ...item }); return true; },
+      materialCount: name => save.stash.filter(i => i.name === name)
+        .reduce((s, i) => s + (i.amount || 1), 0),
+      itemSellPrice: item => (item.name === "鉄くず" ? 30 : 100) * (item.amount || 1),
+      facilityLevel: () => 1,
+      craftDurationForRecipe: () => 1,
+      craftingQueue: () => [],
+      enqueueCraft(name) {
+        calls.push("craft:" + name);
+        save.stash = save.stash.filter(i => i.name !== "鉄くず");
+        save.stash.push({ name: "金属板", kind: "material", amount: 1 });
+        return true;
+      }
+    },
+    EFRMarket: {
+      _test: { today: () => Math.floor(save.base.clockHours / 24) },
+      listingSlots: () => 8,
+      referencePrice: item => (item.name === "金属板" ? 500 : 200) * (item.amount || 1),
+      npcListings: () => [{ id: "npc:0:x", item: { name: "鉄くず", kind: "material", amount: 1 }, price: 50, reference: 200, bought: false }],
+      buyNpcListing(id) {
+        calls.push("buy:" + id);
+        if (save.currency < 50) return false;
+        save.currency -= 50;
+        save.stash.push({ name: "鉄くず", kind: "material", amount: 1 });
+        return true;
+      },
+      listPlayerItem(index, price) {
+        calls.push("list:" + index);
+        const [item] = save.stash.splice(index, 1);
+        save.base.market.listings.push({ item, price });
+        return true;
+      }
+    },
+    EFRGarden: {
+      clockHours: () => save.base.clockHours,
+      ensureBase: () => save.base.garden,
+      fieldProgress: () => null,
+      advanceTime(h) {
+        calls.push("advanceTime:" + h);
+        const before = Math.floor(save.base.clockHours / 24);
+        save.base.clockHours += h;
+        if (Math.floor(save.base.clockHours / 24) > before) {
+          // 日送りで出品が売れる (実物の onDayAdvance 相当)
+          for (const l of save.base.market.listings) save.currency += l.price;
+          save.base.market.listings = [];
+          save.base.garden.completedExpeditions++;
+        }
+        return true;
+      }
+    },
+    EFRCommissions: {
+      getState: () => ({ offers: [], active: [] }),
+      acceptOffer: () => false, deliver: () => false
+    },
+    EFRContentExpansion: {
+      EXTRA_RECIPES: [{
+        name: "金属板", facility: "workbench", level: 1, researchable: false,
+        cost: { "鉄くず": 2 }, make: () => ({ name: "金属板", kind: "material", amount: 1 })
+      }]
+    }
+  };
+  const ctx = vm.createContext({ window, console, Math, Date, setInterval, clearInterval });
+  vm.runInContext(src, ctx);
+  return { window, save, store, calls, kiriaSave, A: window.EFRMikiAutonomous };
+}
+
+// --- みきプロファイル: 実走して利益・手数、きりあキー不変 ---
+{
+  const w = makeWorld("miki");
+  const beforeHash = sha(w.store.get("efr-save"));
+  const r = w.A.run(60);
+  check("miki run completes 60 steps", r.ok && r.steps === 60);
+  check("kiria save byte-identical after run (hash)",
+    sha(w.store.get("efr-save")) === beforeHash &&
+    w.store.get("efr-save") === w.kiriaSave);
+  check("miki save written under miki key only",
+    w.store.has("efr:miki:save:v1") &&
+    JSON.parse(w.store.get("efr:miki:save:v1")).mikiAutonomous.steps === 60);
+  check("real APIs called (market/craft/advanceTime)",
+    w.calls.some(c => c.startsWith("buy:")) &&
+    w.calls.some(c => c.startsWith("advanceTime:")));
+  const m = r.metrics;
+  check("metrics: profit positive, errors 0",
+    m.profit > 0 && m.errors === 0 && m.steps === 60);
+  console.log("METRICS", JSON.stringify(m));
+}
+
+// --- 故障注入: きりあプロファイルでは全て拒否、実API到達なし ---
+{
+  const w = makeWorld("kiria");
+  const beforeHash = sha(w.store.get("efr-save"));
+  const r1 = w.A.step();
+  const r2 = w.A.run(10);
+  const r3 = w.A.start(1000);
+  check("kiria profile: step/run/start refused",
+    r1.refused === true && r2.refused === true && r3 === false);
+  check("kiria profile: zero real-API calls, save untouched",
+    w.calls.length === 0 && sha(w.store.get("efr-save")) === beforeHash &&
+    !w.store.has("efr:miki:save:v1"));
+}
+
+// --- setDecider 差し替え口 ---
+{
+  const w = makeWorld("miki");
+  let seen = 0;
+  w.A.setDecider((obs, cands) => { seen++; return cands[0]?.id; });
+  const r = w.A.run(3);
+  check("setDecider is consulted", r.ok && seen === 3);
+  w.A.setDecider(null);
+}
+
+console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
+process.exit(fail ? 1 : 0);

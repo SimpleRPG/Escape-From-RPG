@@ -1538,8 +1538,17 @@ const defaultSave = {
 
 let save;
 
+// みき専用プロファイル (系統A裏自律プレイ): ?profile=miki のときだけ
+// セーブキーを切り替える。既定は従来どおり "efr-save" (きりあ) で、
+// みき側の読み書きがきりあのキーに触れることはない。
+const EFR_PROFILE_MIKI=(()=>{
+  try{return new URLSearchParams(location.search).get("profile")==="miki";}
+  catch{return false;}
+})();
+const EFR_SAVE_KEY=EFR_PROFILE_MIKI?"efr:miki:save:v1":"efr-save";
+
 try{
-  const raw=JSON.parse(localStorage.getItem("efr-save") || "{}");
+  const raw=JSON.parse(localStorage.getItem(EFR_SAVE_KEY) || "{}");
   const isFreshSave=Object.keys(raw).length===0;
 
   save=Object.assign({},defaultSave,raw);
@@ -1784,7 +1793,7 @@ function persist(){
       ? player.loot.map(item=>cloneItem(item))
       : [];
   }
-  localStorage.setItem("efr-save",JSON.stringify(save));
+  localStorage.setItem(EFR_SAVE_KEY,JSON.stringify(save));
 }
 
 /* =========================================================
@@ -16301,6 +16310,8 @@ window.EFRGame={
   get items(){return items},
   get containers(){return containers},
   get save(){return save},
+  get saveKey(){return EFR_SAVE_KEY},
+  get profile(){return EFR_PROFILE_MIKI?"miki":"kiria"},
   get running(){return running},
   get moveInputStrength(){
     return Math.min(
