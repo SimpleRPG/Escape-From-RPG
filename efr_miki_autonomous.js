@@ -157,8 +157,10 @@
       st.playLog.splice(0, st.playLog.length - PLAY_LOG_CAP);
     }
   }
-  // 2人の会話: 状況の数字を織り込み、性格で言い回しを変える。
-  // 定型文の繰り返しを避けるため文面は複数候補から状況で選ぶ。
+  // 2人の会話: 現状は足場の定型文 (generatedBy で分けて数える)。
+  // 彼女自身の生成は efr-talk-46 課題で、解けたら setTalkGenerator
+  // で差し替える。定型は l0 全通過が引退条件。
+  let talkGenerator = null;
   function talk(event, ctx) {
     // 同じ節目の会話を連呼しない (30秒に1回まで)。
     const now = Date.now();
@@ -167,7 +169,7 @@
     const pe = persona();
     const me = pe.name, you = pe.partner;
     const n = ctx?.n ?? "";
-    const lines = {
+    let lines = {
       job: pe.id === "miki"
         ? [[me, `私は${ctx.job}でいくね。遠くから援護する`],
            [you, "じゃあ前は任せて。近づく敵は私が止める"]]
@@ -185,7 +187,20 @@
       base: [[me, "拠点の様子を見よう"], [you, "探索の準備も忘れずに"]]
     }[event];
     if (!lines) return;
-    logEvent("conversation", { event, lines,
+    let generatedBy = "scaffold-template";
+    if (talkGenerator) {
+      try {
+        const gen = talkGenerator({ event, ctx: ctx || {},
+          persona: pe, hp: Math.round(G()?.player?.hp ?? 0),
+          loot: (G()?.player?.loot || []).length,
+          worth: Math.round(worth()),
+          level: G()?.save?.player?.level || 1 });
+        if (Array.isArray(gen) && gen.length) {
+          lines = gen; generatedBy = "miki-talk-46";
+        }
+      } catch { errors++; }
+    }
+    logEvent("conversation", { event, lines, generatedBy,
       reason: ctx?.reason || null, confidence: ctx?.confidence ?? null });
     try { G()?.logMessage?.(lines.map(([w, t]) => `${w}「${t}」`).join(" ")); }
     catch { /* 会話表示の失敗でプレイを止めない */ }
@@ -555,7 +570,8 @@
       confidence: Math.round(chosen.confidence * 1000) / 1000,
       delta: Math.round(delta), acted,
       decidedBy: chosen.kind === "loot_stash" ? "scaffold" :
-        (decider ? "miki" : "scaffold") });
+        (decider === efr43Decider ? "miki-efr43" :
+          decider ? "miki" : "scaffold") });
     if (chosen.kind === "craft") talk("craft",
       { name: chosen.label.replace("クラフト ", "") });
     if (chosen.kind === "facility") talk("facility",
@@ -882,7 +898,7 @@
             ({ id, kind, label, ev, predicted, confidence })));
         const id = typeof picked === "string" ? picked : picked?.id;
         const hit = cands.find(c => c.id === id);
-        if (hit) { chosen = hit; decidedBy = "miki"; }
+        if (hit) { chosen = hit; decidedBy = decider === efr43Decider ? "miki-efr43" : "miki"; }
       } catch { errors++; }
     }
     // 候補フリップ防止は操舵層として decider 経路にも効かせる
@@ -1101,7 +1117,12 @@
     }
     return { id: best.c.id, confidence: conf, decidedBy: "miki-efr43" };
   }
-  function useEfr43Decider() { decider = efr43Decider; return true; }
+  function useEfr43Decider() {
+    decider = efr43Decider;
+    // 同行者 (2人目の判断) にも同じ彼女の部品を接続する。
+    try { root.EFRCompanionMiki?.setDecider?.(decider); } catch { /* 同行者未読込でも止めない */ }
+    return true;
+  }
 
   function metrics() {
     const st = ensureState();
@@ -1140,6 +1161,10 @@
     startAsPlayer, raidTick, jobCandidates: JOB_CANDIDATES,
     persona, playLog: () => ensureState()?.playLog || [],
     talk,
+    setTalkGenerator(fn) {
+      talkGenerator = typeof fn === "function" ? fn : null;
+      return !!talkGenerator;
+    },
     efr43Decider, useEfr43Decider,
     setDecider(fn) {
       decider = typeof fn === "function" ? fn : null;
