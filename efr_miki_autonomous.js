@@ -171,8 +171,39 @@
   }
   // 2人の会話: 現状は足場の定型文 (generatedBy で分けて数える)。
   // 彼女自身の生成は efr-talk-46 課題で、解けたら setTalkGenerator
-  // で差し替える。定型は l0 全通過が引退条件。
+  // で差し替える。定型は l0 全通過が引退条件。課題の契約は
+  // talkTask() が正本で、生成器の出力は検証を通った時だけ
+  // generatedBy="miki-talk-46" と数える (不正出力は定型へ戻し、
+  // 彼女の言葉として数えない)。
+  const TALK_EVENTS = ["job", "collect", "extract", "escaped",
+    "lowhp", "kill", "craft", "facility", "base"];
+  const talkCounts = { template: 0, generated: 0, rejected: 0 };
   let talkGenerator = null;
+  function talkTask() {
+    const pe = persona();
+    return {
+      id: "efr-talk-46",
+      layer: "miki-task", mikiOwnIncrement: 0,
+      speakers: [pe.name, pe.partner],
+      events: [...TALK_EVENTS],
+      input: "{event, ctx, persona, hp, loot, worth, level}",
+      output: "[[speaker, text], ...] 1〜4行、話者は2人のどちらか、" +
+        "各行1〜80文字、空行なし",
+      fallback: "検証に落ちたら教師定型 (scaffold-template) を使う",
+      connect: "EFRMikiAutonomous.setTalkGenerator(fn)",
+      retirement: "全イベントで生成が検証を通り定型使用0になったら定型を引退",
+      counts: { ...talkCounts }
+    };
+  }
+  function validTalkLines(gen, pe) {
+    if (!Array.isArray(gen) || gen.length < 1 || gen.length > 4) {
+      return false;
+    }
+    return gen.every(line => Array.isArray(line) && line.length === 2 &&
+      (line[0] === pe.name || line[0] === pe.partner) &&
+      typeof line[1] === "string" &&
+      line[1].trim().length >= 1 && line[1].trim().length <= 80);
+  }
   function talk(event, ctx) {
     // 同じ節目の会話を連呼しない (30秒に1回まで)。
     const now = Date.now();
@@ -207,11 +238,14 @@
           loot: (G()?.player?.loot || []).length,
           worth: Math.round(worth()),
           level: G()?.save?.player?.level || 1 });
-        if (Array.isArray(gen) && gen.length) {
-          lines = gen; generatedBy = "miki-talk-46";
-        }
-      } catch { errors++; }
+        if (validTalkLines(gen, pe)) {
+          lines = gen.map(([w, t]) => [w, t.trim()]);
+          generatedBy = "miki-talk-46";
+        } else talkCounts.rejected++;
+      } catch { errors++; talkCounts.rejected++; }
     }
+    if (generatedBy === "miki-talk-46") talkCounts.generated++;
+    else talkCounts.template++;
     logEvent("conversation", { event, lines, generatedBy,
       reason: ctx?.reason || null, confidence: ctx?.confidence ?? null });
     try { G()?.logMessage?.(lines.map(([w, t]) => `${w}「${t}」`).join(" ")); }
@@ -382,6 +416,35 @@
       if (held - Number(count || 0) < need) return true;
     }
     return false;
+  }
+
+  /* 木材ブートストラップ (2026-12-24): 伐採は斧クラス武器のみ成立
+   * (game.js) なのに、木材不足時は斧の有無を見ず木を回収対象にし、
+   * みき (杖)・ビービー (剣) が sticky 目標を追って諦める循環で
+   * 木材0のままだった。対策は3点だけ: (1) 装備枠に斧が無い間は
+   * 木を対象にしない、(2) 木材不足+斧なしでは手元斧クラフト
+   * (鉄くず2・施設なし、既存レシピ) と斧の購入・装備を候補化する、
+   * (3) 購入木材 (ev520) の代替経路は従来どおり競合させる。 */
+  function isAxeItem(item) {
+    return !!item && /斧/.test(item.name || "") &&
+      (item.durability == null || Number(item.durability) > 0);
+  }
+  function equippedAxeSlot() {
+    const g = G();
+    for (const slot of [1, 2]) {
+      if (isAxeItem(g?.save?.equipment?.["weapon" + slot]) ||
+          isAxeItem(g?.equippedWeapon?.(slot))) return slot;
+    }
+    return null;
+  }
+  function hasAxe() {
+    if (equippedAxeSlot()) return true;
+    const g = G();
+    return (g?.save?.stash || []).some(isAxeItem) ||
+      (g?.player?.loot || []).some(isAxeItem);
+  }
+  function woodBootstrap() {
+    return !!goal().missing["木材"] && !hasAxe();
   }
 
 
@@ -565,19 +628,51 @@
         inputValue += Number(b.itemSellPrice?.(
           { name, kind: "material", amount: count }) || 0);
       }
-      if (!ok || eatsGoalMaterials(r.cost)) continue;
+      // 木材不足+斧なしの手元斧だけは、目標資材予約 (鉄くず) と
+      // 損益evの両方を免除する。免除しないと鉄くず2〜3個の間は
+      // 予約に弾かれ、斧←工作台←木材←斧の循環が断てない。
+      // 既にキューにある斧は二重に作らない。
+      const bootstrapAxe = r.facility === "hand" &&
+        r.name === "斧（手元）" && woodBootstrap() &&
+        !(b.craftingQueue?.() || []).some(job =>
+          job?.name === r.name || job?.recipeId === r.id);
+      if (!ok || (!bootstrapAxe && eatsGoalMaterials(r.cost))) continue;
       // 購入素材もクラフトに使える (完成品はcrafted印で出品不可)。
       let outputValue = 0;
       try {
         outputValue = Number(b.itemSellPrice?.(r.make()) || 0);
       } catch { continue; }
-      const ev = outputValue - inputValue;
+      // 目標施設での初回クラフトも底上げする。売却差益だけのev
+      // (斧で約41) では探索ev450に常に負け、工作台を建てても
+      // 一度も作らないまま探索を繰り返す (2026-12-24実測)。
+      // 同じレシピの2回目以降は従来evに戻る。
+      const stCraft = ensureState();
+      if (!Array.isArray(stCraft.craftedOnce)) stCraft.craftedOnce = [];
+      const firstCraft = !bootstrapAxe &&
+        GOAL_CHAIN.some(stepDef => stepDef.key === r.facility) &&
+        !stCraft.craftedOnce.some(entry =>
+          entry.startsWith(r.facility + ":"));
+      const ev = bootstrapAxe || firstCraft
+        ? Math.max(560, outputValue - inputValue)
+        : outputValue - inputValue;
       if (ev <= 0) continue;
       const dur = Number(b.craftDurationForRecipe?.(r.name) || 1);
       out.push({
         id: "craft:" + r.name, kind: "craft", dur, ev,
         label: `クラフト ${r.name} (+${Math.round(ev)})`,
-        act: () => b.enqueueCraft(r.name, 1)
+        ...(bootstrapAxe
+          ? { reason: "木材不足で斧が無い。手元斧を作れば伐採で木材が回る" }
+          : firstCraft
+            ? { reason: "目標施設での初回クラフト。作って使える形にする" }
+            : {}),
+        act: () => {
+          const okCraft = b.enqueueCraft(r.name, 1);
+          const mark = r.facility + ":" + r.name;
+          if (okCraft && !stCraft.craftedOnce.includes(mark)) {
+            stCraft.craftedOnce.push(mark);
+          }
+          return okCraft;
+        }
       });
     }
     // 依頼: 納品 / 受注 (納品・討伐・探索・生産・ペット) /
@@ -779,6 +874,11 @@
         if (!item) return null;
         if (missing[item.name]) {
           return { ev: 520, why: `目標「${goal().label}」の不足資材` };
+        }
+        // 木材不足+斧なし: 斧を買えば伐採で木材が繰り返し回る。
+        // 木材そのものの購入 (ev520) と競合させ、価格で割る。
+        if (missing["木材"] && !hasAxe() && isAxeItem(item)) {
+          return { ev: 540, why: "木材不足で斧が無い。伐採手段を買う" };
         }
         if ((item.kind === "heal" || item.kind === "mpRestore") && !healHeld) {
           return { ev: 300, why: "回復手段が無い" };
@@ -994,10 +1094,29 @@
       const stash = g.save.stash || [];
       const eq = g.save.equipment || {};
       const classId = g.save.player?.classId;
+      // 木材不足で倉庫に斧があるのに装備枠に無い時は、強さ比較を
+      // 待たず伐採用に装備する (斧は弱くても伐採手段として要る)。
+      // 空き枠優先、無ければ弱い方の枠へ。
+      let bootstrapEquipIndex = -1;
+      if (goal().missing["木材"] && !equippedAxeSlot()) {
+        bootstrapEquipIndex = stash.findIndex(isAxeItem);
+        if (bootstrapEquipIndex >= 0) {
+          const slot = !eq.weapon1 ? 1 : !eq.weapon2 ? 2
+            : weaponScore(eq.weapon1) <= weaponScore(eq.weapon2) ? 1 : 2;
+          out.push({
+            id: `equip:weapon${slot}:${bootstrapEquipIndex}`,
+            kind: "equip", dur: 0.25, ev: 580,
+            label: `装備 ${stash[bootstrapEquipIndex].name} (武器${slot})`,
+            reason: "木材不足。伐採できるよう斧を装備する",
+            act: () => equipFromStash(bootstrapEquipIndex, "weapon" + slot)
+          });
+        }
+      }
       // 武器: 両枠と比較し、弱い枠を置き換える候補を最大2件。
       const weaponCands = [];
       stash.forEach((item, index) => {
         if (equipSlotOf(item) !== "weapon") return;
+        if (index === bootstrapEquipIndex) return; // 上で候補化済み
         const score = weaponScore(item);
         for (const slot of [1, 2]) {
           const cur = eq["weapon" + slot];
@@ -2894,7 +3013,9 @@
         .map(e => ({ it: e, name: "死体" })),
       // 木材不足の間は木も回収対象 (斧で伐採すると木材1-2)。
       // コンテナ抽選(約5%)だけでは工作台の木材2に届かなかった実測への対策。
-      ...(goal().missing["木材"]
+      // ただし装備枠に斧が無い間は対象にしない (伐採が成立せず
+      // sticky目標を追って諦める循環になる。2026-12-24)。
+      ...(goal().missing["木材"] && equippedAxeSlot()
         ? (g.world?.trees || []).filter(t => !t.cut && reachable(t.x, t.y, null))
             .map(t => ({ it: t, name: "木材", tree: true }))
         : [])
@@ -3126,12 +3247,27 @@
           }
         }
       });
+      // 木材不足でバッグに斧、装備枠に斧なし: 強さで劣っても
+      // 伐採手段として換装する (弱い方の枠へ)。
+      if (!bestSwap && goal().missing["木材"] && !equippedAxeSlot()) {
+        const bagAxe = (p.loot || []).find(isAxeItem);
+        if (bagAxe) {
+          const slot = !eq.weapon1 ? 1 : !eq.weapon2 ? 2
+            : weaponScore(eq.weapon1) <= weaponScore(eq.weapon2) ? 1 : 2;
+          bestSwap = { item: bagAxe, slotName: "weapon" + slot,
+            gain: 0, bootstrapAxe: true };
+        }
+      }
       if (bestSwap) {
         cands.push({ id: "equip_raid:" + bestSwap.slotName,
           kind: "equip_raid",
           label: `換装 ${bestSwap.item.name}`,
-          ev: 175, predicted: 175, confidence: 0.65,
-          reason: "拾った装備の方が今より強い",
+          ev: bestSwap.bootstrapAxe ? 320 : 175,
+          predicted: bestSwap.bootstrapAxe ? 320 : 175,
+          confidence: 0.65,
+          reason: bestSwap.bootstrapAxe
+            ? "木材不足。伐採できるよう斧に換装する"
+            : "拾った装備の方が今より強い",
           tx: p.x, ty: p.y,
           swapItem: bestSwap.item, swapSlot: bestSwap.slotName });
       }
@@ -3818,6 +3954,7 @@
       mae: Math.round(st.absErr / scored),
       mix: { ...st.mix },
       marketArbitrage: "crafted-listing-banned-global",
+      talk: { ...talkCounts, taskId: "efr-talk-46" },
       player: st.player,
       jobId: G()?.save?.player?.classId || null,
       level: G()?.save?.player?.level || 1,
@@ -3832,7 +3969,7 @@
     start, stop, metrics, worth,
     startAsPlayer, raidTick, jobCandidates: JOB_CANDIDATES,
     persona, goal, playLog: () => ensureState()?.playLog || [],
-    talk,
+    talk, talkTask,
     setTalkGenerator(fn) {
       talkGenerator = typeof fn === "function" ? fn : null;
       return !!talkGenerator;
