@@ -2035,6 +2035,7 @@ function captureRaidSnapshot(){
         .map(building=>building.id),
       missions:window.EFRMissions?.snapshotRaidState?.()||null,
       pet:window.EFRPet?.snapshotRaidState?.()||null,
+      companionMiki:window.EFRCompanionMiki?.snapshotRaidState?.()||null,
       contamination:window.EFRContamination?.snapshotFlags?.()||null,
       events:window.EFREvents?.snapshotRaidState?.()||null,
       traps:cloneForSnapshot(activeTraps),
@@ -2109,6 +2110,7 @@ function applyRaidSnapshot(snap){
   }
 
   window.EFRPet?.restoreRaidState?.(snap.pet);
+  window.EFRCompanionMiki?.restoreRaidState?.(snap.companionMiki);
   window.EFRContamination?.restoreFlags?.(snap.contamination);
   activeTraps.length=0;
   if(Array.isArray(snap.traps))activeTraps.push(...snap.traps);
@@ -5325,6 +5327,7 @@ function generateRaid(resume){
   renderConsumableBuffHud();
 
   window.EFRPet?.prepareRaid?.();
+  window.EFRCompanionMiki?.prepareRaid?.();
 
   // 拠点で選択した持込品を出撃開始時に維持する。
   player.loot=Array.isArray(player.loot)
@@ -16231,6 +16234,7 @@ function finish(success,text){
     );
 
     window.EFRPet?.onExtract?.();
+    window.EFRCompanionMiki?.onExtract?.();
 
     // 帰還しても戦利品は自動で倉庫へ入れない（2026-12-06 きりあ決定）。
     // 持込・回収品はバッグ（player.loot）に残し、プレイヤーが
@@ -16251,6 +16255,7 @@ function finish(success,text){
     };
     refreshBackpackCapacity();
     window.EFRPet?.onFail?.();
+    window.EFRCompanionMiki?.onFail?.();
     persist();
   }
 
@@ -18598,6 +18603,7 @@ function update(dt){
   updateItemChannel(dt);
   updateTraps();
   window.EFRPet?.update?.(dt);
+  window.EFRCompanionMiki?.update?.(dt);
   window.EFRMagic?.updateProjectiles?.(dt);
   let dx=stick.x;
   let dy=stick.y;
@@ -21904,6 +21910,7 @@ function draw(){
 
 
   window.EFRPet?.draw?.();
+  window.EFRCompanionMiki?.draw?.();
 
   drawPlayerSprite();
   drawBushConcealment();
