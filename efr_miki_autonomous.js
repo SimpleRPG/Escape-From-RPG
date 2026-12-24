@@ -2085,6 +2085,15 @@
       const ownGoal = goal();
       const purposeMissing = purposeMissingMaterials();
       const shared = readShared();
+      // 既に共有倉庫にある分は相手不足から引く。引かないと相手が
+      // 取り出すまで同じ素材を入れ続け、木材x2を5回入れた実測が
+      // あった (2026-12-24、相手不足は2)。
+      const sharedByName = {};
+      for (const entry of shared.entries) {
+        const name = entry.item?.name;
+        if (name) sharedByName[name] = (sharedByName[name] || 0) +
+          Number(entry.item.amount || 1);
+      }
       // 取り出す: 自分の目標/目的不足 > 装備更新 > 回復不足。
       let bestTake = null;
       for (const entry of shared.entries) {
@@ -2136,9 +2145,10 @@
         if (!item || item.kind === "pet" || item.sellProtected ||
             item.kind === "blueprint" || item._sharedTx) return;
         let ev = 0, why = null, amount = Number(item.amount || 1);
-        const partnerNeed =
+        const partnerNeed = Math.max(0,
           Number(partner?.missing?.[item.name] || 0) +
-          Number(partner?.purposeMissing?.[item.name] || 0);
+          Number(partner?.purposeMissing?.[item.name] || 0) -
+          Number(sharedByName[item.name] || 0));
         if (partner && partnerNeed > 0) {
           // 自分の目標・目的で要る分は残し、余剰だけ渡す。
           // クラフト段の確保分も残す (渡すと集め直しになる)。

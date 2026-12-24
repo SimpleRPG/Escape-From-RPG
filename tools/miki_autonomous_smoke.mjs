@@ -426,6 +426,9 @@ check("craft-step materials are reserved, not given away",
   src.includes("function purposeReserveMaterials") &&
   src.includes("クラフト段の確保分も残す") &&
   src.includes("reserve: { ...(r.cost || {}) }"));
+check("shared stock counts toward partner need (no flooding)",
+  src.includes("sharedByName") &&
+  src.includes("既に共有倉庫にある分は相手不足から引く"));
 check("purpose buy survives top-three buy cut and funding route exists",
   src.includes("const purposeBuy = buys.find") &&
   src.includes("cash < 500 || fundingNeeded"));
