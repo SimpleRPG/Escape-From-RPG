@@ -3902,23 +3902,24 @@
         Math.hypot(p.x - raidPosAnchor.x, p.y - raidPosAnchor.y) > 25) {
       raidPosAnchor = { x: p.x, y: p.y, tick: raidTickCount };
       raidStuckExtract = false;
-    } else if (raidTickCount - raidPosAnchor.tick >= 90) {
+    } else if (raidTickCount - raidPosAnchor.tick >= 30) {
       if (!raidStuckExtract) {
         raidStuckExtract = true;
         raidNav = null; raidPrevChoice = null; raidAnchor = null;
         logEvent("raid_stuck_extract", {
-          reason: "位置が90tick不変のため脱出へ切り替える",
+          reason: "位置が30tick不変のため脱出へ切り替える",
           confidence: 0.9, decidedBy: "scaffold" });
       }
       // 脱出方向も塞がれている場合に備え、8方向の横移動を
-      // 20tickごとに回して抜け道を探す (プレイヤーの壁際操作と同等)。
+      // 8tickごとに回して抜け道を探す (プレイヤーの壁際操作と同等。
+      // hiddenページではタイマーが間引かれ1tick約2秒になる実測)。
       if (!raidSidestep || raidTickCount >= raidSidestep.until) {
         const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0],
           [-1, -1], [0, -1], [1, -1]];
         const [sdx, sdy] = dirs[raidStuckDir % dirs.length];
         raidStuckDir++;
         const slen = Math.hypot(sdx, sdy) || 1;
-        raidSidestep = { until: raidTickCount + 20,
+        raidSidestep = { until: raidTickCount + 8,
           dx: sdx / slen, dy: sdy / slen };
       }
     }
