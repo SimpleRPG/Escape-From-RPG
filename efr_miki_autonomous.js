@@ -1776,8 +1776,12 @@
           }
         }
         if (!ev) continue;
-        // 自分が入れた品は、相手が要る間は取り戻さない。
-        if (entry.from === persona().id && partner?.missing[item.name]) {
+        // 自分が入れた品は、相手が要る間は取り戻さない
+        // (不足素材だけでなく相手の装備更新になる間も。実走で
+        // 斧装備で自分の差が開き、入れた直後に取り戻す輪が出た)。
+        if (entry.from === persona().id && partner &&
+            (partner.missing[item.name] ||
+             equipGapFor(item, partnerPersona(), partner.equipment) > 0)) {
           continue;
         }
         if (!bestTake || ev > bestTake.ev) {

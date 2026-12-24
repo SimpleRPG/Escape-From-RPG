@@ -677,6 +677,18 @@ check("raid loot count excludes carry items (no instant extract)",
     { type: "facility", facilityKey: "workshop" });
   await sleep(1100);
   fold.A.purposeState();
+  // 自分が入れた品は相手が要る間取り戻さない (入れる→取り戻す輪防止)。
+  const giveBack = mkWorld(5);
+  giveBack.save.stash.push({ ...strongSword });
+  const swordIdx = giveBack.save.stash
+    .findIndex(i => i.name === "強い太刀");
+  await giveBack.A.putSharedFromStash(swordIdx, 1);
+  giveBack.save.equipment.weapon2 = { name: "弱い剣", kind: "weapon",
+    damage: 5, cooldown: 0.5, range: 42 };
+  await sleep(1100);
+  check("no take-back while partner still needs the item",
+    !giveBack.A.candidates().some(c => c.kind === "shared_take" &&
+      c.label.includes("強い太刀")));
   check("purpose chain folds into history when invalidated",
     !!activeBefore &&
     (fold.save.mikiAutonomous.purpose?.history || [])
