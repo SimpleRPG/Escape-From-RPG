@@ -443,6 +443,18 @@ check("survival prep gate blocks naked/starving sortie",
 check("weaponless survival craft is a prep candidate",
   src.includes("const survivalCraft = equipSlotOf(outputItem)") &&
   src.includes("武器が無い。作ってから出撃する"));
+check("weaponless shared weapon take is survival prep",
+  src.includes("武器が無い。共有倉庫の武器を取り出す") &&
+  src.includes("bestTake.survival ? { survival: true }"));
+check("partner weaponless craft/put override empty second slot",
+  src.includes("partnerWeaponlessCraft") &&
+  src.includes("partnerWeaponlessPut") &&
+  src.includes("が武器なし。作って共有倉庫へ入れる") &&
+  src.includes("が武器なし。共有倉庫へ入れる"));
+check("weaponless weapon/material buy is survival with funding ev",
+  src.includes("武器が無い。買ってから出撃する") &&
+  src.includes("を買って武器を作る") &&
+  src.includes("Math.max(580, base)"));
 check("partner purpose missing reaches shared put",
   src.includes("purposeMissing") &&
   src.includes("partner.purposeMissing?.[item.name]") &&

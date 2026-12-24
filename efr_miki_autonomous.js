@@ -2084,8 +2084,17 @@
         g.save.equipment || {});
       const alreadyShared = readShared().entries.some(e =>
         e.from === persona().id && e.item?.name === outputItem?.name);
+      // 相手が武器なしなら、自分の武器2枠目が空で ownGap>0 でも
+      // 相手用に作る (2026-12-25実測: 素材ゼロで武器なし再出撃した
+      // 側への受け皿が無く、相手クラフトも候補化されなかった)。
+      const partnerWeaponlessCraft = !!partnerForCraft &&
+        equipSlotOf(outputItem) === "weapon" &&
+        !partnerForCraft.equipment?.weapon1 &&
+        !partnerForCraft.equipment?.weapon2 &&
+        (g.save.equipment?.weapon1 || g.save.equipment?.weapon2);
       const forPartner = !alreadyShared && partnerForCraft &&
-        ((partnerGapCraft > 0 && ownGapCraft <= 0) ||
+        ((partnerGapCraft > 0 &&
+          (ownGapCraft <= 0 || partnerWeaponlessCraft)) ||
           !!partnerForCraft.missing[outputItem?.name]);
       // 目標施設での初回クラフトも底上げする。売却差益だけのev
       // (斧で約41) では探索ev450に常に負け、工作台を建てても
@@ -2117,7 +2126,8 @@
       const ev = bootstrapAxe || firstCraft || forOwnPurpose || survivalCraft
         ? Math.max(560, outputValue - inputValue)
         : forPartner
-          ? Math.max(470 + Math.round(180 * (purposeCraft?.value || 0)),
+          ? Math.max(partnerWeaponlessCraft ? 660 : 0,
+              470 + Math.round(180 * (purposeCraft?.value || 0)),
               outputValue - inputValue)
           : outputValue - inputValue;
       if (ev <= 0) continue;
@@ -2135,8 +2145,10 @@
             : firstCraft
             ? { reason: "目標施設での初回クラフト。作って使える形にする" }
             : forPartner
-              ? { reason: `${partnerForCraft.name}のために作る。` +
-                  "完成したら共有倉庫へ入れる" }
+              ? { reason: partnerWeaponlessCraft
+                  ? `${partnerForCraft.name}が武器なし。作って共有倉庫へ入れる`
+                  : `${partnerForCraft.name}のために作る。` +
+                    "完成したら共有倉庫へ入れる" }
               : {}),
         act: () => {
           const okCraft = b.enqueueCraft(r.name, 1);
@@ -2469,18 +2481,30 @@
         if (name) sharedByName[name] = (sharedByName[name] || 0) +
           Number(entry.item.amount || 1);
       }
-      // 取り出す: 自分の目標/目的不足 > 装備更新 > 回復不足。
+      // 取り出す: 武器なし時の共有武器 (生存) > 自分の目標/目的不足
+      // > 装備更新 > 回復不足。生存印が無いと準備門の対象外で、
+      // 共有倉庫に武器があっても武器なし出撃が勝ち得た (2026-12-25)。
+      const ownWeaponless = !g.save.equipment?.weapon1 &&
+        !g.save.equipment?.weapon2;
+      const partnerWeaponless = !!partner &&
+        !partner.equipment?.weapon1 && !partner.equipment?.weapon2;
       let bestTake = null;
       for (const entry of shared.entries) {
         const item = entry.item;
         if (!item) continue;
-        let ev = 0, why = null;
+        let ev = 0, why = null, survivalTake = false;
+        if (ownWeaponless && equipSlotOf(item) === "weapon") {
+          ev = 700; why = "武器が無い。共有倉庫の武器を取り出す";
+          survivalTake = true;
+        }
         const museumTake = root.EFRMuseum &&
           entry.from !== persona().id &&
           root.EFRMuseum.categoryOf(item.name) &&
           !root.EFRMuseum.isMaxed(g.save, item.name) &&
           !(g.save.stash || []).some(it => it?.name === item.name);
-        if (museumTake) {
+        if (survivalTake) {
+          // 生存武器が最優先 (博物館・不足素材より先)
+        } else if (museumTake) {
           ev = 660; why = "博物館の未展示品";
         } else if (ownGoal.missing[item.name] || purposeMissing[item.name]) {
           ev = 680; why = ownGoal.missing[item.name]
@@ -2501,6 +2525,8 @@
         // (不足素材だけでなく相手の装備更新になる間も。実走で
         // 斧装備で自分の差が開き、入れた直後に取り戻す輪が出た)。
         if (entry.from === persona().id && partner &&
+            !(ownWeaponless && !partnerWeaponless &&
+              equipSlotOf(item) === "weapon") &&
             (partner.missing[item.name] ||
              partner.purposeMissing?.[item.name] ||
              (root.EFRMuseum &&
@@ -2510,14 +2536,15 @@
           continue;
         }
         if (!bestTake || ev > bestTake.ev) {
-          bestTake = { entry, ev, why };
+          bestTake = { entry, ev, why, survival: survivalTake };
         }
       }
       if (bestTake) {
         const { entry, ev, why } = bestTake;
         out.push({
           id: "shared_take:" + entry.uid, kind: "shared_take", dur: 0.25,
-          ev, label: `共有倉庫から取り出す ${entry.item.name}`,
+          ev, ...(bestTake.survival ? { survival: true } : {}),
+          label: `共有倉庫から取り出す ${entry.item.name}`,
           reason: why + ` (${entry.from}が入れた品)`,
           act: () => sharedAct(() => takeShared(entry.uid))
         });
@@ -2557,9 +2584,16 @@
             partner.equipment);
           const ownGap = equipGapFor(item, persona(),
             g.save.equipment || {});
-          if (partnerGap > 0 && ownGap <= 0) {
-            ev = 600 + Math.min(160, partnerGap);
-            why = `${partner.name}の装備が上がる`;
+          // 相手が武器なしで自分は武器ありなら、自分の2枠目が空で
+          // ownGap>0 でも渡す (武器なし側の受け皿、2026-12-25)。
+          const partnerWeaponlessPut = partnerWeaponless &&
+            equipSlotOf(item) === "weapon" && !ownWeaponless;
+          if (partnerGap > 0 && (ownGap <= 0 || partnerWeaponlessPut)) {
+            ev = partnerWeaponlessPut ? 700
+              : 600 + Math.min(160, partnerGap);
+            why = partnerWeaponlessPut
+              ? `${partner.name}が武器なし。共有倉庫へ入れる`
+              : `${partner.name}の装備が上がる`;
             amount = 1;
           }
         }
@@ -2626,7 +2660,11 @@
       const utility = item => {
         if (!item) return null;
         if (missing[item.name]) {
-          return { ev: 520, why: "目的連鎖の不足資材" };
+          // 武器なし時の武器素材購入は生存準備でもある
+          const survMat = bestWeaponDamage <= 0 &&
+            (item.name === "鉄くず" || item.name === "木材");
+          return { ev: survMat ? 540 : 520, why: "目的連鎖の不足資材",
+            ...(survMat ? { survival: true } : {}) };
         }
         // 木材不足+斧なし: 斧を買えば伐採で木材が繰り返し回る。
         // 木材そのものの購入 (ev520) と競合させ、価格で割る。
@@ -2664,17 +2702,37 @@
         if ((item.kind === "heal" || item.kind === "mpRestore") && !healHeld) {
           return { ev: 300, why: "回復手段が無い" };
         }
+        // 武器なし時の武器購入は生存準備として底上げし、資金不足でも
+        // 資金作り候補が出る ev 域にする (ev320台だと fundingNeeded の
+        // 閾値430に届かず、買えないまま候補ごと消えた。2026-12-25)。
         if (item.kind === "weapon" &&
             Number(item.damage || 0) > bestWeaponDamage) {
           const ranged = Number(item.range || 0) >= 80;
           const fit = persona().preferRanged === ranged ? 60 : 0;
-          return { ev: 320 + (Number(item.damage) - bestWeaponDamage) * 8 + fit,
-            why: `今の武器より強い (${persona().style})`,
+          const base = 320 + (Number(item.damage) - bestWeaponDamage) * 8 + fit;
+          return { ev: bestWeaponDamage <= 0 ? Math.max(580, base) : base,
+            why: bestWeaponDamage <= 0
+              ? "武器が無い。買ってから出撃する"
+              : `今の武器より強い (${persona().style})`,
             survival: bestWeaponDamage <= 0 };
         }
         if (item.kind === "staff" && persona().preferRanged) {
-          return { ev: 340, why: "魔法使い寄りの武器",
+          return { ev: bestWeaponDamage <= 0 ? 580 : 340,
+            why: bestWeaponDamage <= 0
+              ? "武器が無い。買ってから出撃する" : "魔法使い寄りの武器",
             survival: bestWeaponDamage <= 0 };
+        }
+        // 素材ゼロで武器が作れない時は、武器クラフト素材そのものの
+        // 購入も受け皿にする (鉄くず2でナイフ。所持が足りる分は買わない)。
+        if (bestWeaponDamage <= 0 &&
+            (item.name === "鉄くず" || item.name === "木材")) {
+          const need = item.name === "鉄くず" ? 2 : 1;
+          const heldMat = Number(b.materialCount?.(item.name) || 0);
+          if (heldMat < need) {
+            return { ev: 540,
+              why: `武器が無い。${item.name}を買って武器を作る`,
+              survival: true };
+          }
         }
         return null;
       };
