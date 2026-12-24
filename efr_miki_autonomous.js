@@ -2293,12 +2293,26 @@
       const reserve = purposeReserveMaterials();
       const unshown = root.EFRMuseum.unexhibitedInStash(g.save)
         .filter(it => {
-          const need = Number(reserve[it.name] || 0) +
-            Number(goal().cost?.[it.name] || 0);
-          if (!need) return true;
           const held = (g.save.stash || [])
             .filter(x => x?.name === it.name)
             .reduce((sum, x) => sum + Number(x.amount || 1), 0);
+          // 今使える唯一の装備更新品は寄贈しない (2026-12-25実測:
+          // 作ったナイフを装備前に展示し、鉄くずを買い直して作り直す
+          // 輪になった。余剰があれば寄贈してよい)。
+          if (held <= 1) {
+            const slot = equipSlotOf(it);
+            const eq = g.save.equipment || {};
+            if (slot === "weapon" &&
+                weaponScore(it) > Math.min(
+                  eq.weapon1 ? weaponScore(eq.weapon1) : 0,
+                  eq.weapon2 ? weaponScore(eq.weapon2) : 0)) return false;
+            if (["head", "chest", "legs"].includes(slot) &&
+                armorScore(it) >
+                  (eq[slot] ? armorScore(eq[slot]) : 0)) return false;
+          }
+          const need = Number(reserve[it.name] || 0) +
+            Number(goal().cost?.[it.name] || 0);
+          if (!need) return true;
           return held > need;
         });
       // 星に近い品から寄贈する (連鎖の段と候補のずれ防止)。

@@ -431,6 +431,8 @@ check("ready purpose base action outranks explore",
   src.includes("scaffold-purpose-ready"));
 check("purpose missing-material buy also outranks explore",
   src.includes("window.EFRSpecTables.PURPOSE_READY_KINDS_WITH_BUY"));
+check("museum does not exhibit the only usable gear upgrade",
+  src.includes("今使える唯一の装備更新品は寄贈しない"));
 check("survival prep gate blocks naked/starving sortie",
   src.includes("scaffold-survival-prep") &&
   src.includes("空腹で倉庫に食料が無い") &&
