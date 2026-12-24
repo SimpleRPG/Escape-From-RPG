@@ -150,6 +150,31 @@ check("three zones placed for sampled world seeds", placedAll);
 check("start/exit safety distance not weakened at the edge", safetyOk);
 check("zone shapes change between expeditions (seeds)", shapesDiffer);
 
+// 建物84棟の混雑ワールドでも区域が丸ごと消えないこと。
+// 厳密条件で置けないseedでは配置失敗を毎フレーム再探索して
+// 探索tickが1/15まで落ちた実測 (2026-12-24) への故障注入。
+const crowded = stubGame(372955228);
+crowded.world.buildings = [];
+for (let i = 0; i < 84; i++) {
+  crowded.world.buildings.push({
+    x: 180 + (i % 12) * 390, y: 140 + Math.floor(i / 12) * 360,
+    w: 260, h: 240
+  });
+}
+const crowdedApi = loadModule(crowded, null);
+const crowdedStart = Date.now();
+const crowdedZones = crowdedApi.zones();
+const crowdedMs = Date.now() - crowdedStart;
+check("crowded world still places three zones (relaxed fallback)",
+  crowdedZones.length === 3, `zones=${crowdedZones.length}`);
+const repeatStart = Date.now();
+crowdedApi.zones(); crowdedApi.zones(); crowdedApi.zones();
+check("placement result is cached per world (no per-frame research)",
+  Date.now() - repeatStart < Math.max(50, crowdedMs / 4),
+  `first=${crowdedMs}ms repeat=${Date.now() - repeatStart}ms`);
+check("placement failure is cached too (observedWorld short-circuit)",
+  /if \(observedWorld === game\.world\) return runtimeState;/.test(source));
+
 // 活発な日: 対象種別だけ基準半径が1.4倍になる。
 const activeGame = stubGame(777);
 const activeZones = loadModule(activeGame,

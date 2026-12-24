@@ -492,35 +492,18 @@
       return candidates;
     };
 
-    const valid = (point, relaxMissionAnchors, relaxZoneSpacing) => {
+    // 建物の拡張矩形を先に作り、候補から遠い建物は境界点144個の
+    // 距離計算に入る前に矩形比較だけで落とす (配置探索の軽量化)。
+    const reach = outer + 30;
+    const buildingBoxes = buildings.map(building => ({
+      building,
+      minX: building.x - reach, maxX: building.x + building.w + reach,
+      minY: building.y - reach, maxY: building.y + building.h + reach
+    }));
+    const valid = (point, relaxMissionAnchors, relaxZoneSpacing,
+        buildingMargin = 24, anchorScale = 1, centerMargin = 30) => {
       const candidate = { ...zone, x: point.x, y: point.y };
-      for (const building of buildings) {
-        const centerDistance = Math.hypot(
-          point.x - (building.x + building.w / 2),
-          point.y - (building.y + building.h / 2)
-        );
-        if (centerDistance > outer + Math.hypot(building.w, building.h) / 2 + 30) {
-          continue;
-        }
-        // 環状の安全な中心に建物が重ならないよう、中心は30px以上離す。
-        if (pointRectDistance(point.x, point.y, building) < 30) return false;
-        let nearest = Infinity;
-        for (const rel of boundary) {
-          const d = pointRectDistance(point.x + rel.x, point.y + rel.y, building);
-          if (d < nearest) nearest = d;
-          if (nearest < 24) break;
-        }
-        if (nearest < 24) return false;
-        for (const corner of [
-          [building.x, building.y],
-          [building.x + building.w, building.y],
-          [building.x, building.y + building.h],
-          [building.x + building.w, building.y + building.h]
-        ]) {
-          if (shapeDistance(candidate, corner[0], corner[1]) < 24) return false;
-        }
-      }
-
+      // 安い安全地点チェックを先に落とす。
       for (const anchor of reserved) {
         if (
           relaxMissionAnchors &&
@@ -531,8 +514,40 @@
         // 縁から安全地点までの距離が、円だった現行の縁基準
         // （中心距離 − 基準半径）を下回らないこと。
         if (shapeDistance(candidate, anchor.x, anchor.y) <
-            anchor.distance - zone.radius) {
+            Math.max(0, anchor.distance - zone.radius) * anchorScale) {
           return false;
+        }
+      }
+
+      const marginSq = buildingMargin * buildingMargin;
+      for (const box of buildingBoxes) {
+        if (point.x < box.minX || point.x > box.maxX ||
+            point.y < box.minY || point.y > box.maxY) continue;
+        const building = box.building;
+        // 環状の安全な中心に建物が重ならないよう、中心は30px以上離す。
+        if (pointRectDistance(point.x, point.y, building) < centerMargin) {
+          return false;
+        }
+        let nearestSq = Infinity;
+        for (const rel of boundary) {
+          const px = point.x + rel.x, py = point.y + rel.y;
+          const dx = Math.max(building.x - px, 0,
+            px - (building.x + building.w));
+          const dy = Math.max(building.y - py, 0,
+            py - (building.y + building.h));
+          const dSq = dx * dx + dy * dy;
+          if (dSq < nearestSq) nearestSq = dSq;
+          if (nearestSq < marginSq) break;
+        }
+        if (nearestSq < marginSq) return false;
+        for (const corner of [
+          [building.x, building.y],
+          [building.x + building.w, building.y],
+          [building.x, building.y + building.h],
+          [building.x + building.w, building.y + building.h]
+        ]) {
+          if (shapeDistance(candidate, corner[0], corner[1]) <
+              buildingMargin) return false;
         }
       }
 
@@ -573,6 +588,21 @@
       }
       for (const point of candidates) {
         if (valid(point, true, true)) return point;
+      }
+    }
+    // 建物84棟の実ワールドでは厳密条件で置けないseedがあり、配置失敗を
+    // 毎フレーム再探索して探索tickが1/15まで落ちた (2026-12-24実測:
+    // ビービー seed372955228、zones0、eval5.6秒)。区域が丸ごと消える
+    // より、建物余白と安全地点距離を段階的に緩めて必ず置く。
+    for (const [buildingMargin, anchorScale, centerMargin] of [
+      [12, 0.75, 30], [0, 0.5, 30], [0, 0, 0]
+    ]) {
+      for (const step of [52, 26]) {
+        const candidates = makeCandidates(step);
+        for (const point of candidates) {
+          if (valid(point, true, true,
+              buildingMargin, anchorScale, centerMargin)) return point;
+        }
       }
     }
     return null;
@@ -672,9 +702,13 @@
   function ensureState() {
     const game = getGame();
     if (!game?.running || !game.world) return null;
-    if (observedWorld === game.world && runtimeState) return runtimeState;
+    // 配置失敗 (runtimeState=null) も同じワールドでは結果として保持する。
+    // 保持しないと update のたびに高コストな配置探索を繰り返し、
+    // 探索tickが極端に遅くなる (2026-12-24実測)。
+    if (observedWorld === game.world) return runtimeState;
 
     observedWorld = game.world;
+    runtimeState = null;
     const seed = ((Number(game.world.seed) >>> 0) ^ 0x4f1bbcdc) >>> 0;
     const random = randomFromSeed(seed);
     const offers = window.EFRMissions?.getOffers?.() ||
