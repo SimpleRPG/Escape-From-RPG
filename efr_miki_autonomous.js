@@ -572,9 +572,21 @@
       const lack = count - Math.min(count, heldOf(name));
       if (lack > 0) { missing[name] = lack; missingTotal += lack; }
     }
+    // 相手の目的連鎖の今の「集める」段の不足も読む。目標施設の
+    // 不足だけだと、研究素材 (布・医療繊維素材) や施設強化素材を
+    // 相手が持っていても共有倉庫へ入れず、各自が探索を繰り返した
+    // (2026-12-24実測: みき研究不足をビービーが所持)。
+    const purposeMissing = {};
+    for (const chain of save.mikiAutonomous?.purpose?.chains || []) {
+      for (const [name, count] of
+          Object.entries(chain?.missing || {})) {
+        purposeMissing[name] = Math.max(purposeMissing[name] || 0,
+          Number(count || 0));
+      }
+    }
     const value = {
       id: pe.id, name: pe.name, goalKey: goalDef.key,
-      goalLabel: goalDef.label, missing, missingTotal,
+      goalLabel: goalDef.label, missing, missingTotal, purposeMissing,
       missingShare: needTotal ? missingTotal / needTotal : 0,
       unbuilt: unbuilt.map(d => d.key),
       equipment: save.equipment || {},
@@ -1020,6 +1032,9 @@
         terminal: c.terminal, beneficiary: c.beneficiary,
         value: Math.round(c.value * 1000) / 1000,
         currentStep: c.currentStep?.label || null,
+        // 相手が共有倉庫へ入れる判断に使う今の不足素材。
+        missing: c.currentStep?.key === "gather"
+          ? { ...(c.currentStep.missing || {}) } : {},
         steps: c.steps.map(x => x.label),
         expectedEffect: c.expectedEffect, doneWhen: c.doneWhen,
         abandonWhen: c.abandonWhen }));
@@ -2062,6 +2077,7 @@
         // 斧装備で自分の差が開き、入れた直後に取り戻す輪が出た)。
         if (entry.from === persona().id && partner &&
             (partner.missing[item.name] ||
+             partner.purposeMissing?.[item.name] ||
              equipGapFor(item, partnerPersona(), partner.equipment) > 0)) {
           continue;
         }
@@ -2086,13 +2102,24 @@
         if (!item || item.kind === "pet" || item.sellProtected ||
             item.kind === "blueprint" || item._sharedTx) return;
         let ev = 0, why = null, amount = Number(item.amount || 1);
-        if (partner?.missing[item.name]) {
-          const ownNeed = Number(ownGoal.cost?.[item.name] || 0);
-          const surplus = Number(item.amount || 1) - ownNeed;
+        const partnerNeed = Math.max(
+          Number(partner?.missing?.[item.name] || 0),
+          Number(partner?.purposeMissing?.[item.name] || 0));
+        if (partner && partnerNeed > 0) {
+          // 自分の目標・目的で要る分は残し、余剰だけ渡す。
+          const ownNeed = Number(ownGoal.cost?.[item.name] || 0) +
+            Number(purposeMissing[item.name] || 0);
+          const heldTotal = (g.save.stash || [])
+            .filter(it => it?.name === item.name)
+            .reduce((sum, it) => sum + Number(it.amount || 1), 0);
+          const surplus = heldTotal - ownNeed;
           if (surplus > 0) {
-            amount = Math.min(surplus, partner.missing[item.name]);
+            amount = Math.min(Number(item.amount || 1), surplus,
+              partnerNeed);
             ev = 620;
-            why = `${partner.name}の目標「${partner.goalLabel}」の不足資材`;
+            why = partner.missing[item.name]
+              ? `${partner.name}の目標「${partner.goalLabel}」の不足資材`
+              : `${partner.name}の目的連鎖の不足資材`;
           }
         }
         if (!ev && partner) {
@@ -4060,14 +4087,15 @@
     // 目的の今の一手が拠点で実行できるのに、探索のUCB不確実性
     // ボーナスで出撃が勝つ形を止める (2026-12-24実測: 装備候補
     // predicted690/UCB0.976 < 探索462/UCB1.064)。
+    // 目的不足素材の購入も今の一手。設計図購入だけ門に入れると、
+    // ショップ基本素材 (布・木材・鉄くず・革) が買えるのに探索が
+    // 勝ち続け、研究・施設強化の素材段で止まった (同日実測)。
     let purposeReadyGateApplied = false;
     if (chosen.kind === "explore_start" || chosen.kind === "wait") {
       const ready = cands.filter(cand => cand.purpose &&
         (["craft", "equip", "facility", "research", "blueprint",
-          "shared_put", "shared_take", "commission_exchange"]
-          .includes(cand.kind) ||
-         ((cand.kind === "shop_buy" || cand.kind === "market_buy") &&
-          cand.buyKind === "blueprint")));
+          "shared_put", "shared_take", "commission_exchange",
+          "shop_buy", "market_buy"].includes(cand.kind)));
       if (ready.length) {
         chosen = ready.reduce((a, cand) =>
           cand.predicted > a.predicted ? cand : a);

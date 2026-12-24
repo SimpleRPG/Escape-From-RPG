@@ -415,6 +415,13 @@ check("ready purpose base action outranks explore",
   src.includes('cand.ev = Math.max(cand.ev, 560)') &&
   src.includes('"craft", "equip", "facility", "research", "blueprint"') &&
   src.includes("scaffold-purpose-ready"));
+check("purpose missing-material buy also outranks explore",
+  src.includes('"shared_put", "shared_take", "commission_exchange",') &&
+  src.includes('"shop_buy", "market_buy"].includes(cand.kind)'));
+check("partner purpose missing reaches shared put",
+  src.includes("purposeMissing") &&
+  src.includes("partner.purposeMissing?.[item.name]") &&
+  src.includes("相手が共有倉庫へ入れる判断に使う今の不足素材"));
 check("purpose buy survives top-three buy cut and funding route exists",
   src.includes("const purposeBuy = buys.find") &&
   src.includes("cash < 500 || fundingNeeded"));
@@ -756,6 +763,20 @@ check("research chain includes facility level upgrade steps",
         label: "共有倉庫から取り出す 木材" })?.boost || 0) > 0 &&
     !facilityWorld.A.purposeBoostFor(
       { kind: "shop_buy", buyName: "石材" }));
+  // 相手の研究素材不足を、自分の余剰から共有倉庫へ入れる候補にする。
+  const partnerPurposeWorld = mkWorld(5);
+  partnerPurposeWorld.save.stash.push(
+    { name: "医療繊維素材", kind: "material", amount: 1 });
+  const partnerSave = JSON.parse(
+    partnerPurposeWorld.store.get("efr:beebe:save:v1"));
+  partnerSave.mikiAutonomous.purpose = { chains: [
+    { id: "unlock-recipe", missing: { "医療繊維素材": 1 } }] };
+  partnerPurposeWorld.store.set("efr:beebe:save:v1",
+    JSON.stringify(partnerSave));
+  await sleep(1100);
+  check("partner purpose missing material becomes shared_put",
+    partnerPurposeWorld.A.candidates().some(c =>
+      c.kind === "shared_put" && c.label.includes("医療繊維素材")));
   // 反実仮想: 相手の装備不足が消えたら連鎖も研究所の価値も消える。
   const strong = mkWorld(400);
   const psStrong = strong.A.purposeState();
