@@ -45,6 +45,12 @@
 
   const MIKI_SAVE_KEY = "efr:miki:save:v1";
   const BEEBE_SAVE_KEY = "efr:beebe:save:v1";
+  // 共有倉庫 (2026-12-24): みき・ビービーの2プロファイルだけが
+  // 同じoriginの別キーで受け渡す。きりあのセーブ/市場には触れない。
+  // crafted印は品に付いたまま移るため、共有倉庫経由でも市場出品
+  // 禁止 (全員共通ルール) は迂回できない。
+  const SHARED_STORAGE_KEY = "efr:shared-storage:v1";
+  const SHARED_STORAGE_CAP = 60;
   // 性格 (きりあ 2026-12-23): みきは魔法使い寄り、ビービーは戦士寄り。
   // 固定ではなく職業・武器・行動の重み付け (傾向) として効かせる。
   const PERSONAS = {
@@ -138,6 +144,9 @@
     // 購入履歴 (旧・出所台帳)。2026-12-24 に制限用途は撤廃し、
     // セーブ互換のためフィールドだけ残す (候補判定には使わない)。
     if (!st.purchased || typeof st.purchased !== "object") st.purchased = {};
+    // 共有倉庫の未完了取引と完了記録 (巻き戻り・重複・消失の復旧用)。
+    if (!("sharedPending" in st)) st.sharedPending = null;
+    if (!Array.isArray(st.sharedJournal)) st.sharedJournal = [];
     if (!st.player || typeof st.player !== "object") {
       st.player = { started: false, jobId: null, jobName: null,
         reason: null, confidence: null, decidedBy: null,
@@ -478,6 +487,111 @@
     }
     return st.goal74;
   }
+  /* ---------- 相手の不足・装備差 (efr-share-78 の特徴量) ----------
+   * 相手セーブは読み取り専用で見る (書くのは共有倉庫キーだけ)。
+   * 特徴量の写像は足場、どう重み付けるかは彼女の課題で切り分ける。
+   * 性格相性 (GOAL74_AFFINITY) とは別に、相手の目標不足と
+   * 相手の装備更新幅を出す。 */
+  let partnerCache = { at: 0, value: null };
+  function partnerPersona() {
+    return PERSONAS[persona().id === "miki" ? "beebe" : "miki"];
+  }
+  function partnerSaveKey() {
+    return persona().id === "miki" ? BEEBE_SAVE_KEY : MIKI_SAVE_KEY;
+  }
+  function storageLocal() {
+    try { return root.localStorage || globalThis.localStorage || null; }
+    catch { return null; }
+  }
+  function partnerState() {
+    if (!isMikiProfile()) return null;
+    const now = Date.now();
+    if (partnerCache.value && now - partnerCache.at < 1000) {
+      return partnerCache.value;
+    }
+    let save = null;
+    try {
+      const raw = storageLocal()?.getItem(partnerSaveKey());
+      if (raw) save = JSON.parse(raw);
+    } catch { save = null; }
+    if (!save || typeof save !== "object") {
+      partnerCache = { at: now, value: null };
+      return null;
+    }
+    const pe = partnerPersona();
+    const built = new Set((save.base?.garden?.objects || [])
+      .filter(o => o?.type === "facility" && o.facilityKey)
+      .map(o => String(o.facilityKey)));
+    const heldOf = name => [...(save.stash || []),
+      ...(save.stagedLoot || [])]
+      .filter(it => it?.name === name)
+      .reduce((sum, it) => sum + Number(it.amount || 1), 0);
+    const unbuilt = GOAL_CHAIN.filter(d => !built.has(d.key));
+    const currentKey = save.mikiAutonomous?.goal74?.currentKey;
+    const goalDef = GOAL_CHAIN.find(d => d.key === currentKey)
+      || unbuilt[0] || { key: "craft", label: "資材で作って使う", cost: {} };
+    const missing = {}; let missingTotal = 0, needTotal = 0;
+    for (const [name, count] of Object.entries(goalDef.cost || {})) {
+      needTotal += count;
+      const lack = count - Math.min(count, heldOf(name));
+      if (lack > 0) { missing[name] = lack; missingTotal += lack; }
+    }
+    const value = {
+      id: pe.id, name: pe.name, goalKey: goalDef.key,
+      goalLabel: goalDef.label, missing, missingTotal,
+      missingShare: needTotal ? missingTotal / needTotal : 0,
+      unbuilt: unbuilt.map(d => d.key),
+      equipment: save.equipment || {},
+      stash: Array.isArray(save.stash) ? save.stash : [],
+      escapes: Number(save.escapes || 0),
+    };
+    partnerCache = { at: now, value };
+    return value;
+  }
+  // 品が相手 (または自分) の装備をどれだけ上げるか。正なら更新。
+  function equipGapFor(item, pe, equipment) {
+    if (!item || !equipment) return 0;
+    const slot = equipSlotOf(item);
+    if (!slot) return 0;
+    if (slot === "weapon") {
+      const scores = [equipment.weapon1, equipment.weapon2]
+        .map(eq => eq ? weaponScore(eq, pe) : 0);
+      return weaponScore(item, pe) - Math.min(...scores);
+    }
+    const cur = equipment[slot];
+    return armorScore(item) - (cur ? armorScore(cur) : 0);
+  }
+  let partnerRecipeGapCache = { at: 0, key: null, value: 0 };
+  function partnerRecipeEquipGap(facilityKey) {
+    const partner = partnerState();
+    if (!partner) return 0;
+    const cacheKey = facilityKey + ":" + partner.id + ":" +
+      JSON.stringify(Object.values(partner.equipment)
+        .map(eq => eq?.name || null));
+    const now = Date.now();
+    if (partnerRecipeGapCache.key === cacheKey &&
+        now - partnerRecipeGapCache.at < 10000) {
+      return partnerRecipeGapCache.value;
+    }
+    const recipes = root.EFRContentExpansion?.EXTRA_RECIPES
+      || root.EFRContentExpansion?.__recipes || [];
+    const unlocked = G()?.save?.research?.unlocked || {};
+    let best = 0;
+    for (const r of recipes) {
+      if (!r || typeof r.make !== "function") continue;
+      if (facilityKey === "research") {
+        if (r.researchable === false || unlocked[r.id]) continue;
+      } else if (facilityKey !== "craft" && r.facility !== facilityKey) {
+        continue;
+      }
+      let out = null;
+      try { out = r.make(); } catch { continue; }
+      best = Math.max(best,
+        equipGapFor(out, partnerPersona(), partner.equipment));
+    }
+    partnerRecipeGapCache = { at: now, key: cacheKey, value: best };
+    return best;
+  }
   function goalCandidates74() {
     const b = B(); const pe = persona();
     const baseLevel = Number(G()?.save?.base?.level || 1);
@@ -499,13 +613,37 @@
       const penalty = blocked * 0.35 + reflectPenalty * 0.3;
       const value = GOAL74_VALUE[stepDef.key] ?? 0.5;
       const affinity = GOAL74_AFFINITY[pe.id]?.[stepDef.key] ?? 0.5;
+      // 相手不足・相手装備更新 (efr-share-78)。特徴量だけを出し、
+      // 目標スコアへの重み付けは彼女が解くまで足場で決めない
+      // (score は74の式のまま。partnerUtility は観測・行動ev用)。
+      const partner = partnerState();
+      const partnerFacilityNeed = partner?.unbuilt?.includes(stepDef.key)
+        ? 1 : 0;
+      const partnerMissingOverlap = partner?.missingTotal
+        ? Object.keys(stepDef.cost || {})
+            .filter(name => partner.missing[name]).length /
+          Math.max(1, Object.keys(partner.missing).length)
+        : 0;
+      const partnerEquipGapRaw = partnerRecipeEquipGap(stepDef.key);
+      const partnerEquipGap = Math.max(0,
+        Math.min(1, partnerEquipGapRaw / 50));
+      const partnerUtility = partner
+        ? 0.35 * partnerFacilityNeed + 0.3 * partnerMissingOverlap +
+          0.35 * partnerEquipGap
+        : 0;
       const score = (value + progress + affinity) - penalty;
       const isCurrent = gs?.currentKey === stepDef.key ? 1 : 0;
       return { ...stepDef, missing, unlock, baseLevel,
         blockedByUnlock: !!blocked,
         ready: !Object.keys(missing).length && baseLevel >= unlock,
         features: { value, progress, affinity, blocked, failures,
-          reflectPenalty, penalty },
+          reflectPenalty, penalty,
+          partnerGoalKey: partner?.goalKey || null,
+          partnerMissing: partner?.missing || {},
+          partnerMissingShare: partner?.missingShare || 0,
+          partnerFacilityNeed, partnerMissingOverlap,
+          partnerEquipGap, partnerEquipGapRaw, partnerUtility },
+        partnerUtility,
         score, persistScore: score + GOAL74_PERSIST_BONUS * isCurrent,
         isCurrent: !!isCurrent };
     });
@@ -533,7 +671,8 @@
     }
     const signature = JSON.stringify([
       gs.currentKey, gs.failures,
-      cands.map(c => [c.key, c.features.progress, c.features.blocked])]);
+      cands.map(c => [c.key, c.features.progress, c.features.blocked,
+        Math.round((c.partnerUtility || 0) * 100)])]);
     const ranked = [...cands].sort((a, b2) =>
       b2.persistScore - a.persistScore);
     let chosen = ranked[0];
@@ -640,15 +779,15 @@
     if (item.kind === "relic") return "relic";
     return null; // backpack 入替は中身こぼし規則が重いので候補にしない
   }
-  function weaponScore(item) {
+  function weaponScore(item, pe = persona()) {
     if (!item) return -1;
     if (item.kind === "pet") return 40;
     const dmg = Number(item.damage || 0);
     const cd = Math.max(0.08, Number(item.cooldown || 0.4));
     let score = dmg / cd;
     const ranged = Number(item.range || 0) >= 80;
-    score *= persona().preferRanged === ranged ? 1.2 : 0.9;
-    if (item.magicStaff) score += persona().preferRanged ? 25 : 5;
+    score *= pe.preferRanged === ranged ? 1.2 : 0.9;
+    if (item.magicStaff) score += pe.preferRanged ? 25 : 5;
     if (item.kind === "throwable") score *= 0.35; // 使い切り
     if (item.isShield) score += Number(item.reduction || 0) * 4;
     const dur = item.durability, maxDur = item.maxDurability;
@@ -722,6 +861,257 @@
     g.persist?.();
     return true;
   }
+  /* ---------- 共有倉庫: みき⇔ビービーの受け渡し ----------
+   * 同じoriginの別キーに {revision, entries, journal} を置く。
+   * 取引は未完了記録 (sharedPending) を自分のセーブへ先に書き、
+   * 共有側を書いてから自分の倉庫を動かす。途中で落ちても
+   * reconcileShared() が「共有にあるか / 自分の倉庫にあるか」で
+   * 完了か取消かを決め、重複・消失を残さない。完了した取引は
+   * sharedJournal に残し、共有側が古い退避から復活しても
+   * 取り出し済みの品を二重にしない。crafted印は品ごと移るので
+   * 市場出品禁止は共有経由でも迂回できない。 */
+  let sharedBusy = false;
+  const cloneJson = value => JSON.parse(JSON.stringify(value));
+  const sharedUid = () => persona().id + "-" + Date.now().toString(36) +
+    "-" + Math.random().toString(36).slice(2, 10);
+  function readShared() {
+    try {
+      const raw = storageLocal()?.getItem(SHARED_STORAGE_KEY);
+      if (!raw) return { version: 1, revision: 0, entries: [], journal: [] };
+      const rec = JSON.parse(raw);
+      if (!rec || !Array.isArray(rec.entries)) {
+        return { version: 1, revision: 0, entries: [], journal: [],
+          corrupt: true };
+      }
+      rec.journal = Array.isArray(rec.journal) ? rec.journal : [];
+      rec.revision = Number(rec.revision || 0);
+      return rec;
+    } catch {
+      return { version: 1, revision: 0, entries: [], journal: [],
+        corrupt: true };
+    }
+  }
+  function writeShared(rec, tx) {
+    const ls = storageLocal();
+    if (!ls) return false;
+    rec.revision = Number(rec.revision || 0) + 1;
+    rec.journal = [...(rec.journal || []), tx].slice(-100);
+    ls.setItem(SHARED_STORAGE_KEY, JSON.stringify(rec));
+    const back = readShared();
+    return back.revision === rec.revision &&
+      back.journal.some(j => j.tx === tx.tx);
+  }
+  async function withSharedLock(fn) {
+    const locks = root.navigator?.locks || globalThis.navigator?.locks;
+    if (locks?.request) {
+      return locks.request("efr-shared-storage", fn);
+    }
+    return fn();
+  }
+  function recordSharedJournal(tx, kind, uid) {
+    const st = ensureState();
+    if (!st) return;
+    st.sharedJournal = [...st.sharedJournal,
+      { tx, kind, uid, at: new Date().toISOString() }].slice(-100);
+  }
+  function sharedSummary() {
+    const rec = readShared();
+    return { revision: rec.revision, count: rec.entries.length,
+      cap: SHARED_STORAGE_CAP,
+      entries: rec.entries.map(e => ({ uid: e.uid, from: e.from,
+        name: e.item?.name || null, kind: e.item?.kind || null,
+        amount: Number(e.item?.amount || 1),
+        crafted: e.item?.crafted === true })) };
+  }
+  function stashMaterialCount(name) {
+    return (G()?.save?.stash || []).filter(it => it?.name === name)
+      .reduce((sum, it) => sum + Number(it.amount || 1), 0);
+  }
+  // 未完了取引の復旧。共有ロック内でだけ呼ぶ。
+  function reconcileSharedLocked() {
+    if (!isMikiProfile()) return false;
+    const st = ensureState(); const g = G(); const b = B();
+    if (!st || !g) return false;
+    let changed = false;
+    const rec = readShared();
+    // 取り出し済みなのに共有側へ復活した品は消す (二重化防止)。
+    const takenUids = new Set(st.sharedJournal
+      .filter(j => j.kind === "take").map(j => j.uid));
+    const beforeLen = rec.entries.length;
+    rec.entries = rec.entries.filter(e => !takenUids.has(e.uid));
+    if (rec.entries.length !== beforeLen) {
+      writeShared(rec, { tx: sharedUid(), kind: "reconcile",
+        profile: persona().id });
+      changed = true;
+    }
+    const pending = st.sharedPending;
+    if (!pending) return changed;
+    const stash = g.save.stash || (g.save.stash = []);
+    const markedAt = stash.findIndex(it => it?._sharedTx === pending.tx);
+    const inShared = readShared().entries
+      .some(e => e.uid === pending.uid);
+    if (pending.kind === "put") {
+      if (inShared) {
+        // 共有へ入った後の落ち: 自分の倉庫の原本を消して完了。
+        if (markedAt >= 0) stash.splice(markedAt, 1);
+        recordSharedJournal(pending.tx, "put", pending.uid);
+      } else if (markedAt >= 0) {
+        // 共有へ入る前の落ち: 印だけ外して品は自分の倉庫に残す。
+        delete stash[markedAt]._sharedTx;
+      }
+      st.sharedPending = null; changed = true;
+    } else if (pending.kind === "take") {
+      const item = pending.item;
+      const amount = Number(item?.amount || 1);
+      const isMaterial = item?.kind === "material";
+      const haveEnough = isMaterial && pending.beforeCount != null &&
+        stashMaterialCount(item.name) >= pending.beforeCount + amount;
+      if (inShared && markedAt < 0 && !haveEnough) {
+        // 共有から消す前の落ち: 取引を取り消す (品は共有に残る)。
+        st.sharedPending = null; changed = true;
+      } else {
+        if (inShared) {
+          const rec2 = readShared();
+          rec2.entries = rec2.entries.filter(e => e.uid !== pending.uid);
+          writeShared(rec2, { tx: pending.tx, kind: "take",
+            profile: persona().id });
+        }
+        if (markedAt >= 0) delete stash[markedAt]._sharedTx;
+        else if (item && !haveEnough) {
+          const add = cloneJson(item);
+          if (isMaterial && pending.beforeCount != null) {
+            const diff = pending.beforeCount + amount -
+              stashMaterialCount(item.name);
+            if (diff <= 0) { /* 既に入っている */ }
+            else { add.amount = diff; b?.addStashItem?.(add); }
+          } else b?.addStashItem?.(add);
+        }
+        recordSharedJournal(pending.tx, "take", pending.uid);
+        st.sharedPending = null; changed = true;
+      }
+    }
+    if (changed) g.persist?.();
+    return changed;
+  }
+  async function reconcileShared() {
+    if (!isMikiProfile() || sharedBusy) return false;
+    sharedBusy = true;
+    try { return await withSharedLock(() => reconcileSharedLocked()); }
+    catch { errors++; return false; }
+    finally { sharedBusy = false; }
+  }
+  async function putSharedFromStash(index, amount) {
+    if (!isMikiProfile() || G()?.save?.raidActive) return false;
+    return withSharedLock(() => {
+      reconcileSharedLocked();
+      const st = ensureState(); const g = G();
+      const stash = g?.save?.stash || [];
+      const item = stash[index];
+      if (!st || !item || item.kind === "pet" || item.sellProtected) {
+        return false;
+      }
+      const held = Number(item.amount || 1);
+      const moveAmount = Math.max(1,
+        Math.min(held, Number(amount || held)));
+      const rec = readShared();
+      if (rec.corrupt || rec.entries.length >= SHARED_STORAGE_CAP) {
+        return false;
+      }
+      const tx = sharedUid(); const uid = tx;
+      const entryItem = cloneJson(item);
+      delete entryItem._sharedTx;
+      if (item.amount != null) entryItem.amount = moveAmount;
+      // 自分の倉庫側に印付きの移送分を作り、未完了記録を先に保存。
+      let marked;
+      if (moveAmount < held) {
+        item.amount = held - moveAmount;
+        marked = cloneJson(entryItem);
+        marked._sharedTx = tx;
+        stash.push(marked);
+      } else {
+        marked = item;
+        marked._sharedTx = tx;
+      }
+      st.sharedPending = { tx, uid, kind: "put", item: entryItem };
+      g.persist?.();
+      rec.entries.push({ uid, item: entryItem, from: persona().id,
+        at: new Date().toISOString() });
+      if (!writeShared(rec, { tx, kind: "put", profile: persona().id })) {
+        reconcileSharedLocked();
+        return false;
+      }
+      const at = stash.indexOf(marked);
+      if (at >= 0) stash.splice(at, 1);
+      recordSharedJournal(tx, "put", uid);
+      st.sharedPending = null;
+      g.persist?.();
+      logEvent("shared_put", { action: `共有倉庫へ入れる ${entryItem.name}`,
+        name: entryItem.name, amount: moveAmount,
+        crafted: entryItem.crafted === true,
+        reason: "相手が取り出せる形にする", confidence: 0.9,
+        decidedBy: "scaffold" });
+      return true;
+    });
+  }
+  async function takeShared(uid) {
+    if (!isMikiProfile() || G()?.save?.raidActive) return false;
+    return withSharedLock(() => {
+      reconcileSharedLocked();
+      const st = ensureState(); const g = G(); const b = B();
+      if (!st || !g || !b?.addStashItem) return false;
+      const rec = readShared();
+      const entry = rec.entries.find(e => e.uid === uid);
+      if (!entry) return false;
+      if (b.canAddStashItems && !b.canAddStashItems([entry.item])) {
+        return false;
+      }
+      const tx = sharedUid();
+      st.sharedPending = { tx, uid, kind: "take",
+        item: cloneJson(entry.item),
+        beforeCount: entry.item?.kind === "material"
+          ? stashMaterialCount(entry.item.name) : null };
+      g.persist?.();
+      rec.entries = rec.entries.filter(e => e.uid !== uid);
+      if (!writeShared(rec, { tx, kind: "take",
+          profile: persona().id })) {
+        reconcileSharedLocked();
+        return false;
+      }
+      const add = cloneJson(entry.item);
+      add._sharedTx = tx;
+      if (!b.addStashItem(add)) {
+        // 入らなければ共有へ戻す (消失防止)。
+        const rec2 = readShared();
+        rec2.entries.push(entry);
+        writeShared(rec2, { tx, kind: "take-rollback",
+          profile: persona().id });
+        st.sharedPending = null;
+        g.persist?.();
+        return false;
+      }
+      const marked = (g.save.stash || [])
+        .find(it => it?._sharedTx === tx);
+      if (marked) delete marked._sharedTx;
+      recordSharedJournal(tx, "take", uid);
+      st.sharedPending = null;
+      g.persist?.();
+      logEvent("shared_take", {
+        action: `共有倉庫から取り出す ${entry.item?.name || ""}`,
+        name: entry.item?.name || null, from: entry.from,
+        crafted: entry.item?.crafted === true,
+        reason: "相手が入れた品を使う", confidence: 0.9,
+        decidedBy: "scaffold" });
+      return true;
+    });
+  }
+  function sharedAct(fn) {
+    if (sharedBusy) return false;
+    sharedBusy = true;
+    Promise.resolve().then(fn)
+      .catch(() => { errors++; })
+      .finally(() => { sharedBusy = false; });
+    return true;
+  }
   // 投資系 kind: 純資産 delta が負/0 なのが正常で、bias 学習に
   // 混ぜると二度と選ばなくなる (施設・研究と同じ扱い)。
   const INVEST_KINDS = new Set(["facility", "research", "blueprint",
@@ -739,7 +1129,7 @@
     "relic_enhance", "staff_edit", "key_register", "key_unregister",
     "preset_save", "preset_apply", "preset_delete", "warehouse_case",
     "sale_protection", "wishlist", "craft_queue_cancel", "wheel_respec",
-    "unequip_base", "training_session"]);
+    "unequip_base", "training_session", "shared_put", "shared_take"]);
 
 
   /* 探索中の武器選び: 杖・銃・投擲・近接を同じ物差しで比べる。
@@ -813,10 +1203,25 @@
           job?.name === r.name || job?.recipeId === r.id);
       if (!ok || (!bootstrapAxe && eatsGoalMaterials(r.cost))) continue;
       // 購入素材もクラフトに使える (完成品はcrafted印で出品不可)。
-      let outputValue = 0;
+      let outputValue = 0, outputItem = null;
       try {
-        outputValue = Number(b.itemSellPrice?.(r.make()) || 0);
+        outputItem = r.make();
+        outputValue = Number(b.itemSellPrice?.(outputItem) || 0);
       } catch { continue; }
+      // 相手のために作る: 完成品が相手の装備更新になる/相手の
+      // 不足素材になるなら底上げする (共有倉庫で渡す前提)。
+      // 既に共有倉庫へ同じ品を入れている間は重ねて作らない。
+      const partnerForCraft = partnerState();
+      const partnerGapCraft = partnerForCraft
+        ? equipGapFor(outputItem, partnerPersona(),
+            partnerForCraft.equipment) : 0;
+      const ownGapCraft = equipGapFor(outputItem, persona(),
+        g.save.equipment || {});
+      const alreadyShared = readShared().entries.some(e =>
+        e.from === persona().id && e.item?.name === outputItem?.name);
+      const forPartner = !alreadyShared && partnerForCraft &&
+        ((partnerGapCraft > 0 && ownGapCraft <= 0) ||
+          !!partnerForCraft.missing[outputItem?.name]);
       // 目標施設での初回クラフトも底上げする。売却差益だけのev
       // (斧で約41) では探索ev450に常に負け、工作台を建てても
       // 一度も作らないまま探索を繰り返す (2026-12-24実測)。
@@ -829,7 +1234,9 @@
           entry.startsWith(r.facility + ":"));
       const ev = bootstrapAxe || firstCraft
         ? Math.max(560, outputValue - inputValue)
-        : outputValue - inputValue;
+        : forPartner
+          ? Math.max(590, outputValue - inputValue)
+          : outputValue - inputValue;
       if (ev <= 0) continue;
       const dur = Number(b.craftDurationForRecipe?.(r.name) || 1);
       out.push({
@@ -839,7 +1246,10 @@
           ? { reason: "木材不足で斧が無い。手元斧を作れば伐採で木材が回る" }
           : firstCraft
             ? { reason: "目標施設での初回クラフト。作って使える形にする" }
-            : {}),
+            : forPartner
+              ? { reason: `${partnerForCraft.name}のために作る。` +
+                  "完成したら共有倉庫へ入れる" }
+              : {}),
         act: () => {
           const okCraft = b.enqueueCraft(r.name, 1);
           const mark = r.facility + ":" + r.name;
@@ -995,9 +1405,20 @@
         if (!Object.entries(r.cost || {}).every(([name, count]) =>
             Number(b.materialCount?.(name) || 0) >= count)) continue;
         if (eatsGoalMaterials(r.cost)) continue;
+        let researchPartnerGap = 0;
+        try {
+          const partnerForResearch = partnerState();
+          if (partnerForResearch) {
+            researchPartnerGap = equipGapFor(r.make(), partnerPersona(),
+              partnerForResearch.equipment);
+          }
+        } catch { researchPartnerGap = 0; }
         out.push({
           id: "research:" + r.name, kind: "research", dur: 1,
-          ev: 380, label: `研究 ${r.name}`,
+          ev: researchPartnerGap > 0 ? 520 : 380,
+          label: `研究 ${r.name}`,
+          ...(researchPartnerGap > 0
+            ? { reason: "相手の装備更新になるレシピを開く" } : {}),
           act: () => expansion.research(r.name)
         });
         break; // 1手に1研究まで
@@ -1049,6 +1470,106 @@
           return moved > 0;
         }
       });
+    }
+    // 共有倉庫: 相手の不足素材・相手の装備更新になる品を入れ、
+    // 自分の不足・装備更新になる品を取り出す。crafted品も渡せるが
+    // crafted印は保持され市場出品はできない (全員共通ルール)。
+    if (!g.save.raidActive && !sharedBusy &&
+        !ensureState()?.sharedPending) {
+      const partner = partnerState();
+      const ownGoal = goal();
+      const shared = readShared();
+      // 取り出す: 自分の目標不足 > 装備更新 > 回復不足。
+      let bestTake = null;
+      for (const entry of shared.entries) {
+        const item = entry.item;
+        if (!item) continue;
+        let ev = 0, why = null;
+        if (ownGoal.missing[item.name]) {
+          ev = 680; why = `目標「${ownGoal.label}」の不足資材`;
+        } else {
+          const gap = equipGapFor(item, persona(), g.save.equipment || {});
+          if (gap > 0) {
+            ev = 580 + Math.min(160, gap);
+            why = "自分の装備が上がる";
+          } else if ((item.kind === "heal" || item.kind === "mpRestore") &&
+              !(g.save.stash || []).some(it => it?.kind === item.kind)) {
+            ev = 360; why = "回復手段が無い";
+          }
+        }
+        if (!ev) continue;
+        // 自分が入れた品は、相手が要る間は取り戻さない。
+        if (entry.from === persona().id && partner?.missing[item.name]) {
+          continue;
+        }
+        if (!bestTake || ev > bestTake.ev) {
+          bestTake = { entry, ev, why };
+        }
+      }
+      if (bestTake) {
+        const { entry, ev, why } = bestTake;
+        out.push({
+          id: "shared_take:" + entry.uid, kind: "shared_take", dur: 0.25,
+          ev, label: `共有倉庫から取り出す ${entry.item.name}`,
+          reason: why + ` (${entry.from}が入れた品)`,
+          act: () => sharedAct(() => takeShared(entry.uid))
+        });
+      }
+      // 入れる: 相手の不足素材 (自分の目標分を残した余剰) /
+      // 相手の装備更新になる品 (自分の更新にならないもの) /
+      // 相手に無い回復の余剰。
+      let bestPut = null;
+      (g.save.stash || []).forEach((item, index) => {
+        if (!item || item.kind === "pet" || item.sellProtected ||
+            item.kind === "blueprint" || item._sharedTx) return;
+        let ev = 0, why = null, amount = Number(item.amount || 1);
+        if (partner?.missing[item.name]) {
+          const ownNeed = Number(ownGoal.cost?.[item.name] || 0);
+          const surplus = Number(item.amount || 1) - ownNeed;
+          if (surplus > 0) {
+            amount = Math.min(surplus, partner.missing[item.name]);
+            ev = 620;
+            why = `${partner.name}の目標「${partner.goalLabel}」の不足資材`;
+          }
+        }
+        if (!ev && partner) {
+          const partnerGap = equipGapFor(item, partnerPersona(),
+            partner.equipment);
+          const ownGap = equipGapFor(item, persona(),
+            g.save.equipment || {});
+          if (partnerGap > 0 && ownGap <= 0) {
+            ev = 600 + Math.min(160, partnerGap);
+            why = `${partner.name}の装備が上がる`;
+            amount = 1;
+          }
+        }
+        if (!ev && partner &&
+            (item.kind === "heal" || item.kind === "mpRestore")) {
+          const ownCount = (g.save.stash || [])
+            .filter(it => it?.kind === item.kind)
+            .reduce((sum, it) => sum + Number(it.amount || 1), 0);
+          const partnerHas = partner.stash
+            .some(it => it?.kind === item.kind);
+          if (ownCount > 2 && !partnerHas) {
+            ev = 380; why = `${partner.name}に回復手段が無い`;
+            amount = 1;
+          }
+        }
+        if (ev && (!bestPut || ev > bestPut.ev)) {
+          bestPut = { item, index, ev, why, amount };
+        }
+      });
+      if (bestPut && shared.entries.length < SHARED_STORAGE_CAP) {
+        const { item, index, ev, why, amount } = bestPut;
+        out.push({
+          id: `shared_put:${index}:${item.name}`,
+          kind: "shared_put", dur: 0.25, ev,
+          label: `共有倉庫へ入れる ${item.name}` +
+            (amount > 1 ? ` x${amount}` : ""),
+          reason: why + "。相手が取り出せる形にする",
+          act: () => sharedAct(() => putSharedFromStash(index, amount))
+        });
+      }
     }
     // ショップ・市場で自分で判断して買う。買った素材で自分用に
     // クラフトしてよい (完成品はcrafted印で市場に出せない)。
@@ -2801,7 +3322,12 @@
       level: g?.save?.player?.level || 1,
       xp: g?.save?.player?.xp || 0,
       escapes: g?.save?.escapes || 0,
-      raidActive: !!g?.save?.raidActive
+      raidActive: !!g?.save?.raidActive,
+      partner: (() => { const partner = partnerState();
+        return partner ? { id: partner.id, goalKey: partner.goalKey,
+          missing: partner.missing,
+          missingShare: partner.missingShare } : null; })(),
+      sharedStorage: isMikiProfile() ? sharedSummary() : null
     };
   }
 
@@ -4126,6 +4652,8 @@
     ensureTalk46Generator();
     ensureEfr43Decider();
     if (!isMikiProfile()) return false;
+    // 前回の共有取引が途中で落ちていたら先に復旧する。
+    reconcileShared();
     if (timer) return true;
     lightMode = !!(opts?.light ||
       (typeof location !== "undefined" &&
@@ -4312,6 +4840,12 @@
       mae: Math.round(st.absErr / scored),
       mix: { ...st.mix },
       marketArbitrage: "crafted-listing-banned-global",
+      sharedStorage: isMikiProfile() ? sharedSummary() : null,
+      partner: (() => { const partner = partnerState();
+        return partner ? { id: partner.id, goalKey: partner.goalKey,
+          missing: partner.missing,
+          missingShare: partner.missingShare,
+          unbuilt: partner.unbuilt } : null; })(),
       talk: { ...talkCounts, taskId: "efr-talk-46" },
       goal74: (() => { const gs = st.goal74;
         return gs ? { taskId: "efr-goal-74",
@@ -4334,6 +4868,9 @@
     start, stop, metrics, worth,
     startAsPlayer, raidTick, jobCandidates: JOB_CANDIDATES,
     persona, goal, scaffoldGoal, goalCandidates74,
+    partnerState, sharedStorage: sharedSummary,
+    putSharedFromStash, takeShared, reconcileShared,
+    SHARED_STORAGE_KEY,
     goalDecision74: () => ensureState()?.goal74?.lastDecision || null,
     playLog: () => ensureState()?.playLog || [],
     talk, talkTask, talk46Generator, useTalk46Generator,

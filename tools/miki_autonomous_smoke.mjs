@@ -33,15 +33,15 @@ check("hub export/import follow current profile key",
   !hubSrc.includes('localStorage.setItem("efr-save"'));
 
 // --- 実APIスタブ世界 (市場/クラフト/庭/依頼の形だけ実物に合わせる) ---
-function makeWorld(profile) {
+function makeWorld(profile, opts = {}) {
   const kiriaSave = JSON.stringify({ currency: 777777, stash: [{ name: "きりあの宝" }] });
-  const store = new Map([["efr-save", kiriaSave]]);
+  const store = opts.store || new Map([["efr-save", kiriaSave]]);
   const localStorage = {
     getItem: k => store.has(k) ? store.get(k) : null,
     setItem: (k, v) => store.set(k, String(v)),
     removeItem: k => store.delete(k)
   };
-  const save = { currency: 0, escapes: 0,
+  const save = opts.save || { currency: 0, escapes: 0,
     player: { classId: "melee", level: 1, xp: 0 },
     equipment: {},
     // 採取済み素材 (市場で買ったものではない)
@@ -51,7 +51,8 @@ function makeWorld(profile) {
   const window = {
     EFRGame: {
       save, profile,
-      saveKey: profile === "miki" ? "efr:miki:save:v1" : "efr-save",
+      saveKey: profile === "miki" ? "efr:miki:save:v1"
+        : profile === "beebe" ? "efr:beebe:save:v1" : "efr-save",
       persist() { localStorage.setItem(this.saveKey, JSON.stringify(save)); }
     },
     EFRBaseCore: {
@@ -63,7 +64,12 @@ function makeWorld(profile) {
         .reduce((s, i) => s + (i.amount || 1), 0),
       itemSellPrice: item => (item.name === "鉄くず" ? 10 : 100) * (item.amount || 1),
       itemBasicValue: item => (item.name === "鉄くず" ? 10 : 500) * (item.amount || 1),
-      facilityLevel: () => 1,
+      facilityLevel: key => key === "workbench" ||
+        (save.base?.garden?.objects || [])
+          .some(o => o?.type === "facility" && o.facilityKey === key)
+          ? 1 : 0,
+      isFacilityBuilt: key => (save.base?.garden?.objects || [])
+        .some(o => o?.type === "facility" && o.facilityKey === key),
       craftDurationForRecipe: () => 1,
       craftingQueue: () => [],
       enqueueCraft(name) {
@@ -143,10 +149,12 @@ function makeWorld(profile) {
       }]
     }
   };
-  const ctx = vm.createContext({ window, console, Math, Date, setInterval, clearInterval });
+  window.localStorage = localStorage;
+  const ctx = vm.createContext({ window, localStorage, console, Math, Date, setInterval, clearInterval });
   vm.runInContext(readFileSync(new URL("../efr_spec_tables.js", import.meta.url), "utf8"), ctx);
   vm.runInContext(src, ctx);
-  return { window, save, store, calls, kiriaSave, A: window.EFRMikiAutonomous };
+  return { window, save, store, calls, kiriaSave, localStorage,
+    A: window.EFRMikiAutonomous };
 }
 
 // --- みきプロファイル: 実走して利益・手数、きりあキー不変 ---
@@ -416,6 +424,139 @@ check("raid loot count excludes carry items (no instant extract)",
   check("settled snapshot restore: ready signal exit still extracts",
     window.EFRMissions.interactConditionalExit("cond-signal") === true &&
     finished === true);
+}
+
+
+// --- 共有倉庫: 相手不足の特徴量・受け渡し・市場迂回不可・復旧 ---
+{
+  const store = new Map([["efr-save", JSON.stringify(
+    { currency: 777777, stash: [{ name: "きりあの宝" }] })]]);
+  const kiriaBefore = store.get("efr-save");
+  const partnerSave = {
+    currency: 0, escapes: 11,
+    player: { classId: "melee", level: 1, xp: 0 },
+    equipment: { weapon1: { name: "弱い剣", kind: "weapon",
+        damage: 5, cooldown: 0.5, range: 42 },
+      weapon2: { name: "弱いナイフ", kind: "weapon",
+        damage: 4, cooldown: 0.5, range: 42 } },
+    stash: [{ name: "木材", kind: "material", amount: 2 }],
+    base: { level: 1, clockHours: 8,
+      garden: { completedExpeditions: 0, objects: [
+        { type: "facility", facilityKey: "workbench" },
+        { type: "facility", facilityKey: "workshop" } ] },
+      market: { listings: [] } },
+    research: { unlocked: {} },
+    mikiAutonomous: { steps: 10,
+      goal74: { currentKey: "kitchen", failures: {} } }
+  };
+  store.set("efr:beebe:save:v1", JSON.stringify(partnerSave));
+  const w = makeWorld("miki", { store });
+  w.A.startAsPlayer();
+  w.save.equipment.weapon1 = { name: "炎の杖", kind: "weapon",
+    magicStaff: true, damage: 30, cooldown: 0.5, range: 200 };
+  w.save.equipment.weapon2 = { name: "強い剣", kind: "weapon",
+    damage: 30, cooldown: 0.5, range: 42 };
+  w.save.stash = [
+    { name: "石材", kind: "material", amount: 3 },
+    { name: "作った太刀", kind: "weapon", damage: 40,
+      cooldown: 0.5, range: 42, crafted: true },
+    { name: "ガラス", kind: "material", amount: 1 }
+  ];
+  const partner = w.A.partnerState();
+  check("partner state: goal and missing read from partner save",
+    partner?.goalKey === "kitchen" && partner?.missing?.["石材"] === 1);
+  const goalCands = w.A.goalCandidates74();
+  check("goal candidates carry partner features",
+    goalCands.every(c => "partnerUtility" in c.features &&
+      "partnerEquipGap" in c.features &&
+      c.features.partnerGoalKey === "kitchen"));
+  const putCand = w.A.candidates().find(c => c.kind === "shared_put");
+  check("shared_put candidate for partner missing material",
+    !!putCand && putCand.label.includes("石材"));
+  // 素材を分割して入れる (相手不足1だけ、自分の分は残る)。
+  const stoneIndex = w.save.stash.findIndex(i => i.name === "石材");
+  check("shared put material split succeeds",
+    await w.A.putSharedFromStash(stoneIndex, 1) === true &&
+    w.save.stash.find(i => i.name === "石材")?.amount === 2 &&
+    w.A.sharedStorage().entries.some(e =>
+      e.name === "石材" && e.amount === 1 && e.from === "miki"));
+  // クラフト品の装備も渡せるが crafted印は保持される。
+  const swordIndex = w.save.stash.findIndex(i => i.name === "作った太刀");
+  check("shared put crafted equipment keeps crafted mark",
+    await w.A.putSharedFromStash(swordIndex, 1) === true &&
+    w.A.sharedStorage().entries.some(e =>
+      e.name === "作った太刀" && e.crafted === true));
+  // ビービー側で取り出す (同じ共有キー)。
+  const beebeSave = JSON.parse(store.get("efr:beebe:save:v1"));
+  const bw = makeWorld("beebe", { store, save: beebeSave });
+  bw.A.startAsPlayer();
+  const takeCand = bw.A.candidates().find(c => c.kind === "shared_take");
+  check("shared_take candidate on partner side",
+    !!takeCand && takeCand.label.includes("石材"));
+  const stoneEntry = bw.A.sharedStorage().entries
+    .find(e => e.name === "石材");
+  check("shared take material conserves amount",
+    await bw.A.takeShared(stoneEntry.uid) === true &&
+    bw.save.stash.filter(i => i.name === "石材")
+      .reduce((sum, i) => sum + (i.amount || 1), 0) === 1 &&
+    !bw.A.sharedStorage().entries.some(e => e.uid === stoneEntry.uid));
+  check("shared take same uid twice fails (no duplication)",
+    await bw.A.takeShared(stoneEntry.uid) === false &&
+    bw.save.stash.filter(i => i.name === "石材")
+      .reduce((sum, i) => sum + (i.amount || 1), 0) === 1);
+  const swordEntry = bw.A.sharedStorage().entries
+    .find(e => e.name === "作った太刀");
+  check("shared take crafted equipment succeeds",
+    await bw.A.takeShared(swordEntry.uid) === true &&
+    bw.save.stash.some(i => i.name === "作った太刀" &&
+      i.crafted === true));
+  const craftedIndex = bw.save.stash
+    .findIndex(i => i.name === "作った太刀");
+  check("crafted item via shared storage still cannot be listed",
+    bw.window.EFRMarket.listPlayerItem(craftedIndex, 100) === false &&
+    !bw.window.EFRMarket.listableStashItems()
+      .some(e => e.item.name === "作った太刀"));
+  check("kiria save untouched by shared storage",
+    store.get("efr-save") === kiriaBefore);
+  // 故障注入: 共有へ入れた後に落ちた未完了取引は原本を消して完了。
+  const txPut = "tx-put-crash";
+  w.save.stash.push({ name: "革", kind: "material", amount: 1,
+    _sharedTx: txPut });
+  w.save.mikiAutonomous.sharedPending = { tx: txPut, uid: txPut,
+    kind: "put", item: { name: "革", kind: "material", amount: 1 } };
+  const recPut = JSON.parse(store.get("efr:shared-storage:v1"));
+  recPut.entries.push({ uid: txPut,
+    item: { name: "革", kind: "material", amount: 1 }, from: "miki" });
+  recPut.revision++;
+  store.set("efr:shared-storage:v1", JSON.stringify(recPut));
+  await w.A.reconcileShared();
+  check("pending put reconcile removes duplicate original",
+    !w.save.stash.some(i => i._sharedTx === txPut) &&
+    w.A.sharedStorage().entries.filter(e => e.uid === txPut).length === 1 &&
+    !w.save.mikiAutonomous.sharedPending);
+  // 故障注入: 共有から消した後に落ちた取り出しは品を1つだけ戻す。
+  const txTake = "tx-take-crash";
+  bw.save.mikiAutonomous.sharedPending = { tx: txTake, uid: "uid-gone",
+    kind: "take", item: { name: "ガラス", kind: "material", amount: 1 },
+    beforeCount: 0 };
+  await bw.A.reconcileShared();
+  const glassCount = () => bw.save.stash.filter(i => i.name === "ガラス")
+    .reduce((sum, i) => sum + (i.amount || 1), 0);
+  check("pending take reconcile restores item once",
+    glassCount() === 1 && !bw.save.mikiAutonomous.sharedPending);
+  await bw.A.reconcileShared();
+  check("pending take reconcile is idempotent", glassCount() === 1);
+  // 故障注入: 取り出し済み品が古い退避から共有へ復活しても消える。
+  const recRevive = JSON.parse(store.get("efr:shared-storage:v1"));
+  recRevive.entries.push({ uid: swordEntry.uid,
+    item: { name: "作った太刀", kind: "weapon", crafted: true },
+    from: "miki" });
+  recRevive.revision++;
+  store.set("efr:shared-storage:v1", JSON.stringify(recRevive));
+  await bw.A.reconcileShared();
+  check("revived taken entry is removed (no duplication)",
+    !bw.A.sharedStorage().entries.some(e => e.uid === swordEntry.uid) &&
+    bw.save.stash.filter(i => i.name === "作った太刀").length === 1);
 }
 
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
