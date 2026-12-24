@@ -958,6 +958,9 @@ check("research chain includes facility level upgrade steps",
   check("craft ev boosted for own purpose missing output",
     src.includes("forOwnPurpose") &&
     src.includes("目的連鎖の不足品をクラフトで作る"));
+  check("partner purpose missing includes facility chain",
+    src.includes("own-facilityも含める") &&
+    !src.includes('if (chain?.id === "own-facility") continue;'));
 }
 
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);

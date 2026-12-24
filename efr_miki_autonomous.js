@@ -578,7 +578,9 @@
     // (2026-12-24実測: みき研究不足をビービーが所持)。
     const purposeReserve = {};
     for (const chain of save.mikiAutonomous?.purpose?.chains || []) {
-      if (chain?.id === "own-facility") continue;
+      // own-facilityも含める (2026-12-25実測: 施設強化素材だけ
+      // 相手不足から外れており、余剰があっても共有へ入らなかった。
+      // 自分の確保分は渡す側で残すので二重にはならない)。
       const need = chain?.reserve || chain?.missing || {};
       for (const [name, count] of Object.entries(need)) {
         purposeReserve[name] = (purposeReserve[name] || 0) +
