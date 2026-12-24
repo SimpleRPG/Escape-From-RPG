@@ -402,6 +402,10 @@ check("raid resume dialog is clicked by autonomous step",
 
 check("raid loot count excludes carry items (no instant extract)",
   src.includes('持込品 (回復・MP・弾薬) は回収数に数えない'));
+check("container affinity covers research/facility materials",
+  src.includes('"繊維": ["ロッカー", "箱", "木箱", "書棚"]') &&
+  src.includes('"医療素材": ["薬品棚", "隠しキャッシュ"]') &&
+  src.includes('"布": ["ゴミ箱", "ロッカー", "薬品棚", "箱"]'));
 check("mission accept is movement, not instant flip exception",
   !src.includes('"equip_raid", "mission_accept"') &&
   src.includes("mission_acceptは提示地点への移動を伴う"));
