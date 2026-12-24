@@ -1300,6 +1300,12 @@
         const score = weaponScore(item);
         for (const slot of [1, 2]) {
           const cur = eq["weapon" + slot];
+          // 木材不足の間、唯一の装備斧を強い武器で外す候補は出さない
+          // (斧装備→仕分け→剣装備→仕分けの往復で手と反省だけが
+          // 進んだ2026-12-24実測への対策)。
+          if (goal().missing["木材"] && isAxeItem(cur) &&
+              !isAxeItem(item) &&
+              !isAxeItem(eq["weapon" + (slot === 1 ? 2 : 1)])) continue;
           const curScore = cur ? weaponScore(cur) : 0;
           if (score > curScore * 1.05 + 2) {
             weaponCands.push({ item, index, slot, score,
@@ -3416,6 +3422,10 @@
         if (slot === "weapon") {
           for (const n of [1, 2]) {
             const cur = eq["weapon" + n];
+            // 木材不足の間、唯一の装備斧は強い武器で外さない。
+            if (goal().missing["木材"] && isAxeItem(cur) &&
+                !isAxeItem(item) &&
+                !isAxeItem(eq["weapon" + (n === 1 ? 2 : 1)])) continue;
             const gain = weaponScore(item) -
               (cur ? weaponScore(cur) : 0);
             if (gain > 8 && (!bestSwap || gain > bestSwap.gain)) {
@@ -4321,6 +4331,11 @@
       // では isMikiProfile が偽で接続しない。
       ensureTalk46Generator();
       ensureEfr43Decider();
+      // 軽量モードは出撃前から描画停止+タイマー駆動にする
+      // (hiddenページでrAFが止まり更新が凍る実測への対策)。
+      if (params.get("mikiLight") === "1" && isMikiProfile()) {
+        root.__EFR_LIGHT_NO_DRAW = true;
+      }
       if (params.get("mikiPlayer") === "1" && isMikiProfile()) {
         const bootPlayer = () => {
           const started = startAsPlayer();

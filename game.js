@@ -22587,13 +22587,25 @@ function dlogTick(time){
 let loopFrameErrorCount=0;
 let loopFrameErrorReported=false;
 
+// 軽量常時プレイでは2ページ同時でも両方更新する。hiddenページは
+// rAFが止まるため、軽量モードだけタイマー駆動に切り替える
+// (2026-12-24実測: みきのページがhiddenでrAF 0、探索3306tick
+// 進んでも位置が1pxも動かなかった)。通常プレイは従来どおりrAF。
+function scheduleLoop(){
+  if(window.__EFR_LIGHT_NO_DRAW){
+    setTimeout(()=>loop(performance.now()),33);
+  }else{
+    requestAnimationFrame(loop);
+  }
+}
+
 function loop(time){
   if(!running)return;
 
   // 次フレームを最初に予約する。このフレームの更新・描画で例外が
-  // 出ても rAF の連鎖が切れないため、1回の描画エラーでゲームが
+  // 出ても連鎖が切れないため、1回の描画エラーでゲームが
   // 永久に固まることがない（半径負の arc 例外で実際に起きた）。
-  requestAnimationFrame(loop);
+  scheduleLoop();
 
   try{
     dlogTick(time);
@@ -22810,7 +22822,7 @@ function start(resume){
   captureRaidSnapshot();
   lastTime=performance.now();
 
-  requestAnimationFrame(loop);
+  scheduleLoop();
 }
 
 function renderBase(){

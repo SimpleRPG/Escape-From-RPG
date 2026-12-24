@@ -301,5 +301,33 @@ function makeWorld(profile) {
     !w.save.mikiAutonomous?.goal74);
 }
 
+// --- 軽量常時プレイ: hiddenページでも更新が凍らない ---
+check("light mode drives loop by timer, normal play by rAF",
+  gameSrc.includes("function scheduleLoop()") &&
+  gameSrc.includes("window.__EFR_LIGHT_NO_DRAW") &&
+  gameSrc.includes("setTimeout(()=>loop(performance.now()),33)") &&
+  (gameSrc.match(/scheduleLoop\(\);/g) || []).length >= 2 &&
+  src.includes('params.get("mikiLight") === "1"'));
+
+// --- 斧往復の故障注入: 木材不足で唯一の装備斧を外す候補を出さない ---
+{
+  const w = makeWorld("miki");
+  w.A.startAsPlayer();
+  w.save.equipment.weapon1 =
+    { name: "斧", kind: "weapon", damage: 8, cooldown: 0.5, range: 42 };
+  w.save.equipment.weapon2 =
+    { name: "スパイククラブ", kind: "weapon", damage: 30,
+      cooldown: 0.5, range: 46 };
+  w.save.stash.push({ name: "強い剣", kind: "weapon", damage: 40,
+    cooldown: 0.4, range: 46 });
+  const cands = w.A.candidates();
+  check("wood missing: no candidate replaces the only equipped axe",
+    !cands.some(c => c.kind === "equip" &&
+      c.label.includes("強い剣") && c.label.includes("武器1")));
+  check("wood missing: stronger weapon can still replace non-axe slot",
+    cands.some(c => c.kind === "equip" &&
+      c.label.includes("強い剣") && c.label.includes("武器2")));
+}
+
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
 process.exit(fail ? 1 : 0);
