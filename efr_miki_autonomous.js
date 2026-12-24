@@ -3796,6 +3796,8 @@
   let raidSidestep = null; // 詰まり脱出の横移動 {until, dx, dy} (方向は固定、交互反転しない)
   let raidPanelTicks = 0, raidPanelIdle = 0, raidPanelLoot = -1; // 調査画面の待ち
   let raidCollectSince = null; // 同じ回収目標を追い始めた tick と回収数
+  let raidPosAnchor = null; // 位置凍結ウォッチドッグ {x, y, tick}
+  let raidStuckExtract = false; // 凍結したら脱出へ切り替える
 
   function navPathTo(p, tx, ty) {
     const grid = root.getEnemyNavigationGrid?.();
@@ -3891,6 +3893,22 @@
     const p = g.player;
     const hpRatio = (p.hp ?? 100) / Math.max(1, p.maxHp || 100);
     raidTickCount++;
+    // 位置凍結ウォッチドッグ (2026-12-24実測: みきが探索目標へ
+    // 向かう途中で位置が5分以上不変、既存の詰まり検出は候補の
+    // 入れ替わりで窓がリセットされ発火しなかった)。候補や目標に
+    // 依らず位置だけで見て、凍結したら脱出判断へ切り替える。
+    if (!raidPosAnchor ||
+        Math.hypot(p.x - raidPosAnchor.x, p.y - raidPosAnchor.y) > 25) {
+      raidPosAnchor = { x: p.x, y: p.y, tick: raidTickCount };
+      raidStuckExtract = false;
+    } else if (!raidStuckExtract &&
+        raidTickCount - raidPosAnchor.tick >= 90) {
+      raidStuckExtract = true;
+      raidNav = null; raidPrevChoice = null; raidAnchor = null;
+      logEvent("raid_stuck_extract", {
+        reason: "位置が90tick不変のため脱出へ切り替える",
+        confidence: 0.9, decidedBy: "scaffold" });
+    }
     // コンテナ/死体の調査画面: 判明した品の自動回収を待ってから閉じる。
     // 開いたままだと interact が全部塞がれて回収も脱出も進まない。
     const lootPanelEl = typeof document !== "undefined"
@@ -4123,7 +4141,7 @@
     }
     const goalInLoot = goalShort && Object.entries(goal().missing)
       .every(([name, n]) => (lootByName[name] || 0) >= n);
-    const wantExtract = goalInLoot ||
+    const wantExtract = raidStuckExtract || goalInLoot ||
       (lootCount >= (goalShort ? 5 : 2)) ||
       raidTicks > 2400 || hpRatio < 0.55;
     if (wantExtract) {
