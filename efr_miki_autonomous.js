@@ -639,28 +639,88 @@
           Number(r.level || 1);
       const obtainable = researchAvailable || blueprintHeld ||
         blueprintMarket;
+      const levelDeficit =
+        Math.max(0, Number(r.level || 1) -
+          Number(b.facilityLevel?.(r.facility) ?? 0)) +
+        (locked ? Math.max(0, Number(r.level || 1) -
+          Number(b.facilityLevel?.("research") ?? 0)) : 0);
+      const missingMaterials = {};
+      for (const [name, count] of Object.entries(r.cost || {})) {
+        const held = Number(b.materialCount?.(name) || 0);
+        if (held < count) missingMaterials[name] = count - held;
+      }
       found.push({ recipe: r, item: out, gap, locked,
         researchAvailable, blueprintHeld, blueprintMarket,
-        facilityLevelOk, researchLevelOk, obtainable,
+        facilityLevelOk, researchLevelOk, obtainable, levelDeficit,
+        // 施設Lv不足が大きいレシピは、最大gapだけでは選ばない。
+        // Lv1施設でLv4レシピを目的にすると強化6段先まで止まる
+        // (2026-12-24実測: workshop/researchともLv1で
+        //  ツヴァイヘンダーLv4を追い、強化素材の段も無かった)。
+        effectiveGap: gap / (1 + levelDeficit),
         researchReady: obtainable && facilityLevelOk && researchLevelOk,
         facilityBuilt: r.facility === "hand" ||
           !!b.isFacilityBuilt?.(r.facility),
-        materialsReady: Object.entries(r.cost || {}).every(
-          ([name, count]) =>
-            Number(b.materialCount?.(name) || 0) >= count) });
+        missingMaterials,
+        materialsReady: !Object.keys(missingMaterials).length });
     }
     if (!found.length) return null;
     if (!opts.unlock) {
-      return found.sort((a, b2) => b2.gap - a.gap)[0];
+      return found.sort((a, b2) =>
+        b2.effectiveGap - a.effectiveGap || b2.gap - a.gap)[0];
     }
     // 研究解放の目的では、入手できない設計図を最大gapだけで
     // 追い続けない。今買える/持っている/研究可能なレシピを先にし、
-    // その中でgapが大きいものを選ぶ (2026-12-24実測: 市場に無い
-    // KRISS/チェーンソーを目的にし、買える設計図へ進まなかった)。
+    // その中で施設Lvまでの距離で割ったgapが大きいものを選ぶ
+    // (2026-12-24実測: 市場に無いKRISS/チェーンソーを目的にし、
+    //  買える設計図へ進まなかった)。
     return found.sort((a, b2) =>
       Number(b2.researchReady) - Number(a.researchReady) ||
       Number(b2.obtainable) - Number(a.obtainable) ||
+      b2.effectiveGap - a.effectiveGap ||
       b2.gap - a.gap)[0];
+  }
+  function missingForCost(cost) {
+    const b = B(); const missing = {};
+    for (const [name, count] of Object.entries(cost || {})) {
+      const held = Number(b?.materialCount?.(name) || 0);
+      if (held < count) missing[name] = count - held;
+    }
+    return missing;
+  }
+  // 施設段は「Lv4へ強化する」1段に圧縮しない。次Lvの不足素材を
+  // 集める段と、次Lvへ強化する段を残りLvぶん並べる。不足素材が
+  // 無い形だと施設候補自体が出ず、購入・共有・探索のどれにも
+  // 目的が乗らなかった (2026-12-24実測)。
+  function facilitySteps(key, targetLevel) {
+    const b = B(); if (!b || key === "hand") return [];
+    const steps = [];
+    const built = !!b.isFacilityBuilt?.(key);
+    let level = built ? Number(b.facilityLevel?.(key) || 1) : 0;
+    if (!built) {
+      const missing = missingForCost(b.facilityBuildCost?.(key));
+      if (Object.keys(missing).length) steps.push({ key: "gather",
+        facilityKey: key, missing,
+        label: `${key}施設建設の素材（${Object.keys(missing).join("・")}）を集める`,
+        done: false });
+      steps.push({ key: "facility", facilityKey: key,
+        label: `${key}施設を建てる`, done: false });
+      level = 1;
+    }
+    while (level < Number(targetLevel || 1)) {
+      const cost = b.facilities?.[key]?.cost?.[level - 1] ||
+        (level === Number(b.facilityLevel?.(key) || 0)
+          ? b.facilityCost?.(key) : {});
+      const missing = level === Number(b.facilityLevel?.(key) || 0)
+        ? missingForCost(cost) : { ...cost };
+      if (Object.keys(missing).length) steps.push({ key: "gather",
+        facilityKey: key, missing,
+        label: `${key}施設Lv${level + 1}強化の素材（${Object.keys(missing).join("・")}）を集める`,
+        done: false });
+      steps.push({ key: "facility", facilityKey: key,
+        label: `${key}施設をLv${level + 1}へ強化する`, done: false });
+      level++;
+    }
+    return steps;
   }
   function equipChain(id, beneficiary, whoLabel) {
     const g = G(); const partner = partnerState();
@@ -696,31 +756,24 @@
         itemName: stashHit.item.name, done: false });
     } else if (best) {
       const r = best.recipe;
-      if (!best.facilityBuilt) steps.push({ key: "facility",
-        facilityKey: r.facility, label: `${r.facility}施設を建てる`,
-        done: false });
-      else if (!best.facilityLevelOk) steps.push({ key: "facility",
-        facilityKey: r.facility,
-        label: `${r.facility}施設をLv${r.level || 1}へ強化する`,
-        done: false });
+      steps.push(...facilitySteps(r.facility, r.level || 1));
       if (best.locked) {
-        if (!B()?.isFacilityBuilt?.("research")) steps.push({
-          key: "facility", facilityKey: "research",
-          label: "研究所を建てる", done: false });
-        else if (!best.researchLevelOk) steps.push({
-          key: "facility", facilityKey: "research",
-          label: `研究所をLv${r.level || 1}へ強化する`,
-          done: false });
+        steps.push(...facilitySteps("research", r.level || 1));
         if (!best.researchAvailable) steps.push({ key: "blueprint",
           recipeName: r.name,
           label: best.blueprintHeld
             ? `「${r.name}」の設計図を使う`
             : `「${r.name}」の設計図を入手して使う`, done: false });
+        if (!best.materialsReady) steps.push({ key: "gather",
+          recipeName: r.name, missing: best.missingMaterials,
+          label: `「${r.name}」研究の素材（${Object.keys(best.missingMaterials).join("・")}）を集める`,
+          done: false });
         steps.push({ key: "research", recipeName: r.name,
           label: `レシピ「${r.name}」を研究する`, done: false });
       }
       if (!best.materialsReady) steps.push({ key: "gather",
-        recipeName: r.name, label: `「${r.name}」の素材を集める`,
+        recipeName: r.name, missing: best.missingMaterials,
+        label: `「${r.name}」の素材（${Object.keys(best.missingMaterials).join("・")}）を集める`,
         done: false });
       steps.push({ key: "craft", recipeName: r.name,
         label: `「${r.name}」をクラフトする`, done: false });
@@ -783,32 +836,28 @@
       .sort((a, b2) =>
         Number(b2.researchReady) - Number(a.researchReady) ||
         Number(b2.obtainable) - Number(a.obtainable) ||
+        b2.effectiveGap - a.effectiveGap ||
         b2.gap - a.gap)[0];
     if (lockedBest) {
       const steps = [];
       // 研究候補は研究所と対象施設の両方のLvが要る。建っている
       // だけで研究段へ直行すると候補が出ず止まる
       // (2026-12-24実測: ツヴァイヘンダー研究は工房Lv4前提)。
-      if (!lockedBest.facilityBuilt) steps.push({
-        key: "facility", facilityKey: lockedBest.recipe.facility,
-        label: `${lockedBest.recipe.facility}施設を建てる`,
-        done: false });
-      else if (!lockedBest.facilityLevelOk) steps.push({
-        key: "facility", facilityKey: lockedBest.recipe.facility,
-        label: `${lockedBest.recipe.facility}施設をLv${lockedBest.recipe.level || 1}へ強化する`,
-        done: false });
-      if (!b.isFacilityBuilt?.("research")) steps.push({
-        key: "facility", facilityKey: "research",
-        label: "研究所を建てる", done: false });
-      else if (!lockedBest.researchLevelOk) steps.push({
-        key: "facility", facilityKey: "research",
-        label: `研究所をLv${lockedBest.recipe.level || 1}へ強化する`,
-        done: false });
+      // 残りLvと各段の不足素材まで分解する。
+      steps.push(...facilitySteps(lockedBest.recipe.facility,
+        lockedBest.recipe.level || 1));
+      steps.push(...facilitySteps("research",
+        lockedBest.recipe.level || 1));
       if (!lockedBest.researchAvailable) steps.push({ key: "blueprint",
         recipeName: lockedBest.recipe.name,
         label: lockedBest.blueprintHeld
           ? `「${lockedBest.recipe.name}」の設計図を使う`
           : `「${lockedBest.recipe.name}」の設計図を入手して使う`,
+        done: false });
+      if (!lockedBest.materialsReady) steps.push({ key: "gather",
+        recipeName: lockedBest.recipe.name,
+        missing: lockedBest.missingMaterials,
+        label: `「${lockedBest.recipe.name}」研究の素材（${Object.keys(lockedBest.missingMaterials).join("・")}）を集める`,
         done: false });
       steps.push({ key: "research", recipeName: lockedBest.recipe.name,
         label: `レシピ「${lockedBest.recipe.name}」を研究する`,
@@ -951,11 +1000,17 @@
     let best = null;
     for (const c of chains) {
       const stepDef = c.currentStep; if (!stepDef) continue;
+      const stepMissing = new Set([
+        ...missingNames, ...Object.keys(stepDef.missing || {})]);
       const match =
         (stepDef.key === "gather" && cand.kind === "explore_start") ||
         (stepDef.key === "gather" &&
           (cand.kind === "shop_buy" || cand.kind === "market_buy") &&
-          missingNames.has(cand.buyName)) ||
+          stepMissing.has(cand.buyName)) ||
+        (stepDef.key === "gather" && cand.kind === "shared_take" &&
+          [...stepMissing].some(name =>
+            cand.id?.endsWith(":" + name) ||
+            cand.label?.includes(name))) ||
         (stepDef.key === "facility" && cand.kind === "facility" &&
           cand.id === "facility:" + stepDef.facilityKey) ||
         (stepDef.key === "facility" &&
@@ -985,6 +1040,20 @@
     }
     return best ? { chain: best, boost: Math.round(180 * best.value) }
       : null;
+  }
+  // 目的連鎖の今の「集める」段で不足している素材。購入・共有・
+  // 探索回収の対象を、目標施設の不足だけでなく施設強化・研究の
+  // 不足まで広げる。
+  function purposeMissingMaterials() {
+    const missing = {};
+    for (const c of purposeState().chains) {
+      if (c.currentStep?.key !== "gather") continue;
+      for (const [name, count] of
+          Object.entries(c.currentStep.missing || {})) {
+        missing[name] = Math.max(missing[name] || 0, count);
+      }
+    }
+    return missing;
   }
   function purposeValueForFacility(key) {
     const { chains } = purposeState();
@@ -1871,7 +1940,8 @@
     if (!g.save.raidActive && !explorePending && typeof g.start === "function") {
       out.push({
         id: "explore_start", kind: "explore_start", dur: 2,
-        ev: 300 + (Object.keys(goal().missing).length ? 150 : 0),
+        ev: 300 + ((Object.keys(goal().missing).length ||
+          Object.keys(purposeMissingMaterials()).length) ? 150 : 0),
         label: "探索へ出撃",
         act: () => { stExplorations++; explorePending = true;
           // game.js start() は描画のため30ms遅延する。同期run()では
@@ -1921,15 +1991,18 @@
         !ensureState()?.sharedPending) {
       const partner = partnerState();
       const ownGoal = goal();
+      const purposeMissing = purposeMissingMaterials();
       const shared = readShared();
-      // 取り出す: 自分の目標不足 > 装備更新 > 回復不足。
+      // 取り出す: 自分の目標/目的不足 > 装備更新 > 回復不足。
       let bestTake = null;
       for (const entry of shared.entries) {
         const item = entry.item;
         if (!item) continue;
         let ev = 0, why = null;
-        if (ownGoal.missing[item.name]) {
-          ev = 680; why = `目標「${ownGoal.label}」の不足資材`;
+        if (ownGoal.missing[item.name] || purposeMissing[item.name]) {
+          ev = 680; why = ownGoal.missing[item.name]
+            ? `目標「${ownGoal.label}」の不足資材`
+            : "目的連鎖の不足資材";
         } else {
           const gap = equipGapFor(item, persona(), g.save.equipment || {});
           if (gap > 0) {
@@ -2023,7 +2096,8 @@
     {
       const st = ensureState();
       const missing = { ...scaffoldGoal().missing,
-        ...(partnerState()?.missing || {}), ...goal().missing };
+        ...(partnerState()?.missing || {}), ...goal().missing,
+        ...purposeMissingMaterials() };
       const healHeld = (g.save.stash || []).some(it =>
         it?.kind === "heal" || it?.kind === "mpRestore");
       const bestWeaponDamage = Math.max(0,
@@ -2263,7 +2337,10 @@
         }
         out.push({
           id: "facility:" + key, kind: "facility", dur: 1,
-          ev: 150 + (gl.key === key ? 250 : 0),
+          // 目的の施設段で素材が揃ったら、探索より先に進める。
+          // ev150+目的ブーストだけでは探索300に負けていた。
+          ev: 150 + (gl.key === key ? 250 : 0) +
+            (purposeFacilityKeys.has(key) ? 250 : 0),
           label: built ? `施設強化 ${f.name}` : `施設建設 ${f.name}`,
           act: () => built ? b.upgradeFacility(key)
             : b.buildFacility(key, spot.x, spot.y)
@@ -4390,13 +4467,16 @@
     const raidTicks = st.player.raidTicks || 0;
     // 目標資材が不足している間は回収を続ける (loot2で帰ると抽選回数が
     // 足りず木材が集まらなかった実測)。HP低下・長時間は従来通り脱出。
-    const goalShort = Object.keys(goal().missing).length > 0;
-    // バッグ内の目標資材で不足が埋まったら帰る (materialCountは倉庫のみ)。
+    const raidMissing = { ...goal().missing,
+      ...purposeMissingMaterials() };
+    const goalShort = Object.keys(raidMissing).length > 0;
+    // バッグ内の目標/目的資材で不足が埋まったら帰る
+    // (materialCountは倉庫のみ)。
     const lootByName = {};
     for (const it of p.loot || []) {
       lootByName[it.name] = (lootByName[it.name] || 0) + (it.amount || 1);
     }
-    const goalInLoot = goalShort && Object.entries(goal().missing)
+    const goalInLoot = goalShort && Object.entries(raidMissing)
       .every(([name, n]) => (lootByName[name] || 0) >= n);
     const wantExtract = raidStuckExtract || goalInLoot ||
       (lootCount >= (goalShort ? 5 : 2)) ||
@@ -4462,7 +4542,7 @@
         raidCollectTarget = null;
         raidCollectSince = null;
       }
-      const goalMissing = goal().missing;
+      const goalMissing = raidMissing;
       // コンテナは中身が抽選なので、目標資材が出る種別を優先する
       // (efr_loot.js の materialPool 由来。木材: 木箱/箱/棚/書棚、
       //  鉄くず: 工具箱/部品棚/車、ガラス: 書棚/棚/箱、革: ロッカー/箱)。
@@ -4492,7 +4572,7 @@
       // 旧evでは攻撃145-170 > 回収80-130 で回収候補が一度も選ばれなかった。
       const collectEv = Math.round((target.d < 220 ? 300 : 190) *
         persona().collectEvScale)
-        + (goal().missing[target.name] ? 150 : 0);
+        + (raidMissing[target.name] ? 150 : 0);
       cands.push({ id: "collect", kind: "collect", label: "回収 " + target.name,
         ev: collectEv, predicted: collectEv, confidence: 0.6,
         tx: target.it.x, ty: target.it.y, itemDist: target.d,
@@ -5515,7 +5595,7 @@
     startAsPlayer, raidTick, jobCandidates: JOB_CANDIDATES,
     persona, goal, scaffoldGoal, goalCandidates74,
     partnerState, sharedStorage: sharedSummary, purposeState,
-    purposeBoostFor,
+    purposeBoostFor, purposeMissingMaterials,
     putSharedFromStash, takeShared, reconcileShared,
     SHARED_STORAGE_KEY,
     goalDecision74: () => ensureState()?.goal74?.lastDecision || null,

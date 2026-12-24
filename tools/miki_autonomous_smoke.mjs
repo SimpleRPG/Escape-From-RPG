@@ -417,7 +417,8 @@ check("purpose buy survives top-three buy cut and funding route exists",
 check("research chain includes facility level upgrade steps",
   src.includes("facilityLevelOk") &&
   src.includes("researchLevelOk") &&
-  src.includes("施設をLv${lockedBest.recipe.level || 1}へ強化する"));
+  src.includes("function facilitySteps") &&
+  src.includes("強化の素材")); 
 
 // --- settled復元の故障注入: readyな合図脱出口で脱出できる ---
 // settled=trueのまま復元するとinteractが弾かれ出口前で永久停滞する
@@ -715,6 +716,37 @@ check("research chain includes facility level upgrade steps",
     (gatherWorld.A.purposeBoostFor({ kind: "shop_buy", buyName: "ガラス" })
       ?.boost || 0) > 0 &&
     !gatherWorld.A.purposeBoostFor({ kind: "shop_buy", buyName: "木材" }));
+  // 施設Lv不足は次Lvの不足素材段から始まる。素材が無いまま
+  // 「Lv4へ強化」段だけだと施設候補も購入目的も出なかった実測。
+  const facilityWorld = mkWorld(5);
+  facilityWorld.save.base.garden.objects.push(
+    { type: "facility", facilityKey: "research" });
+  facilityWorld.window.EFRContentExpansion.EXTRA_RECIPES = [{
+    id: "r4", name: "強い太刀", facility: "workbench", level: 4,
+    researchable: true, cost: { "鉄くず": 2 },
+    make: () => ({ ...strongSword }) }];
+  facilityWorld.window.EFRBaseCore.facilityLevel = () => 1;
+  facilityWorld.window.EFRBaseCore.facilities = {
+    workbench: { cost: [{ "木材": 5 }, { "木材": 6 }, { "木材": 7 }] },
+    research: { cost: [{ "ガラス": 3 }, { "ガラス": 4 }, { "ガラス": 5 }] } };
+  facilityWorld.window.EFRBaseCore.facilityCost = key =>
+    facilityWorld.window.EFRBaseCore.facilities[key].cost[0];
+  facilityWorld.save.research.available = { r4: true };
+  const facilityChain = facilityWorld.A.purposeState().chains
+    .find(c => c.id === "unlock-recipe");
+  check("facility upgrade chain starts with next-level missing materials",
+    facilityChain?.currentStep?.key === "gather" &&
+    facilityChain.currentStep.missing?.["木材"] === 3 &&
+    facilityChain.steps.filter(x => x.key === "facility").length === 6 &&
+    facilityWorld.A.purposeMissingMaterials()["木材"] === 3);
+  check("facility gather step boosts buying and shared take",
+    (facilityWorld.A.purposeBoostFor(
+      { kind: "shop_buy", buyName: "木材" })?.boost || 0) > 0 &&
+    (facilityWorld.A.purposeBoostFor(
+      { kind: "shared_take", id: "shared_take:x",
+        label: "共有倉庫から取り出す 木材" })?.boost || 0) > 0 &&
+    !facilityWorld.A.purposeBoostFor(
+      { kind: "shop_buy", buyName: "石材" }));
   // 反実仮想: 相手の装備不足が消えたら連鎖も研究所の価値も消える。
   const strong = mkWorld(400);
   const psStrong = strong.A.purposeState();
