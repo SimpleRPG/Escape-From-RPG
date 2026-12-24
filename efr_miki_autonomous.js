@@ -1275,7 +1275,8 @@
   function purposeReserveMaterials() {
     const reserve = {};
     for (const c of purposeState().chains) {
-      if (c.id === "own-facility") continue;
+      // own-facilityも確保する (2026-12-24実測: 研究所Lv2用に
+      // 市場で買ったガラスを博物館寄贈で食い、不足に戻った)。
       const need = c.currentStep?.reserve || c.currentStep?.missing || {};
       for (const [name, count] of Object.entries(need)) {
         reserve[name] = (reserve[name] || 0) + Number(count || 0);
