@@ -3917,6 +3917,7 @@
   }
 
   function dismantleBlockReason(item){
+    if(item?.museumOnly===true)return "博物館の収蔵品は分解できません";
     if(!isDismantleTarget(item))return "分解対象外";
     if(item.kind==="firearm"&&Number(item.ammo||0)>0)return "装填中の弾薬を抜いてください";
     const mods=item.mods;

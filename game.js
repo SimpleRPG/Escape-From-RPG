@@ -16282,6 +16282,18 @@ function finish(success,text){
 
     persist();
   }else{
+    // 博物館の収蔵品 (museumOnly) は一度きりの報酬なので
+    // 死亡で永久に消さず、バッグ・装備から倉庫へ戻す
+    // (2026-12-24 きりあ)。通常品のロストは従来どおり。
+    const recoveredCollection =
+      window.EFRMuseum?.recoverCollectionItems?.(save, [
+        ...(player.loot || []),
+        ...Object.values(save.equipment || {}).filter(Boolean)
+      ]) || [];
+    if(recoveredCollection.length){
+      text += `\n収蔵品は博物館へ戻りました: ${
+        recoveredCollection.join("、")}`;
+    }
     player.loot=[];
     player.casting=false;
     player.mp=player.maxMP||100;

@@ -479,6 +479,7 @@
       if(!item||typeof item==="string")return;
       if(item.kind==="pet")return;
       if(item.crafted===true)return;
+      if(item.museumOnly===true)return;
       if(item.sellProtected===true)return;
       if(Number(B()?.itemBasicValue?.(item)||0)<=0)return;
       targets.push({index,item});
@@ -506,6 +507,11 @@
     }
     if(item.crafted===true){
       log("クラフト品は市場に出品できません: "+displayName(item));
+      window.EFRHub?.render?.();
+      return false;
+    }
+    if(item.museumOnly===true){
+      log("博物館の収蔵品は市場に出品できません: "+displayName(item));
       window.EFRHub?.render?.();
       return false;
     }

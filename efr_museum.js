@@ -248,6 +248,31 @@
     return catalog().find(c =>
       c.items.some(i => i.name === name)) || null;
   }
+  // 収蔵品印 (2026-12-24 きりあ「死んだら消えない？」)。
+  // 博物館限定品は一度きりの報酬なので、死亡ロスト・市場出品・
+  // 分解・寄贈で永久に消える形にしない。印は museumOnly で、
+  // 付与時に sellProtected も併せて付ける (ショップ売却防止)。
+  // 設計図は覚えたら永久 (research.unlocked) で作り直せる形、
+  // 限定ペットは死亡しても拠点で復活 (efr_pet onFail は個体を
+  // 消さない)、限定種は在庫が尽きても博物館から再入手できる形を
+  // 報酬確定時の実装条件にする。限定品リスト自体は未確定で、
+  // ここは印と回収の骨格だけ。
+  function isCollectionItem(item) {
+    return item?.museumOnly === true;
+  }
+  // 死亡時にバッグ・装備から収蔵品だけを倉庫へ戻す。
+  function recoverCollectionItems(save, items) {
+    const s = save || G()?.save;
+    if (!s || !Array.isArray(items)) return [];
+    if (!Array.isArray(s.stash)) s.stash = [];
+    const recovered = [];
+    for (const item of items) {
+      if (!isCollectionItem(item)) continue;
+      s.stash.push(item);
+      recovered.push(item.name || "収蔵品");
+    }
+    return recovered;
+  }
   // 倉庫の品を1つ寄贈して展示する。品は消費される。
   function exhibit(name) {
     const g = G(); const s = g?.save;
@@ -256,7 +281,9 @@
     if (isMaxed(s, name)) return false;
     if (!categoryOf(name)) return false;
     const stash = s.stash || [];
-    const idx = stash.findIndex(it => it?.name === name);
+    // 収蔵品は寄贈で消費しない (同名の通常品があればそちらを使う)。
+    const idx = stash.findIndex(it => it?.name === name &&
+      !isCollectionItem(it));
     if (idx < 0) return false;
     const item = stash[idx];
     if (Number(item.amount || 1) > 1) item.amount -= 1;
@@ -335,5 +362,5 @@
     starsOf, isMaxed, maxedNames, totalStars, perStar, totalNeeded,
     neededForNext, donatedCount, MAX_STARS, DONATIONS_PER_STAR,
     STAGE_MULT, REWARD_LADDER, claimableRewards, claimReward,
-    nextReward };
+    nextReward, isCollectionItem, recoverCollectionItems };
 })();
