@@ -2796,7 +2796,22 @@
     const st = ensureState();
     if (!st) return { ok: false, refused: true, reason: "no save" };
     ensureEfr43Decider();
-    if (G()?.save?.raidActive) return raidTick();
+    if (G()?.save?.raidActive) {
+      // 再起動直後は探索再開ダイアログ待ちでゲームループが止まって
+      // いる。プレイヤーの「再開する」と同じボタンを押してから進む
+      // (押さないとraidTicksだけ進んで位置が凍る。2026-12-24実測)。
+      if (!G().running && typeof document !== "undefined") {
+        const resumeBtn = document.querySelector(".efrResumeGo");
+        if (resumeBtn) {
+          resumeBtn.click();
+          logEvent("raid_resume", { reason: "再開ダイアログを押して探索を再開",
+            confidence: 0.9, decidedBy: "scaffold" });
+          return { ok: true, action: "探索を再開", kind: "raid_resume",
+            decidedBy: "scaffold" };
+        }
+      }
+      return raidTick();
+    }
     // 出撃開始待ちで待つ候補を焼かない (開始しなければ止めて申告)。
     if (explorePending) return { ok: false, reason: "explore_pending" };
     startAsPlayer();

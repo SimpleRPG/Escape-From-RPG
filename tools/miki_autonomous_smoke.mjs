@@ -308,6 +308,9 @@ check("light mode drives loop by timer, normal play by rAF",
   gameSrc.includes("setTimeout(()=>loop(performance.now()),33)") &&
   (gameSrc.match(/scheduleLoop\(\);/g) || []).length >= 2 &&
   src.includes('params.get("mikiLight") === "1"'));
+check("raid resume dialog is clicked by autonomous step",
+  src.includes('document.querySelector(".efrResumeGo")') &&
+  src.includes('kind: "raid_resume"'));
 
 // --- 斧往復の故障注入: 木材不足で唯一の装備斧を外す候補を出さない ---
 {
