@@ -402,6 +402,9 @@ check("raid resume dialog is clicked by autonomous step",
 
 check("raid loot count excludes carry items (no instant extract)",
   src.includes('持込品 (回復・MP・弾薬) は回収数に数えない'));
+check("already-available blueprint is not reused or rebought",
+  src.includes("!bpAvailable[item.recipeId] && !unlocked[item.recipeId]") &&
+  src.includes("if (avail[item.recipeId] || unlocked[item.recipeId]) return null;"));
 check("container affinity covers research/facility materials",
   src.includes('"繊維": ["ロッカー", "箱", "木箱", "書棚"]') &&
   src.includes('"医療素材": ["薬品棚", "隠しキャッシュ"]') &&

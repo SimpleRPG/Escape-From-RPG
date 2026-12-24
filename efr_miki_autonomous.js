@@ -1967,8 +1967,14 @@
     // 設計図・研究: 研究所を建てても候補が無いと研究未解放280件が
     // 永久に開かない (実測)。設計図使用→研究の順に実API候補を出す。
     const expansion = root.EFRContentExpansion;
+    // 解放済み設計図は使っても消費されず false が返る。先頭の
+    // 設計図が解放済みだと同じ候補を繰り返し選んで手が止まる
+    // (2026-12-24実測: ビービーがツヴァイヘンダー設計図を7回使用)。
+    // 未解放の設計図だけを候補にする。
+    const bpAvailable = g.save.research?.available || {};
     const bpIndex = (g.save.stash || []).findIndex(
-      item => item?.kind === "blueprint");
+      item => item?.kind === "blueprint" &&
+        !bpAvailable[item.recipeId] && !unlocked[item.recipeId]);
     if (bpIndex >= 0 && typeof expansion?.useBlueprint === "function") {
       out.push({
         id: "blueprint:" + bpIndex, kind: "blueprint", dur: 0.25,
@@ -2228,6 +2234,14 @@
           return { ev: 540, why: "木材不足で斧が無い。伐採手段を買う" };
         }
         if (item.kind === "blueprint") {
+          // 解放済み・研究済み・同じ設計図を所持中なら買わない
+          // (2026-12-24実測: 解放済みツヴァイヘンダー設計図を
+          //  市場で買い直し、使用失敗を繰り返した)。
+          const avail = g.save.research?.available || {};
+          if (avail[item.recipeId] || unlocked[item.recipeId]) return null;
+          if ((g.save.stash || []).some(it =>
+              it?.kind === "blueprint" &&
+              it.recipeId === item.recipeId)) return null;
           return { ev: 430, why: "研究できるレシピを開く設計図" };
         }
         if ((item.kind === "heal" || item.kind === "mpRestore") && !healHeld) {
