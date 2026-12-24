@@ -2287,6 +2287,10 @@
             .reduce((sum, x) => sum + Number(x.amount || 1), 0);
           return held > need;
         });
+      // 星に近い品から寄贈する (連鎖の段と候補のずれ防止)。
+      unshown.sort((a, b2) =>
+        Number(root.EFRMuseum.neededForNext?.(g.save, a.name) ?? 99) -
+        Number(root.EFRMuseum.neededForNext?.(g.save, b2.name) ?? 99));
       if (unshown.length) {
         const name = unshown[0].name;
         out.push({
