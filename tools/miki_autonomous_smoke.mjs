@@ -396,8 +396,8 @@ check("raid resume dialog is clicked by autonomous step",
   check("water low + food full: no ineffective consumable candidate",
     !w.A.candidates().some(c => c.kind === "stash_consumable"));
   check("acted=false failure lowers even invest-kind prediction",
-    src.includes("Math.min(0, ks.bias)") &&
-    src.includes("(!INVEST_KINDS.has(chosen.kind) || !acted)"));
+    src.includes("Math.min(0, biasTrust)") &&
+    src.includes("(!INVEST_KINDS.has(chosen.kind) && !chosen.purpose) || !acted"));
 }
 
 check("raid loot count excludes carry items (no instant extract)",
@@ -475,10 +475,12 @@ check("raid loot count excludes carry items (no instant extract)",
     goalCands.every(c => "partnerUtility" in c.features &&
       "partnerEquipGap" in c.features &&
       c.features.partnerGoalKey === "kitchen"));
-  // efr-share-78 全層解決済み: score = ownScore + partnerUtility。
+  // efr-share-78+efr-choice-81接続:
+  // score = ownScore + partnerUtility + purposeValue - craftDiscount。
   check("share78: partner utility connected to goal score",
     goalCands.every(c => Math.abs(c.score -
-      (c.features.ownScore + c.features.partnerUtility)) < 1e-9) &&
+      (c.features.ownScore + c.features.partnerUtility +
+       c.features.purposeValue - c.features.craftDiscount)) < 1e-9) &&
     goalCands.find(c => c.key === "kitchen")?.features.partnerUtility > 0);
   // 石材もガラスもショップ基本素材 (調理台・研究所の入手経路)。
   const baseSrc = readFileSync(
@@ -634,13 +636,23 @@ check("raid loot count excludes carry items (no instant extract)",
     !!partnerChain.doneWhen && !!partnerChain.abandonWhen);
   const researchGoalWeak = weak.A.goalCandidates74()
     .find(c => c.key === "research");
+  const craftGoalWeakEarly = weak.A.goalCandidates74()
+    .find(c => c.key === "craft");
   check("purpose value reaches research goal candidate",
     researchGoalWeak.features.purposeValue > 0);
-  check("purpose value is exposed for calibration task",
+  check("purpose value reaches goal score (efr-choice-81)",
     researchGoalWeak.features.purposeValue > 0 &&
     Math.abs(researchGoalWeak.score -
       (researchGoalWeak.features.ownScore +
-       researchGoalWeak.partnerUtility)) < 1e-9);
+       researchGoalWeak.partnerUtility +
+       researchGoalWeak.features.purposeValue)) < 1e-9);
+  check("craft goal discounted while facilities remain (efr-choice-81)",
+    craftGoalWeakEarly.features.craftDiscount > 0 &&
+    Math.abs(craftGoalWeakEarly.score -
+      (craftGoalWeakEarly.features.ownScore +
+       craftGoalWeakEarly.partnerUtility +
+       craftGoalWeakEarly.features.purposeValue -
+       craftGoalWeakEarly.features.craftDiscount)) < 1e-9);
   const craftGoalWeak = weak.A.goalCandidates74()
     .find(c => c.key === "craft");
   check("generic craft goal does not double-count partner equip gap",
@@ -674,10 +686,8 @@ check("raid loot count excludes carry items (no instant extract)",
     !psStrong.chains.some(c => c.id === "unlock-recipe"));
   const researchGoalStrong = strong.A.goalCandidates74()
     .find(c => c.key === "research");
-  check("counterfactual: research purpose value drops to own-facility only",
-    Math.abs(researchGoalStrong.features.purposeValue -
-      (psStrong.chains.find(c => c.id === "own-facility")?.value || 0))
-      < 1e-9 &&
+  check("counterfactual: research purpose value drops to zero",
+    researchGoalStrong.features.purposeValue === 0 &&
     !psStrong.chains.some(c => c.id !== "own-facility" &&
       c.steps.some(x => x.facilityKey === "research")));
   // クラフトev: 相手のために作る価値は相手不足がある時だけ上がる。

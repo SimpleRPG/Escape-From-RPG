@@ -896,6 +896,9 @@
     const { chains } = purposeState();
     let v = 0;
     for (const c of chains) {
+      // own-facility連鎖は「建てること自体」が目的で、目標スコアへ
+      // 足すと足場チェーンを二重に数える。末端目的の連鎖だけ数える。
+      if (c.id === "own-facility") continue;
       if (c.steps.some(x => x.key === "facility" &&
           x.facilityKey === key)) v = Math.max(v, c.value);
     }
@@ -944,7 +947,15 @@
         : 0;
       const ownScore = (value + progress + affinity) - penalty;
       const purposeValue = purposeValueForFacility(stepDef.key);
-      const score = ownScore + partnerUtility;
+      // efr-choice-81/81-2接続 (2026-12-24 20:26〜20:36 JSTに彼女が
+      // 全層解決): goalChoiceScore = base + purpose
+      // - isCraft*unbuilt/(unbuilt+1)。目的価値が目標スコアへ効き、
+      // 未建設施設が残る間は汎用craftが割り引かれる。
+      const unbuiltCount = defs.filter(d => d.key !== "craft").length;
+      const craftDiscount = stepDef.key === "craft"
+        ? unbuiltCount / (unbuiltCount + 1) : 0;
+      const score = ownScore + partnerUtility + purposeValue -
+        craftDiscount;
       const isCurrent = gs?.currentKey === stepDef.key ? 1 : 0;
       return { ...stepDef, missing, unlock, baseLevel,
         blockedByUnlock: !!blocked,
@@ -956,7 +967,7 @@
           partnerMissingShare: partner?.missingShare || 0,
           partnerFacilityNeed, partnerMissingOverlap,
           partnerEquipGap, partnerEquipGapRaw, partnerUtility,
-          purposeValue },
+          purposeValue, unbuiltCount, craftDiscount },
         partnerUtility,
         score, persistScore: score + GOAL74_PERSIST_BONUS * isCurrent,
         isCurrent: !!isCurrent };
@@ -3743,10 +3754,16 @@
           (cand.reason ? ` / ${cand.reason}` : "");
       }
       const ks = kindState(st, cand.kind);
-      // 投資系は成功時の負 delta で予測を下げない。ただし実行失敗
-      // (acted=false) の負 bias だけは効かせ、同じ失敗候補の輪を止める。
-      cand.predicted = cand.ev + (INVEST_KINDS.has(cand.kind)
-        ? Math.min(0, ks.bias) : ks.bias);
+      // efr-choice-81/81-2接続: biasTrust = bias*n/(n+1)、
+      // predicted = ev + (invest ? min(0,biasTrust) : biasTrust*0.5)。
+      // 目的ブースト付き候補も投資として扱う (purposeInvest)。
+      // evには目的ブーストが既に入っているため二重に足さない。
+      const invest = INVEST_KINDS.has(cand.kind) || !!cand.purpose;
+      const biasTrust = ks.bias * ks.n / (ks.n + 1);
+      cand.predicted = cand.ev + (invest
+        ? Math.min(0, biasTrust) : biasTrust * 0.5);
+      cand.biasTrust = biasTrust;
+      cand.invest = invest;
       cand.confidence = 1 / (1 + ks.sigma / 500);
     }
     let chosen = cands.find(cand => cand.kind === "loot_stash") || null;
@@ -3768,6 +3785,19 @@
         : cands.reduce((a, cand) =>
             (cand.predicted > a.predicted ? cand : a), cands[0]);
     }
+    // efr-choice-81接続: waitGate。目的候補がある、またはwaitより
+    // 良い候補がある間はwaitを選ばない。
+    let waitGateApplied = false;
+    if (chosen.kind === "wait") {
+      const nonWait = cands.filter(c => c.kind !== "wait");
+      const bestNonWait = nonWait.reduce((a, cand) =>
+        (!a || cand.predicted > a.predicted ? cand : a), null);
+      if (bestNonWait && (bestNonWait.predicted > chosen.predicted ||
+          nonWait.some(c => c.purpose))) {
+        chosen = bestNonWait;
+        waitGateApplied = true;
+      }
+    }
     const before = worth();
     let acted = false;
     try {
@@ -3783,8 +3813,10 @@
     // 施設建設・研究・設計図は投資で delta が負になるのが正常。混ぜると
     // 2棟建てた時点で施設予測が探索を下回りチェーンが止まる (実測:
     // 工作台・調理台の後、研究所 ev400→予測294 < 探索300 で出撃を選んだ)。
+    // efr-choice-81接続: biasNextは投資行動で更新しない
+    // (目的ブースト付き候補の資産減をbiasへ混ぜない)。
     if (chosen.kind !== "wait" &&
-        (!INVEST_KINDS.has(chosen.kind) || !acted)) {
+        ((!INVEST_KINDS.has(chosen.kind) && !chosen.purpose) || !acted)) {
       ks.bias += 0.1 * err;
     }
     ks.sigma = Math.max(10, 0.9 * ks.sigma + 0.1 * Math.abs(err));
@@ -3821,7 +3853,8 @@
         price: chosen.buyPrice } : {}),
       confidence: Math.round(chosen.confidence * 1000) / 1000,
       delta: Math.round(delta), acted,
-      decidedBy: chosen.kind === "loot_stash" ? "scaffold" :
+      decidedBy: waitGateApplied ? "scaffold-wait-gate" :
+        chosen.kind === "loot_stash" ? "scaffold" :
         (decider === efr43Decider ? "miki-efr43" :
           decider ? "miki" : "scaffold") });
     if (chosen.kind === "craft") talk("craft",
