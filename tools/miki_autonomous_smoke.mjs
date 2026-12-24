@@ -143,7 +143,9 @@ function makeWorld(profile, opts = {}) {
       }
     },
     EFRContentExpansion: {
-      EXTRA_RECIPES: [{
+      research(name) { calls.push("research:" + name);
+        save.research.unlocked.r1 = true; return true; },
+      EXTRA_RECIPES: opts.recipes || [{
         name: "金属板", facility: "workbench", level: 1, researchable: false,
         cost: { "鉄くず": 2 }, make: () => ({ name: "金属板", kind: "material", amount: 1 })
       }]
@@ -557,6 +559,128 @@ check("raid loot count excludes carry items (no instant extract)",
   check("revived taken entry is removed (no duplication)",
     !bw.A.sharedStorage().entries.some(e => e.uid === swordEntry.uid) &&
     bw.save.stash.filter(i => i.name === "作った太刀").length === 1);
+}
+
+// --- 目的連鎖: 何のために何するか + 反実仮想 ---
+{
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const strongSword = { name: "強い太刀", kind: "weapon", damage: 120,
+    cooldown: 0.5, range: 42 };
+  const recipes = [{ id: "r1", name: "強い太刀", facility: "workbench",
+    level: 1, researchable: true, cost: { "鉄くず": 2 },
+    make: () => ({ ...strongSword }) }];
+  const mkPartner = weaponDamage => ({
+    currency: 0, escapes: 11,
+    player: { classId: "melee", level: 1, xp: 0 },
+    equipment: { weapon1: { name: "剣", kind: "weapon",
+        damage: weaponDamage, cooldown: 0.5, range: 42 },
+      weapon2: { name: "剣2", kind: "weapon",
+        damage: weaponDamage, cooldown: 0.5, range: 42 } },
+    stash: [{ name: "木材", kind: "material", amount: 2 },
+      { name: "石材", kind: "material", amount: 1 }],
+    base: { level: 1, clockHours: 8,
+      garden: { completedExpeditions: 0, objects: [
+        { type: "facility", facilityKey: "workbench" },
+        { type: "facility", facilityKey: "kitchen" },
+        { type: "facility", facilityKey: "workshop" } ] },
+      market: { listings: [] } },
+    research: { unlocked: {} },
+    mikiAutonomous: { steps: 10,
+      goal74: { currentKey: "research", failures: {} } } });
+  const mkWorld = partnerDamage => {
+    const store = new Map([["efr-save", JSON.stringify(
+      { currency: 777777, stash: [{ name: "きりあの宝" }] })],
+      ["efr:beebe:save:v1", JSON.stringify(mkPartner(partnerDamage))]]);
+    const w = makeWorld("miki", { store, recipes });
+    w.A.startAsPlayer();
+    w.save.equipment.weapon1 = { name: "最強杖", kind: "weapon",
+      magicStaff: true, damage: 300, cooldown: 0.5, range: 200 };
+    w.save.equipment.weapon2 = { name: "最強剣", kind: "weapon",
+      damage: 300, cooldown: 0.5, range: 42 };
+    w.save.stash = [{ name: "鉄くず", kind: "material", amount: 6 },
+      { name: "木材", kind: "material", amount: 2 },
+      { name: "ガラス", kind: "material", amount: 1 }];
+    w.save.base.garden.objects = [
+      { type: "facility", facilityKey: "workbench" },
+      { type: "facility", facilityKey: "kitchen" }];
+    return w;
+  };
+  // 相手が弱い: 目的連鎖が研究所→研究→クラフト→共有まで分解される。
+  const weak = mkWorld(5);
+  const psWeak = weak.A.purposeState();
+  const partnerChain = psWeak.chains.find(c => c.id === "partner-equip");
+  check("purpose chain: partner equip decomposed to steps",
+    !!partnerChain && partnerChain.beneficiary === "beebe" &&
+    partnerChain.steps.some(x => x.key === "facility" &&
+      x.facilityKey === "research") &&
+    partnerChain.steps.some(x => x.key === "research") &&
+    partnerChain.steps.some(x => x.key === "craft") &&
+    partnerChain.steps.some(x => x.key === "shared_put") &&
+    !!partnerChain.doneWhen && !!partnerChain.abandonWhen);
+  const researchGoalWeak = weak.A.goalCandidates74()
+    .find(c => c.key === "research");
+  check("purpose value reaches research goal candidate",
+    researchGoalWeak.features.purposeValue > 0);
+  // 反実仮想: 相手の装備不足が消えたら連鎖も研究所の価値も消える。
+  const strong = mkWorld(400);
+  const psStrong = strong.A.purposeState();
+  check("counterfactual: partner gap gone removes equip/unlock chains",
+    !psStrong.chains.some(c => c.id === "partner-equip") &&
+    !psStrong.chains.some(c => c.id === "unlock-recipe"));
+  const researchGoalStrong = strong.A.goalCandidates74()
+    .find(c => c.key === "research");
+  check("counterfactual: research purpose value drops to own-facility only",
+    Math.abs(researchGoalStrong.features.purposeValue -
+      (psStrong.chains.find(c => c.id === "own-facility")?.value || 0))
+      < 1e-9 &&
+    !psStrong.chains.some(c => c.id !== "own-facility" &&
+      c.steps.some(x => x.facilityKey === "research")));
+  // クラフトev: 相手のために作る価値は相手不足がある時だけ上がる。
+  for (const w of [weak, strong]) {
+    w.save.research.unlocked = { r1: true };
+    w.save.mikiAutonomous.craftedOnce = ["workbench:強い太刀"];
+  }
+  await sleep(1100); // 目的/相手キャッシュ(1秒)を切らす
+  const craftWeak = weak.A.candidates().find(c => c.kind === "craft");
+  const craftStrong = strong.A.candidates().find(c => c.kind === "craft");
+  check("counterfactual: craft ev higher only when partner needs it",
+    !!craftWeak && craftWeak.ev > 470 &&
+    (!craftStrong || craftStrong.ev < craftWeak.ev));
+  // 研究ev: 開きたいレシピが相手を上げる時だけ底上げ。
+  for (const w of [weak, strong]) {
+    w.save.research.unlocked = {};
+    w.save.research.available = { r1: true };
+    w.save.base.garden.objects.push(
+      { type: "facility", facilityKey: "research" });
+  }
+  await sleep(1100);
+  const researchWeak = weak.A.candidates()
+    .find(c => c.kind === "research");
+  const researchStrong = strong.A.candidates()
+    .find(c => c.kind === "research");
+  check("counterfactual: research ev boosted only for useful recipe",
+    !!researchWeak && researchWeak.ev > 380 &&
+    !!researchStrong && researchStrong.ev === 380);
+  // 相手が既に強い品を持っていれば渡す行動を選ばない。
+  strong.save.stash.push({ ...strongSword });
+  await sleep(1100);
+  check("counterfactual: no shared_put when partner already stronger",
+    !strong.A.candidates().some(c => c.kind === "shared_put" &&
+      c.label.includes("強い太刀")));
+  // 連鎖の畳み: 主目的が無効化されたら履歴へ残る。
+  const fold = mkWorld(5);
+  fold.A.purposeState();
+  const activeBefore = fold.save.mikiAutonomous.purpose?.activeId;
+  fold.store.set("efr:beebe:save:v1", JSON.stringify(mkPartner(400)));
+  fold.save.base.garden.objects.push(
+    { type: "facility", facilityKey: "research" },
+    { type: "facility", facilityKey: "workshop" });
+  await sleep(1100);
+  fold.A.purposeState();
+  check("purpose chain folds into history when invalidated",
+    !!activeBefore &&
+    (fold.save.mikiAutonomous.purpose?.history || [])
+      .some(h => h.id === activeBefore && h.outcome === "folded"));
 }
 
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);

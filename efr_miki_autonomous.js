@@ -592,6 +592,275 @@
     partnerRecipeGapCache = { at: now, key: cacheKey, value: best };
     return best;
   }
+
+  /* ---------- 目的連鎖 (2026-12-24 きりあ「何のために何する」) ----------
+   * 末端の目的を先に持ち、中間段へ分解して今の一手を決める。
+   * 各連鎖は受益者・期待効果・完了条件・諦める条件を持ち、価値は
+   * 末端の効き×段数割引で、候補evへ実際に足す。受益者の不足が
+   * 消えれば価値は0になり、研究所・クラフト・渡す行動の底上げも
+   * 消える (反実仮想で測れる)。達成・無効化で連鎖を畳んで履歴へ
+   * 残し、失敗はどの段で外れたかを反省へ残す。
+   * 連鎖の組み立てと割引は教師足場。重み付け・畳み判断は
+   * efr-purpose-79 で彼女が解く。 */
+  let purposeCache = { at: 0, value: null };
+  function bestRecipeFor(beneficiary) {
+    const g = G(), b = B(); if (!g || !b) return null;
+    const partner = partnerState();
+    const pe = beneficiary === "partner" ? partnerPersona() : persona();
+    const equipment = beneficiary === "partner"
+      ? (partner?.equipment || {}) : (g.save.equipment || {});
+    const recipes = root.EFRContentExpansion?.EXTRA_RECIPES
+      || root.EFRContentExpansion?.__recipes || [];
+    const unlocked = g.save.research?.unlocked || {};
+    let best = null;
+    for (const r of recipes) {
+      if (!r?.name || typeof r.make !== "function") continue;
+      let out = null;
+      try { out = r.make(); } catch { continue; }
+      const gap = equipGapFor(out, pe, equipment);
+      if (gap <= 0) continue;
+      if (!best || gap > best.gap) {
+        best = { recipe: r, item: out, gap,
+          locked: r.researchable !== false && !unlocked[r.id],
+          facilityBuilt: r.facility === "hand" ||
+            !!b.isFacilityBuilt?.(r.facility),
+          materialsReady: Object.entries(r.cost || {}).every(
+            ([name, count]) =>
+              Number(b.materialCount?.(name) || 0) >= count) };
+      }
+    }
+    return best;
+  }
+  function equipChain(id, beneficiary, whoLabel) {
+    const g = G(); const partner = partnerState();
+    const pe = beneficiary === "partner" ? partnerPersona() : persona();
+    const equipment = beneficiary === "partner"
+      ? (partner?.equipment || {}) : (g?.save?.equipment || {});
+    // 既に手元/共有にある更新品が最短の段。
+    const stashHit = (g?.save?.stash || [])
+      .map(item => ({ item,
+        gap: equipGapFor(item, pe, equipment) }))
+      .filter(x => x.gap > 0).sort((a, b2) => b2.gap - a.gap)[0];
+    const sharedHit = readShared().entries
+      .map(e => ({ entry: e,
+        gap: equipGapFor(e.item, pe, equipment) }))
+      .filter(x => x.gap > 0).sort((a, b2) => b2.gap - a.gap)[0];
+    const best = bestRecipeFor(beneficiary);
+    const gap = Math.max(stashHit?.gap || 0, sharedHit?.gap || 0,
+      best?.gap || 0);
+    if (gap <= 0) return null; // 受益者の不足が消えたら連鎖は無い
+    const steps = [];
+    if (sharedHit && sharedHit.gap >= gap &&
+        !(stashHit && stashHit.gap >= gap)) {
+      steps.push({ key: beneficiary === "partner" ? "wait_take"
+        : "shared_take", label: beneficiary === "partner"
+        ? `${whoLabel}が共有倉庫から取り出す`
+        : "共有倉庫から取り出して装備する",
+        itemName: sharedHit.entry.item.name, done: false });
+    } else if (stashHit && stashHit.gap >= (best?.gap || 0)) {
+      steps.push({ key: beneficiary === "partner" ? "shared_put"
+        : "equip", label: beneficiary === "partner"
+        ? `${stashHit.item.name}を共有倉庫へ入れる`
+        : `${stashHit.item.name}を装備する`,
+        itemName: stashHit.item.name, done: false });
+    } else if (best) {
+      const r = best.recipe;
+      if (!best.facilityBuilt) steps.push({ key: "facility",
+        facilityKey: r.facility, label: `${r.facility}施設を建てる`,
+        done: false });
+      if (best.locked) {
+        if (!B()?.isFacilityBuilt?.("research")) steps.push({
+          key: "facility", facilityKey: "research",
+          label: "研究所を建てる", done: false });
+        steps.push({ key: "research", recipeName: r.name,
+          label: `レシピ「${r.name}」を研究する`, done: false });
+      }
+      if (!best.materialsReady) steps.push({ key: "gather",
+        recipeName: r.name, label: `「${r.name}」の素材を集める`,
+        done: false });
+      steps.push({ key: "craft", recipeName: r.name,
+        label: `「${r.name}」をクラフトする`, done: false });
+      steps.push(beneficiary === "partner"
+        ? { key: "shared_put", itemName: best.item.name,
+            label: `${best.item.name}を共有倉庫へ入れる`, done: false }
+        : { key: "equip", itemName: best.item.name,
+            label: `${best.item.name}を装備する`, done: false });
+      if (beneficiary === "partner") steps.push({ key: "wait_take",
+        itemName: best.item.name,
+        label: `${whoLabel}が取り出して装備する`, done: false });
+    }
+    if (!steps.length) return null;
+    const terminalValue = gap / (gap + 50);
+    return { id, terminal: `${whoLabel}の装備を上げる`,
+      beneficiary: beneficiary === "partner" ? partner?.id : persona().id,
+      expectedEffect: `装備差+${Math.round(gap)}`,
+      doneWhen: `${whoLabel}の装備差が0以下になる`,
+      abandonWhen: "受益者の装備差が消える/より価値の高い目的が出る",
+      gap, terminalValue, steps,
+      value: terminalValue * Math.pow(0.85, steps.length - 1) };
+  }
+  function purposeChains() {
+    const g = G(), b = B(); if (!g || !b) return [];
+    const partner = partnerState();
+    const chains = [];
+    if (partner) {
+      const c = equipChain("partner-equip", "partner", partner.name);
+      if (c) chains.push(c);
+      // 相手の施設建設を手伝う連鎖。
+      if (partner.missingTotal > 0) {
+        const heldSurplus = Object.entries(partner.missing).some(
+          ([name]) => (g.save.stash || []).some(it =>
+            it?.name === name && Number(it.amount || 1) > 0));
+        const steps = [
+          { key: heldSurplus ? "shared_put" : "gather",
+            label: heldSurplus
+              ? `${partner.name}の不足素材を共有倉庫へ入れる`
+              : `${partner.name}の不足素材を集める`, done: false },
+          { key: "wait_take",
+            label: `${partner.name}が取り出して${partner.goalLabel}を進める`,
+            done: false }];
+        const terminalValue = 0.6 * (1 - partner.missingShare * 0.5);
+        chains.push({ id: "partner-facility",
+          terminal: `${partner.name}の「${partner.goalLabel}」を進める`,
+          beneficiary: partner.id,
+          expectedEffect: `不足${JSON.stringify(partner.missing)}を埋める`,
+          doneWhen: `${partner.name}の不足が0になる`,
+          abandonWhen: "相手の目標が変わる/不足が消える",
+          terminalValue, steps,
+          value: terminalValue * Math.pow(0.85, steps.length - 1) });
+      }
+    }
+    const own = equipChain("own-equip", "own", "自分");
+    if (own) chains.push(own);
+    // 新しいレシピを開く連鎖 (開きたいレシピが無ければ価値0で消える)。
+    const lockedBest = ["partner", "own"]
+      .map(who => bestRecipeFor(who)).filter(x => x?.locked)
+      .sort((a, b2) => b2.gap - a.gap)[0];
+    if (lockedBest) {
+      const steps = [];
+      if (!b.isFacilityBuilt?.("research")) steps.push({
+        key: "facility", facilityKey: "research",
+        label: "研究所を建てる", done: false });
+      steps.push({ key: "research", recipeName: lockedBest.recipe.name,
+        label: `レシピ「${lockedBest.recipe.name}」を研究する`,
+        done: false });
+      const terminalValue = 0.8 * lockedBest.gap / (lockedBest.gap + 50);
+      chains.push({ id: "unlock-recipe",
+        terminal: "新しいレシピを開く", beneficiary: persona().id,
+        expectedEffect: `「${lockedBest.recipe.name}」が作れるようになる`,
+        doneWhen: "対象レシピが研究解放される",
+        abandonWhen: "開きたいレシピが無くなる",
+        terminalValue, steps,
+        value: terminalValue * Math.pow(0.85, steps.length - 1) });
+    }
+    // 自分の施設建設連鎖。
+    const gl = scaffoldGoal();
+    if (gl.key !== "craft") {
+      const missingNames = Object.keys(gl.missing || {});
+      const steps = missingNames.length
+        ? [{ key: "gather", facilityKey: gl.key,
+             label: `${gl.label}ための素材（${missingNames.join("・")}）を集める`,
+             done: false },
+           { key: "facility", facilityKey: gl.key,
+             label: gl.label, done: false }]
+        : [{ key: "facility", facilityKey: gl.key,
+             label: gl.label, done: false }];
+      const progress = 1 - missingNames.length /
+        Math.max(1, Object.keys(gl.cost || {}).length);
+      const terminalValue = 0.5 + 0.3 * progress;
+      chains.push({ id: "own-facility", terminal: gl.label,
+        beneficiary: persona().id,
+        expectedEffect: "拠点のできることが増える",
+        doneWhen: `${gl.label}が完了する`,
+        abandonWhen: "施設が建つ/目標が変わる",
+        terminalValue, steps,
+        value: terminalValue * Math.pow(0.85, steps.length - 1) });
+    }
+    return chains.filter(c => c.value >= 0.03)
+      .sort((a, b2) => b2.value - a.value)
+      .map(c => ({ ...c, currentStep: c.steps[0] }));
+  }
+  function purposeState() {
+    const now = Date.now();
+    // 装備・施設・相手状態が変わったらキャッシュを捨てる
+    // (目的が無効化されたのに古い連鎖で動き続けないため)。
+    const g0 = G(); const partner0 = partnerState();
+    const sig = JSON.stringify([
+      Object.values(g0?.save?.equipment || {}).map(eq => eq?.name),
+      (g0?.save?.base?.garden?.objects || [])
+        .filter(o => o?.type === "facility").map(o => o.facilityKey),
+      Object.values(partner0?.equipment || {}).map(eq => eq?.name),
+      partner0?.goalKey, partner0?.missing,
+      Object.keys(g0?.save?.research?.unlocked || {}).length,
+      (g0?.save?.stash || []).map(it => it?.name + "x" +
+        (it?.amount || 1))]);
+    if (purposeCache.value && purposeCache.sig === sig &&
+        now - purposeCache.at < 1000) {
+      return purposeCache.value;
+    }
+    const chains = purposeChains();
+    const active = chains[0] || null;
+    // 連鎖の畳み: 前の主目的が消えた/入れ替わったら履歴へ残す。
+    const st = ensureState();
+    if (st) {
+      if (!st.purpose) st.purpose = { activeId: null, history: [],
+        reflections: [] };
+      const prevId = st.purpose.activeId;
+      if (prevId && prevId !== active?.id &&
+          !chains.some(c => c.id === prevId)) {
+        st.purpose.history.push({ id: prevId, outcome: "folded",
+          reason: "達成または無効化で連鎖を畳んだ",
+          at: new Date().toISOString() });
+        if (st.purpose.history.length > 20) {
+          st.purpose.history.splice(0, st.purpose.history.length - 20);
+        }
+      }
+      st.purpose.activeId = active?.id || null;
+      st.purpose.chains = chains.map(c => ({ id: c.id,
+        terminal: c.terminal, beneficiary: c.beneficiary,
+        value: Math.round(c.value * 1000) / 1000,
+        currentStep: c.currentStep?.label || null,
+        steps: c.steps.map(x => x.label),
+        expectedEffect: c.expectedEffect, doneWhen: c.doneWhen,
+        abandonWhen: c.abandonWhen }));
+    }
+    const value = { chains, active,
+      history: st?.purpose?.history || [],
+      reflections: st?.purpose?.reflections || [] };
+    purposeCache = { at: now, value, sig };
+    return value;
+  }
+  // 候補がどの連鎖の今の一手か。合えば価値ぶんevを上げる。
+  function purposeBoostFor(cand) {
+    const { chains } = purposeState();
+    let best = null;
+    for (const c of chains) {
+      const stepDef = c.currentStep; if (!stepDef) continue;
+      const match =
+        (stepDef.key === "gather" && cand.kind === "explore_start") ||
+        (stepDef.key === "facility" && cand.kind === "facility" &&
+          cand.id === "facility:" + stepDef.facilityKey) ||
+        (stepDef.key === "research" && cand.kind === "research") ||
+        (stepDef.key === "craft" && cand.kind === "craft" &&
+          cand.id === "craft:" + stepDef.recipeName) ||
+        (stepDef.key === "shared_put" && cand.kind === "shared_put" &&
+          (!stepDef.itemName || cand.id.endsWith(":" + stepDef.itemName))) ||
+        (stepDef.key === "shared_take" && cand.kind === "shared_take") ||
+        (stepDef.key === "equip" && cand.kind === "equip");
+      if (match && (!best || c.value > best.value)) best = c;
+    }
+    return best ? { chain: best, boost: Math.round(180 * best.value) }
+      : null;
+  }
+  function purposeValueForFacility(key) {
+    const { chains } = purposeState();
+    let v = 0;
+    for (const c of chains) {
+      if (c.steps.some(x => x.key === "facility" &&
+          x.facilityKey === key)) v = Math.max(v, c.value);
+    }
+    return v;
+  }
   function goalCandidates74() {
     const b = B(); const pe = persona();
     const baseLevel = Number(G()?.save?.base?.level || 1);
@@ -642,7 +911,8 @@
           partnerMissing: partner?.missing || {},
           partnerMissingShare: partner?.missingShare || 0,
           partnerFacilityNeed, partnerMissingOverlap,
-          partnerEquipGap, partnerEquipGapRaw, partnerUtility },
+          partnerEquipGap, partnerEquipGapRaw, partnerUtility,
+          purposeValue: purposeValueForFacility(stepDef.key) },
         partnerUtility,
         score, persistScore: score + GOAL74_PERSIST_BONUS * isCurrent,
         isCurrent: !!isCurrent };
@@ -1232,10 +1502,14 @@
         GOAL_CHAIN.some(stepDef => stepDef.key === r.facility) &&
         !stCraft.craftedOnce.some(entry =>
           entry.startsWith(r.facility + ":"));
+      const purposeCraft = forPartner
+        ? purposeState().chains.find(c => c.id === "partner-equip")
+        : null;
       const ev = bootstrapAxe || firstCraft
         ? Math.max(560, outputValue - inputValue)
         : forPartner
-          ? Math.max(590, outputValue - inputValue)
+          ? Math.max(470 + Math.round(180 * (purposeCraft?.value || 0)),
+              outputValue - inputValue)
           : outputValue - inputValue;
       if (ev <= 0) continue;
       const dur = Number(b.craftDurationForRecipe?.(r.name) || 1);
@@ -1413,9 +1687,13 @@
               partnerForResearch.equipment);
           }
         } catch { researchPartnerGap = 0; }
+        const unlockChain = purposeState().chains
+          .find(c => c.id === "unlock-recipe");
+        const researchEv = researchPartnerGap > 0
+          ? 380 + Math.round(180 * (unlockChain?.value || 0)) : 380;
         out.push({
           id: "research:" + r.name, kind: "research", dur: 1,
-          ev: researchPartnerGap > 0 ? 520 : 380,
+          ev: researchEv,
           label: `研究 ${r.name}`,
           ...(researchPartnerGap > 0
             ? { reason: "相手の装備更新になるレシピを開く" } : {}),
@@ -3327,7 +3605,18 @@
         return partner ? { id: partner.id, goalKey: partner.goalKey,
           missing: partner.missing,
           missingShare: partner.missingShare } : null; })(),
-      sharedStorage: isMikiProfile() ? sharedSummary() : null
+      sharedStorage: isMikiProfile() ? sharedSummary() : null,
+      purpose: (() => { const ps = purposeState();
+        return { active: ps.active ? { id: ps.active.id,
+          terminal: ps.active.terminal,
+          beneficiary: ps.active.beneficiary,
+          value: Math.round(ps.active.value * 1000) / 1000,
+          currentStep: ps.active.currentStep?.label || null,
+          steps: ps.active.steps.map(x => x.label) } : null,
+          chains: ps.chains.map(c => ({ id: c.id,
+            terminal: c.terminal, beneficiary: c.beneficiary,
+            value: Math.round(c.value * 1000) / 1000,
+            currentStep: c.currentStep?.label || null })) }; })()
     };
   }
 
@@ -3372,6 +3661,18 @@
     const cands = candidates();
     if (!cands.length) return { ok: false, reason: "no candidates" };
     for (const cand of cands) {
+      const pb = purposeBoostFor(cand);
+      if (pb) {
+        cand.ev += pb.boost;
+        cand.purpose = { chainId: pb.chain.id,
+          terminal: pb.chain.terminal,
+          beneficiary: pb.chain.beneficiary,
+          step: pb.chain.currentStep?.label || null,
+          boost: pb.boost };
+        cand.reason = `目的「${pb.chain.terminal}」のため: ` +
+          `${pb.chain.currentStep?.label || ""}` +
+          (cand.reason ? ` / ${cand.reason}` : "");
+      }
       const ks = kindState(st, cand.kind);
       // 投資系は成功時の負 delta で予測を下げない。ただし実行失敗
       // (acted=false) の負 bias だけは効かせ、同じ失敗候補の輪を止める。
@@ -3424,6 +3725,20 @@
     st.absErr += Math.abs(err);
     if ((chosen.predicted > 0) === (delta > 0)) st.signHits++;
     st.mix[chosen.kind] = (st.mix[chosen.kind] || 0) + 1;
+    if (chosen.purpose && !acted) {
+      if (!st.purpose) st.purpose = { activeId: null, history: [],
+        reflections: [] };
+      st.purpose.reflections.push({ chainId: chosen.purpose.chainId,
+        terminal: chosen.purpose.terminal, step: chosen.purpose.step,
+        predicted: Math.round(chosen.predicted),
+        delta: Math.round(delta),
+        note: "この段で予測が外れた（実行失敗）",
+        at: new Date().toISOString() });
+      if (st.purpose.reflections.length > 20) {
+        st.purpose.reflections.splice(0,
+          st.purpose.reflections.length - 20);
+      }
+    }
     if (chosen.kind === "explore_start") {
       st.player.explorations = (st.player.explorations || 0) + 1;
       st.player.raidTicks = 0;
@@ -4846,6 +5161,23 @@
           missing: partner.missing,
           missingShare: partner.missingShare,
           unbuilt: partner.unbuilt } : null; })(),
+      purpose: (() => { const ps = purposeState();
+        return { taskId: "efr-purpose-79",
+          active: ps.active ? { id: ps.active.id,
+            terminal: ps.active.terminal,
+            beneficiary: ps.active.beneficiary,
+            value: Math.round(ps.active.value * 1000) / 1000,
+            currentStep: ps.active.currentStep?.label || null,
+            steps: ps.active.steps.map(x => x.label),
+            expectedEffect: ps.active.expectedEffect,
+            doneWhen: ps.active.doneWhen,
+            abandonWhen: ps.active.abandonWhen } : null,
+          chains: ps.chains.map(c => ({ id: c.id,
+            terminal: c.terminal, beneficiary: c.beneficiary,
+            value: Math.round(c.value * 1000) / 1000,
+            currentStep: c.currentStep?.label || null })),
+          history: ps.history.slice(-5),
+          reflections: ps.reflections.slice(-5) }; })(),
       talk: { ...talkCounts, taskId: "efr-talk-46" },
       goal74: (() => { const gs = st.goal74;
         return gs ? { taskId: "efr-goal-74",
@@ -4868,7 +5200,7 @@
     start, stop, metrics, worth,
     startAsPlayer, raidTick, jobCandidates: JOB_CANDIDATES,
     persona, goal, scaffoldGoal, goalCandidates74,
-    partnerState, sharedStorage: sharedSummary,
+    partnerState, sharedStorage: sharedSummary, purposeState,
     putSharedFromStash, takeShared, reconcileShared,
     SHARED_STORAGE_KEY,
     goalDecision74: () => ensureState()?.goal74?.lastDecision || null,
