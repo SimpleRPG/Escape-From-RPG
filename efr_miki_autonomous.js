@@ -1024,19 +1024,26 @@
     }
     // 戦利品の仕分け: 脱出後にバッグへ残った回収品を倉庫へ入れる
     // (プレイヤーが自分で仕分ける形。市場には出さない)。
+    // 持込品 (回復・MP・弾薬) は仕分け対象から外す。外さないと
+    // 持込→仕分け(強制優先)→持込の往復で探索へ出られなくなる
+    // (2026-12-24実測: ビービー仕分け718・持込344・探索7で停滞)。
     const loot = g.player?.loot || [];
-    if (!g.save.raidActive && loot.length && b.addStashItem
-        && (!b.canAddStashItems || b.canAddStashItems([loot[0]]))) {
+    const stashable = loot.filter(it =>
+      it?.kind !== "heal" && it?.kind !== "mpRestore" &&
+      it?.kind !== "ammo");
+    if (!g.save.raidActive && stashable.length && b.addStashItem
+        && (!b.canAddStashItems || b.canAddStashItems([stashable[0]]))) {
       out.push({
         id: "loot_stash", kind: "loot_stash", dur: 0.25,
-        ev: 1000 + loot.length * 20,
-        label: `戦利品を倉庫へ仕分け (${loot.length}点)`,
+        ev: 1000 + stashable.length * 20,
+        label: `戦利品を倉庫へ仕分け (${stashable.length}点)`,
         act: () => {
           let moved = 0;
-          while (loot.length) {
-            // 倉庫満杯で入らない品はバッグに残す (先に shift すると消える)。
-            if (!b.addStashItem(loot[0])) break;
-            loot.shift();
+          for (const item of stashable) {
+            // 倉庫満杯で入らない品はバッグに残す (先に外すと消える)。
+            if (!b.addStashItem(item)) break;
+            const at = loot.indexOf(item);
+            if (at >= 0) loot.splice(at, 1);
             moved++;
           }
           return moved > 0;

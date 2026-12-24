@@ -332,5 +332,35 @@ check("raid resume dialog is clicked by autonomous step",
       c.label.includes("強い剣") && c.label.includes("武器2")));
 }
 
+// --- 持込⇔仕分け往復の故障注入: 回復だけのバッグは仕分け候補なし --
+// 持込した回復を仕分け(強制優先)が倉庫へ戻すと探索へ出られない
+// (2026-12-24実測: ビービー仕分け718・持込344・探索7)。
+{
+  const w = makeWorld("beebe");
+  w.A.startAsPlayer();
+  w.window.EFRGame.start = () => {};
+  w.window.EFRGame.player = { loot: [
+    { name: "イチゴ", kind: "heal" },
+    { name: "飲料水", kind: "mpRestore" },
+    { name: "弾薬", kind: "ammo" } ] };
+  const cands = w.A.candidates();
+  check("carry items only: no loot_stash candidate (no carry/stash loop)",
+    !cands.some(c => c.kind === "loot_stash"));
+  check("carry items only: explore candidate remains",
+    cands.some(c => c.kind === "explore_start"));
+  // 回収品が混ざれば仕分け候補は出て、持込品はバッグに残る。
+  w.window.EFRGame.player.loot.push(
+    { name: "ボルト", kind: "material" });
+  const stashCand = w.A.candidates().find(c => c.kind === "loot_stash");
+  check("mixed bag: loot_stash candidate for collected items only",
+    !!stashCand && stashCand.label.includes("(1点)"));
+  stashCand?.act();
+  check("mixed bag: stash moves material, keeps carry items in bag",
+    w.window.EFRGame.player.loot.length === 3 &&
+    w.window.EFRGame.player.loot.every(i =>
+      ["heal", "mpRestore", "ammo"].includes(i.kind)) &&
+    w.save.stash.some(i => i.name === "ボルト"));
+}
+
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
 process.exit(fail ? 1 : 0);
