@@ -431,6 +431,11 @@ check("ready purpose base action outranks explore",
   src.includes("scaffold-purpose-ready"));
 check("purpose missing-material buy also outranks explore",
   src.includes("window.EFRSpecTables.PURPOSE_READY_KINDS_WITH_BUY"));
+check("survival prep gate blocks naked/starving sortie",
+  src.includes("scaffold-survival-prep") &&
+  src.includes("空腹で倉庫に食料が無い") &&
+  src.includes("水分不足で倉庫に飲料が無い") &&
+  src.includes("const survivalBuy = buys.find"));
 check("partner purpose missing reaches shared put",
   src.includes("purposeMissing") &&
   src.includes("partner.purposeMissing?.[item.name]") &&

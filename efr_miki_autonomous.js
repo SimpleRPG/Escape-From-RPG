@@ -2557,6 +2557,23 @@
               it.recipeId === item.recipeId)) return null;
           return { ev: 430, why: "研究できるレシピを開く設計図" };
         }
+        // 空腹・水分不足で倉庫に効く品が無ければ、店の携帯食糧・
+        // 携帯飲料水を買う (2026-12-25実測: food0/water0・装備空の
+        // まま出撃ev588が勝ち、死亡→即出撃を繰り返した。食料購入は
+        // 候補化されておらず、拠点消耗品ev200も探索に負けていた)。
+        const pSurv = g.player || {};
+        const foodNow = Number(pSurv.food ?? 100);
+        const waterNow = Number(pSurv.water ?? 100);
+        const stashHas = key => (g.save.stash || [])
+          .some(it => Number(it?.[key]) > 0);
+        if (Number(item.foodRestore) > 0 && foodNow < 60 &&
+            !stashHas("foodRestore")) {
+          return { ev: 560, why: "空腹で倉庫に食料が無い", survival: true };
+        }
+        if (Number(item.waterRestore) > 0 && waterNow < 60 &&
+            !stashHas("waterRestore")) {
+          return { ev: 560, why: "水分不足で倉庫に飲料が無い", survival: true };
+        }
         if ((item.kind === "heal" || item.kind === "mpRestore") && !healHeld) {
           return { ev: 300, why: "回復手段が無い" };
         }
@@ -2565,10 +2582,12 @@
           const ranged = Number(item.range || 0) >= 80;
           const fit = persona().preferRanged === ranged ? 60 : 0;
           return { ev: 320 + (Number(item.damage) - bestWeaponDamage) * 8 + fit,
-            why: `今の武器より強い (${persona().style})` };
+            why: `今の武器より強い (${persona().style})`,
+            survival: bestWeaponDamage <= 0 };
         }
         if (item.kind === "staff" && persona().preferRanged) {
-          return { ev: 340, why: "魔法使い寄りの武器" };
+          return { ev: 340, why: "魔法使い寄りの武器",
+            survival: bestWeaponDamage <= 0 };
         }
         return null;
       };
@@ -2589,7 +2608,7 @@
           ev: u.ev - p.price * 0.05,
           label: `ショップで買う ${p.name} (${p.price})`,
           buyReason: u.why, buyPrice: p.price, buyName: p.item.name,
-          buyKind: p.item.kind,
+          buyKind: p.item.kind, survival: !!u.survival,
           act: () => {
             const r = b.purchaseShopProduct(p.id);
             if (r?.success) {
@@ -2611,7 +2630,7 @@
           ev: u.ev - l.price * 0.05,
           label: `市場で買う ${l.item.name} (${l.price})`,
           buyReason: u.why, buyPrice: l.price, buyName: l.item.name,
-          buyKind: l.item.kind,
+          buyKind: l.item.kind, survival: !!u.survival,
           act: () => {
             const ok = m.buyNpcListing(l.id);
             if (ok) {
@@ -2628,6 +2647,11 @@
       const purposeBuy = buys.find(cand => purposeBoostFor(cand));
       if (purposeBuy && !topBuys.includes(purposeBuy)) {
         topBuys.push(purposeBuy);
+      }
+      // 生存準備の購入 (食料・飲料・武器なし時の武器) も落とさない。
+      const survivalBuy = buys.find(cand => cand.survival);
+      if (survivalBuy && !topBuys.includes(survivalBuy)) {
+        topBuys.push(survivalBuy);
       }
       out.push(...topBuys);
       // 買う資金作り: 余剰品をショップへ売る。
@@ -4473,6 +4497,29 @@
         purposeReadyGateApplied = true;
       }
     }
+    // 生存準備の門: 空腹・水分不足・武器なしのまま出撃しない。
+    // 準備候補 (飲食・装備・持込・食料/飲料/武器の購入) がある間は
+    // 探索より先に進める (2026-12-25実測: food0/water0・装備空で
+    // 出撃ev588が勝ち死亡→即出撃を繰り返し、脱出が増えなかった)。
+    // 準備候補が無ければ従来どおり出撃する (詰み防止)。
+    let survivalGateApplied = false;
+    if (chosen.kind === "explore_start" || chosen.kind === "wait") {
+      const pNow = G().player || {};
+      const eqNow = G().save?.equipment || {};
+      const needPrep = Number(pNow.food ?? 100) < 40 ||
+        Number(pNow.water ?? 100) < 40 ||
+        (!eqNow.weapon1 && !eqNow.weapon2);
+      if (needPrep) {
+        const prep = cands.filter(cand => cand.survival ||
+          ["stash_consumable", "equip", "loadout_carry"]
+            .includes(cand.kind));
+        if (prep.length) {
+          chosen = prep.reduce((a, cand) =>
+            cand.predicted > a.predicted ? cand : a);
+          survivalGateApplied = true;
+        }
+      }
+    }
     const before = worth();
     let acted = false;
     try {
@@ -4528,7 +4575,8 @@
         price: chosen.buyPrice } : {}),
       confidence: Math.round(chosen.confidence * 1000) / 1000,
       delta: Math.round(delta), acted,
-      decidedBy: purposeReadyGateApplied ? "scaffold-purpose-ready" :
+      decidedBy: survivalGateApplied ? "scaffold-survival-prep" :
+        purposeReadyGateApplied ? "scaffold-purpose-ready" :
         waitGateApplied ? "scaffold-wait-gate" :
         chosen.kind === "loot_stash" ? "scaffold" :
         (decider === efr43Decider ? "miki-efr43" :
