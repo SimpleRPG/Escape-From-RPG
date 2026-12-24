@@ -708,6 +708,11 @@ check("research chain includes facility level upgrade steps",
     bpWorld.A.purposeState().chains
       .find(c => c.id === "unlock-recipe")
       ?.currentStep?.recipeName === "強い太刀");
+  check("equip purpose prefers obtainable blueprint over max gap",
+    bpWorld.A.purposeState().chains
+      .find(c => c.id === "partner-equip")
+      ?.steps.some(x => x.key === "blueprint" &&
+        x.recipeName === "強い太刀"));
   // 「素材を集める」段は不足素材の購入でも進む (探索だけではない)。
   const gatherWorld = mkWorld(5);
   gatherWorld.save.stash = gatherWorld.save.stash

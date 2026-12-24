@@ -658,6 +658,12 @@
         //  ツヴァイヘンダーLv4を追い、強化素材の段も無かった)。
         effectiveGap: gap / (1 + levelDeficit),
         researchReady: obtainable && facilityLevelOk && researchLevelOk,
+        // 装備連鎖でも、市場にも無く研究可能でもない設計図を
+        // 最大gapだけで追わない (2026-12-24実測: MAC-10設計図が
+        // 入手経路なしで主目的になり、探索だけが底上げされた)。
+        readinessTier: !locked ? 3
+          : (obtainable && facilityLevelOk && researchLevelOk) ? 2
+          : obtainable ? 1 : 0,
         facilityBuilt: r.facility === "hand" ||
           !!b.isFacilityBuilt?.(r.facility),
         missingMaterials,
@@ -666,6 +672,7 @@
     if (!found.length) return null;
     if (!opts.unlock) {
       return found.sort((a, b2) =>
+        b2.readinessTier - a.readinessTier ||
         b2.effectiveGap - a.effectiveGap || b2.gap - a.gap)[0];
     }
     // 研究解放の目的では、入手できない設計図を最大gapだけで
