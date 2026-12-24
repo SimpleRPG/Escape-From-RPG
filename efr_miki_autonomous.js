@@ -1067,6 +1067,36 @@
         abandonWhen: "施設が建つ/目標が変わる",
         terminalValue, steps,
         value: terminalValue * Math.pow(0.85, steps.length - 1) });
+    } else {
+      // 全施設建設済みでも強化連鎖を立てる (2026-12-24実測:
+      // 主要施設Lv1のまま施設Lv強化が未観測。scaffoldGoalが
+      // 未建設だけを見るため、建設完了後は施設連鎖自体が消え、
+      // レシピ前提Lv経由でしか強化段が出なかった)。
+      // 博物館の展示品(料理/装備/研究品)を作れる施設を優先し、
+      // 最もLvの低い施設の次Lvを目標にする。
+      const b = B();
+      const cand = ["research", "workshop", "workbench", "kitchen",
+        "medical"]
+        .filter(k => b?.isFacilityBuilt?.(k) &&
+          Object.keys(b?.facilityCost?.(k) || {}).length)
+        .map(k => ({ key: k,
+          level: Number(b.facilityLevel?.(k) || 1) }))
+        .sort((a, b2) => a.level - b2.level)[0];
+      if (cand) {
+        const steps = facilitySteps(cand.key, cand.level + 1);
+        if (steps.length) {
+          const terminalValue = 0.62;
+          chains.push({ id: "own-facility",
+            terminal: `${cand.key}施設をLv${cand.level + 1}へ強化する`,
+            beneficiary: persona().id,
+            expectedEffect: "作れる展示品・研究の幅が増える",
+            doneWhen: `${cand.key}施設がLv${cand.level + 1}になる`,
+            abandonWhen: "強化が完了する/より価値の高い目的が出る",
+            terminalValue, steps,
+            value: terminalValue *
+              Math.pow(0.85, steps.length - 1) });
+        }
+      }
     }
     // 諦め閾値は efr-purpose-79 で彼女が解いた 0.05
     // (2026-12-24 18:56〜18:58 JST 全層解決) に合わせる。
