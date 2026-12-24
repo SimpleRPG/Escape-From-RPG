@@ -258,5 +258,48 @@ function makeWorld(profile) {
     w.A.candidates().some(c => c.kind === "craft"));
 }
 
+// --- efr-goal-74: 何を目指すかを彼女の式で決める ---
+{
+  const w = makeWorld("miki");
+  const g = w.A.goal();
+  const d = w.A.goalDecision74();
+  check("goal74: decided by her formula, scaffold compared",
+    g.decidedBy === "miki-efr-goal-74" &&
+    d?.decidedBy === "miki-efr-goal-74" &&
+    typeof d.scaffoldKey === "string" &&
+    Array.isArray(d.candidates) && d.candidates.length >= 2 &&
+    d.candidates.every(c => typeof c.score === "number" &&
+      typeof c.features.progress === "number"));
+  // 故障注入: 研究所の素材が揃い工作台が空なら、みきは研究所へ
+  // 目標を切り替える (足場チェーンは工作台のまま=分岐が証拠)。
+  w.save.stash.push({ name: "木材", kind: "material", amount: 2 },
+    { name: "ガラス", kind: "material", amount: 1 });
+  // 工作台も木材で進むため鉄くずを抜いて進捗差を作る
+  w.save.stash = w.save.stash.filter(i => i.name !== "鉄くず");
+  const g2 = w.A.goal();
+  check("goal74: goal switches by progress+affinity, diverges from scaffold",
+    g2.key === "research" && g2.scaffoldKey === "workbench" &&
+    g2.diverged === true);
+  // 反省: 進捗なしで150手過ぎると失敗が刻まれ罰則が上がる
+  const st = w.save.mikiAutonomous;
+  st.steps += 200;
+  const before = { ...(st.goal74.failures || {}) };
+  w.A.goal();
+  check("goal74: reflection records failure after no progress",
+    (st.goal74.failures.research || 0) > (before.research || 0) &&
+    st.goal74.reflections >= 1);
+  const m = w.A.metrics();
+  check("goal74: metrics separate her decision from scaffold",
+    m.goal74?.decidedBy === "miki-efr-goal-74" &&
+    m.goal74.decisions >= 2 && m.goal74.switches >= 1);
+}
+{
+  const w = makeWorld("kiria");
+  const g = w.A.goal();
+  check("goal74: kiria profile stays scaffold, no state written",
+    g.decidedBy === "scaffold-chain" &&
+    !w.save.mikiAutonomous?.goal74);
+}
+
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
 process.exit(fail ? 1 : 0);

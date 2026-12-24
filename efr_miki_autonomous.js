@@ -106,6 +106,9 @@
   let stExplorations = 0;
   let explorePending = false;
   let timer = null;
+  let lightMode = false;
+  let lastPersistAt = 0, stepsSincePersist = 0;
+  let worthCache = { at: 0, value: 0 };
   let errors = 0;
 
   function isMikiProfile() {
@@ -367,6 +370,10 @@
   // 出品は現金化前の資産なので数える (2026-12-24 判断: 数えないと
   // 出品した瞬間に純資産が減って見え、bias学習が出品を避ける)。
   function worth() {
+    // 軽量モード: ログ・履歴のたびの全倉庫走査を1秒キャッシュする。
+    if (lightMode && Date.now() - worthCache.at < 1000) {
+      return worthCache.value;
+    }
     const g = G(), b = B();
     if (!g || !b) return 0;
     let v = Number(b.currency?.() || 0);
@@ -382,7 +389,19 @@
       v += reference > 0 ? reference
         : Math.round(Number(listing.price || 0) * 0.8);
     }
+    if (lightMode) worthCache = { at: Date.now(), value: v };
     return v;
+  }
+  // 軽量モードの保存間引き: セーブ全量書き込みを10手/5秒に1回へ。
+  // 停止時と通常モードでは必ず書く。
+  function persistThrottled(force) {
+    stepsSincePersist++;
+    const now = Date.now();
+    if (lightMode && !force && stepsSincePersist < 10 &&
+        now - lastPersistAt < 5000) return false;
+    lastPersistAt = now; stepsSincePersist = 0;
+    G()?.persist?.();
+    return true;
   }
 
   function kindState(st, kind) {
@@ -404,7 +423,8 @@
     { key: "research", label: "研究所を建てる", cost: { "木材": 2, "ガラス": 1 } },
     { key: "workshop", label: "工房を建てる", cost: { "木材": 2, "革": 1 } },
   ];
-  function goal() {
+  // 足場の目標チェーン (比較・安全網)。順番に最初の未建設を返す。
+  function scaffoldGoal() {
     const b = B();
     for (const stepDef of GOAL_CHAIN) {
       if (b?.isFacilityBuilt?.(stepDef.key)) continue;
@@ -417,10 +437,144 @@
       const baseLevel = Number(G()?.save?.base?.level || 1);
       return { ...stepDef, missing, unlock, baseLevel,
         blockedByUnlock: baseLevel < unlock,
-        ready: !Object.keys(missing).length && baseLevel >= unlock };
+        ready: !Object.keys(missing).length && baseLevel >= unlock,
+        decidedBy: "scaffold-chain" };
     }
     return { key: "craft", label: "資材で作って使う", cost: {},
-      missing: {}, ready: true };
+      missing: {}, ready: true, decidedBy: "scaffold-chain" };
+  }
+
+  /* ---------- efr-goal-74: 何を目指すかを彼女の式で決める ----------
+   * 候補 (未建設施設+クラフト) の特徴量の写像 (価値・性格相性) は
+   * 足場、選び方そのものは彼女が解く部品の式:
+   *   progress = held/need、reflectPenalty = failures/(failures+2)、
+   *   goalScore = (value+progress+affinity) - penalty、
+   *   persistScore = goalScore + 0.24*isCurrent、
+   *   切替は challenger-current > 0.15 の時だけ (フリップ防止)。
+   * 進捗が増えないまま150手過ぎたら失敗として反省し、その目標の
+   * 罰則を上げて選び直す。足場チェーンは比較 (scaffoldKey) と
+   * 安全網 (候補が壊れた時だけ) に残し、彼女の決定と分けて数える。 */
+  const GOAL74_VALUE = { workbench: 1, kitchen: 0.85, research: 0.85,
+    workshop: 0.8, craft: 0.45 };
+  const GOAL74_AFFINITY = {
+    miki: { workbench: 0.8, kitchen: 0.6, research: 0.9, workshop: 0.7,
+      craft: 0.75 },
+    beebe: { workbench: 0.8, kitchen: 0.85, research: 0.5, workshop: 1,
+      craft: 0.7 },
+  };
+  const GOAL74_PERSIST_BONUS = 0.24;
+  const GOAL74_SWITCH_THRESHOLD = 0.15;
+  const GOAL74_REFLECT_STEPS = 150;
+  function goal74State() {
+    const st = ensureState();
+    if (!st) return null;
+    if (!st.goal74 || typeof st.goal74 !== "object") {
+      st.goal74 = { currentKey: null, sinceStep: 0, progressAtChoice: 0,
+        failures: {}, switches: 0, decisions: 0, reflections: 0,
+        lastSignature: null, lastDecision: null };
+    }
+    if (!st.goal74.failures || typeof st.goal74.failures !== "object") {
+      st.goal74.failures = {};
+    }
+    return st.goal74;
+  }
+  function goalCandidates74() {
+    const b = B(); const pe = persona();
+    const baseLevel = Number(G()?.save?.base?.level || 1);
+    const gs = isMikiProfile() ? goal74State() : null;
+    const defs = GOAL_CHAIN.filter(d => !b?.isFacilityBuilt?.(d.key));
+    defs.push({ key: "craft", label: "資材で作って使う", cost: {} });
+    return defs.map(stepDef => {
+      const missing = {}; let heldSum = 0, needSum = 0;
+      for (const [name, count] of Object.entries(stepDef.cost)) {
+        const held = Math.min(count, Number(b?.materialCount?.(name) || 0));
+        heldSum += held; needSum += count;
+        if (held < count) missing[name] = count - held;
+      }
+      const unlock = Number(b?.facilities?.[stepDef.key]?.unlock || 1);
+      const blocked = baseLevel < unlock ? 1 : 0;
+      const progress = needSum ? heldSum / needSum : 0.5;
+      const failures = Number(gs?.failures?.[stepDef.key] || 0);
+      const reflectPenalty = failures / (failures + 2);
+      const penalty = blocked * 0.35 + reflectPenalty * 0.3;
+      const value = GOAL74_VALUE[stepDef.key] ?? 0.5;
+      const affinity = GOAL74_AFFINITY[pe.id]?.[stepDef.key] ?? 0.5;
+      const score = (value + progress + affinity) - penalty;
+      const isCurrent = gs?.currentKey === stepDef.key ? 1 : 0;
+      return { ...stepDef, missing, unlock, baseLevel,
+        blockedByUnlock: !!blocked,
+        ready: !Object.keys(missing).length && baseLevel >= unlock,
+        features: { value, progress, affinity, blocked, failures,
+          reflectPenalty, penalty },
+        score, persistScore: score + GOAL74_PERSIST_BONUS * isCurrent,
+        isCurrent: !!isCurrent };
+    });
+  }
+  function goal() {
+    const scaffold = scaffoldGoal();
+    if (!isMikiProfile()) return scaffold;
+    const st = ensureState(); const gs = goal74State();
+    if (!st || !gs) return scaffold;
+    const cands = goalCandidates74();
+    if (!cands.length) return scaffold;
+    // 反省: 進捗が増えないまま長く同じ目標を追ったら失敗を刻む。
+    const current = cands.find(c => c.key === gs.currentKey);
+    if (current && current.key !== "craft" &&
+        st.steps - gs.sinceStep >= GOAL74_REFLECT_STEPS &&
+        current.features.progress <= gs.progressAtChoice) {
+      gs.failures[current.key] = Number(gs.failures[current.key] || 0) + 1;
+      gs.reflections++;
+      gs.sinceStep = st.steps;
+      gs.progressAtChoice = current.features.progress;
+      gs.lastSignature = null; // 選び直しを強制
+    }
+    if (gs.currentKey && !current) { // 目標達成/消滅で選び直し
+      gs.currentKey = null; gs.lastSignature = null;
+    }
+    const signature = JSON.stringify([
+      gs.currentKey, gs.failures,
+      cands.map(c => [c.key, c.features.progress, c.features.blocked])]);
+    const ranked = [...cands].sort((a, b2) =>
+      b2.persistScore - a.persistScore);
+    let chosen = ranked[0];
+    const cur = cands.find(c => c.key === gs.currentKey);
+    let switched = false;
+    if (cur && chosen.key !== cur.key) {
+      const margin = chosen.persistScore - cur.score;
+      if (margin - GOAL74_SWITCH_THRESHOLD > 0) switched = true;
+      else chosen = cur; // 余白が足りなければ目標を持続する
+    }
+    if (signature !== gs.lastSignature) {
+      gs.decisions++;
+      if (gs.currentKey && chosen.key !== gs.currentKey) {
+        gs.switches++; switched = true;
+      }
+      if (chosen.key !== gs.currentKey) {
+        gs.currentKey = chosen.key;
+        gs.sinceStep = st.steps;
+        gs.progressAtChoice = chosen.features.progress;
+      } else if (chosen.features.progress > gs.progressAtChoice) {
+        // 進捗が増えたら反省時計を戻す (進んでいる目標は失敗でない)。
+        gs.sinceStep = st.steps;
+        gs.progressAtChoice = chosen.features.progress;
+      }
+      gs.lastSignature = signature;
+      gs.lastDecision = {
+        key: chosen.key, label: chosen.label,
+        decidedBy: "miki-efr-goal-74",
+        scaffoldKey: scaffold.key,
+        diverged: chosen.key !== scaffold.key,
+        switched, score: chosen.score,
+        persistScore: chosen.persistScore,
+        features: chosen.features,
+        candidates: ranked.map(c => ({ key: c.key, score: c.score,
+          persistScore: c.persistScore, features: c.features })),
+        step: st.steps,
+      };
+    }
+    return { ...chosen, decidedBy: "miki-efr-goal-74",
+      scaffoldKey: scaffold.key,
+      diverged: chosen.key !== scaffold.key };
   }
 
   // 目標資材の予約: 目標チェーン未完の間、クラフト/研究/依頼納品が
@@ -2734,7 +2888,7 @@
     if (st.history.length > HISTORY_CAP) {
       st.history.splice(0, st.history.length - HISTORY_CAP);
     }
-    G()?.persist?.();
+    persistThrottled(false);
     return { ok: true, action: chosen.label, kind: chosen.kind,
       predicted: Math.round(chosen.predicted), delta: Math.round(delta),
       acted };
@@ -3914,17 +4068,32 @@
   }
 
   // 裏で回し続ける入口 (みきプロファイルのページ内タイマー)。
-  function start(intervalMs) {
+  // 軽量モード (常時プレイ用): 間隔を空けるのではなく処理を軽くする。
+  // 描画だけ止めて判定・更新は通常速度 (探索中250ms/手、拠点500ms/手)。
+  // 探索中の一手ごとに間隔は入れない (殴られるため)。保存は間引き、
+  // 資産計算はキャッシュする。ゲーム内時計は通常どおり進む。
+  function start(intervalMs, opts) {
     ensureTalk46Generator();
+    ensureEfr43Decider();
     if (!isMikiProfile()) return false;
     if (timer) return true;
-    const ms = Math.max(100, Number(intervalMs) || 60000);
-    timer = setInterval(() => { try { step(); } catch { errors++; } }, ms);
+    lightMode = !!(opts?.light ||
+      (typeof location !== "undefined" &&
+        new URLSearchParams(location.search).get("mikiLight") === "1"));
+    if (lightMode) root.__EFR_LIGHT_NO_DRAW = true;
+    const baseMs = Math.max(100, Number(intervalMs) || 250);
+    const tick = () => {
+      try { step(); } catch { errors++; }
+      const inRaid = !!G()?.save?.raidActive;
+      timer = setTimeout(tick, inRaid ? 250 : Math.max(baseMs, 500));
+    };
+    timer = setTimeout(tick, 0);
     return true;
   }
   function stop() {
-    if (timer) clearInterval(timer);
+    if (timer) clearTimeout(timer);
     timer = null;
+    persistThrottled(true);
     return true;
   }
 
@@ -4094,6 +4263,13 @@
       mix: { ...st.mix },
       marketArbitrage: "crafted-listing-banned-global",
       talk: { ...talkCounts, taskId: "efr-talk-46" },
+      goal74: (() => { const gs = st.goal74;
+        return gs ? { taskId: "efr-goal-74",
+          decidedBy: "miki-efr-goal-74",
+          currentKey: gs.currentKey, decisions: gs.decisions,
+          switches: gs.switches, reflections: gs.reflections,
+          failures: { ...gs.failures },
+          lastDecision: gs.lastDecision } : null; })(),
       player: st.player,
       jobId: G()?.save?.player?.classId || null,
       level: G()?.save?.player?.level || 1,
@@ -4107,7 +4283,9 @@
     MIKI_SAVE_KEY, isMikiProfile, observe, candidates, step, run,
     start, stop, metrics, worth,
     startAsPlayer, raidTick, jobCandidates: JOB_CANDIDATES,
-    persona, goal, playLog: () => ensureState()?.playLog || [],
+    persona, goal, scaffoldGoal, goalCandidates74,
+    goalDecision74: () => ensureState()?.goal74?.lastDecision || null,
+    playLog: () => ensureState()?.playLog || [],
     talk, talkTask, talk46Generator, useTalk46Generator,
     setTalkGenerator(fn) {
       talkGenerator = typeof fn === "function" ? fn : null;
@@ -4127,7 +4305,8 @@
       // 探索同行者 (系統B) と同じ判断口を共有する。
       try { root.EFRCompanionMiki?.setDecider?.(decider); } catch { /* 同行者未読込でも止めない */ }
     },
-    get running() { return !!timer; }
+    get running() { return !!timer; },
+    get lightMode() { return lightMode; }
   };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = root.EFRMikiAutonomous;

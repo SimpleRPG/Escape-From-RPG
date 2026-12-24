@@ -22622,13 +22622,14 @@ function loop(time){
 
     if(hitStopSeconds>0){
       hitStopSeconds-=dt;
-      draw();
+      // 軽量常時プレイ: 描画だけ止め、更新・時計は通常速度。
+      if(!window.__EFR_LIGHT_NO_DRAW)draw();
       return;
     }
 
     hitStopClockSeconds+=dt;
     update(dt);
-    draw();
+    if(!window.__EFR_LIGHT_NO_DRAW)draw();
 
     if(save.raidActive){
       raidElapsed+=dt;
