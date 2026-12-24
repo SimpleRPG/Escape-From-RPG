@@ -622,6 +622,10 @@
       if (!best || gap > best.gap) {
         best = { recipe: r, item: out, gap,
           locked: r.researchable !== false && !unlocked[r.id],
+          researchAvailable: !!(g.save.research?.available || {})[r.id],
+          blueprintHeld: (g.save.stash || []).some(item =>
+            item?.kind === "blueprint" &&
+            (item.recipeId === r.id || item.name?.includes(r.name))),
           facilityBuilt: r.facility === "hand" ||
             !!b.isFacilityBuilt?.(r.facility),
           materialsReady: Object.entries(r.cost || {}).every(
@@ -672,6 +676,11 @@
         if (!B()?.isFacilityBuilt?.("research")) steps.push({
           key: "facility", facilityKey: "research",
           label: "研究所を建てる", done: false });
+        if (!best.researchAvailable) steps.push({ key: "blueprint",
+          recipeName: r.name,
+          label: best.blueprintHeld
+            ? `「${r.name}」の設計図を使う`
+            : `「${r.name}」の設計図を入手して使う`, done: false });
         steps.push({ key: "research", recipeName: r.name,
           label: `レシピ「${r.name}」を研究する`, done: false });
       }
@@ -741,6 +750,12 @@
       if (!b.isFacilityBuilt?.("research")) steps.push({
         key: "facility", facilityKey: "research",
         label: "研究所を建てる", done: false });
+      if (!lockedBest.researchAvailable) steps.push({ key: "blueprint",
+        recipeName: lockedBest.recipe.name,
+        label: lockedBest.blueprintHeld
+          ? `「${lockedBest.recipe.name}」の設計図を使う`
+          : `「${lockedBest.recipe.name}」の設計図を入手して使う`,
+        done: false });
       steps.push({ key: "research", recipeName: lockedBest.recipe.name,
         label: `レシピ「${lockedBest.recipe.name}」を研究する`,
         done: false });
@@ -794,6 +809,8 @@
       Object.values(partner0?.equipment || {}).map(eq => eq?.name),
       partner0?.goalKey, partner0?.missing,
       Object.keys(g0?.save?.research?.unlocked || {}).length,
+      Object.keys(g0?.save?.research?.available || {}).length,
+      Number(g0?.save?.blueprintFragments || 0),
       (g0?.save?.stash || []).map(it => it?.name + "x" +
         (it?.amount || 1))]);
     if (purposeCache.value && purposeCache.sig === sig &&
@@ -807,16 +824,20 @@
     if (st) {
       if (!st.purpose) st.purpose = { activeId: null, history: [],
         reflections: [] };
-      const prevId = st.purpose.activeId;
-      if (prevId && prevId !== active?.id &&
-          !chains.some(c => c.id === prevId)) {
-        st.purpose.history.push({ id: prevId, outcome: "folded",
-          reason: "達成または無効化で連鎖を畳んだ",
-          at: new Date().toISOString() });
-        if (st.purpose.history.length > 20) {
-          st.purpose.history.splice(0, st.purpose.history.length - 20);
+      const prevIds = Array.isArray(st.purpose.chainIds)
+        ? st.purpose.chainIds
+        : (st.purpose.activeId ? [st.purpose.activeId] : []);
+      for (const prevId of prevIds) {
+        if (!chains.some(c => c.id === prevId)) {
+          st.purpose.history.push({ id: prevId, outcome: "folded",
+            reason: "達成または無効化で連鎖を畳んだ",
+            at: new Date().toISOString() });
         }
       }
+      if (st.purpose.history.length > 20) {
+        st.purpose.history.splice(0, st.purpose.history.length - 20);
+      }
+      st.purpose.chainIds = chains.map(c => c.id);
       st.purpose.activeId = active?.id || null;
       st.purpose.chains = chains.map(c => ({ id: c.id,
         terminal: c.terminal, beneficiary: c.beneficiary,
@@ -852,7 +873,14 @@
           missingNames.has(cand.buyName)) ||
         (stepDef.key === "facility" && cand.kind === "facility" &&
           cand.id === "facility:" + stepDef.facilityKey) ||
-        (stepDef.key === "research" && cand.kind === "research") ||
+        (stepDef.key === "blueprint" &&
+          (cand.kind === "blueprint" ||
+           cand.kind === "commission_exchange" ||
+           cand.kind === "explore_start" ||
+           ((cand.kind === "shop_buy" || cand.kind === "market_buy") &&
+            cand.buyKind === "blueprint"))) ||
+        (stepDef.key === "research" && cand.kind === "research" &&
+          cand.id === "research:" + stepDef.recipeName) ||
         (stepDef.key === "craft" && cand.kind === "craft" &&
           cand.id === "craft:" + stepDef.recipeName) ||
         (stepDef.key === "shared_put" && cand.kind === "shared_put" &&
@@ -906,7 +934,8 @@
             .filter(name => partner.missing[name]).length /
           Math.max(1, Object.keys(partner.missing).length)
         : 0;
-      const partnerEquipGapRaw = partnerRecipeEquipGap(stepDef.key);
+      const partnerEquipGapRaw = stepDef.key === "craft" ? 0
+        : partnerRecipeEquipGap(stepDef.key);
       const partnerEquipGap = Math.max(0,
         Math.min(1, partnerEquipGapRaw / 50));
       const partnerUtility = partner
@@ -914,6 +943,7 @@
           0.35 * partnerEquipGap
         : 0;
       const ownScore = (value + progress + affinity) - penalty;
+      const purposeValue = purposeValueForFacility(stepDef.key);
       const score = ownScore + partnerUtility;
       const isCurrent = gs?.currentKey === stepDef.key ? 1 : 0;
       return { ...stepDef, missing, unlock, baseLevel,
@@ -926,7 +956,7 @@
           partnerMissingShare: partner?.missingShare || 0,
           partnerFacilityNeed, partnerMissingOverlap,
           partnerEquipGap, partnerEquipGapRaw, partnerUtility,
-          purposeValue: purposeValueForFacility(stepDef.key) },
+          purposeValue },
         partnerUtility,
         score, persistScore: score + GOAL74_PERSIST_BONUS * isCurrent,
         isCurrent: !!isCurrent };
@@ -1683,6 +1713,11 @@
     if (typeof expansion?.research === "function"
         && Number(b.facilityLevel?.("research") || 0) >= 1) {
       const available = g.save.research?.available || {};
+      const unlockChain = purposeState().chains
+        .find(c => c.id === "unlock-recipe");
+      const researchTarget = unlockChain?.steps
+        .find(x => x.key === "research")?.recipeName;
+      const eligible = [];
       for (const r of recipes) {
         if (!r?.name || r.researchable === false) continue;
         if (!available[r.id] || unlocked[r.id]) continue;
@@ -1693,27 +1728,37 @@
         if (!Object.entries(r.cost || {}).every(([name, count]) =>
             Number(b.materialCount?.(name) || 0) >= count)) continue;
         if (eatsGoalMaterials(r.cost)) continue;
-        let researchPartnerGap = 0;
+        let researchPartnerGap = 0, researchOwnGap = 0;
         try {
+          const made = r.make();
+          researchOwnGap = equipGapFor(made, persona(),
+            g.save.equipment || {});
           const partnerForResearch = partnerState();
           if (partnerForResearch) {
-            researchPartnerGap = equipGapFor(r.make(), partnerPersona(),
+            researchPartnerGap = equipGapFor(made, partnerPersona(),
               partnerForResearch.equipment);
           }
-        } catch { researchPartnerGap = 0; }
-        const unlockChain = purposeState().chains
-          .find(c => c.id === "unlock-recipe");
-        const researchEv = researchPartnerGap > 0
+        } catch { researchPartnerGap = 0; researchOwnGap = 0; }
+        eligible.push({ r, researchPartnerGap, researchOwnGap,
+          rank: (r.name === researchTarget ? 10000 : 0) +
+            Math.max(researchPartnerGap, researchOwnGap) });
+      }
+      eligible.sort((a, b2) => b2.rank - a.rank);
+      const pickedResearch = eligible[0];
+      if (pickedResearch) {
+        const { r, researchPartnerGap, researchOwnGap } = pickedResearch;
+        const researchEv = Math.max(researchPartnerGap, researchOwnGap) > 0
           ? 380 + Math.round(180 * (unlockChain?.value || 0)) : 380;
         out.push({
           id: "research:" + r.name, kind: "research", dur: 1,
           ev: researchEv,
           label: `研究 ${r.name}`,
           ...(researchPartnerGap > 0
-            ? { reason: "相手の装備更新になるレシピを開く" } : {}),
+            ? { reason: "相手の装備更新になるレシピを開く" }
+            : researchOwnGap > 0
+              ? { reason: "自分の装備更新になるレシピを開く" } : {}),
           act: () => expansion.research(r.name)
         });
-        break; // 1手に1研究まで
       }
     }
     // 探索: 自分のセーブで出撃する (探索中は候補にしない)。
@@ -1871,7 +1916,8 @@
     // クラフトしてよい (完成品はcrafted印で市場に出せない)。
     {
       const st = ensureState();
-      const missing = goal().missing;
+      const missing = { ...scaffoldGoal().missing,
+        ...(partnerState()?.missing || {}), ...goal().missing };
       const healHeld = (g.save.stash || []).some(it =>
         it?.kind === "heal" || it?.kind === "mpRestore");
       const bestWeaponDamage = Math.max(0,
@@ -1879,12 +1925,15 @@
       const utility = item => {
         if (!item) return null;
         if (missing[item.name]) {
-          return { ev: 520, why: `目標「${goal().label}」の不足資材` };
+          return { ev: 520, why: "目的連鎖の不足資材" };
         }
         // 木材不足+斧なし: 斧を買えば伐採で木材が繰り返し回る。
         // 木材そのものの購入 (ev520) と競合させ、価格で割る。
         if (missing["木材"] && !hasAxe() && isAxeItem(item)) {
           return { ev: 540, why: "木材不足で斧が無い。伐採手段を買う" };
+        }
+        if (item.kind === "blueprint") {
+          return { ev: 430, why: "研究できるレシピを開く設計図" };
         }
         if ((item.kind === "heal" || item.kind === "mpRestore") && !healHeld) {
           return { ev: 300, why: "回復手段が無い" };
@@ -1913,6 +1962,7 @@
           ev: u.ev - p.price * 0.05,
           label: `ショップで買う ${p.name} (${p.price})`,
           buyReason: u.why, buyPrice: p.price, buyName: p.item.name,
+          buyKind: p.item.kind,
           act: () => {
             const r = b.purchaseShopProduct(p.id);
             if (r?.success) {
@@ -1930,6 +1980,7 @@
           ev: u.ev - l.price * 0.05,
           label: `市場で買う ${l.item.name} (${l.price})`,
           buyReason: u.why, buyPrice: l.price, buyName: l.item.name,
+          buyKind: l.item.kind,
           act: () => {
             const ok = m.buyNpcListing(l.id);
             if (ok) {

@@ -636,6 +636,28 @@ check("raid loot count excludes carry items (no instant extract)",
     .find(c => c.key === "research");
   check("purpose value reaches research goal candidate",
     researchGoalWeak.features.purposeValue > 0);
+  check("purpose value is exposed for calibration task",
+    researchGoalWeak.features.purposeValue > 0 &&
+    Math.abs(researchGoalWeak.score -
+      (researchGoalWeak.features.ownScore +
+       researchGoalWeak.partnerUtility)) < 1e-9);
+  const craftGoalWeak = weak.A.goalCandidates74()
+    .find(c => c.key === "craft");
+  check("generic craft goal does not double-count partner equip gap",
+    craftGoalWeak.features.partnerEquipGapRaw === 0);
+  const unlockWeak = psWeak.chains.find(c => c.id === "unlock-recipe");
+  check("locked recipe chain includes blueprint step before research",
+    !!unlockWeak && unlockWeak.steps.some(x => x.key === "blueprint") &&
+    unlockWeak.steps.findIndex(x => x.key === "blueprint") <
+      unlockWeak.steps.findIndex(x => x.key === "research"));
+  const bpWorld = mkWorld(5);
+  bpWorld.save.base.garden.objects.push(
+    { type: "facility", facilityKey: "research" });
+  check("blueprint step boosts blueprint acquisition routes",
+    (bpWorld.A.purposeBoostFor({ kind: "blueprint" })?.boost || 0) > 0 &&
+    (bpWorld.A.purposeBoostFor({ kind: "commission_exchange" })?.boost || 0) > 0 &&
+    (bpWorld.A.purposeBoostFor({ kind: "market_buy", buyKind: "blueprint" })?.boost || 0) > 0 &&
+    !bpWorld.A.purposeBoostFor({ kind: "market_buy", buyKind: "material" }));
   // 「素材を集める」段は不足素材の購入でも進む (探索だけではない)。
   const gatherWorld = mkWorld(5);
   gatherWorld.save.stash = gatherWorld.save.stash
@@ -712,6 +734,8 @@ check("raid loot count excludes carry items (no instant extract)",
   check("no take-back while partner still needs the item",
     !giveBack.A.candidates().some(c => c.kind === "shared_take" &&
       c.label.includes("強い太刀")));
+  check("non-active purpose chains also fold into history",
+    (fold.save.mikiAutonomous.purpose?.history || []).length >= 2);
   check("purpose chain folds into history when invalidated",
     !!activeBefore &&
     (fold.save.mikiAutonomous.purpose?.history || [])
