@@ -881,6 +881,53 @@ check("research chain includes facility level upgrade steps",
     !!activeBefore &&
     (fold.save.mikiAutonomous.purpose?.history || [])
       .some(h => h.id === activeBefore && h.outcome === "folded"));
+  // 施設・研究連鎖の滞留割り込み: 同じ段で長く待つと価値が上がり、
+  // 若い連鎖・段が進んだ連鎖では上がらない (博物館0.65固定への修理)。
+  const ageWorld = mkWorld(400);
+  const youngFacility = ageWorld.A.purposeState().chains
+    .find(c => c.id === "own-facility");
+  check("enabling chain has no interrupt bonus while young",
+    !!youngFacility && (youngFacility.interruptBonus || 0) === 0);
+  const ageSig = `${youngFacility.terminal}|` +
+    `${youngFacility.currentStep?.label || ""}`;
+  ageWorld.save.mikiAutonomous.steps = 400;
+  ageWorld.save.mikiAutonomous.purpose.chainAge = {
+    "own-facility": { sig: ageSig, since: 0 } };
+  await sleep(1100);
+  const agedFacility = ageWorld.A.purposeState().chains
+    .find(c => c.id === "own-facility");
+  check("stalled enabling chain gains interrupt value over museum pace",
+    !!agedFacility && agedFacility.interruptBonus > 0.2 &&
+    agedFacility.value > youngFacility.value + 0.2);
+  ageWorld.save.base.garden.objects.push(
+    { type: "facility", facilityKey: "research" });
+  await sleep(1100);
+  const advancedFacility = ageWorld.A.purposeState().chains
+    .find(c => c.id === "own-facility");
+  check("interrupt bonus resets when the chain step advances",
+    !advancedFacility || (advancedFacility.interruptBonus || 0) === 0);
+  // 博物館は星に近い品を最短レシピより先に狙う。
+  const museumWorld = mkWorld(400);
+  museumWorld.window.EFRMuseum = {
+    completion: () => ({ shown: 8, total: 3825, rate: 8 / 3825 }),
+    unexhibitedInStash: () => [],
+    maxedNames: () => new Set(),
+    neededForNext: (save, name) => name === "バッテリー" ? 1 : 99 };
+  museumWorld.save.museum = { exhibited: {
+    "バッテリー": { count: 3 } }, titles: [], rewarded: {} };
+  museumWorld.window.EFRContentExpansion.recipes = [{
+    id: "ry", name: "焼きニンジン", facility: "kitchen", level: 1,
+    researchable: false, cost: { "ニンジン": 1 },
+    make: () => ({ name: "焼きニンジン", kind: "heal" }) }];
+  const museumChain = museumWorld.A.purposeState().chains
+    .find(c => c.id === "museum");
+  check("museum chain targets near-star item before shortest recipe",
+    museumChain?.currentStep?.key === "gather" &&
+    museumChain.currentStep.missing?.["バッテリー"] === 1);
+  check("raid targeting prefers exact missing floor item over containers",
+    src.includes("const exactItems = items.filter") &&
+    src.indexOf("pickByPath(exactItems") <
+      src.indexOf("pickByPath(goalItems"));
 }
 
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);

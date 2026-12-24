@@ -1003,10 +1003,31 @@
             Number(reserve[it.name] || 0));
         const steps = [];
         let targetName = null;
+        // 星に近い品を先に進める (2026-12-24実測: みき星8で
+        // あと1個の品が4種あるのに、連鎖は最短レシピの
+        // 焼きニンジン集めで星が偶然任せになっていた)。
+        const neededOf = name => Number(
+          museum.neededForNext?.(g.save, name) ?? 99);
+        inStash.sort((a, b2) => neededOf(a.name) - neededOf(b2.name));
+        const nearStar = Object.keys(g.save.museum?.exhibited || {})
+          .filter(name => !reserve[name])
+          .map(name => ({ name, needed: neededOf(name) }))
+          .filter(x => x.needed >= 1 && x.needed <= 2)
+          .sort((a, b2) => a.needed - b2.needed ||
+            a.name.localeCompare(b2.name, "ja"))[0];
         if (inStash.length) {
           targetName = inStash[0].name;
           steps.push({ key: "museum_exhibit", itemName: targetName,
             label: `「${targetName}」を博物館に展示する`, done: false });
+        } else if (nearStar) {
+          targetName = nearStar.name;
+          steps.push({ key: "gather", recipeName: nearStar.name,
+            missing: { [nearStar.name]: nearStar.needed },
+            label: `「${nearStar.name}」をあと${nearStar.needed}個集める` +
+              "（次の星まで）", done: false });
+          steps.push({ key: "museum_exhibit", itemName: nearStar.name,
+            label: `「${nearStar.name}」を博物館に展示する`,
+            done: false });
         } else {
           // 未展示のレシピ出力で入手経路のあるものを最短で狙う。
           const doneNames = museum.maxedNames(g.save);
@@ -1157,9 +1178,38 @@
       return purposeCache.value;
     }
     const chains = purposeChains();
+    const st = ensureState();
+    // 施設強化・研究は「生きて持ち帰るため」の段。博物館の
+    // 末端価値0.9固定・最短3段で0.65に対し施設0.527・研究
+    // 0.333では、段が進まない限り永遠に後段のままになる
+    // (2026-12-24実測)。同じ段で滞留した enabling 連鎖には
+    // 滞留ぶんの割り込み価値を足し、段が進む/連鎖が消えれば
+    // リセットする。実利の無い連鎖はそもそも立たない
+    // (装備差0・レシピ無しでは畳まれる反実仮想は既存smoke)。
+    if (st) {
+      if (!st.purpose) st.purpose = { activeId: null, history: [],
+        reflections: [] };
+      const age = st.purpose.chainAge || {};
+      const nextAge = {};
+      for (const c of chains) {
+        const sig = `${c.terminal}|${c.currentStep?.label || ""}`;
+        const prev = age[c.id];
+        const since = prev && prev.sig === sig
+          ? Number(prev.since || 0) : Number(st.steps || 0);
+        nextAge[c.id] = { sig, since };
+        if (c.id === "own-facility" || c.id === "unlock-recipe") {
+          const waited = Math.max(0, Number(st.steps || 0) - since);
+          c.baseValue = c.value;
+          c.interruptBonus = Math.min(0.45,
+            Math.max(0, waited - 80) * 0.003);
+          c.value += c.interruptBonus;
+        }
+      }
+      st.purpose.chainAge = nextAge;
+      chains.sort((a, b2) => b2.value - a.value);
+    }
     const active = chains[0] || null;
     // 連鎖の畳み: 前の主目的が消えた/入れ替わったら履歴へ残す。
-    const st = ensureState();
     if (st) {
       if (!st.purpose) st.purpose = { activeId: null, history: [],
         reflections: [] };
@@ -1212,6 +1262,7 @@
       st.purpose.chains = chains.map(c => ({ id: c.id,
         terminal: c.terminal, beneficiary: c.beneficiary,
         value: Math.round(c.value * 1000) / 1000,
+        interruptBonus: Math.round((c.interruptBonus || 0) * 1000) / 1000,
         currentStep: c.currentStep?.label || null,
         // 相手が共有倉庫へ入れる判断に使う今の不足素材と確保分。
         // クラフト段でも素材は確保分で、渡してしまうと集め直しに
@@ -4987,7 +5038,13 @@
       const goalItems = items.filter(o => goalMissing[o.name] ||
         Object.keys(goalMissing).some(m =>
           (CONTAINER_AFFINITY[m] || []).includes(o.name)));
+      // 不足品そのもの (建物床アイテム) を、抽選コンテナより先に
+      // 狙う。抵抗器・リード線・銅板はコンテナ抽選に無く床だけが
+      // 経路なのに、距離順の先頭8件に埋もれて選ばれなかった
+      // (2026-12-24実測: 研究所Lv2素材が集まらない律速)。
+      const exactItems = items.filter(o => goalMissing[o.name]);
       const target = sticky
+        || (exactItems.length ? pickByPath(exactItems, o => o.it) : null)
         || (goalItems.length ? pickByPath(goalItems, o => o.it) : null)
         || pickByPath(items, o => o.it);
       if (target && (!raidCollectSince ||
