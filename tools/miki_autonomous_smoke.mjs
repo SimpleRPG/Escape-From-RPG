@@ -387,6 +387,9 @@ check("raid resume dialog is clicked by autonomous step",
     src.includes("(!INVEST_KINDS.has(chosen.kind) || !acted)"));
 }
 
+check("raid loot count excludes carry items (no instant extract)",
+  src.includes('持込品 (回復・MP・弾薬) は回収数に数えない'));
+
 // --- settled復元の故障注入: readyな合図脱出口で脱出できる ---
 // settled=trueのまま復元するとinteractが弾かれ出口前で永久停滞する
 // (2026-12-24実測: みき合図ready・距離8で8分以上)。

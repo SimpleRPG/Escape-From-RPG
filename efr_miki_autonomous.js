@@ -3261,7 +3261,12 @@
     const cands = [];
     // 脱出判断: 回収が溜まった / 長く探索した / HPが減ったら
     // 使える脱出口へ向かう (これが無いと探索が終わらない)。
-    const lootCount = (p.loot || []).length;
+    // 持込品 (回復・MP・弾薬) は回収数に数えない。数えると持込5点で
+    // 出撃直後から脱出判断になり、目標資材の抽選前に帰り続ける
+    // (2026-12-24実測: みき脱出19→24回でもガラス未入手)。
+    const lootCount = (p.loot || []).filter(it =>
+      it?.kind !== "heal" && it?.kind !== "mpRestore" &&
+      it?.kind !== "ammo").length;
     const raidTicks = st.player.raidTicks || 0;
     // 目標資材が不足している間は回収を続ける (loot2で帰ると抽選回数が
     // 足りず木材が集まらなかった実測)。HP低下・長時間は従来通り脱出。
