@@ -1182,10 +1182,17 @@
     // 施設強化・研究は「生きて持ち帰るため」の段。博物館の
     // 末端価値0.9固定・最短3段で0.65に対し施設0.527・研究
     // 0.333では、段が進まない限り永遠に後段のままになる
-    // (2026-12-24実測)。同じ段で滞留した enabling 連鎖には
-    // 滞留ぶんの割り込み価値を足し、段が進む/連鎖が消えれば
-    // リセットする。実利の無い連鎖はそもそも立たない
-    // (装備差0・レシピ無しでは畳まれる反実仮想は既存smoke)。
+    // (2026-12-24実測)。滞留した enabling 連鎖には滞留ぶんの
+    // 割り込み価値を足す。滞留の単位は末端目的で、不足素材
+    // リストが1個減るたびに数え直すと、素材が少しずつ集まる
+    // ほど割り込みが遠のく (2026-12-25切り分け: 段ラベルに
+    // 不足品名が入るため部分進捗でリセットされていた)。
+    // 末端が変わる/連鎖が消えればリセットする。実利の無い
+    // 連鎖はそもそも立たない (装備差0・レシピ無しでは畳まれる
+    // 反実仮想は既存smoke)。上限0.70は、実利が小さい研究
+    // (ビービー白衣0.113) でも滞留が続けば博物館0.765を
+    // いずれ超えるため (旧上限0.45では0.563止まりで永遠に
+    // 割り込めなかった)。
     if (st) {
       if (!st.purpose) st.purpose = { activeId: null, history: [],
         reflections: [] };
@@ -1195,16 +1202,23 @@
       // 進まず、手数基準では割り込みまで数十脱出かかった実測)。
       const escapesNow = Number(G()?.save?.escapes || 0);
       for (const c of chains) {
-        const sig = `${c.terminal}|${c.currentStep?.label || ""}`;
+        const enabling = c.id === "own-facility" ||
+          c.id === "unlock-recipe";
+        const sig = enabling ? c.terminal
+          : `${c.terminal}|${c.currentStep?.label || ""}`;
         const prev = age[c.id];
-        const since = prev && prev.sig === sig &&
+        // 旧形式 (末端|段ラベル) の滞留記録も引き継ぐ。
+        const prevMatches = prev && (prev.sig === sig ||
+          (enabling && typeof prev.sig === "string" &&
+            prev.sig.startsWith(c.terminal + "|")));
+        const since = prevMatches &&
           Number.isFinite(prev.sinceEscape)
           ? Number(prev.sinceEscape) : escapesNow;
         nextAge[c.id] = { sig, sinceEscape: since };
-        if (c.id === "own-facility" || c.id === "unlock-recipe") {
+        if (enabling) {
           const waited = Math.max(0, escapesNow - since);
           c.baseValue = c.value;
-          c.interruptBonus = Math.min(0.45,
+          c.interruptBonus = Math.min(0.70,
             Math.max(0, waited - 4) * 0.035);
           c.value += c.interruptBonus;
         }
@@ -4875,13 +4889,16 @@
     };
     // 回収対象は床アイテムだけではない。コンテナと倒した敵の死体が
     // 主な戦利品源で、床だけ見ていると回収ほぼ0になる (2026-12-23実測)。
+    const buildingNameById = new Map((g.world?.buildings || [])
+      .map(b => [b.id, b.name]));
     const items = [
       ...(g.items || []).filter(it => !it.taken &&
         reachable(it.x, it.y, it.buildingId))
         .map(it => ({ it, name: it.name || "アイテム" })),
       ...(g.containers || []).filter(cn => !cn.searched && !cn.explosive &&
         reachable(cn.x, cn.y, cn.buildingId))
-        .map(cn => ({ it: cn, name: cn.type || "コンテナ" })),
+        .map(cn => ({ it: cn, name: cn.type || "コンテナ",
+          buildingName: buildingNameById.get(cn.buildingId) || null })),
       ...(g.enemies || []).filter(e => (e.dead || e.hp <= 0) &&
         !e.lootedByMiki && reachable(e.x, e.y, e.buildingId))
         .map(e => ({ it: e, name: "死体" })),
@@ -5043,9 +5060,28 @@
         "研磨材": ["武器庫"],
         "高品質金属": ["金庫", "隠しキャッシュ"]
       };
+      // 建物プロファイル抽選でしか出ない品は、その建物の
+      // コンテナを狙う。生成物の88%は床でなくコンテナへ事前
+      // 投入される (efr_expansion addWorldLoot) ため、床の
+      // 名前一致だけでは抵抗器・リード線・銅板の経路の
+      // 大半を狙えていなかった (2026-12-25切り分け: 実マップで
+      // 抵抗器は床1・コンテナ内3、リード線はどちらにも0)。
+      // 中身そのものは見ず、建物の種類だけを使う。
+      const BUILDING_AFFINITY = {
+        "抵抗器": ["研究棟", "事務所", "管理棟"],
+        "リード線": ["研究棟"],
+        "コンデンサ": ["研究棟", "事務所", "管理棟"],
+        "銅板": ["工場"],
+        "銅鉱石": ["工場", "格納庫", "施設"],
+        "ガラス": ["研究棟", "事務所", "管理棟", "診療所"],
+        "ケーブル": ["研究棟", "事務所", "管理棟", "整備室"],
+        "プラスチック": ["研究棟", "事務所", "管理棟", "診療所"]
+      };
       const goalItems = items.filter(o => goalMissing[o.name] ||
         Object.keys(goalMissing).some(m =>
-          (CONTAINER_AFFINITY[m] || []).includes(o.name)));
+          (CONTAINER_AFFINITY[m] || []).includes(o.name) ||
+          (o.buildingName &&
+            (BUILDING_AFFINITY[m] || []).includes(o.buildingName))));
       // 不足品そのもの (建物床アイテム) を、抽選コンテナより先に
       // 狙う。抵抗器・リード線・銅板はコンテナ抽選に無く床だけが
       // 経路なのに、距離順の先頭8件に埋もれて選ばれなかった

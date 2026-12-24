@@ -899,6 +899,17 @@ check("research chain includes facility level upgrade steps",
   check("stalled enabling chain gains interrupt value over museum pace",
     !!agedFacility && agedFacility.interruptBonus > 0.2 &&
     agedFacility.value > youngFacility.value + 0.2);
+  check("interrupt bonus cap lets low-value research exceed museum",
+    agedFacility.interruptBonus >= 0.69 &&
+    0.113 + agedFacility.interruptBonus > 0.765);
+  // 部分進捗 (不足リストが減る) で滞留が数え直されない。
+  ageWorld.save.stash.push({ name: "ガラス", kind: "material",
+    amount: 99 });
+  await sleep(1100);
+  const partialFacility = ageWorld.A.purposeState().chains
+    .find(c => c.id === "own-facility");
+  check("interrupt bonus survives partial material progress",
+    !!partialFacility && partialFacility.interruptBonus >= 0.69);
   ageWorld.save.base.garden.objects.push(
     { type: "facility", facilityKey: "research" });
   await sleep(1100);
@@ -928,6 +939,10 @@ check("research chain includes facility level upgrade steps",
     src.includes("const exactItems = items.filter") &&
     src.indexOf("pickByPath(exactItems") <
       src.indexOf("pickByPath(goalItems"));
+  check("raid targeting aims at building-profile containers",
+    src.includes("BUILDING_AFFINITY") &&
+    src.includes('"リード線": ["研究棟"]') &&
+    src.includes("buildingNameById"));
 }
 
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
