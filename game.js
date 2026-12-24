@@ -6985,6 +6985,7 @@ function blocked(c){
 
 function movePlayer(dx,dy,dt){
   // 詠唱中も低速移動できる（速度側で0.35倍。完全停止は廃止）。
+  const startX=player.x, startY=player.y;
   let nx=player.x+dx*dt;
   let ny=player.y+dy*dt;
 
@@ -7014,6 +7015,25 @@ function movePlayer(dx,dy,dt){
 
   if(embedded||!blocked(test)){
     player.y=ny;
+  }
+
+  // 全方向が塞がれたポケットでは、空いている方向を探し、
+  // 無ければ入力方向へ進んで抜ける (2026-12-24実測: 壁際の
+  // ポケットで軸分離判定が全方向blockedになり永久停止した)。
+  if(!embedded && player.x===startX && player.y===startY &&
+      (dx||dy)){
+    const stepLen=Math.hypot(nx-player.x,ny-player.y)||1;
+    let escaped=false;
+    for(const [ox,oy] of [[1,0],[1,1],[0,1],[-1,1],[-1,0],
+        [-1,-1],[0,-1],[1,-1]]){
+      const olen=Math.hypot(ox,oy);
+      const tx=player.x+ox/olen*stepLen;
+      const ty=player.y+oy/olen*stepLen;
+      if(!blocked({x:tx,y:ty,r:player.r,isPlayer:true})){
+        player.x=tx; player.y=ty; escaped=true; break;
+      }
+    }
+    if(!escaped){ player.x=nx; player.y=ny; }
   }
 
   player.x=Math.max(25,Math.min(WORLD_W-25,player.x));
