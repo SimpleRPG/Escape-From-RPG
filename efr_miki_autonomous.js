@@ -4698,7 +4698,7 @@
            chosen.kind === "collect")) {
         raidAnchor.strikes++;
         raidNav = null;
-        if (raidAnchor.strikes === 1) {
+        if (raidAnchor.strikes === 1 && !raidStuckExtract) {
           // 角に張り付いたら、見通しの効く側へ一定方向に横移動して抜ける。
           const adx = chosen.tx - p.x, ady = chosen.ty - p.y;
           const alen = Math.hypot(adx, ady) || 1;
