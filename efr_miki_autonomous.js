@@ -776,7 +776,9 @@
         terminalValue, steps,
         value: terminalValue * Math.pow(0.85, steps.length - 1) });
     }
-    return chains.filter(c => c.value >= 0.03)
+    // 諦め閾値は efr-purpose-79 で彼女が解いた 0.05
+    // (2026-12-24 18:56〜18:58 JST 全層解決) に合わせる。
+    return chains.filter(c => c.value >= 0.05)
       .sort((a, b2) => b2.value - a.value)
       .map(c => ({ ...c, currentStep: c.steps[0] }));
   }
@@ -833,11 +835,21 @@
   // 候補がどの連鎖の今の一手か。合えば価値ぶんevを上げる。
   function purposeBoostFor(cand) {
     const { chains } = purposeState();
+    // 「素材を集める」段は探索だけでなく、不足素材の購入でも進む
+    // (実測: ガラスはショップ基本素材にあるのに購入候補へ目的の
+    //  底上げが無く、探索を繰り返して研究所が建たなかった)。
+    const partner = partnerState();
+    const missingNames = new Set([
+      ...Object.keys(goal().missing || {}),
+      ...Object.keys(partner?.missing || {})]);
     let best = null;
     for (const c of chains) {
       const stepDef = c.currentStep; if (!stepDef) continue;
       const match =
         (stepDef.key === "gather" && cand.kind === "explore_start") ||
+        (stepDef.key === "gather" &&
+          (cand.kind === "shop_buy" || cand.kind === "market_buy") &&
+          missingNames.has(cand.buyName)) ||
         (stepDef.key === "facility" && cand.kind === "facility" &&
           cand.id === "facility:" + stepDef.facilityKey) ||
         (stepDef.key === "research" && cand.kind === "research") ||
@@ -882,9 +894,10 @@
       const penalty = blocked * 0.35 + reflectPenalty * 0.3;
       const value = GOAL74_VALUE[stepDef.key] ?? 0.5;
       const affinity = GOAL74_AFFINITY[pe.id]?.[stepDef.key] ?? 0.5;
-      // 相手不足・相手装備更新 (efr-share-78)。特徴量だけを出し、
-      // 目標スコアへの重み付けは彼女が解くまで足場で決めない
-      // (score は74の式のまま。partnerUtility は観測・行動ev用)。
+      // 相手不足・相手装備更新 (efr-share-78)。彼女が全層解決した
+      // (2026-12-24 18:45〜18:46 JST、全て試行1回) ので、解いた
+      // sharedGoalScore = ownScore + partnerUtility を目標スコアへ
+      // 接続する。特徴量の写像と係数は教師足場のまま分けて数える。
       const partner = partnerState();
       const partnerFacilityNeed = partner?.unbuilt?.includes(stepDef.key)
         ? 1 : 0;
@@ -900,13 +913,14 @@
         ? 0.35 * partnerFacilityNeed + 0.3 * partnerMissingOverlap +
           0.35 * partnerEquipGap
         : 0;
-      const score = (value + progress + affinity) - penalty;
+      const ownScore = (value + progress + affinity) - penalty;
+      const score = ownScore + partnerUtility;
       const isCurrent = gs?.currentKey === stepDef.key ? 1 : 0;
       return { ...stepDef, missing, unlock, baseLevel,
         blockedByUnlock: !!blocked,
         ready: !Object.keys(missing).length && baseLevel >= unlock,
         features: { value, progress, affinity, blocked, failures,
-          reflectPenalty, penalty,
+          reflectPenalty, penalty, ownScore,
           partnerGoalKey: partner?.goalKey || null,
           partnerMissing: partner?.missing || {},
           partnerMissingShare: partner?.missingShare || 0,
@@ -5243,6 +5257,7 @@
     startAsPlayer, raidTick, jobCandidates: JOB_CANDIDATES,
     persona, goal, scaffoldGoal, goalCandidates74,
     partnerState, sharedStorage: sharedSummary, purposeState,
+    purposeBoostFor,
     putSharedFromStash, takeShared, reconcileShared,
     SHARED_STORAGE_KEY,
     goalDecision74: () => ensureState()?.goal74?.lastDecision || null,

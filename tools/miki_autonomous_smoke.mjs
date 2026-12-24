@@ -475,6 +475,18 @@ check("raid loot count excludes carry items (no instant extract)",
     goalCands.every(c => "partnerUtility" in c.features &&
       "partnerEquipGap" in c.features &&
       c.features.partnerGoalKey === "kitchen"));
+  // efr-share-78 全層解決済み: score = ownScore + partnerUtility。
+  check("share78: partner utility connected to goal score",
+    goalCands.every(c => Math.abs(c.score -
+      (c.features.ownScore + c.features.partnerUtility)) < 1e-9) &&
+    goalCands.find(c => c.key === "kitchen")?.features.partnerUtility > 0);
+  // 石材もガラスもショップ基本素材 (調理台・研究所の入手経路)。
+  const baseSrc = readFileSync(
+    new URL("../efr_base_integration.js", import.meta.url), "utf8");
+  const shopMats = baseSrc.slice(baseSrc.indexOf("SHOP_BASIC_MATERIALS"),
+    baseSrc.indexOf("SHOP_BASIC_RECIPE_NAMES"));
+  check("shop basic materials include glass and stone",
+    shopMats.includes('"ガラス"') && shopMats.includes('"石材"'));
   const putCand = w.A.candidates().find(c => c.kind === "shared_put");
   check("shared_put candidate for partner missing material",
     !!putCand && putCand.label.includes("石材"));
@@ -624,6 +636,14 @@ check("raid loot count excludes carry items (no instant extract)",
     .find(c => c.key === "research");
   check("purpose value reaches research goal candidate",
     researchGoalWeak.features.purposeValue > 0);
+  // 「素材を集める」段は不足素材の購入でも進む (探索だけではない)。
+  const gatherWorld = mkWorld(5);
+  gatherWorld.save.stash = gatherWorld.save.stash
+    .filter(i => i.name !== "ガラス");
+  check("purpose gather step boosts buying partner missing material",
+    (gatherWorld.A.purposeBoostFor({ kind: "shop_buy", buyName: "ガラス" })
+      ?.boost || 0) > 0 &&
+    !gatherWorld.A.purposeBoostFor({ kind: "shop_buy", buyName: "木材" }));
   // 反実仮想: 相手の装備不足が消えたら連鎖も研究所の価値も消える。
   const strong = mkWorld(400);
   const psStrong = strong.A.purposeState();
