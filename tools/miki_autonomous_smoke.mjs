@@ -402,6 +402,18 @@ check("raid resume dialog is clicked by autonomous step",
 
 check("raid loot count excludes carry items (no instant extract)",
   src.includes('持込品 (回復・MP・弾薬) は回収数に数えない'));
+check("mission accept is movement, not instant flip exception",
+  !src.includes('"equip_raid", "mission_accept"') &&
+  src.includes("mission_acceptは提示地点への移動を伴う"));
+check("stuck extract latch survives small movement",
+  src.includes("raidStuckExtractUntil = raidTickCount + 900") &&
+  src.includes("少し動いただけで脱出判断を解かない"));
+check("purpose candidates use separate bias context",
+  src.includes('cand.biasKey = cand.purpose ? cand.kind + ":purpose"') &&
+  src.includes("kindState(st, chosen.biasKey || chosen.kind)"));
+check("purpose buy survives top-three buy cut and funding route exists",
+  src.includes("const purposeBuy = buys.find") &&
+  src.includes("cash < 500 || fundingNeeded"));
 
 // --- settled復元の故障注入: readyな合図脱出口で脱出できる ---
 // settled=trueのまま復元するとinteractが弾かれ出口前で永久停滞する
@@ -666,10 +678,17 @@ check("raid loot count excludes carry items (no instant extract)",
   bpWorld.save.base.garden.objects.push(
     { type: "facility", facilityKey: "research" });
   check("blueprint step boosts blueprint acquisition routes",
-    (bpWorld.A.purposeBoostFor({ kind: "blueprint" })?.boost || 0) > 0 &&
+    (bpWorld.A.purposeBoostFor({ kind: "blueprint",
+      blueprintName: "設計図：強い太刀" })?.boost || 0) > 0 &&
     (bpWorld.A.purposeBoostFor({ kind: "commission_exchange" })?.boost || 0) > 0 &&
-    (bpWorld.A.purposeBoostFor({ kind: "market_buy", buyKind: "blueprint" })?.boost || 0) > 0 &&
+    (bpWorld.A.purposeBoostFor({ kind: "market_buy", buyKind: "blueprint",
+      buyName: "設計図：強い太刀" })?.boost || 0) > 0 &&
     !bpWorld.A.purposeBoostFor({ kind: "market_buy", buyKind: "material" }));
+  check("blueprint step does not boost unrelated blueprint",
+    !bpWorld.A.purposeBoostFor({ kind: "market_buy", buyKind: "blueprint",
+      buyName: "設計図：キャンバスリュック" }) &&
+    !bpWorld.A.purposeBoostFor({ kind: "blueprint",
+      blueprintName: "設計図：キャンバスリュック" }));
   // 「素材を集める」段は不足素材の購入でも進む (探索だけではない)。
   const gatherWorld = mkWorld(5);
   gatherWorld.save.stash = gatherWorld.save.stash
@@ -722,6 +741,18 @@ check("raid loot count excludes carry items (no instant extract)",
   check("counterfactual: no shared_put when partner already stronger",
     !strong.A.candidates().some(c => c.kind === "shared_put" &&
       c.label.includes("強い太刀")));
+  // 同じ連鎖IDのまま段が進んでも履歴・反省へ残る。
+  const stepWorld = mkWorld(5);
+  stepWorld.A.purposeState();
+  stepWorld.save.base.garden.objects.push(
+    { type: "facility", facilityKey: "research" });
+  await sleep(1100);
+  stepWorld.A.purposeState();
+  check("purpose step advance records history and reflection",
+    (stepWorld.save.mikiAutonomous.purpose?.history || [])
+      .some(h => h.outcome === "step") &&
+    (stepWorld.save.mikiAutonomous.purpose?.reflections || [])
+      .some(r => r.note?.includes("次の段")));
   // 連鎖の畳み: 主目的が無効化されたら履歴へ残る。
   const fold = mkWorld(5);
   fold.A.purposeState();

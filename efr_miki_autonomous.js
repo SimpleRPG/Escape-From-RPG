@@ -827,16 +827,47 @@
       const prevIds = Array.isArray(st.purpose.chainIds)
         ? st.purpose.chainIds
         : (st.purpose.activeId ? [st.purpose.activeId] : []);
+      if (!Array.isArray(st.purpose.reflections)) {
+        st.purpose.reflections = [];
+      }
+      const prevSigs = st.purpose.chainSigs || {};
+      const nextSigs = {};
+      for (const c of chains) {
+        nextSigs[c.id] = `${c.terminal}|${c.currentStep?.label || ""}`;
+        // 連鎖IDは汎用 (own-facility等) なので、同じIDのまま
+        // 段や対象が進んでも旧実装では履歴が空のままだった
+        // (2026-12-24実測: 施設建設後もhistory/reflections空)。
+        if (prevSigs[c.id] && prevSigs[c.id] !== nextSigs[c.id]) {
+          st.purpose.history.push({ id: c.id, outcome: "step",
+            from: prevSigs[c.id], to: nextSigs[c.id],
+            reason: "目的連鎖の段または対象が進んだ",
+            at: new Date().toISOString() });
+          st.purpose.reflections.push({ chainId: c.id,
+            terminal: c.terminal, step: c.currentStep?.label || null,
+            note: "この段まで進んだ。次の段へ目的を移す",
+            at: new Date().toISOString() });
+        }
+      }
       for (const prevId of prevIds) {
         if (!chains.some(c => c.id === prevId)) {
           st.purpose.history.push({ id: prevId, outcome: "folded",
             reason: "達成または無効化で連鎖を畳んだ",
+            at: new Date().toISOString() });
+          st.purpose.reflections.push({ chainId: prevId,
+            terminal: prevSigs[prevId]?.split("|")[0] || null,
+            step: prevSigs[prevId]?.split("|")[1] || null,
+            note: "達成または無効化で連鎖を畳んだ",
             at: new Date().toISOString() });
         }
       }
       if (st.purpose.history.length > 20) {
         st.purpose.history.splice(0, st.purpose.history.length - 20);
       }
+      if (st.purpose.reflections.length > 20) {
+        st.purpose.reflections.splice(
+          0, st.purpose.reflections.length - 20);
+      }
+      st.purpose.chainSigs = nextSigs;
       st.purpose.chainIds = chains.map(c => c.id);
       st.purpose.activeId = active?.id || null;
       st.purpose.chains = chains.map(c => ({ id: c.id,
@@ -874,11 +905,18 @@
         (stepDef.key === "facility" && cand.kind === "facility" &&
           cand.id === "facility:" + stepDef.facilityKey) ||
         (stepDef.key === "blueprint" &&
-          (cand.kind === "blueprint" ||
-           cand.kind === "commission_exchange" ||
+          (cand.kind === "commission_exchange" ||
            cand.kind === "explore_start" ||
-           ((cand.kind === "shop_buy" || cand.kind === "market_buy") &&
-            cand.buyKind === "blueprint"))) ||
+           // 目的対象と違う設計図の購入・使用へ底上げしない
+           // (2026-12-24実測: 対象はKRISSなのに市場の
+           //  キャンバスリュック設計図にも目的が乗る形だった)。
+           ((cand.kind === "blueprint" ||
+             ((cand.kind === "shop_buy" ||
+               cand.kind === "market_buy") &&
+              cand.buyKind === "blueprint")) &&
+            (!stepDef.recipeName ||
+             [cand.buyName, cand.blueprintName, cand.label]
+               .some(s => s?.includes(stepDef.recipeName)))))) ||
         (stepDef.key === "research" && cand.kind === "research" &&
           cand.id === "research:" + stepDef.recipeName) ||
         (stepDef.key === "craft" && cand.kind === "craft" &&
@@ -1717,6 +1755,7 @@
     if (bpIndex >= 0 && typeof expansion?.useBlueprint === "function") {
       out.push({
         id: "blueprint:" + bpIndex, kind: "blueprint", dur: 0.25,
+        blueprintName: g.save.stash[bpIndex].name || "",
         ev: 350, label: `設計図を使う ${(g.save.stash[bpIndex].name || "")}`,
         act: () => expansion.useBlueprint(bpIndex)
       });
@@ -1962,13 +2001,18 @@
         return null;
       };
       const buys = [];
+      let fundingNeeded = false;
       for (const p of b.shopProducts?.() || []) {
         if (!p || p.placeholder || Number(p.price || 0) <= 0) continue;
         if (p.stock != null && p.stock <= 0) continue;
         if (Number(p.corePrice || 0) > 0) continue;
         if (p.materialCost && eatsGoalMaterials(p.materialCost)) continue;
         const u = utility(p.item);
-        if (!u || cash < p.price) continue;
+        if (!u) continue;
+        if (cash < p.price) {
+          if (u.ev >= 430) fundingNeeded = true;
+          continue;
+        }
         buys.push({ id: "shop_buy:" + p.id, kind: "shop_buy", dur: 0.25,
           ev: u.ev - p.price * 0.05,
           label: `ショップで買う ${p.name} (${p.price})`,
@@ -1984,9 +2028,13 @@
           } });
       }
       for (const l of m?.npcListings?.(day) || []) {
-        if (!l || l.bought || cash < l.price) continue;
+        if (!l || l.bought) continue;
         const u = utility(l.item);
         if (!u) continue;
+        if (cash < l.price) {
+          if (u.ev >= 430) fundingNeeded = true;
+          continue;
+        }
         buys.push({ id: "market_buy:" + l.id, kind: "market_buy", dur: 0.25,
           ev: u.ev - l.price * 0.05,
           label: `市場で買う ${l.item.name} (${l.price})`,
@@ -2002,10 +2050,19 @@
           } });
       }
       buys.sort((a, b2) => b2.ev - a.ev);
-      out.push(...buys.slice(0, 3));
+      const topBuys = buys.slice(0, 3);
+      // 目的連鎖の今の一手に当たる購入は、上位3件から
+      // 押し出されても候補に残す (不足素材・対象設計図)。
+      const purposeBuy = buys.find(cand => purposeBoostFor(cand));
+      if (purposeBuy && !topBuys.includes(purposeBuy)) {
+        topBuys.push(purposeBuy);
+      }
+      out.push(...topBuys);
       // 買う資金作り: 余剰品をショップへ売る。
       // 目標資材・装備・回復は売らない (購入品も売ってよい)。
-      if (cash < 500 && b.sellStashItem) {
+      // 目的の設計図・不足素材が所持金不足で買えない時も出す
+      // (2026-12-24実測: cash791・設計図897で候補も資金作りも無し)。
+      if ((cash < 500 || fundingNeeded) && b.sellStashItem) {
         const sellable = (g.save.stash || [])
           .map((item, index) => ({ item, index,
             price: Number(b.itemSellPrice?.(item) || 0) }))
@@ -3725,6 +3782,13 @@
       }
       return raidTick();
     }
+    // 探索が終わったら探索中ウォッチドッグを次回へ持ち越さない。
+    raidStuckExtract = false;
+    raidStuckExtractUntil = 0;
+    raidPosAnchor = null;
+    raidPrevChoice = null;
+    raidExtractWatch = null;
+    raidSidestep = null;
     // 出撃開始待ちで待つ候補を焼かない (開始しなければ止めて申告)。
     if (explorePending) return { ok: false, reason: "explore_pending" };
     startAsPlayer();
@@ -3753,7 +3817,12 @@
           `${pb.chain.currentStep?.label || ""}` +
           (cand.reason ? ` / ${cand.reason}` : "");
       }
-      const ks = kindState(st, cand.kind);
+      // 目的付き行動の予測は、目的なし行動のbiasで沈めない。
+      // 実測では市場購入bias-370 (目的なし購入の資産減) が
+      // 目的の設計図購入まで押し下げていた。式は同じで、
+      // 較正の文脈だけ分ける。
+      cand.biasKey = cand.purpose ? cand.kind + ":purpose" : cand.kind;
+      const ks = kindState(st, cand.biasKey);
       // efr-choice-81/81-2接続: biasTrust = bias*n/(n+1)、
       // predicted = ev + (invest ? min(0,biasTrust) : biasTrust*0.5)。
       // 目的ブースト付き候補も投資として扱う (purposeInvest)。
@@ -3807,7 +3876,7 @@
     try { GD()?.advanceTime?.(chosen.dur); } catch { errors++; }
     const delta = worth() - before;
     // 反省: kind別バイアス/sigmaを実測誤差で更新。
-    const ks = kindState(st, chosen.kind);
+    const ks = kindState(st, chosen.biasKey || chosen.kind);
     const err = delta - chosen.predicted;
     // wait の delta は他行動の遅延結果 (市場売却等) なので bias に混ぜない。
     // 施設建設・研究・設計図は投資で delta が負になるのが正常。混ぜると
@@ -3896,6 +3965,7 @@
   let raidCollectSince = null; // 同じ回収目標を追い始めた tick と回収数
   let raidPosAnchor = null; // 位置凍結ウォッチドッグ {x, y, tick}
   let raidStuckExtract = false; // 凍結したら脱出へ切り替える
+  let raidStuckExtractUntil = 0; // 脱出判断を保持する tick 上限
   let raidExtractWatch = null; // 脱出口への接近が進まない検出 {exitId, bestDist, tick}
   const raidExitCooldown = new Map(); // 近づけない脱出口を一時的に外す
   let raidStuckDir = 0; // 凍結脱出の横移動方向 (8方向を回す)
@@ -3998,13 +4068,23 @@
     // 向かう途中で位置が5分以上不変、既存の詰まり検出は候補の
     // 入れ替わりで窓がリセットされ発火しなかった)。候補や目標に
     // 依らず位置だけで見て、凍結したら脱出判断へ切り替える。
+    if (raidStuckExtract &&
+        raidTickCount > raidStuckExtractUntil) {
+      raidStuckExtract = false;
+      raidPosAnchor = { x: p.x, y: p.y, tick: raidTickCount };
+    }
     if (!raidPosAnchor ||
         Math.hypot(p.x - raidPosAnchor.x, p.y - raidPosAnchor.y) > 25) {
       raidPosAnchor = { x: p.x, y: p.y, tick: raidTickCount };
-      raidStuckExtract = false;
+      // 少し動いただけで脱出判断を解かない。解くと回収へ戻り、
+      // また凍結して脱出へ戻る往復になる (2026-12-24実測:
+      // みき collect→stuck_extract→extract の繰り返し)。
+      // 脱出判断は探索終了か900tick経過まで保持する。
+      if (raidStuckExtract) raidSidestep = null;
     } else if (raidTickCount - raidPosAnchor.tick >= 30) {
       if (!raidStuckExtract) {
         raidStuckExtract = true;
+        raidStuckExtractUntil = raidTickCount + 900;
         raidNav = null; raidPrevChoice = null; raidAnchor = null;
         logEvent("raid_stuck_extract", {
           reason: "位置が30tick不変のため脱出へ切り替える",
@@ -4760,7 +4840,10 @@
       const prev = cands.find(c => c.kind === raidPrevChoice.kind &&
         Math.hypot(c.tx - raidPrevChoice.tx, c.ty - raidPrevChoice.ty) < 96);
       const instant = ["reload", "melee_special", "weapon_switch",
-        "equip_raid", "mission_accept",
+        "equip_raid",
+        // mission_acceptは提示地点への移動を伴うため即時系ではない。
+        // 例外にすると回収evの段差 (距離220) で毎tick入れ替わり、
+        // ビービーが棚と提示地点の間で往復した (2026-12-24実測)。
         // 2026-12-24: 即時系はフリップ防止の対象外。
         "pet_command", "pet_ability", "pet_fetch", "wild_release",
         "event_buy", "event_sell", "event_heal", "event_escort",
