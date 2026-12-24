@@ -2884,6 +2884,12 @@
         return;
       }
 
+      if(type.startsWith("museum")){
+        window.EFRMuseum?.handleAction?.(type,action.dataset);
+        render();
+        return;
+      }
+
       if(type==="weaponDetailClose"){
         closeWeaponDetail();
         return;

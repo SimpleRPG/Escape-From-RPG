@@ -319,42 +319,123 @@
     root.EFRHub?.render?.();
     return true;
   }
+  // UI状態 (2026-12-24 きりあ「UIがめちゃ見にくい」「アイコンと
+  // 名前と星だけでいい、必要数は何分の何」)。セルはアイコン・
+  // 名前・星5個・分数だけ。入手先ヒントはタップ詳細へ移す。
+  const ui = { category: "all", filter: "all", selected: null };
+  function handleAction(type, dataset) {
+    if (type === "museumCategory") ui.category = dataset.key || "all";
+    else if (type === "museumFilter") ui.filter = dataset.key || "all";
+    else if (type === "museumDetail") {
+      ui.selected = ui.selected === dataset.name ? null : dataset.name;
+    } else if (type === "museumDetailClose") ui.selected = null;
+    else return false;
+    return true;
+  }
+  function stageProgress(save, name) {
+    const stars = starsOf(save, name);
+    if (stars >= MAX_STARS) return { stars, frac: "完成" };
+    let cum = 0;
+    for (let i = 0; i < stars; i++) cum += perStar(name, i);
+    const inStage = donatedCount(save, name) - cum;
+    return { stars, frac: `${inStage}/${perStar(name, stars)}` };
+  }
   function render() {
     const s = G()?.save;
     if (!s) return "";
-    const done = exhibitedNames(s);
     const comp = completion(s);
-    const stashNames = new Set((s.stash || []).map(it => it?.name));
-    const pct = Math.floor(comp.rate * 100);
-    const sections = catalog().map(c => {
+    const stashNames = new Set((s.stash || [])
+      .filter(it => !isCollectionItem(it)).map(it => it?.name));
+    const pct = comp.total ? (comp.stars / comp.total * 100) : 0;
+    const next = nextReward(s);
+    const cats = catalog();
+    const catTabs = [{ key: "all", label: "全部" }, ...cats]
+      .map(c => `<button type="button" class="efrMuseumTab${
+        ui.category === c.key ? " active" : ""}"
+        data-action="museumCategory" data-key="${c.key}">${
+        esc(c.label)}</button>`).join("");
+    const filterTabs = [["all", "全部"], ["donatable", "寄贈できる"],
+      ["unexhibited", "未展示だけ"]]
+      .map(([key, label]) => `<button type="button" class="efrMuseumTab${
+        ui.filter === key ? " active" : ""}"
+        data-action="museumFilter" data-key="${key}">${label}</button>`)
+      .join("");
+    const shownCats = cats.filter(c =>
+      ui.category === "all" || c.key === ui.category);
+    const sections = shownCats.map(c => {
       const pc = comp.perCategory.find(x => x.key === c.key);
-      const cells = c.items.map(i => {
+      const items = c.items.filter(i => {
         const stars = starsOf(s, i.name);
+        if (ui.filter === "donatable") {
+          return stashNames.has(i.name) && stars < MAX_STARS;
+        }
+        if (ui.filter === "unexhibited") return stars === 0;
+        return true;
+      });
+      if (!items.length) return "";
+      const cells = items.map(i => {
+        const { stars, frac } = stageProgress(s, i.name);
         const held = stashNames.has(i.name);
-        const known = stars > 0 || held;
+        const icon = root.EFRItemIcons?.markup?.({ name: i.name }, true)
+          || "";
         const starText = "★".repeat(stars) +
           "☆".repeat(MAX_STARS - stars);
-        const progress = stars >= MAX_STARS ? "完成"
-          : `あと${neededForNext(s, i.name)}個で★${stars + 1}`;
-        return `<div class="efrMuseumCell star${stars} rarity${i.rarity || 1}">
-          <strong>${known ? esc(i.name) : "？"}</strong>
+        return `<div class="efrMuseumCell star${stars} rarity${
+          i.rarity || 1}${stars === 0 ? " unexhibited" : ""}"
+          data-action="museumDetail" data-name="${esc(i.name)}"
+          role="button" aria-label="${esc(i.name)}">
+          <span class="efrMuseumIcon">${icon}${
+            stars === 0 ? '<span class="efrMuseumQ">?</span>' : ""}</span>
+          <strong class="efrMuseumName">${esc(i.name)}</strong>
           <span class="efrMuseumStars">${starText}</span>
-          <small>${esc(i.hint)} ${progress}</small>
+          <span class="efrMuseumFrac">${frac}</span>
           ${held && stars < MAX_STARS
-            ? `<button type="button" data-action="museumExhibit"
+            ? `<button type="button" class="efrMuseumDonate"
+            data-action="museumExhibit"
             data-name="${esc(i.name)}">寄贈</button>` : ""}
         </div>`;
       }).join("");
       return `<section class="hubSection">
-        <h3>${esc(c.label)} ${pc.shown}/${pc.total}</h3>
+        <h3>${esc(c.label)} ★${pc.shown}/${pc.total}</h3>
         <div class="efrMuseumGrid">${cells}</div>
       </section>`;
     }).join("");
-    return `<div class="hubSection">
-        <h3>博物館 ★${comp.stars}/${comp.total} (${pct}%)</h3>
+    let detail = "";
+    if (ui.selected) {
+      const item = catalogItem(ui.selected);
+      if (item) {
+        const { stars, frac } = stageProgress(s, item.name);
+        const held = stashNames.has(item.name);
+        detail = `<div class="efrMuseumDetail">
+          <span class="efrMuseumIcon big">${
+            root.EFRItemIcons?.markup?.({ name: item.name }, true) || ""}
+          </span>
+          <div class="efrMuseumDetailBody">
+            <strong>${esc(item.name)}</strong>
+            <span>${"★".repeat(stars)}${"☆".repeat(MAX_STARS - stars)}
+              ${frac}</span>
+            <small>レア度${item.rarity}・入手先: ${esc(item.hint)}</small>
+          </div>
+          ${held && stars < MAX_STARS
+            ? `<button type="button" class="efrMuseumDonate"
+              data-action="museumExhibit"
+              data-name="${esc(item.name)}">寄贈</button>` : ""}
+          <button type="button" data-action="museumDetailClose">閉じる</button>
+        </div>`;
+      }
+    }
+    return `<div class="hubSection efrMuseumHead">
+        <h3>博物館 ★${comp.stars}/${comp.total}</h3>
+        <div class="efrMuseumBar"><span style="width:${
+          Math.max(0.5, pct).toFixed(2)}%"></span></div>
+        ${next ? `<p class="efrMuseumNext">次の報酬「${esc(next.label)}」
+          まであと★${next.starsNeeded}</p>` : ""}
         ${ensure(s).titles.length
           ? `<p>${ensure(s).titles.map(esc).join("・")}</p>` : ""}
-      </div>${sections}`;
+        <div class="efrMuseumTabs">${catTabs}</div>
+        <div class="efrMuseumTabs">${filterTabs}</div>
+      </div>${detail}${sections ||
+        '<div class="hubSection"><p>該当する品がありません</p></div>'}`;
   }
 
   root.EFRMuseum = { catalog, ensure, completion, exhibit, render,
@@ -362,5 +443,6 @@
     starsOf, isMaxed, maxedNames, totalStars, perStar, totalNeeded,
     neededForNext, donatedCount, MAX_STARS, DONATIONS_PER_STAR,
     STAGE_MULT, REWARD_LADDER, claimableRewards, claimReward,
-    nextReward, isCollectionItem, recoverCollectionItems };
+    nextReward, isCollectionItem, recoverCollectionItems,
+    handleAction, stageProgress };
 })();
