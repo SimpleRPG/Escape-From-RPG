@@ -689,6 +689,20 @@ check("purpose buy survives top-three buy cut and funding route exists",
       buyName: "設計図：キャンバスリュック" }) &&
     !bpWorld.A.purposeBoostFor({ kind: "blueprint",
       blueprintName: "設計図：キャンバスリュック" }));
+  // 入手できない最大gapレシピより、今買える設計図を目的にする。
+  bpWorld.window.EFRContentExpansion.EXTRA_RECIPES = [...recipes, {
+    id: "r2", name: "幻の太刀", facility: "workbench", level: 1,
+    researchable: true, cost: { "鉄くず": 2 },
+    make: () => ({ name: "幻の太刀", kind: "weapon", damage: 999,
+      cooldown: 0.5, range: 42 }) }];
+  bpWorld.window.EFRMarket.npcListings = () => [{
+    id: "npc:bp", price: 10, bought: false,
+    item: { name: "設計図：強い太刀", kind: "blueprint" } }];
+  await sleep(1100);
+  check("unlock purpose prefers obtainable blueprint over max gap",
+    bpWorld.A.purposeState().chains
+      .find(c => c.id === "unlock-recipe")
+      ?.currentStep?.recipeName === "強い太刀");
   // 「素材を集める」段は不足素材の購入でも進む (探索だけではない)。
   const gatherWorld = mkWorld(5);
   gatherWorld.save.stash = gatherWorld.save.stash

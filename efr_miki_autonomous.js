@@ -603,7 +603,7 @@
    * 連鎖の組み立てと割引は教師足場。重み付け・畳み判断は
    * efr-purpose-79 で彼女が解く。 */
   let purposeCache = { at: 0, value: null };
-  function bestRecipeFor(beneficiary) {
+  function bestRecipeFor(beneficiary, opts = {}) {
     const g = G(), b = B(); if (!g || !b) return null;
     const partner = partnerState();
     const pe = beneficiary === "partner" ? partnerPersona() : persona();
@@ -612,28 +612,55 @@
     const recipes = root.EFRContentExpansion?.EXTRA_RECIPES
       || root.EFRContentExpansion?.__recipes || [];
     const unlocked = g.save.research?.unlocked || {};
-    let best = null;
+    const marketBlueprints = (root.EFRMarket?.npcListings?.(today()) || [])
+      .filter(l => l && !l.bought && l.item?.kind === "blueprint")
+      .map(l => l.item.name || "");
+    const found = [];
     for (const r of recipes) {
       if (!r?.name || typeof r.make !== "function") continue;
+      const locked = r.researchable !== false && !unlocked[r.id];
+      if (opts.unlock && !locked) continue;
       let out = null;
       try { out = r.make(); } catch { continue; }
       const gap = equipGapFor(out, pe, equipment);
       if (gap <= 0) continue;
-      if (!best || gap > best.gap) {
-        best = { recipe: r, item: out, gap,
-          locked: r.researchable !== false && !unlocked[r.id],
-          researchAvailable: !!(g.save.research?.available || {})[r.id],
-          blueprintHeld: (g.save.stash || []).some(item =>
-            item?.kind === "blueprint" &&
-            (item.recipeId === r.id || item.name?.includes(r.name))),
-          facilityBuilt: r.facility === "hand" ||
-            !!b.isFacilityBuilt?.(r.facility),
-          materialsReady: Object.entries(r.cost || {}).every(
-            ([name, count]) =>
-              Number(b.materialCount?.(name) || 0) >= count) };
-      }
+      const researchAvailable =
+        !!(g.save.research?.available || {})[r.id];
+      const blueprintHeld = (g.save.stash || []).some(item =>
+        item?.kind === "blueprint" &&
+        (item.recipeId === r.id || item.name?.includes(r.name)));
+      const blueprintMarket = marketBlueprints
+        .some(name => name.includes(r.name));
+      const facilityLevelOk = r.facility === "hand" ||
+        Number(b.facilityLevel?.(r.facility) ?? 0) >=
+          Number(r.level || 1);
+      const researchLevelOk =
+        Number(b.facilityLevel?.("research") ?? 0) >=
+          Number(r.level || 1);
+      const obtainable = researchAvailable || blueprintHeld ||
+        blueprintMarket;
+      found.push({ recipe: r, item: out, gap, locked,
+        researchAvailable, blueprintHeld, blueprintMarket,
+        facilityLevelOk, researchLevelOk, obtainable,
+        researchReady: obtainable && facilityLevelOk && researchLevelOk,
+        facilityBuilt: r.facility === "hand" ||
+          !!b.isFacilityBuilt?.(r.facility),
+        materialsReady: Object.entries(r.cost || {}).every(
+          ([name, count]) =>
+            Number(b.materialCount?.(name) || 0) >= count) });
     }
-    return best;
+    if (!found.length) return null;
+    if (!opts.unlock) {
+      return found.sort((a, b2) => b2.gap - a.gap)[0];
+    }
+    // 研究解放の目的では、入手できない設計図を最大gapだけで
+    // 追い続けない。今買える/持っている/研究可能なレシピを先にし、
+    // その中でgapが大きいものを選ぶ (2026-12-24実測: 市場に無い
+    // KRISS/チェーンソーを目的にし、買える設計図へ進まなかった)。
+    return found.sort((a, b2) =>
+      Number(b2.researchReady) - Number(a.researchReady) ||
+      Number(b2.obtainable) - Number(a.obtainable) ||
+      b2.gap - a.gap)[0];
   }
   function equipChain(id, beneficiary, whoLabel) {
     const g = G(); const partner = partnerState();
@@ -743,8 +770,12 @@
     if (own) chains.push(own);
     // 新しいレシピを開く連鎖 (開きたいレシピが無ければ価値0で消える)。
     const lockedBest = ["partner", "own"]
-      .map(who => bestRecipeFor(who)).filter(x => x?.locked)
-      .sort((a, b2) => b2.gap - a.gap)[0];
+      .map(who => bestRecipeFor(who, { unlock: true }))
+      .filter(x => x?.locked)
+      .sort((a, b2) =>
+        Number(b2.researchReady) - Number(a.researchReady) ||
+        Number(b2.obtainable) - Number(a.obtainable) ||
+        b2.gap - a.gap)[0];
     if (lockedBest) {
       const steps = [];
       if (!b.isFacilityBuilt?.("research")) steps.push({
