@@ -2299,6 +2299,13 @@
           // 今使える唯一の装備更新品は寄贈しない (2026-12-25実測:
           // 作ったナイフを装備前に展示し、鉄くずを買い直して作り直す
           // 輪になった。余剰があれば寄贈してよい)。
+          // 空腹・水分不足の間に効く飲食も寄贈しない (2026-12-25実測:
+          // 買った携帯飲料水・スープを飲む前に展示し買い直した)。
+          const pMus = g.player || {};
+          if (Number(it.foodRestore) > 0 &&
+              Number(pMus.food ?? 100) < 60) return false;
+          if (Number(it.waterRestore) > 0 &&
+              Number(pMus.water ?? 100) < 60) return false;
           if (held <= 1) {
             const slot = equipSlotOf(it);
             const eq = g.save.equipment || {};
