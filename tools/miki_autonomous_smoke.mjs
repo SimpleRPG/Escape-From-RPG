@@ -961,6 +961,10 @@ check("research chain includes facility level upgrade steps",
   check("partner purpose missing includes facility chain",
     src.includes("own-facilityも含める") &&
     !src.includes('if (chain?.id === "own-facility") continue;'));
+  check("mission modal is accepted via real button, not left blocking movement",
+    src.includes("ミッション小窓が開いたまま移動を塞いでいた") &&
+    src.includes('[data-mission-action="accept"]') &&
+    src.includes("root.EFRMissions?.isModalOpen?.()"));
 }
 
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);

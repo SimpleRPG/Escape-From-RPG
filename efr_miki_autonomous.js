@@ -4940,6 +4940,29 @@
         x: Math.round(p.x), y: Math.round(p.y) };
     }
     raidPanelTicks = 0; raidPanelIdle = 0; raidPanelLoot = -1;
+    // ミッション小窓: 提示地点の近くで interact すると小窓が開き、
+    // 開いたままだと移動入力が全部塞がれて位置凍結する
+    // (2026-12-25実測: ビービーが18分以上凍結、posAnchorAge 655)。
+    // イベント小窓と違い閉じる処理が無かった。実ボタンの
+    // 「受注する」を押して閉じる (mission_accept候補と同じ面)。
+    if (root.EFRMissions?.isModalOpen?.() &&
+        typeof document !== "undefined") {
+      g.setMoveInput?.(0, 0);
+      const btn = document.querySelector(
+        '[data-mission-action="accept"]');
+      if (btn && uiTap(btn)) {
+        logEvent("mission_accept", {
+          reason: "ミッション小窓が開いたまま移動を塞いでいたため受注して閉じる",
+          confidence: 0.9, decidedBy: "scaffold" });
+      } else {
+        try { root.EFRMissions.closeModal?.(); } catch { errors++; }
+      }
+      st.player.raidTicks = (st.player.raidTicks || 0) + 1;
+      st.player.lastRaidAction = "ミッション受注";
+      return { ok: true, action: "ミッション受注",
+        kind: "mission_accept", decidedBy: "scaffold", hp: p.hp,
+        x: Math.round(p.x), y: Math.round(p.y) };
+    }
     // アイテム使用: HP低下で回復 (枠1)、MP低下でMP品 (枠2)。
     if (raidTickCount > (st.player.lastItemUseTick || 0) + 100 &&
         g.registerQuickUseSlot && g.useQuickUseSlot) {
