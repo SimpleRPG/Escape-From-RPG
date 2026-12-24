@@ -22611,6 +22611,16 @@ function dlogTick(time){
   }
 }
 
+// 実画面常時プレイ (2026-12-24きりあ指示): 更新はタイマー駆動の
+// 通常速度のまま、描画だけfps上限で間引く。hiddenページでも
+// canvasは実際に描かれる。間隔でゲームを遅くはしない。
+let lastDrawAt=0;
+function drawThrottled(time){
+  const iv=window.__EFR_DRAW_INTERVAL_MS||0;
+  if(iv&&time-lastDrawAt<iv)return;
+  lastDrawAt=time;
+  draw();
+}
 let loopFrameErrorCount=0;
 let loopFrameErrorReported=false;
 
@@ -22619,7 +22629,7 @@ let loopFrameErrorReported=false;
 // (2026-12-24実測: みきのページがhiddenでrAF 0、探索3306tick
 // 進んでも位置が1pxも動かなかった)。通常プレイは従来どおりrAF。
 function scheduleLoop(){
-  if(window.__EFR_LIGHT_NO_DRAW){
+  if(window.__EFR_LIGHT_NO_DRAW||window.__EFR_TIMER_LOOP){
     setTimeout(()=>loop(performance.now()),33);
   }else{
     requestAnimationFrame(loop);
@@ -22662,13 +22672,13 @@ function loop(time){
     if(hitStopSeconds>0){
       hitStopSeconds-=dt;
       // 軽量常時プレイ: 描画だけ止め、更新・時計は通常速度。
-      if(!window.__EFR_LIGHT_NO_DRAW)draw();
+      if(!window.__EFR_LIGHT_NO_DRAW)drawThrottled(time);
       return;
     }
 
     hitStopClockSeconds+=dt;
     update(dt);
-    if(!window.__EFR_LIGHT_NO_DRAW)draw();
+    if(!window.__EFR_LIGHT_NO_DRAW)drawThrottled(time);
 
     if(save.raidActive){
       raidElapsed+=dt;

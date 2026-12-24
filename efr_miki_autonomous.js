@@ -123,6 +123,42 @@
       (g.profile === "beebe" && g.saveKey === BEEBE_SAVE_KEY));
   }
 
+
+  // 実画面タップ (2026-12-24きりあ指示): 行動は可能な限り実UI要素への
+  // タップ経由にする。中心座標で elementFromPoint を確認し、重なりで
+  // 押せない場合は blocked として数えた上で従来clickへ落とす
+  // (進行を止めず、UI層の欠けとして記録する)。
+  const uiTapStats = { ok: 0, blocked: 0, hidden: 0, missing: 0,
+    blockedIds: {} };
+  function uiTap(el) {
+    if (!el || el.disabled) { uiTapStats.missing++; return false; }
+    try {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) {
+        uiTapStats.hidden++;
+        el.click();
+        return true;
+      }
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      const opts = { bubbles: true, cancelable: true,
+        clientX: x, clientY: y, pointerId: 1, pointerType: "touch",
+        isPrimary: true };
+      if (hit && (hit === el || el.contains(hit))) {
+        el.dispatchEvent(new PointerEvent("pointerdown", opts));
+        el.dispatchEvent(new PointerEvent("pointerup", opts));
+        el.click();
+        uiTapStats.ok++;
+        return true;
+      }
+      uiTapStats.blocked++;
+      const id = el.id || el.className || el.tagName;
+      uiTapStats.blockedIds[id] = (uiTapStats.blockedIds[id] || 0) + 1;
+      el.click();
+      return true;
+    } catch { try { el.click(); return true; } catch { return false; } }
+  }
+
   function ensureState() {
     const g = G();
     if (!g || !g.save) return null;
@@ -3401,7 +3437,7 @@
           const clickBtn = selector => {
             const btn = document.querySelector(selector);
             if (!btn || btn.disabled) return false;
-            btn.click();
+            uiTap(btn);
             return true;
           };
           // 魔法追加: 3つ未満/魔法なし、MP内に収まる最良のパーツ。
@@ -3828,17 +3864,17 @@
               try {
                 const click = selector => {
                   const btn = document.querySelector(selector);
-                  if (btn && !btn.disabled) { btn.click(); return true; }
+                  if (btn && !btn.disabled) { uiTap(btn); return true; }
                   return false;
                 };
                 // 倉庫の強い武器と入れ替えて試す。
                 const stashWeaponBtn = [...document.querySelectorAll(
                   "[data-training-stash]")][0];
-                if (stashWeaponBtn) stashWeaponBtn.click();
+                if (stashWeaponBtn) uiTap(stashWeaponBtn);
                 click("[data-training-attack]");
                 click("[data-training-fire]");
                 document.querySelectorAll("[data-training-magic]")
-                  .forEach(btn => btn.click());
+                  .forEach(btn => uiTap(btn));
                 click("[data-training-attach-part]");
                 click("[data-training-remove-part]");
               } finally {
@@ -3920,7 +3956,7 @@
       if (!G().running && typeof document !== "undefined") {
         const resumeBtn = document.querySelector(".efrResumeGo");
         if (resumeBtn) {
-          resumeBtn.click();
+          uiTap(resumeBtn);
           logEvent("raid_resume", { reason: "再開ダイアログを押して探索を再開",
             confidence: 0.9, decidedBy: "scaffold" });
           return { ok: true, action: "探索を再開", kind: "raid_resume",
@@ -4297,7 +4333,7 @@
           const btn = document.querySelector(
             `[data-strip-action="${action}"]`);
           if (!btn) return false;
-          btn.click();
+          uiTap(btn);
           return true;
         };
         const lootItems = root.EFRItemUI?.surfaceItems?.("loot") || [];
@@ -4337,12 +4373,12 @@
         if (pauseBtn && !pauseBtn.disabled) {
           const pauseText = pauseBtn.textContent || "";
           if (enemyDistPanel < 110 && pauseText.includes("調査停止")) {
-            pauseBtn.click();
+            uiTap(pauseBtn);
             return panelDone("loot_settings",
               "敵が近いので調査を一時停止");
           }
           if (enemyDistPanel > 220 && pauseText.includes("調査再開")) {
-            pauseBtn.click();
+            uiTap(pauseBtn);
             return panelDone("loot_settings", "調査を再開");
           }
         }
@@ -4351,12 +4387,12 @@
           const editor = document.getElementById(
             "lootAutoCollectEditor");
           if (editor?.classList.contains("hidden")) {
-            document.getElementById("lootAutoCollectBtn")?.click();
+            uiTap(document.getElementById("lootAutoCollectBtn"));
           }
           return editor && !editor.classList.contains("hidden");
         };
         if (weightRatio > 0.95 && threshold != null && openEditor()) {
-          document.getElementById("lootAutoCollectOffBtn")?.click();
+          uiTap(document.getElementById("lootAutoCollectOffBtn"));
           return panelDone("loot_settings",
             "重量いっぱいなので自動回収をOFF");
         }
@@ -4373,13 +4409,13 @@
             input.value = "1";
             input.dispatchEvent(new Event("input", { bubbles: true }));
           }
-          document.getElementById("lootAutoCollectSetBtn")?.click();
+          uiTap(document.getElementById("lootAutoCollectSetBtn"));
           return panelDone("loot_settings",
             "自動回収を1G以上に設定");
         }
       }
       if (raidPanelTicks > 70 || (raidPanelTicks > 25 && raidPanelIdle > 20)) {
-        document.getElementById("closeLootBtn")?.click();
+        uiTap(document.getElementById("closeLootBtn"));
         raidPanelTicks = 0; raidPanelIdle = 0; raidPanelLoot = -1;
       }
       st.player.raidTicks = (st.player.raidTicks || 0) + 1;
@@ -5218,7 +5254,7 @@
             ? document.querySelector("[data-wild-release-new]")
             : document.querySelector("[data-wild-release-existing]");
           if (btn) {
-            btn.click();
+            uiTap(btn);
             logEvent("wild_release", { which: chosen.releaseWhich,
               reason: chosen.reason, confidence: chosen.confidence,
               decidedBy });
@@ -5228,7 +5264,7 @@
             chosen.fishPhase !== "waiting") {
           const fishBtn = document.getElementById("fishBtn");
           if (fishBtn && !fishBtn.hidden && !fishBtn.disabled) {
-            fishBtn.click();
+            uiTap(fishBtn);
             logEvent("fish", { phase: chosen.fishPhase,
               reason: chosen.reason, confidence: chosen.confidence,
               decidedBy });
@@ -5246,7 +5282,7 @@
           const btn = document.querySelector(
             '[data-strip-action="use"]');
           if (btn) {
-            btn.click();
+            uiTap(btn);
             logEvent("strip_use", { name: chosen.useItem.name,
               reason: chosen.reason, confidence: chosen.confidence,
               decidedBy });
@@ -5264,7 +5300,7 @@
           const btn = document.querySelector(
             `[data-strip-action="quickClear${chosen.clearSlot}"]`);
           if (btn) {
-            btn.click();
+            uiTap(btn);
             logEvent("quick_clear", { slot: chosen.clearSlot,
               reason: chosen.reason, confidence: chosen.confidence,
               decidedBy });
@@ -5285,7 +5321,7 @@
             : `[data-event-action="${action}"]`;
           const btn = document.querySelector(selector);
           if (btn && !btn.disabled) {
-            btn.click();
+            uiTap(btn);
             logEvent(chosen.kind, { reason: chosen.reason,
               confidence: chosen.confidence, decidedBy });
           }
@@ -5381,7 +5417,14 @@
     lightMode = !!(opts?.light ||
       (typeof location !== "undefined" &&
         new URLSearchParams(location.search).get("mikiLight") === "1"));
-    if (lightMode) root.__EFR_LIGHT_NO_DRAW = true;
+    if (opts?.drawFps) {
+      // 実画面: 軽量の節約 (キャッシュ・保存間引き) は残し、描画は
+      // fps上限付きで有効化する。更新はタイマー駆動で通常速度。
+      root.__EFR_TIMER_LOOP = true;
+      root.__EFR_DRAW_INTERVAL_MS =
+        Math.round(1000 / Math.max(1, Number(opts.drawFps)));
+      delete root.__EFR_LIGHT_NO_DRAW;
+    } else if (lightMode) root.__EFR_LIGHT_NO_DRAW = true;
     const baseMs = Math.max(100, Number(intervalMs) || 250);
     const tick = () => {
       try { step(); } catch { errors++; }
@@ -5550,7 +5593,7 @@
       deciderKind: decider === efr43Decider ? "miki-efr43"
         : decider ? "miki" : null,
       profile: G()?.profile || null, saveKey: G()?.saveKey || null,
-      steps: st.steps, errors,
+      steps: st.steps, errors, uiTap: { ...uiTapStats },
       cash: Math.round(Number(B()?.currency?.() || 0)),
       worth: Math.round(worth()),
       startWorth: st.startWorth == null ? null : Math.round(st.startWorth),
@@ -5653,6 +5696,11 @@
       // (hiddenページでrAFが止まり更新が凍る実測への対策)。
       if (params.get("mikiLight") === "1" && isMikiProfile()) {
         root.__EFR_LIGHT_NO_DRAW = true;
+      }
+      // 実画面常時プレイ: 出撃前からタイマー駆動+描画fps上限。
+      if (params.get("mikiReal") === "1" && isMikiProfile()) {
+        root.__EFR_TIMER_LOOP = true;
+        root.__EFR_DRAW_INTERVAL_MS = 125;
       }
       if (params.get("mikiPlayer") === "1" && isMikiProfile()) {
         const bootPlayer = () => {
