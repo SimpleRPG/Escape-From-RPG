@@ -2106,7 +2106,15 @@
       // クラフト経路が一度も選ばれなかった)。
       const ownPurposeMissing = purposeMissingMaterials();
       const forOwnPurpose = !!ownPurposeMissing[outputItem?.name];
-      const ev = bootstrapAxe || firstCraft || forOwnPurpose
+      // 武器なしの生存クラフト (2026-12-25実測: 死亡で装備を失い
+      // 連鎖は「ナイフをクラフトする」なのに、クラフト候補が
+      // 生存準備の門の対象外で、武器なし・food0/water0のまま
+      // 探索ev671が勝って再出撃した)。武器を作れるなら門の
+      // 準備候補として扱い、売却差益が負でも候補化する。
+      const eqCraft = g.save.equipment || {};
+      const survivalCraft = equipSlotOf(outputItem) === "weapon" &&
+        !eqCraft.weapon1 && !eqCraft.weapon2;
+      const ev = bootstrapAxe || firstCraft || forOwnPurpose || survivalCraft
         ? Math.max(560, outputValue - inputValue)
         : forPartner
           ? Math.max(470 + Math.round(180 * (purposeCraft?.value || 0)),
@@ -2116,8 +2124,11 @@
       const dur = Number(b.craftDurationForRecipe?.(r.name) || 1);
       out.push({
         id: "craft:" + r.name, kind: "craft", dur, ev,
+        ...(survivalCraft ? { survival: true } : {}),
         label: `クラフト ${r.name} (+${Math.round(ev)})`,
-        ...(bootstrapAxe
+        ...(survivalCraft
+          ? { reason: "武器が無い。作ってから出撃する" }
+          : bootstrapAxe
           ? { reason: "木材不足で斧が無い。手元斧を作れば伐採で木材が回る" }
           : forOwnPurpose
             ? { reason: "目的連鎖の不足品をクラフトで作る" }

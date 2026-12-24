@@ -440,6 +440,9 @@ check("survival prep gate blocks naked/starving sortie",
   src.includes("空腹で倉庫に食料が無い") &&
   src.includes("水分不足で倉庫に飲料が無い") &&
   src.includes("const survivalBuy = buys.find"));
+check("weaponless survival craft is a prep candidate",
+  src.includes("const survivalCraft = equipSlotOf(outputItem)") &&
+  src.includes("武器が無い。作ってから出撃する"));
 check("partner purpose missing reaches shared put",
   src.includes("purposeMissing") &&
   src.includes("partner.purposeMissing?.[item.name]") &&
