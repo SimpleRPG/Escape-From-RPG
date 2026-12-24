@@ -102,6 +102,7 @@
     total: Object.values(j.scores).reduce((a, b) => a + b, 0) }));
 
   let decider = null;
+  let deciderExplicit = false;
   let stExplorations = 0;
   let explorePending = false;
   let timer = null;
@@ -278,6 +279,7 @@
     const st = ensureState();
     const g = G();
     if (!st || !g?.save?.player) return { ok: false, reason: "no save" };
+    ensureEfr43Decider();
     if (st.player.started) return { ok: true, already: true, player: st.player };
     const pe = persona();
     const ranked = [...JOB_CANDIDATES]
@@ -300,13 +302,17 @@
         const picked = decider(
           { type: "job_choice", profile: pe.id, style: pe.style,
             note: "プレイヤーとして新規開始する職業を選ぶ" },
-          JOB_CANDIDATES.map(({ id, name, starter, scores, total, reason: r }) =>
-            ({ id, name, starter, scores, total, reason: r })));
+          ranked.map(({ id, name, starter, scores, total, reason: r,
+              personalityBonus }) =>
+            ({ id, name, starter, scores, total, personalityBonus,
+              ev: total * 100, predicted: total * 100, confidence: 0.7,
+              reason: r })));
         const id = typeof picked === "string" ? picked : picked?.id;
         const hit = JOB_CANDIDATES.find(j => j.id === id);
         if (hit) {
-          chosen = hit;
-          decidedBy = "miki";
+          chosen = { ...hit,
+            personalityBonus: pe.jobBonus[hit.id] || 0 };
+          decidedBy = decider === efr43Decider ? "miki-efr43" : "miki";
           if (Number.isFinite(picked?.confidence)) confidence = picked.confidence;
           if (picked?.reason) reason = String(picked.reason);
         }
@@ -850,8 +856,15 @@
         ev: 300 + (Object.keys(goal().missing).length ? 150 : 0),
         label: "探索へ出撃",
         act: () => { stExplorations++; explorePending = true;
+          // game.js start() は描画のため30ms遅延する。同期run()では
+          // タイマーが発火せず探索に入れないまま待つを焼き続けた
+          // (2026-12-24実測: 300手中288手wait)。自律側は同期開始する。
+          if (typeof window !== "undefined") {
+            window.__efrStartDeferred = true;
+          }
           g.start();
-          setTimeout(() => { explorePending = false; }, 3000);
+          if (g.save?.raidActive) explorePending = false;
+          else setTimeout(() => { explorePending = false; }, 3000);
           return true; }
       });
     }
@@ -2622,7 +2635,10 @@
     }
     const st = ensureState();
     if (!st) return { ok: false, refused: true, reason: "no save" };
+    ensureEfr43Decider();
     if (G()?.save?.raidActive) return raidTick();
+    // 出撃開始待ちで待つ候補を焼かない (開始しなければ止めて申告)。
+    if (explorePending) return { ok: false, reason: "explore_pending" };
     startAsPlayer();
     if ((G().save.escapes || 0) > (st.player.lastEscapes || 0)) {
       logEvent("escaped", { count: G().save.escapes,
@@ -3943,6 +3959,14 @@
     try { root.EFRCompanionMiki?.setDecider?.(decider); } catch { /* 同行者未読込でも止めない */ }
     return true;
   }
+  // 実ページ自動有効化 (2026-12-24): talk46は自動接続されていたが
+  // 判断部品efr-play-43は誰も呼んでおらず、足場のev順位+ランダム
+  // 探索のままだった。みき/ビービーのページでは彼女の部品を既定
+  // 接続し、明示setDeciderは上書きしない。きりあページでは接続しない。
+  function ensureEfr43Decider() {
+    if (!isMikiProfile() || decider || deciderExplicit) return false;
+    return useEfr43Decider();
+  }
 
   /* ---------- efr-talk-46 生成器接続 ----------
    * 彼女が解いた統合部品 (event-salience / grounding-score /
@@ -4051,7 +4075,10 @@
       clockHours() - Number(st.startClockHours ?? clockHours()));
     const scored = Math.max(1, st.scored);
     return {
-      layer: "teacher_scaffold", mikiOwnIncrement: 0,
+      layer: decider === efr43Decider ? "miki-efr43+scaffold"
+        : decider ? "miki+scaffold" : "teacher_scaffold",
+      deciderKind: decider === efr43Decider ? "miki-efr43"
+        : decider ? "miki" : null,
       profile: G()?.profile || null, saveKey: G()?.saveKey || null,
       steps: st.steps, errors,
       cash: Math.round(Number(B()?.currency?.() || 0)),
@@ -4089,9 +4116,14 @@
     },
     ensureTalk46Generator,
     get talk46Active() { return talkGenerator === talk46Generator; },
-    efr43Decider, useEfr43Decider,
+    efr43Decider, useEfr43Decider, ensureEfr43Decider,
+    get deciderKind() {
+      return decider === efr43Decider ? "miki-efr43"
+        : decider ? "miki" : null;
+    },
     setDecider(fn) {
       decider = typeof fn === "function" ? fn : null;
+      deciderExplicit = !!decider;
       // 探索同行者 (系統B) と同じ判断口を共有する。
       try { root.EFRCompanionMiki?.setDecider?.(decider); } catch { /* 同行者未読込でも止めない */ }
     },
@@ -4109,6 +4141,7 @@
       // ページでは彼女の生成器を既定接続する。きりあのページ
       // では isMikiProfile が偽で接続しない。
       ensureTalk46Generator();
+      ensureEfr43Decider();
       if (params.get("mikiPlayer") === "1" && isMikiProfile()) {
         const bootPlayer = () => {
           const started = startAsPlayer();

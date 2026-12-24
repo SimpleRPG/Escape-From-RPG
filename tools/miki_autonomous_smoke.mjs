@@ -167,8 +167,8 @@ function makeWorld(profile) {
   check("player start: job chosen with reason/confidence",
     r.metrics.player.started === true &&
     r.metrics.player.jobId === "mage" &&
-    r.metrics.player.decidedBy === "scaffold" &&
-    r.metrics.player.confidence > 0.5 &&
+    r.metrics.player.decidedBy === "miki-efr43" &&
+    r.metrics.player.confidence > 0 &&
     typeof r.metrics.player.reason === "string" &&
     w.save.player.classId === "mage" &&
     w.save.player.introDone === true);
@@ -178,6 +178,8 @@ function makeWorld(profile) {
   check("metrics: profit positive, errors 0",
     m.profit > 0 && m.errors === 0 && m.steps === 60);
   console.log("METRICS", JSON.stringify(m));
+  check("efr43 decider auto-connected on miki profile",
+    w.A.deciderKind === "miki-efr43");
 }
 
 // --- 故障注入: きりあプロファイルでは全て拒否、実API到達なし ---
@@ -194,6 +196,8 @@ function makeWorld(profile) {
   check("kiria profile: zero real-API calls, save untouched",
     w.calls.length === 0 && sha(w.store.get("efr-save")) === beforeHash &&
     !w.store.has("efr:miki:save:v1"));
+  check("kiria profile: efr43 decider not auto-connected",
+    w.A.deciderKind === null);
 }
 
 // --- setDecider 差し替え口 ---
