@@ -422,6 +422,10 @@ check("partner purpose missing reaches shared put",
   src.includes("purposeMissing") &&
   src.includes("partner.purposeMissing?.[item.name]") &&
   src.includes("相手が共有倉庫へ入れる判断に使う今の不足素材"));
+check("craft-step materials are reserved, not given away",
+  src.includes("function purposeReserveMaterials") &&
+  src.includes("クラフト段の確保分も残す") &&
+  src.includes("reserve: { ...(r.cost || {}) }"));
 check("purpose buy survives top-three buy cut and funding route exists",
   src.includes("const purposeBuy = buys.find") &&
   src.includes("cash < 500 || fundingNeeded"));

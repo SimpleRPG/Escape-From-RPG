@@ -576,13 +576,19 @@
     // 不足だけだと、研究素材 (布・医療繊維素材) や施設強化素材を
     // 相手が持っていても共有倉庫へ入れず、各自が探索を繰り返した
     // (2026-12-24実測: みき研究不足をビービーが所持)。
-    const purposeMissing = {};
+    const purposeReserve = {};
     for (const chain of save.mikiAutonomous?.purpose?.chains || []) {
-      for (const [name, count] of
-          Object.entries(chain?.missing || {})) {
-        purposeMissing[name] = Math.max(purposeMissing[name] || 0,
-          Number(count || 0));
+      if (chain?.id === "own-facility") continue;
+      const need = chain?.reserve || chain?.missing || {};
+      for (const [name, count] of Object.entries(need)) {
+        purposeReserve[name] = (purposeReserve[name] || 0) +
+          Number(count || 0);
       }
+    }
+    const purposeMissing = {};
+    for (const [name, count] of Object.entries(purposeReserve)) {
+      const lack = count - heldOf(name);
+      if (lack > 0) purposeMissing[name] = lack;
     }
     const value = {
       id: pe.id, name: pe.name, goalKey: goalDef.key,
@@ -752,12 +758,14 @@
     const built = !!b.isFacilityBuilt?.(key);
     let level = built ? Number(b.facilityLevel?.(key) || 1) : 0;
     if (!built) {
-      const missing = missingForCost(b.facilityBuildCost?.(key));
+      const buildCost = b.facilityBuildCost?.(key) || {};
+      const missing = missingForCost(buildCost);
       if (Object.keys(missing).length) steps.push({ key: "gather",
-        facilityKey: key, missing,
+        facilityKey: key, missing, reserve: { ...buildCost },
         label: `${key}施設建設の素材（${Object.keys(missing).join("・")}）を集める`,
         done: false });
       steps.push({ key: "facility", facilityKey: key,
+        reserve: { ...buildCost },
         label: `${key}施設を建てる`, done: false });
       level = 1;
     }
@@ -768,10 +776,11 @@
       const missing = level === Number(b.facilityLevel?.(key) || 0)
         ? missingForCost(cost) : { ...cost };
       if (Object.keys(missing).length) steps.push({ key: "gather",
-        facilityKey: key, missing,
+        facilityKey: key, missing, reserve: { ...cost },
         label: `${key}施設Lv${level + 1}強化の素材（${Object.keys(missing).join("・")}）を集める`,
         done: false });
       steps.push({ key: "facility", facilityKey: key,
+        reserve: { ...cost },
         label: `${key}施設をLv${level + 1}へ強化する`, done: false });
       level++;
     }
@@ -821,16 +830,20 @@
             : `「${r.name}」の設計図を入手して使う`, done: false });
         if (!best.materialsReady) steps.push({ key: "gather",
           recipeName: r.name, missing: best.missingMaterials,
+          reserve: { ...(r.cost || {}) },
           label: `「${r.name}」研究の素材（${Object.keys(best.missingMaterials).join("・")}）を集める`,
           done: false });
         steps.push({ key: "research", recipeName: r.name,
+          reserve: { ...(r.cost || {}) },
           label: `レシピ「${r.name}」を研究する`, done: false });
       }
       if (!best.materialsReady) steps.push({ key: "gather",
         recipeName: r.name, missing: best.missingMaterials,
+        reserve: { ...(r.cost || {}) },
         label: `「${r.name}」の素材（${Object.keys(best.missingMaterials).join("・")}）を集める`,
         done: false });
       steps.push({ key: "craft", recipeName: r.name,
+        reserve: { ...(r.cost || {}) },
         label: `「${r.name}」をクラフトする`, done: false });
       steps.push(beneficiary === "partner"
         ? { key: "shared_put", itemName: best.item.name,
@@ -912,9 +925,11 @@
       if (!lockedBest.materialsReady) steps.push({ key: "gather",
         recipeName: lockedBest.recipe.name,
         missing: lockedBest.missingMaterials,
+        reserve: { ...(lockedBest.recipe.cost || {}) },
         label: `「${lockedBest.recipe.name}」研究の素材（${Object.keys(lockedBest.missingMaterials).join("・")}）を集める`,
         done: false });
       steps.push({ key: "research", recipeName: lockedBest.recipe.name,
+        reserve: { ...(lockedBest.recipe.cost || {}) },
         label: `レシピ「${lockedBest.recipe.name}」を研究する`,
         done: false });
       const terminalValue = 0.8 * lockedBest.gap / (lockedBest.gap + 50);
@@ -1032,9 +1047,14 @@
         terminal: c.terminal, beneficiary: c.beneficiary,
         value: Math.round(c.value * 1000) / 1000,
         currentStep: c.currentStep?.label || null,
-        // 相手が共有倉庫へ入れる判断に使う今の不足素材。
+        // 相手が共有倉庫へ入れる判断に使う今の不足素材と確保分。
+        // クラフト段でも素材は確保分で、渡してしまうと集め直しに
+        // なる (2026-12-24実測: ナイフ用鉄くずを相手へ渡した)。
         missing: c.currentStep?.key === "gather"
-          ? { ...(c.currentStep.missing || {}) } : {},
+          ? { ...(c.currentStep.missing || {}) }
+          : missingForCost(c.currentStep?.reserve),
+        reserve: { ...(c.currentStep?.reserve ||
+          c.currentStep?.missing || {}) },
         steps: c.steps.map(x => x.label),
         expectedEffect: c.expectedEffect, doneWhen: c.doneWhen,
         abandonWhen: c.abandonWhen }));
@@ -1112,6 +1132,20 @@
       }
     }
     return missing;
+  }
+  // 今の段で消費する素材の確保分 (集める段もクラフト・研究・
+  // 施設段も)。共有倉庫へ渡す時はこの分を残す。連鎖ごとに
+  // 消費するので最大でなく合計する。
+  function purposeReserveMaterials() {
+    const reserve = {};
+    for (const c of purposeState().chains) {
+      if (c.id === "own-facility") continue;
+      const need = c.currentStep?.reserve || c.currentStep?.missing || {};
+      for (const [name, count] of Object.entries(need)) {
+        reserve[name] = (reserve[name] || 0) + Number(count || 0);
+      }
+    }
+    return reserve;
   }
   function purposeValueForFacility(key) {
     const { chains } = purposeState();
@@ -2102,13 +2136,14 @@
         if (!item || item.kind === "pet" || item.sellProtected ||
             item.kind === "blueprint" || item._sharedTx) return;
         let ev = 0, why = null, amount = Number(item.amount || 1);
-        const partnerNeed = Math.max(
-          Number(partner?.missing?.[item.name] || 0),
-          Number(partner?.purposeMissing?.[item.name] || 0));
+        const partnerNeed =
+          Number(partner?.missing?.[item.name] || 0) +
+          Number(partner?.purposeMissing?.[item.name] || 0);
         if (partner && partnerNeed > 0) {
           // 自分の目標・目的で要る分は残し、余剰だけ渡す。
+          // クラフト段の確保分も残す (渡すと集め直しになる)。
           const ownNeed = Number(ownGoal.cost?.[item.name] || 0) +
-            Number(purposeMissing[item.name] || 0);
+            Number(purposeReserveMaterials()[item.name] || 0);
           const heldTotal = (g.save.stash || [])
             .filter(it => it?.name === item.name)
             .reduce((sum, it) => sum + Number(it.amount || 1), 0);
