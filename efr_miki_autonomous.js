@@ -3812,6 +3812,8 @@
   let raidCollectSince = null; // 同じ回収目標を追い始めた tick と回収数
   let raidPosAnchor = null; // 位置凍結ウォッチドッグ {x, y, tick}
   let raidStuckExtract = false; // 凍結したら脱出へ切り替える
+  let raidExtractWatch = null; // 脱出口への接近が進まない検出 {exitId, bestDist, tick}
+  const raidExitCooldown = new Map(); // 近づけない脱出口を一時的に外す
   let raidStuckDir = 0; // 凍結脱出の横移動方向 (8方向を回す)
 
   function navPathTo(p, tx, ty) {
@@ -4192,8 +4194,14 @@
         ex.score = ex.pathLen + (ex.exitKind === "signal" ? 1500 : 0);
       }
       exits.sort((a, b2) => a.score - b2.score);
-      if (exits.length && Number.isFinite(exits[0].pathLen)) {
-        const ex = exits[0];
+      // 近づけずに往復した脱出口は一時的に外して次点へ向かう
+      // (2026-12-24実測: ビービーが合図脱出口の周囲100px前後を
+      //  数分往復し、位置凍結でもないため既存検出が発火しなかった)。
+      const usableExits = exits.filter(ex =>
+        (raidExitCooldown.get(ex.id) || 0) <= raidTickCount);
+      const exitPool = usableExits.length ? usableExits : exits;
+      if (exitPool.length && Number.isFinite(exitPool[0].pathLen)) {
+        const ex = exitPool[0];
         cands.push({ id: "extract", kind: "extract",
           label: "脱出口へ向かう (" + ex.exitKind + ")",
           ev: Math.round(400 * persona().extractEvScale),
@@ -4682,6 +4690,26 @@
       }
     }
     raidPrevChoice = { kind: chosen.kind, tx: chosen.tx, ty: chosen.ty, ev: chosen.ev };
+    // 脱出口接近ウォッチドッグ: 300tick接近が進まなければその出口を
+    // 一時的に外す (動いてはいる往復は位置凍結検出に掛からない)。
+    if (chosen.kind === "extract" && chosen.exitId) {
+      if (!raidExtractWatch ||
+          raidExtractWatch.exitId !== chosen.exitId ||
+          chosen.exitDist < raidExtractWatch.bestDist - 20) {
+        raidExtractWatch = { exitId: chosen.exitId,
+          bestDist: chosen.exitDist, tick: raidTickCount };
+      } else if (raidTickCount - raidExtractWatch.tick >= 300 &&
+          chosen.exitDist > 52) {
+        raidExitCooldown.set(chosen.exitId, raidTickCount + 900);
+        raidExtractWatch = null;
+        raidNav = null; raidPrevChoice = null; raidAnchor = null;
+        logEvent("raid_exit_cooldown", {
+          reason: "脱出口へ300tick接近が進まないため別の出口へ切り替える",
+          confidence: 0.9, decidedBy: "scaffold" });
+      }
+    } else if (chosen.kind !== "extract") {
+      raidExtractWatch = null;
+    }
     openDoorIfBlocking(p, chosen.tx, chosen.ty);
     const steer = raidSidestep && raidTickCount < raidSidestep.until
       ? { x: p.x + raidSidestep.dx * 70, y: p.y + raidSidestep.dy * 70 }
