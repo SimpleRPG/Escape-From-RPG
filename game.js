@@ -6988,6 +6988,12 @@ function movePlayer(dx,dy,dt){
   let nx=player.x+dx*dt;
   let ny=player.y+dy*dt;
 
+  // 現在位置自体が障害物に埋まっている場合は移動を許可して抜ける
+  // (2026-12-24実測: 軸分離判定だけだと埋没位置から全方向が
+  // blockedになり、入力しても永久に動けなかった)。
+  const embedded=blocked({
+    x:player.x, y:player.y, r:player.r, isPlayer:true
+  });
   let test={
     x:nx,
     y:player.y,
@@ -6995,7 +7001,7 @@ function movePlayer(dx,dy,dt){
     isPlayer:true
   };
 
-  if(!blocked(test)){
+  if(embedded||!blocked(test)){
     player.x=nx;
   }
 
@@ -7006,7 +7012,7 @@ function movePlayer(dx,dy,dt){
     isPlayer:true
   };
 
-  if(!blocked(test)){
+  if(embedded||!blocked(test)){
     player.y=ny;
   }
 

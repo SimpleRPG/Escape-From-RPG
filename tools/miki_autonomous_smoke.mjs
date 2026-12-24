@@ -27,6 +27,9 @@ check("game.js load/persist use EFR_SAVE_KEY (no hardcoded efr-save io)",
   gameSrc.includes("localStorage.setItem(EFR_SAVE_KEY") &&
   !gameSrc.includes('localStorage.getItem("efr-save")') &&
   !gameSrc.includes('localStorage.setItem("efr-save"'));
+check("game.js lets embedded player move out of obstacles",
+  gameSrc.includes("const embedded=blocked(") &&
+  gameSrc.includes("if(embedded||!blocked(test))"));
 check("hub export/import follow current profile key",
   hubSrc.includes('localStorage.getItem(A()?.saveKey||"efr-save")') &&
   hubSrc.includes('localStorage.setItem(A()?.saveKey||"efr-save"') &&
