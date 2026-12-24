@@ -3798,6 +3798,7 @@
   let raidCollectSince = null; // 同じ回収目標を追い始めた tick と回収数
   let raidPosAnchor = null; // 位置凍結ウォッチドッグ {x, y, tick}
   let raidStuckExtract = false; // 凍結したら脱出へ切り替える
+  let raidStuckDir = 0; // 凍結脱出の横移動方向 (8方向を回す)
 
   function navPathTo(p, tx, ty) {
     const grid = root.getEnemyNavigationGrid?.();
@@ -3901,13 +3902,25 @@
         Math.hypot(p.x - raidPosAnchor.x, p.y - raidPosAnchor.y) > 25) {
       raidPosAnchor = { x: p.x, y: p.y, tick: raidTickCount };
       raidStuckExtract = false;
-    } else if (!raidStuckExtract &&
-        raidTickCount - raidPosAnchor.tick >= 90) {
-      raidStuckExtract = true;
-      raidNav = null; raidPrevChoice = null; raidAnchor = null;
-      logEvent("raid_stuck_extract", {
-        reason: "位置が90tick不変のため脱出へ切り替える",
-        confidence: 0.9, decidedBy: "scaffold" });
+    } else if (raidTickCount - raidPosAnchor.tick >= 90) {
+      if (!raidStuckExtract) {
+        raidStuckExtract = true;
+        raidNav = null; raidPrevChoice = null; raidAnchor = null;
+        logEvent("raid_stuck_extract", {
+          reason: "位置が90tick不変のため脱出へ切り替える",
+          confidence: 0.9, decidedBy: "scaffold" });
+      }
+      // 脱出方向も塞がれている場合に備え、8方向の横移動を
+      // 20tickごとに回して抜け道を探す (プレイヤーの壁際操作と同等)。
+      if (!raidSidestep || raidTickCount >= raidSidestep.until) {
+        const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0],
+          [-1, -1], [0, -1], [1, -1]];
+        const [sdx, sdy] = dirs[raidStuckDir % dirs.length];
+        raidStuckDir++;
+        const slen = Math.hypot(sdx, sdy) || 1;
+        raidSidestep = { until: raidTickCount + 20,
+          dx: sdx / slen, dy: sdy / slen };
+      }
     }
     // コンテナ/死体の調査画面: 判明した品の自動回収を待ってから閉じる。
     // 開いたままだと interact が全部塞がれて回収も脱出も進まない。
