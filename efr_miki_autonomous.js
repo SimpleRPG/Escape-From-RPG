@@ -769,11 +769,11 @@
     }
     return missing;
   }
-  // 研究可能な未解放レシピの素材も確保する。連鎖の対象が
+  // 研究可能なレシピの素材も確保する。連鎖の対象が
   // 装備差の変化で切り替わると確保が外れ、買った研究素材を
   // 博物館へ寄贈して買い直す輪になった (2026-12-25実測:
-  // ビービーの軽量アーマー用ボルト2個)。対象でなくても
-  // 研究可能なら素材は残し、余剰だけ寄贈・共有する。
+  // ビービーの軽量アーマー用ボルト2個、白衣用医療繊維素材)。
+  // 研究済みでもクラフト1回分は残し、余剰だけ寄贈・共有する。
   function researchAvailableReserve() {
     const g = G(); const reserve = {};
     if (!g) return reserve;
@@ -781,9 +781,8 @@
       || root.EFRContentExpansion?.__recipes
       || root.EFRContentExpansion?.recipes || [];
     const available = g.save.research?.available || {};
-    const unlocked = g.save.research?.unlocked || {};
     for (const r of recipes) {
-      if (!r?.id || !available[r.id] || unlocked[r.id]) continue;
+      if (!r?.id || !available[r.id]) continue;
       for (const [name, count] of Object.entries(r.cost || {})) {
         reserve[name] = Math.max(reserve[name] || 0,
           Number(count || 0));

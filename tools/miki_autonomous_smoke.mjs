@@ -963,7 +963,7 @@ check("research chain includes facility level upgrade steps",
     !src.includes('if (chain?.id === "own-facility") continue;'));
   check("research-available recipe materials stay reserved off-chain",
     src.includes("function researchAvailableReserve") &&
-    src.includes("研究可能な未解放レシピの素材も確保する") &&
+    src.includes("研究可能なレシピの素材も確保する") &&
     src.includes("researchAvailableReserve()"));
   check("mission modal is accepted via real button, not left blocking movement",
     src.includes("ミッション小窓が開いたまま移動を塞いでいた") &&
