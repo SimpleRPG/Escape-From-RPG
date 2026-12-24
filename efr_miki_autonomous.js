@@ -4057,6 +4057,23 @@
         waitGateApplied = true;
       }
     }
+    // 目的の今の一手が拠点で実行できるのに、探索のUCB不確実性
+    // ボーナスで出撃が勝つ形を止める (2026-12-24実測: 装備候補
+    // predicted690/UCB0.976 < 探索462/UCB1.064)。
+    let purposeReadyGateApplied = false;
+    if (chosen.kind === "explore_start" || chosen.kind === "wait") {
+      const ready = cands.filter(cand => cand.purpose &&
+        (["craft", "equip", "facility", "research", "blueprint",
+          "shared_put", "shared_take", "commission_exchange"]
+          .includes(cand.kind) ||
+         ((cand.kind === "shop_buy" || cand.kind === "market_buy") &&
+          cand.buyKind === "blueprint")));
+      if (ready.length) {
+        chosen = ready.reduce((a, cand) =>
+          cand.predicted > a.predicted ? cand : a);
+        purposeReadyGateApplied = true;
+      }
+    }
     const before = worth();
     let acted = false;
     try {
@@ -4112,7 +4129,8 @@
         price: chosen.buyPrice } : {}),
       confidence: Math.round(chosen.confidence * 1000) / 1000,
       delta: Math.round(delta), acted,
-      decidedBy: waitGateApplied ? "scaffold-wait-gate" :
+      decidedBy: purposeReadyGateApplied ? "scaffold-purpose-ready" :
+        waitGateApplied ? "scaffold-wait-gate" :
         chosen.kind === "loot_stash" ? "scaffold" :
         (decider === efr43Decider ? "miki-efr43" :
           decider ? "miki" : "scaffold") });

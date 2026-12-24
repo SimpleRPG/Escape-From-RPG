@@ -413,7 +413,8 @@ check("purpose candidates use separate bias context",
   src.includes("kindState(st, chosen.biasKey || chosen.kind)"));
 check("ready purpose base action outranks explore",
   src.includes('cand.ev = Math.max(cand.ev, 560)') &&
-  src.includes('"craft", "equip", "facility", "research", "blueprint"'));
+  src.includes('"craft", "equip", "facility", "research", "blueprint"') &&
+  src.includes("scaffold-purpose-ready"));
 check("purpose buy survives top-three buy cut and funding route exists",
   src.includes("const purposeBuy = buys.find") &&
   src.includes("cash < 500 || fundingNeeded"));
