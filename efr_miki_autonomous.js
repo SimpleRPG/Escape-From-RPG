@@ -4418,6 +4418,42 @@
     const st = ensureState();
     if (!st) return { ok: false, refused: true, reason: "no save" };
     ensureEfr43Decider();
+    // 小窓棚卸し (2026-12-25): 開いたまま画面を覆うのに自律側に
+    // 処理が無かった小窓を、実ボタンの安全側で閉じる。
+    // エラー小窓・確認小窓(キャンセル=安全側)・杖の手引き・
+    // 結果画面(拠点へ戻る)。どれも自律では開かないが、開くと
+    // 人のタッチと画面確認を塞ぎ続ける。
+    if (typeof document !== "undefined") {
+      const stray = [
+        { el: document.getElementById("efrCommonErrorModal"),
+          open: el => el && !el.hidden,
+          btn: () => document.querySelector("[data-error-close]"),
+          kind: "error_modal_close", label: "エラー小窓を閉じる" },
+        { el: document.getElementById("efrConfirmModal"),
+          open: el => el && !el.classList.contains("hidden"),
+          btn: () => document.getElementById("efrConfirmCancel"),
+          kind: "confirm_modal_cancel", label: "確認小窓をキャンセル" },
+        { el: document.getElementById("efrStaffGuide"),
+          open: el => !!el,
+          btn: () => document.querySelector("[data-staff-guide-close]"),
+          kind: "staff_guide_close", label: "杖の手引きを閉じる" },
+        { el: document.getElementById("resultPanel"),
+          open: el => el && !el.classList.contains("hidden") &&
+            !G()?.save?.raidActive,
+          btn: () => document.getElementById("returnBtn"),
+          kind: "result_return", label: "拠点へ戻る" }
+      ].find(x => x.open(x.el));
+      if (stray) {
+        const btn = stray.btn();
+        if (btn && uiTap(btn)) {
+          logEvent(stray.kind, {
+            reason: "開いたまま画面を塞ぐ小窓を実ボタンで閉じる",
+            confidence: 0.9, decidedBy: "scaffold" });
+          return { ok: true, action: stray.label, kind: stray.kind,
+            decidedBy: "scaffold" };
+        }
+      }
+    }
     if (G()?.save?.raidActive) {
       // 再起動直後は探索再開ダイアログ待ちでゲームループが止まって
       // いる。プレイヤーの「再開する」と同じボタンを押してから進む
@@ -4940,6 +4976,42 @@
         x: Math.round(p.x), y: Math.round(p.y) };
     }
     raidPanelTicks = 0; raidPanelIdle = 0; raidPanelLoot = -1;
+    // イベント小窓 (行商人/生存者): ミッション小窓と同じく
+    // update() が早期returnして移動が全部塞がれる。候補経由で
+    // 自分で開いた時はその場で閉じていたが、扉/回収/脱出の
+    // interact横取りで開くと閉じる経路が無く凍結し得た
+    // (2026-12-25棚卸し)。実ボタンの「立ち去る/後で」で閉じる。
+    if (root.EFREvents?.isModalOpen?.() &&
+        typeof document !== "undefined") {
+      g.setMoveInput?.(0, 0);
+      const btn = document.querySelector(
+        '[data-event-action="close"]');
+      if (!(btn && uiTap(btn))) {
+        try { root.EFREvents.closeModal?.(); } catch { errors++; }
+      }
+      logEvent("event_modal_close", {
+        reason: "イベント小窓が開いたまま移動を塞いでいたため閉じる",
+        confidence: 0.9, decidedBy: "scaffold" });
+      st.player.raidTicks = (st.player.raidTicks || 0) + 1;
+      st.player.lastRaidAction = "イベント小窓を閉じる";
+      return { ok: true, action: "イベント小窓を閉じる",
+        kind: "event_modal_close", decidedBy: "scaffold", hp: p.hp,
+        x: Math.round(p.x), y: Math.round(p.y) };
+    }
+    // インベントリ小窓の残留: 戦利品の「閉じる」(closeLootBtn)は
+    // lootPanelだけ隠してinventoryPanelが開いたまま残り、以降
+    // interact()が全部塞がれる (2026-12-25棚卸し。移動は塞が
+    // れないが回収/扉/脱出の調べる操作が死ぬ)。戦利品が閉じて
+    // いるのに残っていたら実ボタンの「閉じる」で閉じてから進む。
+    if (typeof document !== "undefined") {
+      const invEl = document.getElementById("inventoryPanel");
+      if (invEl && !invEl.classList.contains("hidden")) {
+        uiTap(document.getElementById("closeInventoryBtn"));
+        logEvent("inventory_close", {
+          reason: "戦利品を閉じた後に残ったインベントリ小窓を閉じる",
+          confidence: 0.9, decidedBy: "scaffold" });
+      }
+    }
     // ミッション小窓: 提示地点の近くで interact すると小窓が開き、
     // 開いたままだと移動入力が全部塞がれて位置凍結する
     // (2026-12-25実測: ビービーが18分以上凍結、posAnchorAge 655)。
@@ -5876,6 +5948,11 @@
             g.setAim?.((chosen.aimX - p.x) / alen,
               (chosen.aimY - p.y) / alen);
           }
+          // バッグを開いてから実ボタンを押す (小窓残留に頼らない)。
+          if (document.getElementById("inventoryPanel")
+              ?.classList.contains("hidden")) {
+            uiTap(document.getElementById("inventoryBtn"));
+          }
           g.setItemStripSelection?.(
             { surface: "bag", item: chosen.useItem });
           const btn = document.querySelector(
@@ -5894,6 +5971,10 @@
           }
         } else if (chosen.kind === "quick_clear" &&
             typeof document !== "undefined") {
+          if (document.getElementById("inventoryPanel")
+              ?.classList.contains("hidden")) {
+            uiTap(document.getElementById("inventoryBtn"));
+          }
           g.setItemStripSelection?.(
             { surface: "bag", item: chosen.clearItem });
           const btn = document.querySelector(

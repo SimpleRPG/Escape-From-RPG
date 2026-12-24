@@ -965,6 +965,26 @@ check("research chain includes facility level upgrade steps",
     src.includes("ミッション小窓が開いたまま移動を塞いでいた") &&
     src.includes('[data-mission-action="accept"]') &&
     src.includes("root.EFRMissions?.isModalOpen?.()"));
+  // 小窓棚卸し (2026-12-25): 塞ぐ小窓に自律側の閉じる経路があること。
+  check("event modal stray-open is closed via real button before candidates",
+    src.includes("イベント小窓が開いたまま移動を塞いでいた") &&
+    src.includes('[data-event-action="close"]') &&
+    src.indexOf("event_modal_close") <
+      src.indexOf("ミッション小窓が開いたまま移動を塞いでいた"));
+  check("leftover inventory panel is closed via real close button",
+    src.includes("戦利品を閉じた後に残ったインベントリ小窓を閉じる") &&
+    src.includes('getElementById("closeInventoryBtn")') &&
+    gameSrc.includes('id="closeInventoryBtn"') === false &&
+    indexSrc.includes('id="closeInventoryBtn"'));
+  check("strip actions open bag via real button instead of leftover panel",
+    src.includes("バッグを開いてから実ボタンを押す") &&
+    src.includes('getElementById("inventoryBtn")'));
+  check("stray base modals have safe real-button close in step guard",
+    src.includes("開いたまま画面を塞ぐ小窓を実ボタンで閉じる") &&
+    src.includes("[data-error-close]") &&
+    src.includes('getElementById("efrConfirmCancel")') &&
+    src.includes("[data-staff-guide-close]") &&
+    src.includes('getElementById("returnBtn")'));
 }
 
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
