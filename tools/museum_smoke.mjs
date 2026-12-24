@@ -69,8 +69,10 @@ check("donate consumes one, rarity1 needs 5 per star",
   M.perStar("鉄くず") === 5);
 save.stash[0].amount = 30;
 for (let i = 0; i < 4; i++) M.exhibit("鉄くず");
-check("same item donated repeatedly raises stars",
-  M.starsOf(save, "鉄くず") === 1 && M.totalStars(save) === 1);
+check("same item donated repeatedly raises stars, escalating cost",
+  M.starsOf(save, "鉄くず") === 1 && M.totalStars(save) === 1 &&
+  M.neededForNext(save, "鉄くず") === 10 &&
+  M.totalNeeded("鉄くず") === 130);
 check("exhibit not-held item rejected",
   M.exhibit("木材") === false);
 check("exhibit unknown item rejected",
@@ -81,7 +83,8 @@ check("render shows stars, silhouette hint and donate button",
   M.render().includes("star1") &&
   M.render().includes('data-action="museumExhibit"'));
 // 星総数の報酬はきりあ未定: 到達記録だけで通貨は増えない。
-for (let i = 0; i < 20; i++) M.exhibit("鉄くず");
+save.stash[0].amount = 200;
+for (let i = 0; i < 125; i++) M.exhibit("鉄くず");
 check("maxed item rejects further donation",
   M.starsOf(save, "鉄くず") === 5 &&
   M.exhibit("鉄くず") === false);

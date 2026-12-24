@@ -6734,18 +6734,18 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
   color:var(--efr-muted);
 }
 
-.loadoutSlot.loadoutRarity1{--efr-slot-rarity:#c2c8d0}
-.loadoutSlot.loadoutRarity2{--efr-slot-rarity:#78d69a}
-.loadoutSlot.loadoutRarity3{--efr-slot-rarity:#66b9ff}
-.loadoutSlot.loadoutRarity4{--efr-slot-rarity:#c18cff}
-.loadoutSlot.loadoutRarity5{--efr-slot-rarity:#ffd06b}
+.loadoutSlot.loadoutRarity1{--efr-slot-rarity:#c2c8d0;--efr-slot-rarity-bg:#565d66}
+.loadoutSlot.loadoutRarity2{--efr-slot-rarity:#78d69a;--efr-slot-rarity-bg:#3f7d55}
+.loadoutSlot.loadoutRarity3{--efr-slot-rarity:#66b9ff;--efr-slot-rarity-bg:#35648f}
+.loadoutSlot.loadoutRarity4{--efr-slot-rarity:#c18cff;--efr-slot-rarity-bg:#6b4d94}
+.loadoutSlot.loadoutRarity5{--efr-slot-rarity:#ffd06b;--efr-slot-rarity-bg:#8f6f2a}
 
 .loadoutSlot.loadoutRarity1,
 .loadoutSlot.loadoutRarity2,
 .loadoutSlot.loadoutRarity3,
 .loadoutSlot.loadoutRarity4,
 .loadoutSlot.loadoutRarity5{
-  border-color:var(--efr-slot-rarity);
+  background:var(--efr-slot-rarity-bg);
 }
 
 .loadoutSlot.loadoutRarity1 .loadoutSlotItemName,
@@ -6753,7 +6753,7 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
 .loadoutSlot.loadoutRarity3 .loadoutSlotItemName,
 .loadoutSlot.loadoutRarity4 .loadoutSlotItemName,
 .loadoutSlot.loadoutRarity5 .loadoutSlotItemName{
-  color:var(--efr-slot-rarity);
+  color:inherit;
 }
 
 .loadoutSlot.loadoutDurability-warn{
@@ -7051,11 +7051,11 @@ body:has(#basePanel:not(.hidden)) .panel.efrBaseHome{
   padding:0;
   border-width:2px;
 }
-.efrSlotGrid .efrSlotItem.efrRarity1{border-color:#c2c8d0}
-.efrSlotGrid .efrSlotItem.efrRarity2{border-color:#78d69a}
-.efrSlotGrid .efrSlotItem.efrRarity3{border-color:#66b9ff}
-.efrSlotGrid .efrSlotItem.efrRarity4{border-color:#c18cff}
-.efrSlotGrid .efrSlotItem.efrRarity5{border-color:#ffd06b}
+.efrSlotGrid .efrSlotItem.efrRarity1{background:#565d66;border-color:var(--efr-border,#3a3f47)}
+.efrSlotGrid .efrSlotItem.efrRarity2{background:#3f7d55;border-color:var(--efr-border,#3a3f47)}
+.efrSlotGrid .efrSlotItem.efrRarity3{background:#35648f;border-color:var(--efr-border,#3a3f47)}
+.efrSlotGrid .efrSlotItem.efrRarity4{background:#6b4d94;border-color:var(--efr-border,#3a3f47)}
+.efrSlotGrid .efrSlotItem.efrRarity5{background:#8f6f2a;border-color:var(--efr-border,#3a3f47)}
 .efrSlotGrid .efrSlotItemBody{
   position:relative;
   height:100%;
@@ -8256,8 +8256,8 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
 .efrMuseumCell.star5{opacity:1;border-width:3px;border-color:#ffe873;box-shadow:0 0 14px #ffe873cc;background:linear-gradient(160deg,#57460f,#241f0d)}
 .efrMuseumStars{color:#ffd700;letter-spacing:2px}
 /* 博物館内だけ: 背景=レア度(暗い色味), 枠=星段階。全体適用はきりあ判断待ち */
-.efrMuseumCell.rarity1{background:#23272c}
-.efrMuseumCell.rarity2{background:#1d2b21}
-.efrMuseumCell.rarity3{background:#1a2736}
-.efrMuseumCell.rarity4{background:#2a2138}
-.efrMuseumCell.rarity5{background:#332a14}
+.efrMuseumCell.rarity1{background:#565d66}
+.efrMuseumCell.rarity2{background:#3f7d55}
+.efrMuseumCell.rarity3{background:#35648f}
+.efrMuseumCell.rarity4{background:#6b4d94}
+.efrMuseumCell.rarity5{background:#8f6f2a}

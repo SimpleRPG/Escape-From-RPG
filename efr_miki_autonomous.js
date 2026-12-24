@@ -2239,6 +2239,7 @@
         if (!item) continue;
         let ev = 0, why = null;
         const museumTake = root.EFRMuseum &&
+          entry.from !== persona().id &&
           root.EFRMuseum.categoryOf(item.name) &&
           !root.EFRMuseum.isMaxed(g.save, item.name) &&
           !(g.save.stash || []).some(it => it?.name === item.name);
@@ -2325,8 +2326,7 @@
         if (!ev && partner && root.EFRMuseum &&
             root.EFRMuseum.categoryOf(item.name) &&
             Number(partner.museumCounts?.[item.name] || 0) <
-              root.EFRMuseum.perStar(item.name) *
-                root.EFRMuseum.MAX_STARS &&
+              root.EFRMuseum.totalNeeded(item.name) &&
             !sharedByName[item.name] &&
             (root.EFRMuseum.isMaxed(g.save, item.name) ||
              (g.save.stash || []).filter(it => it?.name === item.name)

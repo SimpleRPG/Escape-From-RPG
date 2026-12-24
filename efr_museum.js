@@ -21,14 +21,83 @@
     "ウナギ", "ナマズ", "ニジマス", "黄金魚", "貝"];
   const SPECIAL_RE = /核|変異|ボス|記念碑/;
   const MAX_STARS = 5;
-  // レア度→星1つに要る寄贈数 (叩き台、きりあ修正で差し替える)。
+  // レア度→基礎数。星が上がるほど次に要る数が増える逓増形
+  // (2026-12-24 きりあ「数はもっと厳しく、星が増えるほど必要に」)。
+  // 段階倍率 [1,2,4,7,12]: レア度1は 5/10/20/35/60 (計130)、
+  // レア度3は 3/6/12/21/36 (計78)、レア度5は 1/2/4/7/12 (計26)。
   const DONATIONS_PER_STAR = { 1: 5, 2: 4, 3: 3, 4: 2, 5: 1 };
+  const STAGE_MULT = [1, 2, 4, 7, 12];
   const MILESTONES = [
     { rate: 0.25, title: "博物館・四分の一" },
     { rate: 0.5, title: "博物館・半分" },
     { rate: 0.75, title: "博物館・四分の三" },
     { rate: 1, title: "博物館完成" },
   ];
+
+  // 星総数の節目報酬の梯子 (叩き台、きりあ確定待ち)。
+  // 上限は実測 765品 x5 = 3825星 (2026-12-24 実画面)。
+  // 序盤はすぐ届く実物、終盤ほど大きい。受取は一度きり。
+  const REWARD_LADDER = [
+    { rate: 0.01, label: "入館料の始まり", currency: 3000,
+      material: "素材箱" },
+    { rate: 0.03, label: "倉庫拡張", warehouse: 10, currency: 5000 },
+    { rate: 0.06, label: "限定設計図", blueprint: true,
+      currency: 8000 },
+    { rate: 0.10, label: "入館料アップ", admissionPerStar: 2,
+      currency: 12000 },
+    { rate: 0.15, label: "ペット枠+1", petSlot: 1, currency: 20000 },
+    { rate: 0.25, label: "施設Lv上限+1", facilityCap: 1,
+      currency: 30000 },
+    { rate: 0.40, label: "展示室拡張", warehouse: 20,
+      admissionPerStar: 5, currency: 50000 },
+    { rate: 0.60, label: "限定素材箱", material: "素材箱",
+      currency: 80000 },
+    { rate: 0.80, label: "施設Lv上限+1", facilityCap: 1,
+      currency: 120000 },
+    { rate: 1.00, label: "博物館完成", currency: 300000,
+      title: "博物館完成" },
+  ];
+  function claimableRewards(save) {
+    const comp = completion(save);
+    const claimed = ensure(save)?.claimedRewards || {};
+    return REWARD_LADDER.filter(r =>
+      comp.rate >= r.rate && !claimed[r.rate]);
+  }
+  function nextReward(save) {
+    const comp = completion(save);
+    const claimed = ensure(save)?.claimedRewards || {};
+    const next = REWARD_LADDER.find(r => !claimed[r.rate]);
+    if (!next) return null;
+    return { ...next,
+      starsNeeded: Math.max(0,
+        Math.ceil(next.rate * comp.total) - comp.stars) };
+  }
+  function claimReward(rate) {
+    const g = G(); const s = g?.save;
+    if (!s) return false;
+    const museum = ensure(s);
+    if (!museum.claimedRewards) museum.claimedRewards = {};
+    const reward = claimableRewards(s).find(r => r.rate === rate);
+    if (!reward) return false;
+    museum.claimedRewards[rate] = new Date().toISOString();
+    if (reward.currency) s.currency = Number(s.currency || 0) +
+      reward.currency;
+    if (reward.warehouse) museum.warehouseBonus =
+      Number(museum.warehouseBonus || 0) + reward.warehouse;
+    if (reward.petSlot) museum.petSlotBonus =
+      Number(museum.petSlotBonus || 0) + reward.petSlot;
+    if (reward.facilityCap) museum.facilityCapBonus =
+      Number(museum.facilityCapBonus || 0) + reward.facilityCap;
+    if (reward.admissionPerStar) museum.admissionPerStar =
+      Number(museum.admissionPerStar || 0) + reward.admissionPerStar;
+    if (reward.title && !museum.titles.includes(reward.title)) {
+      museum.titles.push(reward.title);
+    }
+    g.persist?.();
+    g.logMessage?.(`博物館報酬「${reward.label}」を受け取った`);
+    root.EFRHub?.render?.();
+    return true;
+  }
 
   let catalogCache = null;
   function catalog() {
@@ -119,16 +188,32 @@
     }
     return null;
   }
-  function perStar(name) {
+  function perStar(name, starIndex = 0) {
     const r = catalogItem(name)?.rarity || 1;
-    return DONATIONS_PER_STAR[r] || 1;
+    return (DONATIONS_PER_STAR[r] || 1) *
+      (STAGE_MULT[Math.min(MAX_STARS - 1, Math.max(0, starIndex))] || 1);
+  }
+  function totalNeeded(name) {
+    return STAGE_MULT.reduce((a, _, i) => a + perStar(name, i), 0);
+  }
+  function neededForNext(save, name) {
+    const stars = starsOf(save, name);
+    if (stars >= MAX_STARS) return 0;
+    let cum = 0;
+    for (let i = 0; i <= stars; i++) cum += perStar(name, i);
+    return Math.max(0, cum - donatedCount(save, name));
   }
   function donatedCount(save, name) {
     return Number(ensure(save)?.exhibited?.[name]?.count || 0);
   }
   function starsOf(save, name) {
-    return Math.min(MAX_STARS,
-      Math.floor(donatedCount(save, name) / perStar(name)));
+    let rest = donatedCount(save, name);
+    for (let i = 0; i < MAX_STARS; i++) {
+      const need = perStar(name, i);
+      if (rest < need) return i;
+      rest -= need;
+    }
+    return MAX_STARS;
   }
   function isMaxed(save, name) {
     return starsOf(save, name) >= MAX_STARS;
@@ -223,7 +308,7 @@
         const starText = "★".repeat(stars) +
           "☆".repeat(MAX_STARS - stars);
         const progress = stars >= MAX_STARS ? "完成"
-          : `${donatedCount(s, i.name) % perStar(i.name)}/${perStar(i.name)}`;
+          : `あと${neededForNext(s, i.name)}個で★${stars + 1}`;
         return `<div class="efrMuseumCell star${stars} rarity${i.rarity || 1}">
           <strong>${known ? esc(i.name) : "？"}</strong>
           <span class="efrMuseumStars">${starText}</span>
@@ -247,6 +332,8 @@
 
   root.EFRMuseum = { catalog, ensure, completion, exhibit, render,
     unexhibitedInStash, exhibitedNames, categoryOf, MILESTONES,
-    starsOf, isMaxed, maxedNames, totalStars, perStar, donatedCount,
-    MAX_STARS, DONATIONS_PER_STAR };
+    starsOf, isMaxed, maxedNames, totalStars, perStar, totalNeeded,
+    neededForNext, donatedCount, MAX_STARS, DONATIONS_PER_STAR,
+    STAGE_MULT, REWARD_LADDER, claimableRewards, claimReward,
+    nextReward };
 })();
