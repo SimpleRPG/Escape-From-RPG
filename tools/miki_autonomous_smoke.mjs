@@ -411,6 +411,9 @@ check("stuck extract latch survives small movement",
 check("purpose candidates use separate bias context",
   src.includes('cand.biasKey = cand.purpose ? cand.kind + ":purpose"') &&
   src.includes("kindState(st, chosen.biasKey || chosen.kind)"));
+check("ready purpose base action outranks explore",
+  src.includes('cand.ev = Math.max(cand.ev, 560)') &&
+  src.includes('"craft", "equip", "facility", "research", "blueprint"'));
 check("purpose buy survives top-three buy cut and funding route exists",
   src.includes("const purposeBuy = buys.find") &&
   src.includes("cash < 500 || fundingNeeded"));

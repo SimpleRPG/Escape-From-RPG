@@ -3954,6 +3954,13 @@
     for (const cand of cands) {
       const pb = purposeBoostFor(cand);
       if (pb) {
+        // 目的の今の一手が拠点で実行できる形なら、探索より先に
+        // 進める。クラフトev81+目的98が探索450+別連鎖17に負け、
+        // 素材が揃っても作らず出撃し続けた実測への修理。
+        if (["craft", "equip", "facility", "research", "blueprint",
+            "shared_put", "shared_take"].includes(cand.kind)) {
+          cand.ev = Math.max(cand.ev, 560);
+        }
         cand.ev += pb.boost;
         cand.purpose = { chainId: pb.chain.id,
           terminal: pb.chain.terminal,
