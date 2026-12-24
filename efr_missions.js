@@ -1253,7 +1253,10 @@
       0,
       Math.floor(Number(data.extractionSpent) || 0)
     );
-    state.settled = !!data.settled;
+    // 再開する探索は未精算が不変条件。settled=trueのまま復元すると
+    // readyな脱出口でもinteractが弾かれ、出口前で永久に止まる
+    // (2026-12-24実測: みきが合図ready・距離8で8分以上停滞)。
+    state.settled = false;
     return true;
   }
 

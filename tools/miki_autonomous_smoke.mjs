@@ -362,5 +362,33 @@ check("raid resume dialog is clicked by autonomous step",
     w.save.stash.some(i => i.name === "ボルト"));
 }
 
+// --- settled復元の故障注入: readyな合図脱出口で脱出できる ---
+// settled=trueのまま復元するとinteractが弾かれ出口前で永久停滞する
+// (2026-12-24実測: みき合図ready・距離8で8分以上)。
+{
+  const missionsSrc = readFileSync(
+    new URL("../efr_missions.js", import.meta.url), "utf8");
+  let finished = null;
+  const window = { EFRGame: {
+    running: true,
+    world: { seed: 1, walls: [{ w: 3000 }, {}, { h: 3000 }],
+      buildings: [], trees: [], start: { x: 60, y: 60 } },
+    player: { x: 1000, y: 1000 }, enemies: [],
+    finish(ok) { finished = ok; },
+    logMessage() {}, refreshInteraction() {}
+  } };
+  const ctx = vm.createContext({ window,
+    document: { getElementById: () => null, addEventListener() {} },
+    console });
+  vm.runInContext(missionsSrc, ctx);
+  window.EFRMissions.restoreRaidState({ settled: true, offers: [],
+    extraction: { x: 2000, y: 2000 },
+    conditionalExits: [{ id: "cond-signal", kind: "signal",
+      x: 1000, y: 1000, phase: "ready", elapsed: 60 }] });
+  check("settled snapshot restore: ready signal exit still extracts",
+    window.EFRMissions.interactConditionalExit("cond-signal") === true &&
+    finished === true);
+}
+
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
 process.exit(fail ? 1 : 0);
