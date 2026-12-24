@@ -101,7 +101,7 @@
   // 拠点ハブのタブ一覧（efr_hub.js）。
   const HUB_TABS=Object.freeze(
     ["garden","base","storage","craft","shop","market","upgrade",
-     "research","wishlist","character","commissions"]);
+     "research","museum","wishlist","character","commissions"]);
 
   // 以下2026-12-24表化: 12-19のbaseline設定後に増えた散在
   // （inline 8→14、等値連鎖 17→19）を表へ寄せた分。意味は各旧箇所の
@@ -158,6 +158,23 @@
   const LIGHT_SIDEARM_NAMES=Object.freeze(
     ["ハンドガン","Glock 26","M1911","Glock 18"]);
 
+  // 博物館カテゴリ判定のkind集合（efr_museum.js、2026-12-24）。
+  const MUSEUM_MAGIC_KINDS=Object.freeze(
+    ["staff","spell","spellPart","behaviorPart"]);
+  const MUSEUM_FOOD_KINDS=Object.freeze(["mpRestore","heal"]);
+  const MUSEUM_GEAR_KINDS=Object.freeze(
+    ["weapon","firearm","armor","backpack","tool","weaponPart",
+     "throwable","ammo","placeable","storageCase","pet"]);
+  // 目的の今の一手として探索より先に進める候補kind
+  // （efr_miki_autonomous.js）。
+  const PURPOSE_READY_KINDS=Object.freeze(
+    ["craft","equip","facility","research","blueprint","museum_exhibit",
+     "shared_put","shared_take"]);
+  const PURPOSE_READY_KINDS_WITH_BUY=Object.freeze(
+    ["craft","equip","facility","research","blueprint","museum_exhibit",
+     "shared_put","shared_take","commission_exchange",
+     "shop_buy","market_buy"]);
+
   const api={
     PRODUCE_QUALITIES,
     KEY_TYPES,
@@ -185,6 +202,11 @@
     PET_CARRY_KINDS,
     ELEMENTAL_TRIO,
     HUB_TABS,
+    MUSEUM_MAGIC_KINDS,
+    MUSEUM_FOOD_KINDS,
+    MUSEUM_GEAR_KINDS,
+    PURPOSE_READY_KINDS,
+    PURPOSE_READY_KINDS_WITH_BUY,
     LEVELED_GEAR_KINDS,
     LEVELED_GEAR_KIND_SET,
     STACKABLE_KINDS,

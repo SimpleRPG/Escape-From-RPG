@@ -8242,3 +8242,22 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
   min-width:44px;
   min-height:44px;
 }
+/* 博物館 (2026-12-24 大目的) */
+.efrMuseumGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.efrMuseumCell{display:flex;flex-direction:column;gap:4px;padding:8px;border:1px solid var(--efr-map-line,#445);border-radius:8px;opacity:.75}
+.efrMuseumCell.done{opacity:1}
+.efrMuseumCell small{opacity:.7}
+.efrMuseumCell button{min-height:40px}
+/* 博物館の星段階で枠だけ豪華化 (レア度表示は変えない) */
+.efrMuseumCell.star1{opacity:.9;border-color:#8a7a4a}
+.efrMuseumCell.star2{opacity:1;border-color:#b08d3e;box-shadow:0 0 4px #b08d3e66}
+.efrMuseumCell.star3{opacity:1;border-width:2px;border-color:#d4af37;box-shadow:0 0 7px #d4af3788}
+.efrMuseumCell.star4{opacity:1;border-width:2px;border-color:#ffd700;box-shadow:0 0 10px #ffd700aa;background:linear-gradient(160deg,#3a2f10,#1c1a12)}
+.efrMuseumCell.star5{opacity:1;border-width:3px;border-color:#ffe873;box-shadow:0 0 14px #ffe873cc;background:linear-gradient(160deg,#57460f,#241f0d)}
+.efrMuseumStars{color:#ffd700;letter-spacing:2px}
+/* 博物館内だけ: 背景=レア度(暗い色味), 枠=星段階。全体適用はきりあ判断待ち */
+.efrMuseumCell.rarity1{background:#23272c}
+.efrMuseumCell.rarity2{background:#1d2b21}
+.efrMuseumCell.rarity3{background:#1a2736}
+.efrMuseumCell.rarity4{background:#2a2138}
+.efrMuseumCell.rarity5{background:#332a14}

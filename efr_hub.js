@@ -2221,6 +2221,7 @@
           <span class="efrHubTabGroup">整備</span>
           <button data-tab="upgrade">整備・修理</button>
           <button data-tab="research">研究所</button>
+          <button data-tab="museum">博物館</button>
           <button data-tab="wishlist">欲しいもの</button>
           
         </nav>
@@ -2873,6 +2874,12 @@
 
       if(type==="keyRegister"||type==="keyUnregister"){
         window.EFRKeyRegistry?.handleAction?.(type,action.dataset);
+        render();
+        return;
+      }
+
+      if(type==="museumExhibit"){
+        window.EFRMuseum?.exhibit?.(action.dataset.name);
         render();
         return;
       }
@@ -7213,6 +7220,7 @@
       ? (window.EFRMarket?.render?.()||"")
       : renderFacilityUnavailable("market");
     if(tab==="research")content.innerHTML=renderResearch();
+    if(tab==="museum")content.innerHTML=window.EFRMuseum?.render?.()||"";
     if(tab==="upgrade")content.innerHTML=renderUpgrade();
     if(tab==="wishlist")content.innerHTML=renderWishlist();
     if(tab==="character")content.innerHTML=renderCharacter();

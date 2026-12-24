@@ -405,6 +405,13 @@ check("raid loot count excludes carry items (no instant extract)",
 check("already-available blueprint is not reused or rebought",
   src.includes("!bpAvailable[item.recipeId] && !unlocked[item.recipeId]") &&
   src.includes("if (avail[item.recipeId] || unlocked[item.recipeId]) return null;"));
+check("museum is the root purpose chain with exhibit step",
+  src.includes('terminal: "博物館を完成させる"') &&
+  src.includes('key: "museum_exhibit"') &&
+  src.includes('kind: "museum_exhibit"'));
+check("recipe gap counts owned stash best (white coat case)",
+  src.includes("const ownedGapFor") &&
+  src.includes("const gap = ownedGapFor(out);"));
 check("container affinity covers research/facility materials",
   src.includes('"繊維": ["ロッカー", "箱", "木箱", "書棚"]') &&
   src.includes('"医療素材": ["薬品棚", "隠しキャッシュ"]') &&
@@ -420,11 +427,10 @@ check("purpose candidates use separate bias context",
   src.includes("kindState(st, chosen.biasKey || chosen.kind)"));
 check("ready purpose base action outranks explore",
   src.includes('cand.ev = Math.max(cand.ev, 560)') &&
-  src.includes('"craft", "equip", "facility", "research", "blueprint"') &&
+  src.includes("window.EFRSpecTables.PURPOSE_READY_KINDS") &&
   src.includes("scaffold-purpose-ready"));
 check("purpose missing-material buy also outranks explore",
-  src.includes('"shared_put", "shared_take", "commission_exchange",') &&
-  src.includes('"shop_buy", "market_buy"].includes(cand.kind)'));
+  src.includes("window.EFRSpecTables.PURPOSE_READY_KINDS_WITH_BUY"));
 check("partner purpose missing reaches shared put",
   src.includes("purposeMissing") &&
   src.includes("partner.purposeMissing?.[item.name]") &&

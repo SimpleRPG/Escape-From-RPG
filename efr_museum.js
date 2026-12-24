@@ -1,0 +1,252 @@
+// 博物館 (2026-12-24 きりあ決定: EFRの大目的)。
+// 探索で持ち帰った物を展示して全カテゴリを埋めることが根の目的。
+// 研究・施設強化・装備更新は「展示品を集める/生きて持ち帰るため」
+// の段として目的連鎖 (efr_miki_autonomous.js) から参照される。
+// 展示は倉庫の品を1つ寄贈して消費する。同じ品を複数寄贈すると
+// 星が5段階で進む (2026-12-24 きりあ訂正)。星1つに要る数は
+// レア度で決まる叩き台: 低いほど多く (1:5個 2:4個 3:3個 4:2個
+// 5:1個)。星が進むと博物館内の展示枠だけが豪華になる (レア度の
+// 色・表示はゲーム全体では変えない)。星総数への報酬はきりあ未定
+// のため、ここでは集計と到達記録だけ持ち、報酬は出さない。
+// セーブ互換: save.museum が無い旧セーブは未展示から開始する。
+(() => {
+  const root = typeof window !== "undefined" ? window : globalThis;
+  const G = () => root.EFRGame;
+  const X = () => root.EFRContentExpansion;
+  const esc = s => String(s ?? "").replace(/[&<>"']/g,
+    c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;",
+      '"': "&quot;", "'": "&#39;" }[c]));
+
+  const FISH = ["コイ", "フナ", "アユ", "ブラックバス", "ヤマメ",
+    "ウナギ", "ナマズ", "ニジマス", "黄金魚", "貝"];
+  const SPECIAL_RE = /核|変異|ボス|記念碑/;
+  const MAX_STARS = 5;
+  // レア度→星1つに要る寄贈数 (叩き台、きりあ修正で差し替える)。
+  const DONATIONS_PER_STAR = { 1: 5, 2: 4, 3: 3, 4: 2, 5: 1 };
+  const MILESTONES = [
+    { rate: 0.25, title: "博物館・四分の一" },
+    { rate: 0.5, title: "博物館・半分" },
+    { rate: 0.75, title: "博物館・四分の三" },
+    { rate: 1, title: "博物館完成" },
+  ];
+
+  let catalogCache = null;
+  function catalog() {
+    if (catalogCache) return catalogCache;
+    const cats = [
+      { key: "material", label: "素材", items: [] },
+      { key: "gear", label: "武器・防具", items: [] },
+      { key: "magic", label: "魔法・杖パーツ", items: [] },
+      { key: "food", label: "料理・作物", items: [] },
+      { key: "special", label: "特別枠", items: [] },
+    ];
+    const byKey = Object.fromEntries(cats.map(c => [c.key, c]));
+    const seen = new Set();
+    const add = (catKey, name, hint, rarity) => {
+      if (!name || seen.has(name)) return;
+      seen.add(name);
+      const r = Math.min(5, Math.max(1,
+        Number(rarity) || Number(X()?.materialRarity?.(name)) || 1));
+      byKey[catKey].items.push({ name, hint: hint || "", rarity: r });
+    };
+    const materials = X()?.catalog?.materials || [];
+    const profiles = X()?.catalog?.materialProfiles || {};
+    const hintForMaterial = name => {
+      const buildings = Object.entries(profiles)
+        .filter(([, list]) => Array.isArray(list) && list.includes(name))
+        .map(([b]) => b);
+      return buildings.length ? buildings.slice(0, 3).join("・") : "探索";
+    };
+    for (const name of materials) {
+      if (SPECIAL_RE.test(name)) add("special", name, "汚染区域・ボス");
+      else if (name.endsWith("の種") || FISH.includes(name)) {
+        add("food", name, FISH.includes(name) ? "釣り" : "探索・畑");
+      } else add("material", name, hintForMaterial(name));
+    }
+    const recipes = X()?.recipes || X()?.EXTRA_RECIPES || [];
+    for (const r of recipes) {
+      if (!r?.name || typeof r.make !== "function") continue;
+      let out = null;
+      try { out = r.make(); } catch { continue; }
+      const kind = out?.kind || "";
+      const hint = r.facility === "hand" ? "手作り"
+        : `${r.facility || "クラフト"} Lv.${r.level || 1}` +
+          (r.researchable === false ? "" : "・研究");
+      if (SPECIAL_RE.test(r.name)) add("special", r.name, hint, out?.rarity);
+      else if ((window.EFRSpecTables.MUSEUM_MAGIC_KINDS || [])
+          .includes(kind) || /杖|魔法|ルーン/.test(r.name)) {
+        add("magic", r.name, hint, out?.rarity);
+      } else if (r.facility === "kitchen" ||
+          (window.EFRSpecTables.MUSEUM_FOOD_KINDS || [])
+            .includes(kind)) {
+        add("food", r.name, hint, out?.rarity);
+      } else if ((window.EFRSpecTables.MUSEUM_GEAR_KINDS || [])
+          .includes(kind)) {
+        add("gear", r.name, hint, out?.rarity);
+      } else if (kind === "material") {
+        add("material", r.name, hint, out?.rarity);
+      }
+    }
+    for (const w of X()?.weapons || []) {
+      if (Array.isArray(w) && w[0]) add("gear", w[0], "探索・市場");
+    }
+    catalogCache = cats.filter(c => c.items.length);
+    return catalogCache;
+  }
+
+  function ensure(save) {
+    const s = save || G()?.save;
+    if (!s) return null;
+    if (!s.museum || typeof s.museum !== "object") {
+      s.museum = { exhibited: {}, titles: [], rewarded: {} };
+    }
+    if (!s.museum.exhibited) s.museum.exhibited = {};
+    if (!Array.isArray(s.museum.titles)) s.museum.titles = [];
+    if (!s.museum.rewarded) s.museum.rewarded = {};
+    // 旧形式 {at} は寄贈1回として移行する。
+    for (const entry of Object.values(s.museum.exhibited)) {
+      if (entry && entry.count == null) entry.count = 1;
+    }
+    return s.museum;
+  }
+  function exhibitedNames(save) {
+    return new Set(Object.keys(ensure(save)?.exhibited || {}));
+  }
+  function catalogItem(name) {
+    for (const c of catalog()) {
+      const hit = c.items.find(i => i.name === name);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  function perStar(name) {
+    const r = catalogItem(name)?.rarity || 1;
+    return DONATIONS_PER_STAR[r] || 1;
+  }
+  function donatedCount(save, name) {
+    return Number(ensure(save)?.exhibited?.[name]?.count || 0);
+  }
+  function starsOf(save, name) {
+    return Math.min(MAX_STARS,
+      Math.floor(donatedCount(save, name) / perStar(name)));
+  }
+  function isMaxed(save, name) {
+    return starsOf(save, name) >= MAX_STARS;
+  }
+  function maxedNames(save) {
+    return new Set(catalog().flatMap(c => c.items
+      .filter(i => isMaxed(save, i.name)).map(i => i.name)));
+  }
+  function totalStars(save) {
+    return catalog().reduce((sum, c) => sum + c.items.reduce(
+      (a, i) => a + starsOf(save, i.name), 0), 0);
+  }
+  function completion(save) {
+    let total = 0, shown = 0;
+    const perCategory = catalog().map(c => {
+      const n = c.items.reduce((a, i) => a + starsOf(save, i.name), 0);
+      total += c.items.length * MAX_STARS; shown += n;
+      return { key: c.key, label: c.label, shown: n,
+        total: c.items.length * MAX_STARS };
+    });
+    return { shown, total, stars: shown,
+      rate: total ? shown / total : 0, perCategory };
+  }
+  function unexhibitedInStash(save) {
+    const s = save || G()?.save;
+    const names = new Set(catalog().flatMap(c =>
+      c.items.map(i => i.name)));
+    return (s?.stash || []).filter(it =>
+      it?.name && names.has(it.name) && !isMaxed(s, it.name));
+  }
+  function categoryOf(name) {
+    return catalog().find(c =>
+      c.items.some(i => i.name === name)) || null;
+  }
+  // 倉庫の品を1つ寄贈して展示する。品は消費される。
+  function exhibit(name) {
+    const g = G(); const s = g?.save;
+    if (!s || !name) return false;
+    const museum = ensure(s);
+    if (isMaxed(s, name)) return false;
+    if (!categoryOf(name)) return false;
+    const stash = s.stash || [];
+    const idx = stash.findIndex(it => it?.name === name);
+    if (idx < 0) return false;
+    const item = stash[idx];
+    if (Number(item.amount || 1) > 1) item.amount -= 1;
+    else stash.splice(idx, 1);
+    const prev = museum.exhibited[name] || {};
+    museum.exhibited[name] = {
+      count: Number(prev.count || 0) + 1,
+      at: new Date().toISOString(),
+      crafted: item.crafted === true,
+    };
+    const comp = completion(s);
+    const notes = [];
+    // 星総数の報酬はきりあ未定。到達の記録だけ残し、報酬は出さない。
+    for (const m of MILESTONES) {
+      if (comp.rate >= m.rate && !museum.rewarded[m.title]) {
+        museum.rewarded[m.title] = true;
+        museum.titles.push(m.title);
+        notes.push(m.title);
+      }
+    }
+    for (const c of comp.perCategory) {
+      const key = `category:${c.key}`;
+      if (c.total && c.shown >= c.total && !museum.rewarded[key]) {
+        museum.rewarded[key] = true;
+        museum.titles.push(`${c.label}完成`);
+        notes.push(`${c.label}完成`);
+      }
+    }
+    g.persist?.();
+    g.logMessage?.(`博物館に「${name}」を寄贈 ★${starsOf(s, name)}` +
+      ` (星合計${comp.stars}/${comp.total})` +
+      (notes.length ? ` ${notes.join(" ")}` : ""));
+    root.EFRHub?.render?.();
+    return true;
+  }
+  function render() {
+    const s = G()?.save;
+    if (!s) return "";
+    const done = exhibitedNames(s);
+    const comp = completion(s);
+    const stashNames = new Set((s.stash || []).map(it => it?.name));
+    const pct = Math.floor(comp.rate * 100);
+    const sections = catalog().map(c => {
+      const pc = comp.perCategory.find(x => x.key === c.key);
+      const cells = c.items.map(i => {
+        const stars = starsOf(s, i.name);
+        const held = stashNames.has(i.name);
+        const known = stars > 0 || held;
+        const starText = "★".repeat(stars) +
+          "☆".repeat(MAX_STARS - stars);
+        const progress = stars >= MAX_STARS ? "完成"
+          : `${donatedCount(s, i.name) % perStar(i.name)}/${perStar(i.name)}`;
+        return `<div class="efrMuseumCell star${stars} rarity${i.rarity || 1}">
+          <strong>${known ? esc(i.name) : "？"}</strong>
+          <span class="efrMuseumStars">${starText}</span>
+          <small>${esc(i.hint)} ${progress}</small>
+          ${held && stars < MAX_STARS
+            ? `<button type="button" data-action="museumExhibit"
+            data-name="${esc(i.name)}">寄贈</button>` : ""}
+        </div>`;
+      }).join("");
+      return `<section class="hubSection">
+        <h3>${esc(c.label)} ${pc.shown}/${pc.total}</h3>
+        <div class="efrMuseumGrid">${cells}</div>
+      </section>`;
+    }).join("");
+    return `<div class="hubSection">
+        <h3>博物館 ★${comp.stars}/${comp.total} (${pct}%)</h3>
+        ${ensure(s).titles.length
+          ? `<p>${ensure(s).titles.map(esc).join("・")}</p>` : ""}
+      </div>${sections}`;
+  }
+
+  root.EFRMuseum = { catalog, ensure, completion, exhibit, render,
+    unexhibitedInStash, exhibitedNames, categoryOf, MILESTONES,
+    starsOf, isMaxed, maxedNames, totalStars, perStar, donatedCount,
+    MAX_STARS, DONATIONS_PER_STAR };
+})();

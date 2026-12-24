@@ -597,6 +597,9 @@
       unbuilt: unbuilt.map(d => d.key),
       equipment: save.equipment || {},
       stash: Array.isArray(save.stash) ? save.stash : [],
+      museumCounts: Object.fromEntries(Object.entries(
+        save.museum?.exhibited || {})
+        .map(([k, v]) => [k, Number(v?.count || 1)])),
       escapes: Number(save.escapes || 0),
     };
     partnerCache = { at: now, value };
@@ -663,6 +666,22 @@
     const pe = beneficiary === "partner" ? partnerPersona() : persona();
     const equipment = beneficiary === "partner"
       ? (partner?.equipment || {}) : (g.save.equipment || {});
+    // 装備枠が空でも倉庫に上位品があれば実利は無い (2026-12-24
+    // 実測: 医療用白衣 reduction1 を研究目的にしたが、倉庫に
+    // 軽量アーマー reduction3 と白衣自体があった)。
+    const ownedStash = beneficiary === "partner"
+      ? (partner?.stash || []) : (g.save.stash || []);
+    const ownedGapFor = out => {
+      const slot = equipSlotOf(out);
+      if (!slot) return 0;
+      let bestOwned = 0;
+      for (const it of ownedStash) {
+        if (equipSlotOf(it) !== slot) continue;
+        bestOwned = Math.max(bestOwned,
+          equipGapFor(it, pe, equipment));
+      }
+      return equipGapFor(out, pe, equipment) - bestOwned;
+    };
     const recipes = root.EFRContentExpansion?.EXTRA_RECIPES
       || root.EFRContentExpansion?.__recipes || [];
     const unlocked = g.save.research?.unlocked || {};
@@ -676,7 +695,7 @@
       if (opts.unlock && !locked) continue;
       let out = null;
       try { out = r.make(); } catch { continue; }
-      const gap = equipGapFor(out, pe, equipment);
+      const gap = ownedGapFor(out);
       if (gap <= 0) continue;
       const researchAvailable =
         !!(g.save.research?.available || {})[r.id];
@@ -941,6 +960,91 @@
         terminalValue, steps,
         value: terminalValue * Math.pow(0.85, steps.length - 1) });
     }
+    // 博物館連鎖 (2026-12-24 きりあ決定の大目的)。未展示品を
+    // 展示するのが末端で、研究・クラフト・施設強化はその段。
+    // 実利の無い研究も展示品になるなら正当化され、既に展示済み
+    // なら価値が消えて畳まれる (反実仮想)。
+    const museum = root.EFRMuseum;
+    if (museum) {
+      const comp = museum.completion(g.save);
+      if (comp.rate < 1) {
+        const inStash = museum.unexhibitedInStash(g.save);
+        const steps = [];
+        let targetName = null;
+        if (inStash.length) {
+          targetName = inStash[0].name;
+          steps.push({ key: "museum_exhibit", itemName: targetName,
+            label: `「${targetName}」を博物館に展示する`, done: false });
+        } else {
+          // 未展示のレシピ出力で入手経路のあるものを最短で狙う。
+          const doneNames = museum.maxedNames(g.save);
+          const recipes = root.EFRContentExpansion?.recipes || [];
+          const cands = [];
+          for (const r of recipes) {
+            if (!r?.name || doneNames.has(r.name)) continue;
+            const locked = r.researchable !== false &&
+              !(g.save.research?.unlocked || {})[r.id];
+            const available = !!(g.save.research?.available || {})[r.id];
+            const bpHeld = (g.save.stash || []).some(it =>
+              it?.kind === "blueprint" && it.recipeId === r.id);
+            if (locked && !available && !bpHeld) continue;
+            const deficit = Math.max(0, Number(r.level || 1) -
+              Number(b.facilityLevel?.(r.facility) ?? 0)) +
+              (locked ? Math.max(0, Number(r.level || 1) -
+                Number(b.facilityLevel?.("research") ?? 0)) : 0);
+            cands.push({ r, locked, available, bpHeld, deficit });
+          }
+          cands.sort((a, b2) => a.deficit - b2.deficit);
+          const pick = cands[0];
+          if (pick) {
+            targetName = pick.r.name;
+            steps.push(...facilitySteps(pick.r.facility,
+              pick.r.level || 1));
+            if (pick.locked) {
+              steps.push(...facilitySteps("research",
+                pick.r.level || 1));
+              if (!pick.available) steps.push({ key: "blueprint",
+                recipeName: pick.r.name,
+                label: `「${pick.r.name}」の設計図を使う`, done: false });
+              const miss = missingForCost(pick.r.cost);
+              if (Object.keys(miss).length) steps.push({
+                key: "gather", recipeName: pick.r.name, missing: miss,
+                reserve: { ...(pick.r.cost || {}) },
+                label: `「${pick.r.name}」研究の素材（${Object.keys(miss).join("・")}）を集める`,
+                done: false });
+              steps.push({ key: "research", recipeName: pick.r.name,
+                reserve: { ...(pick.r.cost || {}) },
+                label: `レシピ「${pick.r.name}」を研究する`, done: false });
+            }
+            const miss2 = missingForCost(pick.r.cost);
+            if (Object.keys(miss2).length) steps.push({
+              key: "gather", recipeName: pick.r.name, missing: miss2,
+              reserve: { ...(pick.r.cost || {}) },
+              label: `「${pick.r.name}」の素材（${Object.keys(miss2).join("・")}）を集める`,
+              done: false });
+            steps.push({ key: "craft", recipeName: pick.r.name,
+              reserve: { ...(pick.r.cost || {}) },
+              label: `「${pick.r.name}」をクラフトする`, done: false });
+            steps.push({ key: "museum_exhibit", itemName: pick.r.name,
+              label: `「${pick.r.name}」を博物館に展示する`, done: false });
+          } else {
+            steps.push({ key: "gather",
+              label: "未展示品を探索で持ち帰る", done: false });
+          }
+        }
+        if (steps.length) {
+          const terminalValue = 0.9;
+          chains.push({ id: "museum",
+            terminal: "博物館を完成させる", beneficiary: persona().id,
+            expectedEffect: `展示 ${comp.shown}/${comp.total}` +
+              (targetName ? ` →「${targetName}」` : ""),
+            doneWhen: "全カテゴリ展示完了",
+            abandonWhen: "展示済みになる/完成する",
+            terminalValue, steps,
+            value: terminalValue * Math.pow(0.85, steps.length - 1) });
+        }
+      }
+    }
     // 自分の施設建設連鎖。
     const gl = scaffoldGoal();
     if (gl.key !== "craft") {
@@ -1113,7 +1217,9 @@
         (stepDef.key === "shared_put" && cand.kind === "shared_put" &&
           (!stepDef.itemName || cand.id.endsWith(":" + stepDef.itemName))) ||
         (stepDef.key === "shared_take" && cand.kind === "shared_take") ||
-        (stepDef.key === "equip" && cand.kind === "equip");
+        (stepDef.key === "equip" && cand.kind === "equip") ||
+        (stepDef.key === "museum_exhibit" &&
+          cand.kind === "museum_exhibit");
       if (match && (!best || c.value > best.value)) best = c;
     }
     return best ? { chain: best, boost: Math.round(180 * best.value) }
@@ -1694,7 +1800,7 @@
   }
   // 投資系 kind: 純資産 delta が負/0 なのが正常で、bias 学習に
   // 混ぜると二度と選ばなくなる (施設・研究と同じ扱い)。
-  const INVEST_KINDS = new Set(["facility", "research", "blueprint",
+  const INVEST_KINDS = new Set(["facility", "research", "blueprint", "museum_exhibit",
     "equip", "loadout_carry", "quick_register", "garden_place",
     "garden_plant", "garden_upgrade", "garden_sleep", "skill_wheel",
     "skill_character", "warehouse_upgrade", "repair", "pet_work",
@@ -2034,6 +2140,32 @@
         });
       }
     }
+    // 博物館展示: 倉庫の未展示品を寄贈する (大目的の末端)。
+    if (root.EFRMuseum && !g.save.raidActive) {
+      // 目的・目標で要る分は展示で食わない。余剰か、素材でない
+      // 品だけを寄贈する。
+      const reserve = purposeReserveMaterials();
+      const unshown = root.EFRMuseum.unexhibitedInStash(g.save)
+        .filter(it => {
+          const need = Number(reserve[it.name] || 0) +
+            Number(goal().cost?.[it.name] || 0);
+          if (!need) return true;
+          const held = (g.save.stash || [])
+            .filter(x => x?.name === it.name)
+            .reduce((sum, x) => sum + Number(x.amount || 1), 0);
+          return held > need;
+        });
+      if (unshown.length) {
+        const name = unshown[0].name;
+        out.push({
+          id: "museum_exhibit:" + name, kind: "museum_exhibit",
+          dur: 0.25, ev: 520,
+          label: `博物館に展示 ${name}`,
+          reason: "博物館を完成させるため",
+          act: () => root.EFRMuseum.exhibit(name)
+        });
+      }
+    }
     // 探索: 自分のセーブで出撃する (探索中は候補にしない)。
     if (!g.save.raidActive && !explorePending && typeof g.start === "function") {
       out.push({
@@ -2106,7 +2238,13 @@
         const item = entry.item;
         if (!item) continue;
         let ev = 0, why = null;
-        if (ownGoal.missing[item.name] || purposeMissing[item.name]) {
+        const museumTake = root.EFRMuseum &&
+          root.EFRMuseum.categoryOf(item.name) &&
+          !root.EFRMuseum.isMaxed(g.save, item.name) &&
+          !(g.save.stash || []).some(it => it?.name === item.name);
+        if (museumTake) {
+          ev = 660; why = "博物館の未展示品";
+        } else if (ownGoal.missing[item.name] || purposeMissing[item.name]) {
           ev = 680; why = ownGoal.missing[item.name]
             ? `目標「${ownGoal.label}」の不足資材`
             : "目的連鎖の不足資材";
@@ -2183,6 +2321,19 @@
             why = `${partner.name}の装備が上がる`;
             amount = 1;
           }
+        }
+        if (!ev && partner && root.EFRMuseum &&
+            root.EFRMuseum.categoryOf(item.name) &&
+            Number(partner.museumCounts?.[item.name] || 0) <
+              root.EFRMuseum.perStar(item.name) *
+                root.EFRMuseum.MAX_STARS &&
+            !sharedByName[item.name] &&
+            (root.EFRMuseum.isMaxed(g.save, item.name) ||
+             (g.save.stash || []).filter(it => it?.name === item.name)
+               .reduce((sum, it) => sum + Number(it.amount || 1), 0) > 1)) {
+          ev = 610;
+          why = `${partner.name}の博物館の未展示品`;
+          amount = 1;
         }
         if (!ev && partner &&
             (item.kind === "heal" || item.kind === "mpRestore")) {
@@ -4079,8 +4230,8 @@
         // 目的の今の一手が拠点で実行できる形なら、探索より先に
         // 進める。クラフトev81+目的98が探索450+別連鎖17に負け、
         // 素材が揃っても作らず出撃し続けた実測への修理。
-        if (["craft", "equip", "facility", "research", "blueprint",
-            "shared_put", "shared_take"].includes(cand.kind)) {
+        if ((window.EFRSpecTables.PURPOSE_READY_KINDS || [])
+            .includes(cand.kind)) {
           cand.ev = Math.max(cand.ev, 560);
         }
         cand.ev += pb.boost;
@@ -4152,9 +4303,8 @@
     let purposeReadyGateApplied = false;
     if (chosen.kind === "explore_start" || chosen.kind === "wait") {
       const ready = cands.filter(cand => cand.purpose &&
-        (["craft", "equip", "facility", "research", "blueprint",
-          "shared_put", "shared_take", "commission_exchange",
-          "shop_buy", "market_buy"].includes(cand.kind)));
+        (window.EFRSpecTables.PURPOSE_READY_KINDS_WITH_BUY || [])
+          .includes(cand.kind));
       if (ready.length) {
         chosen = ready.reduce((a, cand) =>
           cand.predicted > a.predicted ? cand : a);
