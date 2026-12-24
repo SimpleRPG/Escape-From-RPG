@@ -362,6 +362,31 @@ check("raid resume dialog is clicked by autonomous step",
     w.save.stash.some(i => i.name === "ボルト"));
 }
 
+// --- 拠点消耗品の輪の故障注入: 水分不足で食料だけの品を選ばない ---
+// food100/water10でニンニク(食料のみ)を325回選び acted=false のまま
+// 探索へ出られなかった実測 (2026-12-24) への対策。
+{
+  const w = makeWorld("miki");
+  w.A.startAsPlayer();
+  w.window.EFRGame.start = () => {};
+  w.window.EFRGame.player = { loot: [], food: 100, water: 10 };
+  w.window.EFRGame.isFoodDrinkConsumable = it => it?.kind === "heal";
+  w.window.EFRGame.useStashConsumable = () => false;
+  w.save.stash = [
+    { name: "ニンニク", kind: "heal", foodRestore: 25, waterRestore: 0 },
+    { name: "飲料水", kind: "heal", foodRestore: 0, waterRestore: 55 }
+  ];
+  const cand = w.A.candidates().find(c => c.kind === "stash_consumable");
+  check("water low: consumable candidate is drink, not food-only item",
+    cand?.label.includes("飲料水"));
+  w.save.stash = [w.save.stash[0]];
+  check("water low + food full: no ineffective consumable candidate",
+    !w.A.candidates().some(c => c.kind === "stash_consumable"));
+  check("acted=false failure lowers even invest-kind prediction",
+    src.includes("Math.min(0, ks.bias)") &&
+    src.includes("(!INVEST_KINDS.has(chosen.kind) || !acted)"));
+}
+
 // --- settled復元の故障注入: readyな合図脱出口で脱出できる ---
 // settled=trueのまま復元するとinteractが弾かれ出口前で永久停滞する
 // (2026-12-24実測: みき合図ready・距離8で8分以上)。

@@ -1670,12 +1670,23 @@
         }
       }
       // 拠点消耗品: 空腹/水分が減った時だけ食料・飲料を使う。
+      // 実際に効く品だけ候補にする。水分不足で食料だけの品を選ぶと
+      // useStashConsumable が false を返し続け、探索へ出られない輪になる
+      // (2026-12-24実測: food100/water10でニンニクを325回選択)。
       const p = g.player || {};
-      const hungry = Number(p.food ?? 100) < 60 ||
-        Number(p.water ?? 100) < 60;
+      const food = Number(p.food ?? 100), water = Number(p.water ?? 100);
+      const hungry = food < 60 || water < 60;
       if (hungry && typeof g.useStashConsumable === "function") {
-        const idx = stash.findIndex(it =>
-          g.isFoodDrinkConsumable?.(it));
+        const harvestNames = root.EFRGarden?.harvestItemNames || [];
+        const idx = stash.findIndex(it => {
+          if (!g.isFoodDrinkConsumable?.(it)) return false;
+          const foodRestore = Math.max(0, Number(it.foodRestore ??
+            (harvestNames.includes(it.name) ? 25 : 0)) || 0);
+          const waterRestore = Math.max(0, Number(it.waterRestore) || 0);
+          return (foodRestore > 0 && food < 100) ||
+            (waterRestore > 0 && water < 100) ||
+            !!it.foodBuff || !!it.drinkBuff;
+        });
         if (idx >= 0) {
           out.push({
             id: "stash_consumable:" + idx, kind: "stash_consumable",
@@ -2836,9 +2847,10 @@
     if (!cands.length) return { ok: false, reason: "no candidates" };
     for (const cand of cands) {
       const ks = kindState(st, cand.kind);
-      // 投資系は過去の負 delta で予測を下げない (上の bias 除外と対)。
+      // 投資系は成功時の負 delta で予測を下げない。ただし実行失敗
+      // (acted=false) の負 bias だけは効かせ、同じ失敗候補の輪を止める。
       cand.predicted = cand.ev + (INVEST_KINDS.has(cand.kind)
-        ? 0 : ks.bias);
+        ? Math.min(0, ks.bias) : ks.bias);
       cand.confidence = 1 / (1 + ks.sigma / 500);
     }
     let chosen = cands.find(cand => cand.kind === "loot_stash") || null;
@@ -2875,7 +2887,8 @@
     // 施設建設・研究・設計図は投資で delta が負になるのが正常。混ぜると
     // 2棟建てた時点で施設予測が探索を下回りチェーンが止まる (実測:
     // 工作台・調理台の後、研究所 ev400→予測294 < 探索300 で出撃を選んだ)。
-    if (chosen.kind !== "wait" && !INVEST_KINDS.has(chosen.kind)) {
+    if (chosen.kind !== "wait" &&
+        (!INVEST_KINDS.has(chosen.kind) || !acted)) {
       ks.bias += 0.1 * err;
     }
     ks.sigma = Math.max(10, 0.9 * ks.sigma + 0.1 * Math.abs(err));
