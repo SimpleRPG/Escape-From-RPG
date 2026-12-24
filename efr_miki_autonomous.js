@@ -4970,7 +4970,13 @@
       loot: (p.loot || []).length,
       navIndex: raidNav?.index ?? null,
       navLen: raidNav?.points?.length ?? null,
-      strikes: raidAnchor?.strikes ?? null
+      strikes: raidAnchor?.strikes ?? null,
+      stuckExtract: raidStuckExtract,
+      posAnchorAge: raidPosAnchor
+        ? raidTickCount - raidPosAnchor.tick : null,
+      sidestep: raidSidestep && raidTickCount < raidSidestep.until
+        ? [Math.round(raidSidestep.dx * 100) / 100,
+           Math.round(raidSidestep.dy * 100) / 100] : null
     };
     st.player.lastRaidAction = chosen.label;
     st.player.lastRaidDecidedBy = decidedBy;
