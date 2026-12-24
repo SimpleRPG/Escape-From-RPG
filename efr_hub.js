@@ -2885,7 +2885,7 @@
       }
 
       if(type.startsWith("museum")){
-        window.EFRMuseum?.handleAction?.(type,action.dataset);
+        window.EFRMuseum?.handleAction?.(type,Object.assign({},action.dataset,{_eventType:e.type}));
         render();
         return;
       }

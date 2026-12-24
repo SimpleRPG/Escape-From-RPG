@@ -8313,3 +8313,26 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
 .efrMuseumCell .efrMuseumStars{grid-area:stars;text-align:center}
 .efrMuseumFrac{grid-area:frac;text-align:right}
 .efrMuseumCell .efrMuseumDonate{grid-area:donate;margin-top:3px}
+/* 博物館の表示切替 (2026-12-24 きりあ「それで」): 普段は2列リスト
+   (左アイコン・隣に名前・下に星と分数)、眺める時はグリッド
+   (アイコン中心、枠=星段階・背景=レア度)。切替はlocalStorageで覚える。 */
+.efrMuseumGrid.view-list{grid-template-columns:repeat(2,1fr)}
+.efrMuseumGrid.view-grid{grid-template-columns:repeat(auto-fill,minmax(82px,1fr))}
+.efrMuseumGrid.view-grid .efrMuseumCell{display:flex;flex-direction:column;
+  align-items:center;text-align:center;gap:1px;padding:8px 4px}
+.efrMuseumGrid.view-grid .efrMuseumCell .efrMuseumIcon{width:56px;height:56px}
+.efrMuseumGrid.view-grid .efrMuseumCell .efrMuseumIcon .efrItemIcon{
+  width:56px;height:56px;min-width:56px;min-height:56px}
+.efrMuseumGrid.view-grid .efrMuseumCell .efrMuseumIcon img{width:56px;height:56px}
+.efrMuseumGrid.view-grid .efrMuseumName{font-size:11px;justify-content:center}
+.efrMuseumGrid.view-grid .efrMuseumFrac{text-align:center}
+.efrMuseumGrid.view-grid .efrMuseumCell .efrMuseumDonate{width:100%}
+/* 博物館リストの詳細アコーディオン (2026-12-24 きりあ「リストのは
+   押したら下にちょっと大きめに表示して細かく情報を出す？」):
+   2列リストでは選択セルの下に全幅で開く。グリッドは小窓。 */
+.efrMuseumAccordion{grid-column:1/-1}
+.efrMuseumAccordion .efrMuseumDetail{margin:0}
+.efrMuseumModal{position:fixed;inset:0;z-index:60;display:flex;
+  align-items:center;justify-content:center;padding:20px;
+  background:rgba(8,10,16,.72)}
+.efrMuseumModal .efrMuseumDetail{width:100%;max-width:380px;margin:0}

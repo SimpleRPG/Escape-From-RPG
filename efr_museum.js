@@ -322,23 +322,43 @@
   // UI状態 (2026-12-24 きりあ「UIがめちゃ見にくい」「アイコンと
   // 名前と星だけでいい、必要数は何分の何」)。セルはアイコン・
   // 名前・星5個・分数だけ。入手先ヒントはタップ詳細へ移す。
-  const ui = { category: "all", filter: "all", selected: null };
+  const ui = { category: "all", filter: "all", selected: null,
+    view: (() => { try {
+      return localStorage.getItem("efrMuseumView") === "grid"
+        ? "grid" : "list";
+    } catch { return "list"; } })() };
   function handleAction(type, dataset) {
     if (type === "museumCategory") ui.category = dataset.key || "all";
     else if (type === "museumFilter") ui.filter = dataset.key || "all";
     else if (type === "museumDetail") {
+      // pointerup+click の二重発火で開いてすぐ閉じる形を弾く
+      // (2026-12-24実測: リスト詳細が開かなかった)。意図した
+      // pointerupを正とし、後続clickだけ捨てる (描画765セルで
+      // pointerup→clickが約1.9秒離れる実測)。意図した再タップは
+      // pointerupで来るので即閉じる。
+      const now = Date.now();
+      if (dataset._eventType === "click" &&
+          ui.lastDetailName === dataset.name &&
+          now - (ui.lastDetailAt || 0) < 3000) return true;
+      ui.lastDetailName = dataset.name;
+      ui.lastDetailAt = now;
       ui.selected = ui.selected === dataset.name ? null : dataset.name;
     } else if (type === "museumDetailClose") ui.selected = null;
-    else return false;
+    else if (type === "museumView") {
+      ui.view = dataset.key === "grid" ? "grid" : "list";
+      try { localStorage.setItem("efrMuseumView", ui.view); } catch {}
+    } else return false;
     return true;
   }
   function stageProgress(save, name) {
     const stars = starsOf(save, name);
-    if (stars >= MAX_STARS) return { stars, frac: "完成" };
+    if (stars >= MAX_STARS)
+      return { stars, frac: "完成", remaining: 0 };
     let cum = 0;
     for (let i = 0; i < stars; i++) cum += perStar(name, i);
     const inStage = donatedCount(save, name) - cum;
-    return { stars, frac: `${inStage}/${perStar(name, stars)}` };
+    return { stars, frac: `${inStage}/${perStar(name, stars)}`,
+      remaining: perStar(name, stars) - inStage };
   }
   function render() {
     const s = G()?.save;
@@ -360,6 +380,36 @@
         ui.filter === key ? " active" : ""}"
         data-action="museumFilter" data-key="${key}">${label}</button>`)
       .join("");
+    const viewTabs = [["list", "リスト"], ["grid", "グリッド"]]
+      .map(([key, label]) => `<button type="button" class="efrMuseumTab${
+        ui.view === key ? " active" : ""}"
+        data-action="museumView" data-key="${key}">${label}</button>`)
+      .join("");
+    const stashCount = name => (s.stash || [])
+      .filter(it => it?.name === name)
+      .reduce((n, it) => n + Number(it.amount || 1), 0);
+    const detailHtml = item => {
+      const { stars, frac, remaining } = stageProgress(s, item.name);
+      const held = stashCount(item.name);
+      return `<div class="efrMuseumDetail">
+          <span class="efrMuseumIcon big">${
+            root.EFRItemIcons?.markup?.({ name: item.name }, true) || ""
+          }</span>
+          <div class="efrMuseumDetailBody">
+            <strong>${esc(item.name)}</strong>
+            <span>${"★".repeat(stars)}${"☆".repeat(MAX_STARS - stars)}
+              ${frac}${stars < MAX_STARS
+                ? `（次の星まであと${remaining}個）` : ""}</span>
+            <small>レア度${item.rarity}・倉庫に${held}個・入手先: ${
+              esc(item.hint)}</small>
+          </div>
+          ${held > 0 && stars < MAX_STARS
+            ? `<button type="button" class="efrMuseumDonate"
+              data-action="museumExhibit"
+              data-name="${esc(item.name)}">寄贈</button>` : ""}
+          <button type="button" data-action="museumDetailClose">閉じる</button>
+        </div>`;
+    };
     const shownCats = cats.filter(c =>
       ui.category === "all" || c.key === ui.category);
     const sections = shownCats.map(c => {
@@ -393,36 +443,20 @@
             ? `<button type="button" class="efrMuseumDonate"
             data-action="museumExhibit"
             data-name="${esc(i.name)}">寄贈</button>` : ""}
-        </div>`;
+        </div>${ui.view === "list" && ui.selected === i.name
+          ? `<div class="efrMuseumAccordion">${detailHtml(i)}</div>`
+          : ""}`;
       }).join("");
       return `<section class="hubSection">
         <h3>${esc(c.label)} ★${pc.shown}/${pc.total}</h3>
-        <div class="efrMuseumGrid">${cells}</div>
+        <div class="efrMuseumGrid view-${ui.view}">${cells}</div>
       </section>`;
     }).join("");
     let detail = "";
-    if (ui.selected) {
+    if (ui.view === "grid" && ui.selected) {
       const item = catalogItem(ui.selected);
-      if (item) {
-        const { stars, frac } = stageProgress(s, item.name);
-        const held = stashNames.has(item.name);
-        detail = `<div class="efrMuseumDetail">
-          <span class="efrMuseumIcon big">${
-            root.EFRItemIcons?.markup?.({ name: item.name }, true) || ""}
-          </span>
-          <div class="efrMuseumDetailBody">
-            <strong>${esc(item.name)}</strong>
-            <span>${"★".repeat(stars)}${"☆".repeat(MAX_STARS - stars)}
-              ${frac}</span>
-            <small>レア度${item.rarity}・入手先: ${esc(item.hint)}</small>
-          </div>
-          ${held && stars < MAX_STARS
-            ? `<button type="button" class="efrMuseumDonate"
-              data-action="museumExhibit"
-              data-name="${esc(item.name)}">寄贈</button>` : ""}
-          <button type="button" data-action="museumDetailClose">閉じる</button>
-        </div>`;
-      }
+      if (item) detail =
+        `<div class="efrMuseumModal">${detailHtml(item)}</div>`;
     }
     return `<div class="hubSection efrMuseumHead">
         <h3>博物館 ★${comp.stars}/${comp.total}</h3>
@@ -433,7 +467,7 @@
         ${ensure(s).titles.length
           ? `<p>${ensure(s).titles.map(esc).join("・")}</p>` : ""}
         <div class="efrMuseumTabs">${catTabs}</div>
-        <div class="efrMuseumTabs">${filterTabs}</div>
+        <div class="efrMuseumTabs">${filterTabs}${viewTabs}</div>
       </div>${detail}${sections ||
         '<div class="hubSection"><p>該当する品がありません</p></div>'}`;
   }
