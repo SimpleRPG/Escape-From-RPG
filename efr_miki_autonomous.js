@@ -5232,6 +5232,27 @@
         raidCollectSince = null;
       }
       const goalMissing = raidMissing;
+      // 不足品の材料も探索で狙う (2026-12-25切り分け: 両者とも
+      // 研究所Lv2不足は銅板1のみだが、探索目標は銅板だけで
+      // 材料の銅鉱石は床の名前一致でも建物狙いでも対象外だった。
+      // 銅板は工場プロファイルのみ、銅鉱石は工場・格納庫・施設に
+      // 出るため、材料を狙わないと経路の大半を捨てている。
+      // 脱出判定 (goalInLoot) は不足品そのもののままにし、
+      // どちらか揃えば帰れる形を壊さない)。
+      const raidTargetMissing = { ...goalMissing };
+      {
+        const recipes = root.EFRContentExpansion?.EXTRA_RECIPES
+          || root.EFRContentExpansion?.__recipes || [];
+        for (const [name, count] of Object.entries(goalMissing)) {
+          const r = recipes.find(x => x?.name === name && x.cost);
+          if (!r) continue;
+          for (const [ing, ingCount] of Object.entries(r.cost)) {
+            raidTargetMissing[ing] = Math.max(
+              raidTargetMissing[ing] || 0,
+              Number(ingCount || 0) * Number(count || 0));
+          }
+        }
+      }
       // コンテナは中身が抽選なので、目標資材が出る種別を優先する。
       // efr_loot.js の materialPool×materialChance から機械生成した
       // 上位4種 (2026-12-24: 繊維・布・医療素材などが表に無く、
@@ -5296,8 +5317,8 @@
         "ケーブル": ["研究棟", "事務所", "管理棟", "整備室"],
         "プラスチック": ["研究棟", "事務所", "管理棟", "診療所"]
       };
-      const goalItems = items.filter(o => goalMissing[o.name] ||
-        Object.keys(goalMissing).some(m =>
+      const goalItems = items.filter(o => raidTargetMissing[o.name] ||
+        Object.keys(raidTargetMissing).some(m =>
           (CONTAINER_AFFINITY[m] || []).includes(o.name) ||
           (o.buildingName &&
             (BUILDING_AFFINITY[m] || []).includes(o.buildingName))));
@@ -5305,7 +5326,7 @@
       // 狙う。抵抗器・リード線・銅板はコンテナ抽選に無く床だけが
       // 経路なのに、距離順の先頭8件に埋もれて選ばれなかった
       // (2026-12-24実測: 研究所Lv2素材が集まらない律速)。
-      const exactItems = items.filter(o => goalMissing[o.name]);
+      const exactItems = items.filter(o => raidTargetMissing[o.name]);
       const target = sticky
         || (exactItems.length ? pickByPath(exactItems, o => o.it) : null)
         || (goalItems.length ? pickByPath(goalItems, o => o.it) : null)
@@ -5323,7 +5344,7 @@
       // 旧evでは攻撃145-170 > 回収80-130 で回収候補が一度も選ばれなかった。
       const collectEv = Math.round((target.d < 220 ? 300 : 190) *
         persona().collectEvScale)
-        + (raidMissing[target.name] ? 150 : 0);
+        + (raidTargetMissing[target.name] ? 150 : 0);
       cands.push({ id: "collect", kind: "collect", label: "回収 " + target.name,
         ev: collectEv, predicted: collectEv, confidence: 0.6,
         tx: target.it.x, ty: target.it.y, itemDist: target.d,

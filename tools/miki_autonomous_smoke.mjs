@@ -955,6 +955,11 @@ check("research chain includes facility level upgrade steps",
   check("purpose reserve covers craft ingredients of missing items",
     src.includes("不足品そのものだけでなく、その材料も確保する") &&
     src.includes("recipes.find(x => x?.name === name && x.cost)"));
+  check("raid targeting includes craft ingredients of missing items",
+    src.includes("不足品の材料も探索で狙う") &&
+    src.includes("const raidTargetMissing") &&
+    src.includes("raidTargetMissing[o.name]") &&
+    src.includes('"銅鉱石": ["工場", "格納庫", "施設"]'));
   check("craft ev boosted for own purpose missing output",
     src.includes("forOwnPurpose") &&
     src.includes("目的連鎖の不足品をクラフトで作る"));
