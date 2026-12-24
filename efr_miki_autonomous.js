@@ -968,7 +968,39 @@
     if (museum) {
       const comp = museum.completion(g.save);
       if (comp.rate < 1) {
-        const inStash = museum.unexhibitedInStash(g.save);
+        // 他の連鎖の確保分 (研究・クラフト・施設強化の素材) は
+        // 展示対象にしない。候補側だけ確保分を除くと、連鎖の段は
+        // 「鉄くずを展示」なのに候補が出ず探索へ行く形になった
+        // (2026-12-24実測: ビービー)。確保分は既存連鎖の段と、
+        // 最もLvの低い施設の次Lvコストから数える。
+        const reserve = {};
+        for (const c of chains) {
+          for (const s of c.steps) {
+            const need = s.reserve || s.missing || {};
+            for (const [name, count] of Object.entries(need)) {
+              reserve[name] = Math.max(reserve[name] || 0,
+                Number(count || 0));
+            }
+          }
+        }
+        const facCand = ["research", "workshop", "workbench",
+          "kitchen", "medical"]
+          .filter(k => b?.isFacilityBuilt?.(k))
+          .sort((x, y) => Number(b.facilityLevel?.(x) || 1) -
+            Number(b.facilityLevel?.(y) || 1))[0];
+        for (const [name, count] of
+            Object.entries(b?.facilityCost?.(facCand) || {})) {
+          reserve[name] = Math.max(reserve[name] || 0,
+            Number(count || 0));
+        }
+        const heldByName = {};
+        for (const it of g.save.stash || []) {
+          if (it?.name) heldByName[it.name] =
+            (heldByName[it.name] || 0) + Number(it.amount || 1);
+        }
+        const inStash = museum.unexhibitedInStash(g.save)
+          .filter(it => (heldByName[it.name] || 0) >
+            Number(reserve[it.name] || 0));
         const steps = [];
         let targetName = null;
         if (inStash.length) {
@@ -2109,9 +2141,23 @@
     // (2026-12-24実測: ビービーがツヴァイヘンダー設計図を7回使用)。
     // 未解放の設計図だけを候補にする。
     const bpAvailable = g.save.research?.available || {};
-    const bpIndex = (g.save.stash || []).findIndex(
-      item => item?.kind === "blueprint" &&
-        !bpAvailable[item.recipeId] && !unlocked[item.recipeId]);
+    // 目的連鎖の設計図段が対象とするレシピの設計図を優先する。
+    // 先頭の別設計図を候補にすると目的ブーストも門も乗らず、
+    // 対象設計図を持っているのに探索へ行き続けた
+    // (2026-12-24実測: ビービーの医療用白衣設計図)。
+    const bpTargetNames = purposeState().chains
+      .map(c => c.currentStep)
+      .filter(s => s?.key === "blueprint" && s.recipeName)
+      .map(s => s.recipeName);
+    const bpUsable = item => item?.kind === "blueprint" &&
+      !bpAvailable[item.recipeId] && !unlocked[item.recipeId];
+    let bpIndex = (g.save.stash || []).findIndex(item =>
+      bpUsable(item) && bpTargetNames.some(name =>
+        (item.name || "").includes(name) ||
+        item.recipeId === "recipe." + name));
+    if (bpIndex < 0) {
+      bpIndex = (g.save.stash || []).findIndex(bpUsable);
+    }
     if (bpIndex >= 0 && typeof expansion?.useBlueprint === "function") {
       out.push({
         id: "blueprint:" + bpIndex, kind: "blueprint", dur: 0.25,
@@ -2297,6 +2343,9 @@
         if (entry.from === persona().id && partner &&
             (partner.missing[item.name] ||
              partner.purposeMissing?.[item.name] ||
+             (root.EFRMuseum &&
+              Number(partner.museumCounts?.[item.name] || 0) <
+                root.EFRMuseum.totalNeeded(item.name)) ||
              equipGapFor(item, partnerPersona(), partner.equipment) > 0)) {
           continue;
         }
@@ -2354,14 +2403,23 @@
             amount = 1;
           }
         }
+        // 自分の確保分 (研究・施設強化等の素材) を残した余剰だけ
+        // 相手の博物館へ渡す。確保分を数えずに渡すと、自分の不足で
+        // 取り戻して入れ直す輪になった (2026-12-24実測: ボルト)。
+        const museumHeld = (g.save.stash || [])
+          .filter(it => it?.name === item.name)
+          .reduce((sum, it) => sum + Number(it.amount || 1), 0);
+        const museumOwnNeed =
+          Number(purposeReserveMaterials()[item.name] || 0) +
+          Number(ownGoal.cost?.[item.name] || 0);
         if (!ev && partner && root.EFRMuseum &&
             root.EFRMuseum.categoryOf(item.name) &&
             Number(partner.museumCounts?.[item.name] || 0) <
               root.EFRMuseum.totalNeeded(item.name) &&
             !sharedByName[item.name] &&
+            museumHeld > museumOwnNeed &&
             (root.EFRMuseum.isMaxed(g.save, item.name) ||
-             (g.save.stash || []).filter(it => it?.name === item.name)
-               .reduce((sum, it) => sum + Number(it.amount || 1), 0) > 1)) {
+             museumHeld > museumOwnNeed + 1)) {
           ev = 610;
           why = `${partner.name}の博物館の未展示品`;
           amount = 1;
