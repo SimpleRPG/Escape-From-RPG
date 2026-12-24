@@ -414,6 +414,10 @@ check("purpose candidates use separate bias context",
 check("purpose buy survives top-three buy cut and funding route exists",
   src.includes("const purposeBuy = buys.find") &&
   src.includes("cash < 500 || fundingNeeded"));
+check("research chain includes facility level upgrade steps",
+  src.includes("facilityLevelOk") &&
+  src.includes("researchLevelOk") &&
+  src.includes("施設をLv${lockedBest.recipe.level || 1}へ強化する"));
 
 // --- settled復元の故障注入: readyな合図脱出口で脱出できる ---
 // settled=trueのまま復元するとinteractが弾かれ出口前で永久停滞する

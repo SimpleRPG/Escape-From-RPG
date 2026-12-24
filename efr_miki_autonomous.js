@@ -699,10 +699,18 @@
       if (!best.facilityBuilt) steps.push({ key: "facility",
         facilityKey: r.facility, label: `${r.facility}施設を建てる`,
         done: false });
+      else if (!best.facilityLevelOk) steps.push({ key: "facility",
+        facilityKey: r.facility,
+        label: `${r.facility}施設をLv${r.level || 1}へ強化する`,
+        done: false });
       if (best.locked) {
         if (!B()?.isFacilityBuilt?.("research")) steps.push({
           key: "facility", facilityKey: "research",
           label: "研究所を建てる", done: false });
+        else if (!best.researchLevelOk) steps.push({
+          key: "facility", facilityKey: "research",
+          label: `研究所をLv${r.level || 1}へ強化する`,
+          done: false });
         if (!best.researchAvailable) steps.push({ key: "blueprint",
           recipeName: r.name,
           label: best.blueprintHeld
@@ -778,9 +786,24 @@
         b2.gap - a.gap)[0];
     if (lockedBest) {
       const steps = [];
+      // 研究候補は研究所と対象施設の両方のLvが要る。建っている
+      // だけで研究段へ直行すると候補が出ず止まる
+      // (2026-12-24実測: ツヴァイヘンダー研究は工房Lv4前提)。
+      if (!lockedBest.facilityBuilt) steps.push({
+        key: "facility", facilityKey: lockedBest.recipe.facility,
+        label: `${lockedBest.recipe.facility}施設を建てる`,
+        done: false });
+      else if (!lockedBest.facilityLevelOk) steps.push({
+        key: "facility", facilityKey: lockedBest.recipe.facility,
+        label: `${lockedBest.recipe.facility}施設をLv${lockedBest.recipe.level || 1}へ強化する`,
+        done: false });
       if (!b.isFacilityBuilt?.("research")) steps.push({
         key: "facility", facilityKey: "research",
         label: "研究所を建てる", done: false });
+      else if (!lockedBest.researchLevelOk) steps.push({
+        key: "facility", facilityKey: "research",
+        label: `研究所をLv${lockedBest.recipe.level || 1}へ強化する`,
+        done: false });
       if (!lockedBest.researchAvailable) steps.push({ key: "blueprint",
         recipeName: lockedBest.recipe.name,
         label: lockedBest.blueprintHeld
@@ -935,6 +958,8 @@
           missingNames.has(cand.buyName)) ||
         (stepDef.key === "facility" && cand.kind === "facility" &&
           cand.id === "facility:" + stepDef.facilityKey) ||
+        (stepDef.key === "facility" &&
+          cand.kind === "explore_start") ||
         (stepDef.key === "blueprint" &&
           (cand.kind === "commission_exchange" ||
            cand.kind === "explore_start" ||
@@ -2203,14 +2228,21 @@
     if (b.facilities && b.materialCount) {
       const gl = goal();
       const baseLevel = Number(g.save.base?.level || 1);
+      const purposeFacilityKeys = new Set(purposeState().chains
+        .map(c => c.currentStep)
+        .filter(s => s?.key === "facility")
+        .map(s => s.facilityKey));
       const keys = Object.keys(b.facilities).sort((x, y) =>
-        (y === gl.key) - (x === gl.key));
+        ((y === gl.key) - (x === gl.key)) ||
+        (purposeFacilityKeys.has(y) - purposeFacilityKeys.has(x)));
       for (const key of keys) {
         const f = b.facilities[key];
         if (!f || f.always) continue;
         // 訓練場は目標チェーン完了後に建てる (訓練候補の前提)。
         if (key === "training" && gl.key !== "craft") continue;
         if (gl.key !== "craft" && key !== gl.key) continue;
+        if (gl.key === "craft" && purposeFacilityKeys.size &&
+            !purposeFacilityKeys.has(key)) continue;
         if (baseLevel < Number(f.unlock || 1)) continue;
         const built = b.isFacilityBuilt?.(key);
         const cost = built ? b.facilityCost?.(key) : b.facilityBuildCost?.(key);
