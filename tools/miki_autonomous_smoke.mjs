@@ -890,9 +890,9 @@ check("research chain includes facility level upgrade steps",
     !!youngFacility && (youngFacility.interruptBonus || 0) === 0);
   const ageSig = `${youngFacility.terminal}|` +
     `${youngFacility.currentStep?.label || ""}`;
-  ageWorld.save.mikiAutonomous.steps = 400;
+  ageWorld.save.escapes = 30;
   ageWorld.save.mikiAutonomous.purpose.chainAge = {
-    "own-facility": { sig: ageSig, since: 0 } };
+    "own-facility": { sig: ageSig, sinceEscape: 0 } };
   await sleep(1100);
   const agedFacility = ageWorld.A.purposeState().chains
     .find(c => c.id === "own-facility");

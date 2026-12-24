@@ -1191,17 +1191,21 @@
         reflections: [] };
       const age = st.purpose.chainAge || {};
       const nextAge = {};
+      // 滞留は脱出回数で数える (拠点手数は1脱出で約3手しか
+      // 進まず、手数基準では割り込みまで数十脱出かかった実測)。
+      const escapesNow = Number(G()?.save?.escapes || 0);
       for (const c of chains) {
         const sig = `${c.terminal}|${c.currentStep?.label || ""}`;
         const prev = age[c.id];
-        const since = prev && prev.sig === sig
-          ? Number(prev.since || 0) : Number(st.steps || 0);
-        nextAge[c.id] = { sig, since };
+        const since = prev && prev.sig === sig &&
+          Number.isFinite(prev.sinceEscape)
+          ? Number(prev.sinceEscape) : escapesNow;
+        nextAge[c.id] = { sig, sinceEscape: since };
         if (c.id === "own-facility" || c.id === "unlock-recipe") {
-          const waited = Math.max(0, Number(st.steps || 0) - since);
+          const waited = Math.max(0, escapesNow - since);
           c.baseValue = c.value;
           c.interruptBonus = Math.min(0.45,
-            Math.max(0, waited - 80) * 0.003);
+            Math.max(0, waited - 4) * 0.035);
           c.value += c.interruptBonus;
         }
       }
