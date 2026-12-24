@@ -1375,12 +1375,27 @@
   // 消費するので最大でなく合計する。
   function purposeReserveMaterials() {
     const reserve = {};
+    const recipes = root.EFRContentExpansion?.EXTRA_RECIPES
+      || root.EFRContentExpansion?.__recipes || [];
     for (const c of purposeState().chains) {
       // own-facilityも確保する (2026-12-24実測: 研究所Lv2用に
       // 市場で買ったガラスを博物館寄贈で食い、不足に戻った)。
       const need = c.currentStep?.reserve || c.currentStep?.missing || {};
       for (const [name, count] of Object.entries(need)) {
         reserve[name] = (reserve[name] || 0) + Number(count || 0);
+      }
+      // 不足品そのものだけでなく、その材料も確保する
+      // (2026-12-25実測: 研究所Lv2不足の銅板は銅鉱石2から
+      // 工作台Lv1で作れるのに、持ち帰った銅鉱石を博物館へ
+      // 寄贈してクラフト経路を自分で潰していた)。
+      for (const [name, count] of
+          Object.entries(c.currentStep?.missing || {})) {
+        const r = recipes.find(x => x?.name === name && x.cost);
+        if (!r) continue;
+        for (const [ing, ingCount] of Object.entries(r.cost)) {
+          reserve[ing] = (reserve[ing] || 0) +
+            Number(ingCount || 0) * Number(count || 0);
+        }
       }
     }
     return reserve;
@@ -2053,7 +2068,13 @@
       const purposeCraft = forPartner
         ? purposeState().chains.find(c => c.id === "partner-equip")
         : null;
-      const ev = bootstrapAxe || firstCraft
+      // 自分の目的連鎖の不足品を作れるなら底上げする
+      // (2026-12-25実測: 銅板は研究所Lv2の不足品で銅鉱石2から
+      // 作れるのに、売却差益だけのevでは探索に負け続け、
+      // クラフト経路が一度も選ばれなかった)。
+      const ownPurposeMissing = purposeMissingMaterials();
+      const forOwnPurpose = !!ownPurposeMissing[outputItem?.name];
+      const ev = bootstrapAxe || firstCraft || forOwnPurpose
         ? Math.max(560, outputValue - inputValue)
         : forPartner
           ? Math.max(470 + Math.round(180 * (purposeCraft?.value || 0)),
@@ -2066,7 +2087,9 @@
         label: `クラフト ${r.name} (+${Math.round(ev)})`,
         ...(bootstrapAxe
           ? { reason: "木材不足で斧が無い。手元斧を作れば伐採で木材が回る" }
-          : firstCraft
+          : forOwnPurpose
+            ? { reason: "目的連鎖の不足品をクラフトで作る" }
+            : firstCraft
             ? { reason: "目標施設での初回クラフト。作って使える形にする" }
             : forPartner
               ? { reason: `${partnerForCraft.name}のために作る。` +

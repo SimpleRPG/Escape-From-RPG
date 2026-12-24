@@ -952,6 +952,12 @@ check("research chain includes facility level upgrade steps",
     src.includes("BUILDING_AFFINITY") &&
     src.includes('"リード線": ["研究棟"]') &&
     src.includes("buildingNameById"));
+  check("purpose reserve covers craft ingredients of missing items",
+    src.includes("不足品そのものだけでなく、その材料も確保する") &&
+    src.includes("recipes.find(x => x?.name === name && x.cost)"));
+  check("craft ev boosted for own purpose missing output",
+    src.includes("forOwnPurpose") &&
+    src.includes("目的連鎖の不足品をクラフトで作る"));
 }
 
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
