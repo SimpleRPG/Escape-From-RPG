@@ -2853,11 +2853,24 @@
       // 目的の設計図・不足素材が所持金不足で買えない時も出す
       // (2026-12-24実測: cash791・設計図897で候補も資金作りも無し)。
       if ((cash < 500 || fundingNeeded) && b.sellStashItem) {
+        // 目的の確保分は売らない。不足品そのものだけでなく、その材料
+        // (銅板不足→銅鉱石2) も確保分に入っているのに、資金作りが
+        // 持ち帰った銅鉱石を24で売り、プラスチック・ケーブルは
+        // 売って買い直す輪になった (2026-12-25実測)。確保分を超えた
+        // 余剰だけ売る。
+        const reserveSell = purposeReserveMaterials();
+        const heldSell = {};
+        for (const it of g.save.stash || []) {
+          if (it?.name) heldSell[it.name] =
+            (heldSell[it.name] || 0) + Number(it.amount || 1);
+        }
         const sellable = (g.save.stash || [])
           .map((item, index) => ({ item, index,
             price: Number(b.itemSellPrice?.(item) || 0) }))
           .filter(({ item, price }) => price > 0 && item &&
             !missing[item.name] && !item.sellProtected &&
+            (heldSell[item.name] || 0) >
+              Number(reserveSell[item.name] || 0) &&
             !window.EFRSpecTables.SHOP_SELL_PROTECTED_KINDS.includes(item.kind))
           .sort((a, b2) => b2.price - a.price)[0];
         if (sellable) {
@@ -2897,6 +2910,8 @@
                 b.itemSellPrice?.(item) || 0) > 0)
             .filter(({ item }) => item && item.crafted !== true &&
               !missing[item.name] && !item.sellProtected &&
+              // 目的の確保分 (銅板の材料の銅鉱石等) は出品もしない。
+              !purposeReserveMaterials()[item.name] &&
               !window.EFRSpecTables.MARKET_LISTING_EXCLUDED_KINDS.includes(item.kind) &&
               !(b.isCaseItem?.(item)))
             .filter(({ item, index }) => {

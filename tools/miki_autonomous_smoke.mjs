@@ -18,6 +18,9 @@ const baseSrc = readFileSync(new URL("../efr_base_integration.js", import.meta.u
 // --- 配線 (静的) ---
 check("index loads autonomous module with cache version",
   /efr_miki_autonomous\.js\?v=\d+-\d+/.test(indexSrc));
+check("funding sell and listing keep purpose reserve materials",
+  src.includes("const reserveSell = purposeReserveMaterials();") &&
+  src.includes("!purposeReserveMaterials()[item.name]"));
 check("basic shop materials are always stocked, not rotation-drawn",
   baseSrc.includes('if(product.id.startsWith("material:"))return null;') &&
   baseSrc.includes('fixed.filter(product=>!product.id.startsWith("material:"))'));
