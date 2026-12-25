@@ -3053,12 +3053,18 @@
       const stash = g.save.stash || [];
       const eq = g.save.equipment || {};
       const classId = g.save.player?.classId;
+      // バッグに入らない品は装備・持込候補にしない。候補だけ
+      // 出て equipFromStash が失敗し続け最優先のまま焼き続けた
+      // (2026-12-26実測: 装備マチェット407回ループ)。
+      const canFitBag = item =>
+        !g.backpackCanFit || g.backpackCanFit(item);
       // 木材不足で倉庫に斧があるのに装備枠に無い時は、強さ比較を
       // 待たず伐採用に装備する (斧は弱くても伐採手段として要る)。
       // 空き枠優先、無ければ弱い方の枠へ。
       let bootstrapEquipIndex = -1;
       if (goal().missing["木材"] && !equippedAxeSlot()) {
-        bootstrapEquipIndex = stash.findIndex(isAxeItem);
+        bootstrapEquipIndex = stash.findIndex(it =>
+          isAxeItem(it) && canFitBag(it));
         if (bootstrapEquipIndex >= 0) {
           const slot = !eq.weapon1 ? 1 : !eq.weapon2 ? 2
             : weaponScore(eq.weapon1) <= weaponScore(eq.weapon2) ? 1 : 2;
@@ -3075,6 +3081,7 @@
       const weaponCands = [];
       stash.forEach((item, index) => {
         if (equipSlotOf(item) !== "weapon") return;
+        if (!canFitBag(item)) return;
         if (index === bootstrapEquipIndex) return; // 上で候補化済み
         const score = weaponScore(item);
         for (const slot of [1, 2]) {
@@ -3113,6 +3120,7 @@
         let best = null;
         stash.forEach((item, index) => {
           if (equipSlotOf(item) !== slotName) return;
+          if (!canFitBag(item)) return;
           const score = armorScore(item);
           if (score > curScore + 2 && (!best || score > best.score)) {
             best = { item, index, score };
@@ -3130,7 +3138,8 @@
       }
       // レリック: 空き枠なら装備。
       if (!eq.relic) {
-        const idx = stash.findIndex(it => equipSlotOf(it) === "relic");
+        const idx = stash.findIndex(it =>
+          equipSlotOf(it) === "relic" && canFitBag(it));
         if (idx >= 0) {
           out.push({
             id: "equip:relic:" + idx, kind: "equip", dur: 0.25, ev: 200,
@@ -3146,7 +3155,8 @@
       const bagHas = pred => loot.some(pred);
       if (!bagHas(it => it?.kind === "heal" || it?.kind === "mpRestore")) {
         const idx = stash.findIndex(it =>
-          it?.kind === "heal" || it?.kind === "mpRestore");
+          (it?.kind === "heal" || it?.kind === "mpRestore") &&
+          canFitBag(it));
         if (idx >= 0) {
           out.push({
             id: "loadout_carry:heal:" + idx, kind: "loadout_carry",
@@ -3163,7 +3173,7 @@
         if (bagHas(it => it?.kind === "ammo" &&
             it.ammoType === w.ammoType)) continue;
         const idx = stash.findIndex(it => it?.kind === "ammo" &&
-          it.ammoType === w.ammoType);
+          it.ammoType === w.ammoType && canFitBag(it));
         if (idx >= 0) {
           out.push({
             id: "loadout_carry:ammo:" + idx, kind: "loadout_carry",

@@ -606,6 +606,9 @@ check("research chain includes facility level upgrade steps",
     !!takeCand && takeCand.label.includes("石材"));
   check("shared_take candidate suppressed when stash cannot accept",
     src.includes("if (b.canAddStashItems && !b.canAddStashItems([item])) continue;"));
+  check("equip/carry candidates suppressed when bag cannot fit",
+    (src.match(/canFitBag\(item\)/g) || []).length >= 2 &&
+    src.includes("canFitBag(it)"));
   check("shop/market buy candidates suppressed when stash cannot accept",
     src.includes("if (b.canAddStashItems && !b.canAddStashItems([p.item])) continue;") &&
     src.includes("if (b.canAddStashItems && !b.canAddStashItems([l.item])) continue;"));
