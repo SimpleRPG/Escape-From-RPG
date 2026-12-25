@@ -2795,6 +2795,10 @@
         if (p.materialCost && eatsGoalMaterials(p.materialCost)) continue;
         const u = utility(p.item);
         if (!u) continue;
+        // 倉庫満杯で入らない品は買わない。候補だけ出て購入が
+        // 失敗し続け最優先のまま焼き続けた (2026-12-25実測:
+        // stash120件で麻縄の市場購入が数百手ループ)。
+        if (b.canAddStashItems && !b.canAddStashItems([p.item])) continue;
         if (cash < p.price) {
           if (u.ev >= 430) fundingNeeded = true;
           if (u.survival) fundingSurvival = true;
@@ -2818,6 +2822,7 @@
         if (!l || l.bought) continue;
         const u = utility(l.item);
         if (!u) continue;
+        if (b.canAddStashItems && !b.canAddStashItems([l.item])) continue;
         if (cash < l.price) {
           if (u.ev >= 430) fundingNeeded = true;
           if (u.survival) fundingSurvival = true;
