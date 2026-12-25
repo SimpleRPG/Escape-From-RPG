@@ -3003,8 +3003,13 @@
           id: "facility:" + key, kind: "facility", dur: 1,
           // 目的の施設段で素材が揃ったら、探索より先に進める。
           // ev150+目的ブーストだけでは探索300に負けていた。
-          ev: 150 + (gl.key === key ? 250 : 0) +
-            (purposeFacilityKeys.has(key) ? 250 : 0),
+          // 2026-12-25実測: 目標施設(研究所)の素材が揃ってreadyでも
+          // ev400が博物館722・探索568・買い物に負け続け、steps22→45
+          // の間ずっと建てずに探索と買い物を繰り返した。候補は素材が
+          // 揃った時しか出ない終端段なので、博物館より上に置く。
+          // 戦利品仕分け(1000+)だけは先に済ませてよい。
+          ev: 760 + (gl.key === key ? 40 : 0) +
+            (purposeFacilityKeys.has(key) ? 40 : 0),
           label: built ? `施設強化 ${f.name}` : `施設建設 ${f.name}`,
           act: () => built ? b.upgradeFacility(key)
             : b.buildFacility(key, spot.x, spot.y)
