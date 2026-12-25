@@ -4852,6 +4852,27 @@
       st.player.explorations = (st.player.explorations || 0) + 1;
       st.player.raidTicks = 0;
     }
+    // 不足素材があるのに買わず出撃する時は、購入候補が候補一覧に
+    // 居たか・目的印が付いたか・店価格を記録する (2026-12-25実測:
+    // 両者とも工房の革1不足・現金あり・店基本素材に革があるのに
+    // 購入せず探索を繰り返し、候補一覧が無く原因を断定できなかった)。
+    let buyDiag = null;
+    if (chosen.kind === "explore_start") {
+      const gl = goal();
+      const miss = gl?.missing || {};
+      if (Object.keys(miss).length) {
+        buyDiag = {
+          goal: gl.key, missing: miss,
+          cash: Math.round(Number(B()?.currency?.() || 0)),
+          cands: cands.map(cand =>
+            `${cand.kind}:${cand.label}:ev${Math.round(cand.ev)}` +
+            (cand.purpose ? `:purpose=${cand.purpose.chainId}` : "")),
+          shopMissing: (B()?.shopProducts?.() || [])
+            .filter(p => p && miss[p.item?.name])
+            .map(p => `${p.item.name}:${p.price}:stock${p.stock}`),
+        };
+      }
+    }
     logEvent(chosen.kind, { action: chosen.label,
       reason: ((chosen.reason || chosen.buyReason)
         ? (chosen.reason || chosen.buyReason) + " / " : "") +
@@ -4862,6 +4883,7 @@
       confidence: Math.round(chosen.confidence * 1000) / 1000,
       delta: Math.round(delta), acted,
       ...(prepDiag ? { prepDiag } : {}),
+      ...(buyDiag ? { buyDiag } : {}),
       decidedBy: survivalGateApplied ? "scaffold-survival-prep" :
         facilityReadyGateApplied ? "scaffold-facility-ready" :
         purposeReadyGateApplied ? "scaffold-purpose-ready" :
