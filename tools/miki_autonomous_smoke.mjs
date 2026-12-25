@@ -604,6 +604,8 @@ check("research chain includes facility level upgrade steps",
   const takeCand = bw.A.candidates().find(c => c.kind === "shared_take");
   check("shared_take candidate on partner side",
     !!takeCand && takeCand.label.includes("石材"));
+  check("shared_take candidate suppressed when stash cannot accept",
+    src.includes("if (b.canAddStashItems && !b.canAddStashItems([item])) continue;"));
   const stoneEntry = bw.A.sharedStorage().entries
     .find(e => e.name === "石材");
   check("shared take material conserves amount",

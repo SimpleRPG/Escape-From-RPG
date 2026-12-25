@@ -2492,6 +2492,11 @@
       for (const entry of shared.entries) {
         const item = entry.item;
         if (!item) continue;
+        // 倉庫満杯で入らない品は候補にしない。候補だけ出て
+        // takeShared が失敗し続け、生存印で最優先のまま
+        // shared_take を焼き続けた (2026-12-25実測: stash120件で
+        // ナイフ取り出しが数百手ループ)。
+        if (b.canAddStashItems && !b.canAddStashItems([item])) continue;
         let ev = 0, why = null, survivalTake = false;
         if (ownWeaponless && equipSlotOf(item) === "weapon") {
           ev = 700; why = "武器が無い。共有倉庫の武器を取り出す";
