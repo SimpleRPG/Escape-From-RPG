@@ -995,6 +995,10 @@ check("research chain includes facility level upgrade steps",
     src.includes("const raidTargetMissing") &&
     src.includes("raidTargetMissing[o.name]") &&
     src.includes('"銅鉱石": ["工場", "格納庫", "施設"]'));
+  check("raid targeting aims at workshop Lv2 material buildings",
+    src.includes('"獣皮": ["民家"]') &&
+    src.includes('"牛革": ["民家", "住宅"]') &&
+    src.includes('"麻縄": ["倉庫"]'));
   check("craft ev boosted for own purpose missing output",
     src.includes("forOwnPurpose") &&
     src.includes("目的連鎖の不足品をクラフトで作る"));
