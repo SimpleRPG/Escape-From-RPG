@@ -13,10 +13,14 @@ const src = readFileSync(new URL("../efr_miki_autonomous.js", import.meta.url), 
 const gameSrc = readFileSync(new URL("../game.js", import.meta.url), "utf8");
 const hubSrc = readFileSync(new URL("../efr_hub.js", import.meta.url), "utf8");
 const indexSrc = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const baseSrc = readFileSync(new URL("../efr_base_integration.js", import.meta.url), "utf8");
 
 // --- 配線 (静的) ---
 check("index loads autonomous module with cache version",
   /efr_miki_autonomous\.js\?v=\d+-\d+/.test(indexSrc));
+check("basic shop materials are always stocked, not rotation-drawn",
+  baseSrc.includes('if(product.id.startsWith("material:"))return null;') &&
+  baseSrc.includes('fixed.filter(product=>!product.id.startsWith("material:"))'));
 check("game.js selects miki/beebe keys only for their profiles",
   gameSrc.includes('v==="miki"||v==="beebe"') &&
   gameSrc.includes('"efr:miki:save:v1"') &&

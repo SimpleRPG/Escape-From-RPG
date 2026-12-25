@@ -1552,6 +1552,11 @@
 
   function rotationStockFor(product){
     if(product.id==="recipe:応急包帯")return null;
+    // 基本素材は常時販売 (弾薬の常時枠と同じ扱い)。日替わり枠の
+    // 抽選に入れると、工房の革1・木材2のような施設素材がその日
+    // 店に並ばず、現金があっても買えずに探索を繰り返す
+    // (2026-12-25実測: 両者とも革1不足で購入候補自体が無かった)。
+    if(product.id.startsWith("material:"))return null;
     const kind=product.item?.kind;
     if(product.id.startsWith("seed:"))return 5;
     if(product.id.startsWith("fruit-tree-sapling:"))return 3;
@@ -2140,7 +2145,10 @@
         const rotating=pool.filter(product=>rotationStockFor(product)!==null);
         const taken=new Set(fixed.map(product=>product.id));
         const lineup=[...fixed];
-        const slotCount=Math.max(0,SHOP_ROTATION_SLOTS[store]-fixed.length);
+        // 常時販売の基本素材は日替わり枠を消費しない (種の確保枠等を
+        // 潰さないため、固定分から基本素材を除いて枠を数える)。
+        const slotCount=Math.max(0,SHOP_ROTATION_SLOTS[store]-
+          fixed.filter(product=>!product.id.startsWith("material:")).length);
         const pickRotating=(poolList,count,tag)=>{
           const picked=[];
           for(let i=0;i<count;i++){
