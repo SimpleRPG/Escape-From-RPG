@@ -429,6 +429,9 @@ check("ready purpose base action outranks explore",
   src.includes('cand.ev = Math.max(cand.ev, 560)') &&
   src.includes("window.EFRSpecTables.PURPOSE_READY_KINDS") &&
   src.includes("scaffold-purpose-ready"));
+check("ready facility build outranks museum/explore (facility-ready gate)",
+  src.includes("scaffold-facility-ready") &&
+  src.includes('cands.find(cand => cand.kind === "facility")'));
 check("purpose missing-material buy also outranks explore",
   src.includes("window.EFRSpecTables.PURPOSE_READY_KINDS_WITH_BUY"));
 check("museum does not exhibit the only usable gear upgrade",

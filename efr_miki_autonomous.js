@@ -4736,6 +4736,21 @@
         purposeReadyGateApplied = true;
       }
     }
+    // 素材が揃った施設建設・強化の門: 候補は素材充足時しか出ない
+    // 終端段なのに、evを760へ上げても彼女のUCBでは博物館
+    // (predicted722+不確実性ボーナス) に負け続けた (2026-12-25実測:
+    // 研究所readyのままsteps22→56、博物館展示と探索を繰り返し)。
+    // 目標施設と目的連鎖の施設がずれていると目的ブーストも乗らない。
+    // 戦利品仕分けと生存準備だけは先に済ませてよい。
+    let facilityReadyGateApplied = false;
+    if (chosen.kind !== "facility" && chosen.kind !== "loot_stash" &&
+        !chosen.survival) {
+      const fac = cands.find(cand => cand.kind === "facility");
+      if (fac) {
+        chosen = fac;
+        facilityReadyGateApplied = true;
+      }
+    }
     // 生存準備の門: 空腹・水分不足・武器なしのまま出撃しない。
     // 準備候補 (飲食・装備・持込・食料/飲料/武器の購入) がある間は
     // 探索より先に進める (2026-12-25実測: food0/water0・装備空で
@@ -4840,6 +4855,7 @@
       delta: Math.round(delta), acted,
       ...(prepDiag ? { prepDiag } : {}),
       decidedBy: survivalGateApplied ? "scaffold-survival-prep" :
+        facilityReadyGateApplied ? "scaffold-facility-ready" :
         purposeReadyGateApplied ? "scaffold-purpose-ready" :
         waitGateApplied ? "scaffold-wait-gate" :
         chosen.kind === "loot_stash" ? "scaffold" :
