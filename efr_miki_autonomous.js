@@ -2655,8 +2655,17 @@
         ...purposeMissingMaterials() };
       const healHeld = (g.save.stash || []).some(it =>
         it?.kind === "heal" || it?.kind === "mpRestore");
+      // 装備枠が空の時 equippedWeapon は素手 (damage10) を返す
+      // (game.js)。枠の実物がある時だけ数えないと、武器なしでも
+      // bestWeaponDamage=10 になり、生存購入 (武器/素材の
+      // survival底上げ) が一度も発火しない (2026-12-25実測:
+      // ビービー素材ゼロ・武器なし・現金134,391で探索ev671が勝ち
+      // 武器なし再出撃。候補があっても survival 印が付かず
+      // 生存準備の門の対象外だった)。
+      const eqBuy = g.save.equipment || {};
       const bestWeaponDamage = Math.max(0,
-        ...[1, 2].map(s => Number(g.equippedWeapon?.(s)?.damage || 0)));
+        ...[1, 2].map(s => eqBuy["weapon" + s]
+          ? Number(g.equippedWeapon?.(s)?.damage || 0) : 0));
       const utility = item => {
         if (!item) return null;
         if (missing[item.name]) {
@@ -2702,10 +2711,31 @@
         if ((item.kind === "heal" || item.kind === "mpRestore") && !healHeld) {
           return { ev: 300, why: "回復手段が無い" };
         }
+        // 弾切れ銃だけ装備している時は対応弾の購入も生存準備
+        // (銃を買った直後は弾0で、弾候補が無いと撃てないまま
+        //  出撃する形になる)。
+        if (item.kind === "ammo" && item.ammoType) {
+          const dryGun = [1, 2].some(s => {
+            const raw = eqBuy["weapon" + s];
+            return raw?.kind === "firearm" &&
+              raw.ammoType === item.ammoType &&
+              Number(raw.ammo || 0) <= 0 &&
+              !(g.save.stash || []).some(it =>
+                it?.kind === "ammo" && it.ammoType === item.ammoType &&
+                Number(it.amount || 0) > 0);
+          });
+          if (dryGun) {
+            return { ev: 560, why: "弾が無い。買ってから出撃する",
+              survival: true };
+          }
+        }
         // 武器なし時の武器購入は生存準備として底上げし、資金不足でも
         // 資金作り候補が出る ev 域にする (ev320台だと fundingNeeded の
         // 閾値430に届かず、買えないまま候補ごと消えた。2026-12-25)。
-        if (item.kind === "weapon" &&
+        // 市場・武具屋の武器プールは kind weapon と firearm の
+        // 両方 (efr_market buildPools)。firearm を外すと銃だけが
+        // 並んだ日に武器購入候補がゼロになる (2026-12-25切り分け)。
+        if ((item.kind === "weapon" || item.kind === "firearm") &&
             Number(item.damage || 0) > bestWeaponDamage) {
           const ranged = Number(item.range || 0) >= 80;
           const fit = persona().preferRanged === ranged ? 60 : 0;
@@ -2716,17 +2746,20 @@
               : `今の武器より強い (${persona().style})`,
             survival: bestWeaponDamage <= 0 };
         }
-        if (item.kind === "staff" && persona().preferRanged) {
+        if ((item.kind === "staff" || item.magicStaff) &&
+            (persona().preferRanged || bestWeaponDamage <= 0)) {
           return { ev: bestWeaponDamage <= 0 ? 580 : 340,
             why: bestWeaponDamage <= 0
               ? "武器が無い。買ってから出撃する" : "魔法使い寄りの武器",
             survival: bestWeaponDamage <= 0 };
         }
         // 素材ゼロで武器が作れない時は、武器クラフト素材そのものの
-        // 購入も受け皿にする (鉄くず2でナイフ。所持が足りる分は買わない)。
+        // 購入も受け皿にする (鉄くず2でナイフ、木材2で棍棒。
+        // 木材need=1だと1個買った時点で候補が消え、武器が作れない
+        // まま候補ゼロに戻る。所持が足りる分は買わない)。
         if (bestWeaponDamage <= 0 &&
             (item.name === "鉄くず" || item.name === "木材")) {
-          const need = item.name === "鉄くず" ? 2 : 1;
+          const need = 2;
           const heldMat = Number(b.materialCount?.(item.name) || 0);
           if (heldMat < need) {
             return { ev: 540,
@@ -2738,6 +2771,7 @@
       };
       const buys = [];
       let fundingNeeded = false;
+      let fundingSurvival = false;
       for (const p of b.shopProducts?.() || []) {
         if (!p || p.placeholder || Number(p.price || 0) <= 0) continue;
         if (p.stock != null && p.stock <= 0) continue;
@@ -2747,6 +2781,7 @@
         if (!u) continue;
         if (cash < p.price) {
           if (u.ev >= 430) fundingNeeded = true;
+          if (u.survival) fundingSurvival = true;
           continue;
         }
         buys.push({ id: "shop_buy:" + p.id, kind: "shop_buy", dur: 0.25,
@@ -2769,6 +2804,7 @@
         if (!u) continue;
         if (cash < l.price) {
           if (u.ev >= 430) fundingNeeded = true;
+          if (u.survival) fundingSurvival = true;
           continue;
         }
         buys.push({ id: "market_buy:" + l.id, kind: "market_buy", dur: 0.25,
@@ -2812,10 +2848,16 @@
             !window.EFRSpecTables.SHOP_SELL_PROTECTED_KINDS.includes(item.kind))
           .sort((a, b2) => b2.price - a.price)[0];
         if (sellable) {
+          // 生存購入の資金が足りない時の資金作りも生存準備として
+          // 門に入れる (印が無いと探索evに負けて武器なし出撃が通る。
+          // 2026-12-25みき現金64の経路)。
           out.push({ id: "shop_sell:" + sellable.index, kind: "shop_sell",
             dur: 0.25, ev: Math.min(600, 220 + sellable.price * 0.05),
+            ...(fundingSurvival ? { survival: true } : {}),
             label: `ショップへ売る ${sellable.item.name} (${sellable.price})`,
-            buyReason: "購入資金作り", buyPrice: sellable.price,
+            buyReason: fundingSurvival
+              ? "武器/食料を買う資金作り" : "購入資金作り",
+            buyPrice: sellable.price,
             buyName: sellable.item.name,
             act: () => b.sellStashItem(sellable.index) !== false });
         }
@@ -5229,13 +5271,55 @@
       ...purposeMissingMaterials() };
     const goalShort = Object.keys(raidMissing).length > 0;
     // バッグ内の目標/目的資材で不足が埋まったら帰る
-    // (materialCountは倉庫のみ)。
+    // (materialCountは倉庫のみ)。不足品そのものだけでなく、
+    // 帰ればクラフトできる材料分も充足として数える
+    // (2026-12-25実測: ビービーが銅板不足の材料・銅鉱石2を
+    //  2回回収して銅板1枚分に届いたのに、脱出判定が銅板そのもの
+    //  だけを見ていたため探索を続けて死亡し、銅鉱石を喪失した。
+    //  材料はバッグ分＋倉庫分で数え、複数不足で同じ材料を
+    //  二重に数えないよう消費しながら判定する。施設Lv・研究が
+    //  足りず帰っても作れないレシピは充足に数えない)。
     const lootByName = {};
     for (const it of p.loot || []) {
       lootByName[it.name] = (lootByName[it.name] || 0) + (it.amount || 1);
     }
-    const goalInLoot = goalShort && Object.entries(raidMissing)
-      .every(([name, n]) => (lootByName[name] || 0) >= n);
+    const goalInLoot = (() => {
+      if (!goalShort) return false;
+      const recipes = root.EFRContentExpansion?.EXTRA_RECIPES
+        || root.EFRContentExpansion?.__recipes || [];
+      const unlocked = g.save.research?.unlocked || {};
+      const lootPool = { ...lootByName };
+      const stashPool = {};
+      const stashOf = name => {
+        if (!(name in stashPool)) {
+          stashPool[name] = Number(B()?.materialCount?.(name) || 0);
+        }
+        return stashPool[name];
+      };
+      return Object.entries(raidMissing).every(([name, n]) => {
+        const direct = Math.min(n, lootPool[name] || 0);
+        lootPool[name] = (lootPool[name] || 0) - direct;
+        let rest = n - direct;
+        if (rest <= 0) return true;
+        const r = recipes.find(x => x?.name === name && x.cost);
+        if (!r) return false;
+        if (r.researchable !== false && !unlocked[r.id]) return false;
+        if (Number(B()?.facilityLevel?.(r.facility) ?? 0) <
+            Number(r.level || 1)) return false;
+        const craftable = Math.min(...Object.entries(r.cost)
+          .map(([ing, c]) => Math.floor(
+            ((lootPool[ing] || 0) + stashOf(ing)) / Number(c || 1))));
+        if (craftable < rest) return false;
+        for (const [ing, c] of Object.entries(r.cost)) {
+          let need = rest * Number(c || 1);
+          const fromLoot = Math.min(need, lootPool[ing] || 0);
+          lootPool[ing] = (lootPool[ing] || 0) - fromLoot;
+          need -= fromLoot;
+          stashPool[ing] = stashOf(ing) - need;
+        }
+        return true;
+      });
+    })();
     const wantExtract = raidStuckExtract || goalInLoot ||
       (lootCount >= (goalShort ? 5 : 2)) ||
       raidTicks > 2400 || hpRatio < 0.55;
@@ -5267,11 +5351,19 @@
       const exitPool = usableExits.length ? usableExits : exits;
       if (exitPool.length && Number.isFinite(exitPool[0].pathLen)) {
         const ex = exitPool[0];
+        // 目標材料を確保したら帰る判断を回収・攻撃より上に置く
+        // (通常ev400台では至近の目標回収ev最大480に負け、確保後も
+        //  探索を続ける形だった。2026-12-25銅鉱石喪失の経路)。
+        const extractEv = goalInLoot ? 720
+          : Math.round(400 * persona().extractEvScale);
         cands.push({ id: "extract", kind: "extract",
           label: "脱出口へ向かう (" + ex.exitKind + ")",
-          ev: Math.round(400 * persona().extractEvScale),
-          predicted: Math.round(400 * persona().extractEvScale),
+          ev: extractEv,
+          predicted: extractEv,
           confidence: 0.65,
+          reason: goalInLoot
+            ? "目標材料を確保した。帰ってクラフト/施設強化する"
+            : null,
           tx: ex.x, ty: ex.y, exitId: ex.id, exitKind: ex.exitKind,
           exitDist: Math.hypot(ex.x - p.x, ex.y - p.y) });
       }
@@ -5306,8 +5398,9 @@
       // 材料の銅鉱石は床の名前一致でも建物狙いでも対象外だった。
       // 銅板は工場プロファイルのみ、銅鉱石は工場・格納庫・施設に
       // 出るため、材料を狙わないと経路の大半を捨てている。
-      // 脱出判定 (goalInLoot) は不足品そのもののままにし、
-      // どちらか揃えば帰れる形を壊さない)。
+      // 脱出判定 (goalInLoot) は材料でクラフトできる分も充足と
+      // 数える (2026-12-25: 材料だけ揃って探索を続け死亡した修理。
+      // どちらか揃えば帰れる形)。
       const raidTargetMissing = { ...goalMissing };
       {
         const recipes = root.EFRContentExpansion?.EXTRA_RECIPES
@@ -5838,6 +5931,18 @@
           !instant.includes(prev.kind)) {
         chosen = prev;
         if (decider) decidedBy = "scaffold-hysteresis";
+      }
+    }
+    // 目標材料確保後の探索継続を止める門: decider/フリップ防止が
+    // 回収・探索・ミッション受注を選んでも、脱出口候補があれば
+    // 帰る側へ寄せる。攻撃・撤退・回復等の生存行動は止めない
+    // (敵至近の一手の後に次tickで脱出へ戻る)。
+    if (goalInLoot &&
+        ["collect", "explore", "mission_accept"].includes(chosen.kind)) {
+      const extractCand = cands.find(c => c.kind === "extract");
+      if (extractCand) {
+        chosen = extractCand;
+        decidedBy = "scaffold-goal-secured";
       }
     }
     raidPrevChoice = { kind: chosen.kind, tx: chosen.tx, ty: chosen.ty, ev: chosen.ev };

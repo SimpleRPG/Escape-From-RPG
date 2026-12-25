@@ -1011,5 +1011,101 @@ check("research chain includes facility level upgrade steps",
     src.includes('getElementById("returnBtn")'));
 }
 
+// --- 故障注入: 目標材料確保で脱出 (2026-12-25銅鉱石喪失の修理) ---
+// 不足品そのものでなく材料 (銅鉱石2=銅板1枚分) を確保したら帰る。
+// 材料1個では帰らない (不足のまま) ことも対で見る。
+{
+  const mkRaid = oreAmount => {
+    const w = makeWorld("beebe", { recipes: [{
+      name: "鉄くず", facility: "workbench", level: 1,
+      researchable: false, cost: { "銅鉱石": 2 },
+      make: () => ({ name: "鉄くず", kind: "material", amount: 1 })
+    }] });
+    w.save.stash = [{ name: "木材", kind: "material", amount: 2 }];
+    w.save.equipment = { weapon1: { name: "剣", kind: "weapon",
+      damage: 20, range: 42, cooldown: 0.4 } };
+    w.save.raidActive = true;
+    const g = w.window.EFRGame;
+    g.player = { x: 1000, y: 1000, hp: 100, maxHp: 100,
+      food: 100, water: 100,
+      loot: [{ name: "銅鉱石", kind: "material", amount: oreAmount }] };
+    g.enemies = [];
+    g.items = [{ name: "銅鉱石", x: 1100, y: 1000 }];
+    g.containers = [];
+    g.world = { buildings: [], trees: [] };
+    g.setMoveInput = () => {};
+    g.setAim = () => {};
+    g.refreshInteraction = () => {};
+    g.interact = () => {};
+    g.equippedWeapon = () => w.save.equipment.weapon1;
+    w.window.EFRMissions = {
+      getConditionalExits: () => [{ id: "ex1", kind: "light",
+        x: 1500, y: 1000, weight: 1, weightLimit: 10 }],
+      getExtractionPoint: () => null,
+      getRaidCredits: () => 0,
+      getOffers: () => []
+    };
+    w.window.getEnemyNavigationGrid = () =>
+      ({ cols: 200, rows: 200, cellSize: 32, version: 1 });
+    w.window.findEnemyNavigationPath = (grid, x, y, tx, ty) =>
+      [Math.floor(ty / 32) * 200 + Math.floor(tx / 32)];
+    return w;
+  };
+  const secured = mkRaid(2).A.raidTick();
+  check("goal material secured (ore x2 = plate) extracts, not collect",
+    secured.kind === "extract");
+  const short = mkRaid(1).A.raidTick();
+  check("goal material short (ore x1) does not extract",
+    short.kind !== "extract");
+  check("extract gate wiring present",
+    src.includes("scaffold-goal-secured") &&
+    src.includes("目標材料を確保した。帰ってクラフト/施設強化する"));
+}
+
+// --- 故障注入: 武器なし受け皿 (2026-12-25不発火2件の修理) ---
+// equippedWeapon は空枠で素手damage10を返す実物挙動を再現する。
+// 銃 (firearm)・木材 (棍棒は2個) が survival 候補になること、
+// 資金不足時の資金作り売却も survival になることを見る。
+{
+  const w = makeWorld("beebe");
+  w.save.currency = 134391;
+  w.save.stash = [];
+  w.save.equipment = {};
+  w.window.EFRGame.equippedWeapon = () =>
+    ({ name: "素手", kind: "weapon", damage: 10, range: 38 });
+  w.window.EFRMarket.npcListings = () => [
+    { id: "npc:0:gun", price: 3000, bought: false,
+      item: { name: "ハンドガン", kind: "firearm", damage: 28,
+        range: 250, ammoType: "9mm", ammo: 0 } },
+    { id: "npc:0:wood", price: 200, bought: false,
+      item: { name: "木材", kind: "material", amount: 1 } }
+  ];
+  const cands = w.A.candidates();
+  check("weaponless (bare hands dmg10) firearm buy is survival prep",
+    cands.some(c => c.kind === "market_buy" && c.survival &&
+      c.buyName === "ハンドガン"));
+  check("weaponless wood buy is survival prep",
+    cands.some(c => c.kind === "market_buy" && c.survival &&
+      c.buyName === "木材"));
+  w.save.stash = [{ name: "木材", kind: "material", amount: 1 }];
+  check("wood x1 held still buys second wood (club needs 2)",
+    w.A.candidates().some(c => c.kind === "market_buy" &&
+      c.survival && c.buyName === "木材"));
+  const poor = makeWorld("miki");
+  poor.save.currency = 64;
+  poor.save.stash = [{ name: "宝石", kind: "loot", amount: 1 }];
+  poor.save.equipment = {};
+  poor.window.EFRGame.equippedWeapon = () =>
+    ({ name: "素手", kind: "weapon", damage: 10, range: 38 });
+  poor.window.EFRBaseCore.sellStashItem = () => true;
+  poor.window.EFRMarket.npcListings = () => [
+    { id: "npc:0:sword", price: 3000, bought: false,
+      item: { name: "剣", kind: "weapon", damage: 20, range: 42 } }
+  ];
+  check("unaffordable survival weapon makes funding sell survival prep",
+    poor.A.candidates().some(c => c.kind === "shop_sell" &&
+      c.survival));
+}
+
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
 process.exit(fail ? 1 : 0);
