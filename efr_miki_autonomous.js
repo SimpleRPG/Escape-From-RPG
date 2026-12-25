@@ -2669,16 +2669,27 @@
       const utility = item => {
         if (!item) return null;
         if (missing[item.name]) {
-          // 武器なし時の武器素材購入は生存準備でもある
+          // 武器なし時の武器素材・武器そのものの購入は生存準備でも
+          // ある。不足品判定が先に当たると生存印が落ち、準備門の
+          // 対象外になって武器なし出撃が通る (2026-12-25不発火の
+          // 候補。博物館の不足品名と店の武器名が一致する等)。
           const survMat = bestWeaponDamage <= 0 &&
             (item.name === "鉄くず" || item.name === "木材");
-          return { ev: survMat ? 540 : 520, why: "目的連鎖の不足資材",
-            ...(survMat ? { survival: true } : {}) };
+          const survWeapon = bestWeaponDamage <= 0 &&
+            (item.kind === "weapon" || item.kind === "staff") &&
+            Number(item.damage || 0) > 0;
+          const survival = survMat || survWeapon;
+          return { ev: survWeapon ? 580 : survMat ? 540 : 520,
+            why: survWeapon ? "武器が無い。買ってから出撃する"
+              : "目的連鎖の不足資材",
+            ...(survival ? { survival: true } : {}) };
         }
         // 木材不足+斧なし: 斧を買えば伐採で木材が繰り返し回る。
         // 木材そのものの購入 (ev520) と競合させ、価格で割る。
         if (missing["木材"] && !hasAxe() && isAxeItem(item)) {
-          return { ev: 540, why: "木材不足で斧が無い。伐採手段を買う" };
+          return { ev: bestWeaponDamage <= 0 ? 580 : 540,
+            why: "木材不足で斧が無い。伐採手段を買う",
+            ...(bestWeaponDamage <= 0 ? { survival: true } : {}) };
         }
         if (item.kind === "blueprint") {
           // 解放済み・研究済み・同じ設計図を所持中なら買わない
@@ -4726,6 +4737,7 @@
     // 出撃ev588が勝ち死亡→即出撃を繰り返し、脱出が増えなかった)。
     // 準備候補が無ければ従来どおり出撃する (詰み防止)。
     let survivalGateApplied = false;
+    let prepDiag = null;
     if (chosen.kind === "explore_start" || chosen.kind === "wait") {
       const pNow = G().player || {};
       const eqNow = G().save?.equipment || {};
@@ -4736,6 +4748,29 @@
         const prep = cands.filter(cand => cand.survival ||
           ["stash_consumable", "equip", "loadout_carry"]
             .includes(cand.kind));
+        // 準備が要るのに候補ゼロで出撃する時は、候補一覧と
+        // 店・市場の武器/素材在庫を記録する (2026-12-25不発火2件は
+        // 候補一覧が無く原因を断定できなかった)。
+        prepDiag = {
+          food: Math.round(Number(pNow.food ?? 100)),
+          water: Math.round(Number(pNow.water ?? 100)),
+          weaponless: !eqNow.weapon1 && !eqNow.weapon2,
+          cash: Math.round(Number(B()?.currency?.() || 0)),
+          prepCount: prep.length,
+          cands: cands.slice(0, 16).map(cand =>
+            `${cand.kind}:${cand.label}:ev${Math.round(cand.ev)}` +
+            (cand.survival ? ":survival" : "")),
+          shop: (B()?.shopProducts?.() || [])
+            .filter(p => p && !p.placeholder &&
+              (p.item?.kind === "weapon" || p.item?.kind === "staff" ||
+               p.name === "木材" || p.name === "鉄くず"))
+            .map(p => `${p.name}:${p.price}:stock${p.stock}`),
+          market: (M()?.npcListings?.(today()) || [])
+            .filter(l => l && !l.bought &&
+              (l.item?.kind === "weapon" || l.item?.kind === "staff" ||
+               l.item?.name === "木材" || l.item?.name === "鉄くず"))
+            .map(l => `${l.item.name}:${l.price}`)
+        };
         if (prep.length) {
           chosen = prep.reduce((a, cand) =>
             cand.predicted > a.predicted ? cand : a);
@@ -4798,6 +4833,7 @@
         price: chosen.buyPrice } : {}),
       confidence: Math.round(chosen.confidence * 1000) / 1000,
       delta: Math.round(delta), acted,
+      ...(prepDiag ? { prepDiag } : {}),
       decidedBy: survivalGateApplied ? "scaffold-survival-prep" :
         purposeReadyGateApplied ? "scaffold-purpose-ready" :
         waitGateApplied ? "scaffold-wait-gate" :

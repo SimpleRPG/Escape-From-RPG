@@ -455,6 +455,13 @@ check("weaponless weapon/material buy is survival with funding ev",
   src.includes("武器が無い。買ってから出撃する") &&
   src.includes("を買って武器を作る") &&
   src.includes("Math.max(580, base)"));
+check("missing-item branch keeps survival flag for weaponless buy",
+  src.includes("const survWeapon = bestWeaponDamage <= 0") &&
+  src.includes("不足品判定が先に当たると生存印が落ち"));
+check("prep-needed sortie records candidate list and shop/market stock",
+  src.includes("prepDiag = {") &&
+  src.includes("prepCount: prep.length") &&
+  src.includes("...(prepDiag ? { prepDiag } : {})"));
 check("partner purpose missing reaches shared put",
   src.includes("purposeMissing") &&
   src.includes("partner.purposeMissing?.[item.name]") &&
