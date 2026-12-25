@@ -681,6 +681,28 @@
     drawCharShadow(ctx, player.x, player.y);
     drawImgSized(ctx, path, player.x - CHAR_W / 2, player.y + 16 - CHAR_H, CHAR_W, CHAR_H);
 
+    // 博物館の着替え (見た目だけ): 胴のベスト・スカーフ・帽子を重ねる。
+    const outfit = window.EFRMuseum?.equippedOutfit?.(
+      window.EFRGame?.save, "player");
+    if (outfit) {
+      ctx.save();
+      ctx.fillStyle = outfit.primary;
+      ctx.fillRect(player.x - 8, player.y - 2, 16, 13);
+      ctx.fillStyle = outfit.secondary;
+      ctx.fillRect(player.x - 8, player.y + 8, 16, 3);
+      ctx.fillStyle = outfit.accent;
+      ctx.fillRect(player.x - 7, player.y - 16, 14, 4);
+      ctx.fillRect(player.x - 2, player.y - 20, 4, 4);
+      if (outfit.decorated) {
+        ctx.strokeStyle = outfit.accent;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y - 1, 15, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     if (weaponKind && weaponKind !== "none") {
       drawWeapon(
         ctx, player.x, player.y,

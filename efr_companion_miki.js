@@ -466,8 +466,11 @@
     const bob = s.downed ? 0 : Math.sin(performance.now() * 0.008) * 1.5;
     ctx.translate(0, bob);
     if (s.downed) ctx.rotate(Math.PI / 2.4);
-    // 体 (空色) と羊毛の頭
-    ctx.fillStyle = s.hitPulse > 0.4 ? "#ffb3b3" : "#8ecdf0";
+    // 体 (空色、博物館の着替えがあればその色) と羊毛の頭
+    const outfit = window.EFRMuseum?.equippedOutfit?.(
+      g.save, companionPersona().id);
+    ctx.fillStyle = s.hitPulse > 0.4 ? "#ffb3b3"
+      : (outfit?.primary || "#8ecdf0");
     ctx.beginPath(); ctx.arc(0, 2, 11, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#eef7ff";
     for (const [ox, oy, r] of [[-7, -8, 6], [0, -11, 7], [7, -8, 6], [-3, -6, 6], [4, -6, 6]]) {
@@ -475,6 +478,17 @@
     }
     ctx.fillStyle = "#f6d9c8";
     ctx.beginPath(); ctx.arc(0, -4, 5.5, 0, Math.PI * 2); ctx.fill();
+    if (outfit) {
+      ctx.fillStyle = outfit.accent;
+      ctx.fillRect(-7, -15, 14, 3.5);
+      ctx.fillStyle = outfit.secondary;
+      ctx.fillRect(-8, 8, 16, 3);
+      if (outfit.decorated) {
+        ctx.strokeStyle = outfit.accent;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
     ctx.fillStyle = "#333";
     ctx.beginPath(); ctx.arc(-2 + s.facingX * 1.6, -4.5, 1.1, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(2 + s.facingX * 1.6, -4.5, 1.1, 0, Math.PI * 2); ctx.fill();

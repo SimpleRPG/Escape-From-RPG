@@ -8243,7 +8243,7 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
   min-height:44px;
 }
 /* 博物館 (2026-12-24 大目的) */
-.efrMuseumGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.efrMuseumGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .efrMuseumCell{display:flex;flex-direction:column;gap:4px;padding:8px;border:1px solid var(--efr-map-line,#445);border-radius:8px;opacity:.75}
 .efrMuseumCell.done{opacity:1}
 .efrMuseumCell small{opacity:.7}
@@ -8271,7 +8271,7 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
 .efrMuseumTabs{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
 .efrMuseumTab{min-height:36px;padding:4px 10px;border-radius:20px;border:1px solid #556;background:#232c3d;color:#e8ecf4;font-size:13px}
 .efrMuseumTab.active{background:#b08d3e;color:#1c1608;border-color:#ffd700;font-weight:700}
-.efrMuseumGrid{grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:6px}
+.efrMuseumGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .efrMuseumCell{align-items:center;text-align:center;color:#fff;opacity:1;padding:6px 4px;cursor:pointer;min-height:0}
 .efrMuseumCell .efrMuseumIcon{position:relative;display:flex;align-items:center;justify-content:center;width:56px;height:56px}
 .efrMuseumCell .efrMuseumIcon .efrItemIcon{width:56px;height:56px;min-width:56px;min-height:56px}
@@ -8304,8 +8304,8 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
 /* 博物館セルの配置 (2026-12-24 きりあ「アイコンの隣に名前、
    アイコンの下に星と数」): 左アイコン・右名前・下段に星と分数。
    横並び分セル幅を戻し420px幅で3列、高さは圧縮を維持。 */
-.efrMuseumGrid{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}
-.efrMuseumCell{display:grid;grid-template-columns:40px 1fr;
+.efrMuseumGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.efrMuseumCell{display:grid;grid-template-columns:40px minmax(0,1fr);
   grid-template-areas:"icon name" "stars frac" "donate donate";
   align-items:center;column-gap:6px;row-gap:1px;text-align:left}
 .efrMuseumCell .efrMuseumIcon{grid-area:icon}
@@ -8316,8 +8316,8 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
 /* 博物館の表示切替 (2026-12-24 きりあ「それで」): 普段は2列リスト
    (左アイコン・隣に名前・下に星と分数)、眺める時はグリッド
    (アイコン中心、枠=星段階・背景=レア度)。切替はlocalStorageで覚える。 */
-.efrMuseumGrid.view-list{grid-template-columns:repeat(2,1fr)}
-.efrMuseumGrid.view-grid{grid-template-columns:repeat(auto-fill,minmax(82px,1fr))}
+.efrMuseumGrid.view-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+.efrMuseumGrid.view-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .efrMuseumGrid.view-grid .efrMuseumCell{display:flex;flex-direction:column;
   align-items:center;text-align:center;gap:1px;padding:8px 4px}
 .efrMuseumGrid.view-grid .efrMuseumCell .efrMuseumIcon{width:56px;height:56px}
@@ -8336,3 +8336,12 @@ input[data-market-search]{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 
   align-items:center;justify-content:center;padding:20px;
   background:rgba(8,10,16,.72)}
 .efrMuseumModal .efrMuseumDetail{width:100%;max-width:380px;margin:0}
+/* 博物館の着替え (2026-12-25 星1で入手、タッチ完結) */
+.efrMuseumOutfitGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.efrMuseumOutfit{display:flex;flex-direction:column;gap:4px;padding:8px;border:1px solid #556;border-radius:10px;background:#232c3d;color:#fff}
+.efrMuseumOutfit.active{border-color:#ffd700;box-shadow:0 0 8px #ffd70066}
+.efrMuseumOutfit strong{font-size:13px;line-height:1.25}
+.efrMuseumOutfit small{opacity:.8}
+.efrMuseumOutfit button{min-height:44px}
+.efrMuseumSwatches{display:flex;gap:4px}
+.efrMuseumSwatches i{flex:1;height:18px;border-radius:5px;border:1px solid #0008}

@@ -2,8 +2,9 @@
  * tracked across raids and days, accepted at a board in the hub.
  *
  * Design (2026-12-10, kiria-approved):
- * - The board (hub tab 「依頼」) holds up to 3 OFFERS and up to 3
- *   ACTIVE commissions. Accepting starts a deadline of 7 in-game
+ * - The board (hub tab 「依頼」) holds up to 5 OFFERS and up to 4
+ *   ACTIVE commissions (2026-12-25 きりあ: タルコフ/だっこふ風に
+ *   依頼を増やす。博物館・現地任務・条件脱出の型を追加). Accepting starts a deadline of 7 in-game
  *   days (the calendar day index advances when sleeping at the base;
  *   see EFRGarden.calendar). Expiry simply discards the commission:
  *   no penalty, progress is lost.
@@ -39,10 +40,13 @@
   "use strict";
 
   const G = () => window.EFRGame;
-  const MAX_ACTIVE = 3;
-  const MAX_OFFERS = 3;
+  const MAX_ACTIVE = 4;
+  const MAX_OFFERS = 5;
   const DEADLINE_DAYS = 7;
   const FRAGMENT_EXCHANGE_COST = 10;
+  // counterKeyで進捗を数える依頼種別 (納品・討伐以外)。
+  const COUNTER_KINDS = new Set(
+    ["exploration", "production", "pet", "museum", "field"]);
 
   let observedWorld = null;
   let countedEnemies = new WeakSet();
@@ -189,6 +193,42 @@
         rewardCredits: variant.credits,
         rewardFragments: randInt(2, 3)
       };
+    },
+    // museum (2026-12-25): 寄贈と星上げ。報酬は色違い券が軸。
+    () => {
+      const variant = pick([
+        { key: "museumDonate", label: "博物館へ寄贈",
+          target: randInt(5, 12), credits: 2600, tokens: 0 },
+        { key: "museumStar", label: "展示品の星上げ",
+          target: randInt(1, 2), credits: 4200, tokens: 1 }
+      ]);
+      return {
+        kind: "museum",
+        label: `${variant.label} ${variant.target}回`,
+        counterKey: variant.key,
+        target: variant.target,
+        rewardCredits: variant.credits,
+        rewardFragments: randInt(1, 2),
+        rewardVariantTokens: variant.tokens
+      };
+    },
+    // field missions / conditional exits (タルコフ風の現地依頼)
+    () => {
+      const variant = pick([
+        { key: "fieldMission", label: "現地任務の達成",
+          target: randInt(2, 4), credits: 3600 },
+        { key: "condExit", label: "条件つき脱出地点からの脱出",
+          target: randInt(2, 3), credits: 4400 }
+      ]);
+      return {
+        kind: "field",
+        label: `${variant.label} ${variant.target}回`,
+        counterKey: variant.key,
+        target: variant.target,
+        rewardCredits: variant.credits,
+        rewardFragments: randInt(1, 3),
+        rewardVariantTokens: variant.key === "condExit" ? 1 : 0
+      };
     }
   ];
 
@@ -260,8 +300,12 @@
         Math.max(0, Math.floor(Number(save.blueprintFragments) || 0)) +
         entry.rewardFragments;
     }
+    const tokens = Math.max(0,
+      Math.floor(Number(entry.rewardVariantTokens) || 0));
+    if (tokens) window.EFRMuseum?.grantVariantToken?.(tokens);
     G()?.logMessage?.(
-      `依頼達成：${entry.label}。報酬 ${entry.rewardCredits}クレジット＋設計図の欠片×${entry.rewardFragments}`
+      `依頼達成：${entry.label}。報酬 ${entry.rewardCredits}クレジット＋設計図の欠片×${entry.rewardFragments}` +
+      (tokens ? `＋着替え色違い券×${tokens}` : "")
     );
   }
 
@@ -277,10 +321,8 @@
         entry.enemyKey !== enemyKey &&
         entry.enemyKey !== "any"
       ) continue;
-      if (
-        (kind === "exploration" || kind === "production" || kind === "pet") &&
-        entry.counterKey !== counterKey
-      ) continue;
+      if (COUNTER_KINDS.has(kind) &&
+        entry.counterKey !== counterKey) continue;
       if (entry.kind === "delivery") continue; // delivery progresses only via hand-in
       entry.progress = Math.min(entry.target, entry.progress + amount);
       changed = true;
@@ -312,6 +354,10 @@
     else if (key === "harvest") addProgress("production", "harvest", n);
     else if (key === "petLevel") addProgress("pet", "petLevel", n);
     else if (key === "petTame") addProgress("pet", "petTame", n);
+    else if (key === "museumDonate") addProgress("museum", "museumDonate", n);
+    else if (key === "museumStar") addProgress("museum", "museumStar", n);
+    else if (key === "fieldMission") addProgress("field", "fieldMission", n);
+    else if (key === "condExit") addProgress("field", "condExit", n);
   }
 
   function enemyKindKey(enemy) {
@@ -529,7 +575,7 @@
           <article class="hubFacilityCard"${entry.materialName ? ` data-item-info-name="${esc(entry.materialName)}" data-item-info-kind="material"` : ""}>
             <h4>${esc(entry.label)}</h4>
             <p>進捗 ${entry.progress} / ${entry.target} ・ 残り ${daysLeft(entry)} 日${window.EFRGarden?.waitLabelDays?.(daysLeft(entry))||""}</p>
-            <p>報酬：${entry.rewardCredits} クレジット ＋ 設計図の欠片 ×${entry.rewardFragments}</p>
+            <p>報酬：${entry.rewardCredits} クレジット ＋ 設計図の欠片 ×${entry.rewardFragments}${entry.rewardVariantTokens ? ` ＋ 着替え色違い券 ×${entry.rewardVariantTokens}` : ""}</p>
             <div class="hubFacilityActions">
               ${deliverButton}
               <button type="button" data-commission-action="abandon" data-id="${esc(entry.id)}">破棄</button>
@@ -541,7 +587,7 @@
     const offersHtml = board.offers.map(offer => `
       <article class="hubFacilityCard"${offer.materialName ? ` data-item-info-name="${esc(offer.materialName)}" data-item-info-kind="material"` : ""}>
         <h4>${esc(offer.label)}</h4>
-        <p>報酬：${offer.rewardCredits} クレジット ＋ 設計図の欠片 ×${offer.rewardFragments} ・ 期限 ${DEADLINE_DAYS} 日</p>
+        <p>報酬：${offer.rewardCredits} クレジット ＋ 設計図の欠片 ×${offer.rewardFragments}${offer.rewardVariantTokens ? ` ＋ 着替え色違い券 ×${offer.rewardVariantTokens}` : ""} ・ 期限 ${DEADLINE_DAYS} 日</p>
         <div class="hubFacilityActions">
           <button type="button" class="hubPrimary" data-commission-action="accept" data-id="${esc(offer.id)}" ${board.active.length >= MAX_ACTIVE ? "disabled" : ""}>受注する</button>
           <button type="button" data-commission-action="reroll" data-id="${esc(offer.id)}">入れ替え</button>
@@ -600,6 +646,8 @@
     refreshExpiry,
     getState: ensureState,
     FRAGMENT_EXCHANGE_COST,
-    DEADLINE_DAYS
+    DEADLINE_DAYS,
+    MAX_ACTIVE,
+    MAX_OFFERS
   };
 })();
