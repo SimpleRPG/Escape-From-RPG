@@ -434,6 +434,9 @@ check("ready facility build outranks museum/explore (facility-ready gate)",
   src.includes('cands.find(cand => cand.kind === "facility")'));
 check("purpose missing-material buy also outranks explore",
   src.includes("window.EFRSpecTables.PURPOSE_READY_KINDS_WITH_BUY"));
+check("purpose ready step also outranks museum exhibit",
+  src.includes('chosen.kind === "museum_exhibit"') &&
+  src.includes('cand.kind !== "museum_exhibit"'));
 check("museum does not exhibit the only usable gear upgrade",
   src.includes("今使える唯一の装備更新品は寄贈しない"));
 check("museum does not exhibit food/drink while hungry/thirsty",

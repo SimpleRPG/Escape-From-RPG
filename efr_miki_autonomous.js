@@ -4725,9 +4725,15 @@
     // 目的不足素材の購入も今の一手。設計図購入だけ門に入れると、
     // ショップ基本素材 (布・木材・鉄くず・革) が買えるのに探索が
     // 勝ち続け、研究・施設強化の素材段で止まった (同日実測)。
+    // 博物館展示も同じ形で目的の一手を塞ぐ (2026-12-25実測: 工房の
+    // 革1がショップで買えて現金4803あるのに、博物館UCBが勝ち続けて
+    // 両者とも革不足のまま探索を繰り返した)。博物館自身は門の対象
+    // から外し、目的の一手がある間だけ展示を後回しにする。
     let purposeReadyGateApplied = false;
-    if (chosen.kind === "explore_start" || chosen.kind === "wait") {
+    if (chosen.kind === "explore_start" || chosen.kind === "wait" ||
+        chosen.kind === "museum_exhibit") {
       const ready = cands.filter(cand => cand.purpose &&
+        cand.kind !== "museum_exhibit" &&
         (window.EFRSpecTables.PURPOSE_READY_KINDS_WITH_BUY || [])
           .includes(cand.kind));
       if (ready.length) {
