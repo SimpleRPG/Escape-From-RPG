@@ -709,6 +709,7 @@
         );
         return false;
       }
+      window.EFRCommissions?.noteAction?.("condExit", 1);
       game.finish?.(
         true,
         `軽装専用の脱出地点から脱出しました（総重量 ${weight.toFixed(1)}kg）。`
@@ -721,12 +722,14 @@
         game.logMessage?.("この脱出地点は夜間のみ使えます。");
         return false;
       }
+      window.EFRCommissions?.noteAction?.("condExit", 1);
       game.finish?.(true, "夜間専用の脱出地点から脱出しました。");
       return true;
     }
 
     // signal
     if (point.phase === "ready") {
+      window.EFRCommissions?.noteAction?.("condExit", 1);
       game.finish?.(true, "合図に応えた迎えで脱出しました。");
       return true;
     }
@@ -837,6 +840,7 @@
     state.activeMissions.splice(index, 1);
 
     if (success) {
+      window.EFRCommissions?.noteAction?.("fieldMission", 1);
       state.pendingCredits = Math.max(
         0,
         Math.floor(Number(state.pendingCredits) || 0)

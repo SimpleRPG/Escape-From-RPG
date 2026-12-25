@@ -79,16 +79,16 @@ check("exhibit unknown item rejected",
   M.exhibit("存在しない品") === false);
 check("render shows stars, silhouette hint and donate button",
   M.render().includes("博物館 ★1/35") &&
-  M.render().includes("？") &&
+  M.render().includes('<span class="efrMuseumQ">?</span>') &&
   M.render().includes("star1") &&
   M.render().includes('data-action="museumExhibit"'));
-// 星総数の報酬はきりあ未定: 到達記録だけで通貨は増えない。
+// 報酬は星1着替え (2026-12-25決定): 通貨は増えない。
 save.stash[0].amount = 200;
 for (let i = 0; i < 125; i++) M.exhibit("鉄くず");
 check("maxed item rejects further donation",
   M.starsOf(save, "鉄くず") === 5 &&
   M.exhibit("鉄くず") === false);
-check("no currency reward before milestone (reward undecided)",
+check("no currency reward (reward is outfits)",
   save.currency === 100 && save.museum.titles.length === 0);
 
 console.log(`museum_smoke: ${pass}/${pass + fail} PASS`);

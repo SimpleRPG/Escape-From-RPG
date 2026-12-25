@@ -34,71 +34,6 @@
     { rate: 1, title: "博物館完成" },
   ];
 
-  // 星総数の節目報酬の梯子 (叩き台、きりあ確定待ち)。
-  // 上限は実測 765品 x5 = 3825星 (2026-12-24 実画面)。
-  // 序盤はすぐ届く実物、終盤ほど大きい。受取は一度きり。
-  const REWARD_LADDER = [
-    { rate: 0.01, label: "入館料の始まり", currency: 3000,
-      material: "素材箱" },
-    { rate: 0.03, label: "倉庫拡張", warehouse: 10, currency: 5000 },
-    { rate: 0.06, label: "限定設計図", blueprint: true,
-      currency: 8000 },
-    { rate: 0.10, label: "入館料アップ", admissionPerStar: 2,
-      currency: 12000 },
-    { rate: 0.15, label: "ペット枠+1", petSlot: 1, currency: 20000 },
-    { rate: 0.25, label: "施設Lv上限+1", facilityCap: 1,
-      currency: 30000 },
-    { rate: 0.40, label: "展示室拡張", warehouse: 20,
-      admissionPerStar: 5, currency: 50000 },
-    { rate: 0.60, label: "限定素材箱", material: "素材箱",
-      currency: 80000 },
-    { rate: 0.80, label: "施設Lv上限+1", facilityCap: 1,
-      currency: 120000 },
-    { rate: 1.00, label: "博物館完成", currency: 300000,
-      title: "博物館完成" },
-  ];
-  function claimableRewards(save) {
-    const comp = completion(save);
-    const claimed = ensure(save)?.claimedRewards || {};
-    return REWARD_LADDER.filter(r =>
-      comp.rate >= r.rate && !claimed[r.rate]);
-  }
-  function nextReward(save) {
-    const comp = completion(save);
-    const claimed = ensure(save)?.claimedRewards || {};
-    const next = REWARD_LADDER.find(r => !claimed[r.rate]);
-    if (!next) return null;
-    return { ...next,
-      starsNeeded: Math.max(0,
-        Math.ceil(next.rate * comp.total) - comp.stars) };
-  }
-  function claimReward(rate) {
-    const g = G(); const s = g?.save;
-    if (!s) return false;
-    const museum = ensure(s);
-    if (!museum.claimedRewards) museum.claimedRewards = {};
-    const reward = claimableRewards(s).find(r => r.rate === rate);
-    if (!reward) return false;
-    museum.claimedRewards[rate] = new Date().toISOString();
-    if (reward.currency) s.currency = Number(s.currency || 0) +
-      reward.currency;
-    if (reward.warehouse) museum.warehouseBonus =
-      Number(museum.warehouseBonus || 0) + reward.warehouse;
-    if (reward.petSlot) museum.petSlotBonus =
-      Number(museum.petSlotBonus || 0) + reward.petSlot;
-    if (reward.facilityCap) museum.facilityCapBonus =
-      Number(museum.facilityCapBonus || 0) + reward.facilityCap;
-    if (reward.admissionPerStar) museum.admissionPerStar =
-      Number(museum.admissionPerStar || 0) + reward.admissionPerStar;
-    if (reward.title && !museum.titles.includes(reward.title)) {
-      museum.titles.push(reward.title);
-    }
-    g.persist?.();
-    g.logMessage?.(`博物館報酬「${reward.label}」を受け取った`);
-    root.EFRHub?.render?.();
-    return true;
-  }
-
   let catalogCache = null;
   function catalog() {
     if (catalogCache) return catalogCache;
@@ -172,6 +107,20 @@
     if (!s.museum.exhibited) s.museum.exhibited = {};
     if (!Array.isArray(s.museum.titles)) s.museum.titles = [];
     if (!s.museum.rewarded) s.museum.rewarded = {};
+    // 着替え状態。解放自体は星数から導出する (保存しない)。
+    if (!s.museum.outfits || typeof s.museum.outfits !== "object") {
+      s.museum.outfits = { equipped: {}, variant: {} };
+    }
+    if (!s.museum.outfits.equipped) s.museum.outfits.equipped = {};
+    if (!s.museum.outfits.variant) s.museum.outfits.variant = {};
+    s.museum.outfitVariantTokens = Math.max(0,
+      Math.floor(Number(s.museum.outfitVariantTokens) || 0));
+    // 旧REWARD_LADDERの未配線ボーナスは残さない (2026-12-25取りやめ)。
+    delete s.museum.claimedRewards;
+    delete s.museum.warehouseBonus;
+    delete s.museum.petSlotBonus;
+    delete s.museum.facilityCapBonus;
+    delete s.museum.admissionPerStar;
     // 旧形式 {at} は寄贈1回として移行する。
     for (const entry of Object.values(s.museum.exhibited)) {
       if (entry && entry.count == null) entry.count = 1;
@@ -273,6 +222,107 @@
     }
     return recovered;
   }
+
+  // ---- 着替え (星1で解放、見た目だけ) ----
+  const OUTFIT_TARGETS = [
+    { key: "player", label: "プレイヤー" },
+    { key: "miki", label: "みき" },
+    { key: "beebe", label: "ビービー" },
+  ];
+  // カテゴリ別のモチーフ色。品名ハッシュで色相をずらし、765品でも
+  // 1品ずつ違う色になる (画像素材は増やさない)。
+  const CATEGORY_HUE = { material: 32, gear: 212, magic: 272,
+    food: 96, special: 348 };
+  function nameHash(name) {
+    let h = 2166136261;
+    for (const ch of String(name)) {
+      h ^= ch.codePointAt(0);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) / 4294967296;
+  }
+  function outfitFor(save, name) {
+    const item = catalogItem(name);
+    if (!item) return null;
+    const stars = starsOf(save, name);
+    const cat = categoryOf(name)?.key || "material";
+    const hue = ((CATEGORY_HUE[cat] ?? 32) +
+      Math.floor(nameHash(name) * 90) - 45 + 360) % 360;
+    const variant = ensure(save)?.outfits?.variant?.[name] === 1 &&
+      (stars >= 3 || ensure(save)?.outfits?.variantUnlocked?.[name]);
+    const h = variant ? (hue + 150) % 360 : hue;
+    return {
+      name, label: `${name}の着替え`, stars,
+      unlocked: stars >= 1,
+      variantUnlocked: stars >= 3 ||
+        !!ensure(save)?.outfits?.variantUnlocked?.[name],
+      variant: variant ? 1 : 0,
+      decorated: stars >= 5,
+      primary: `hsl(${h} 62% 46%)`,
+      secondary: `hsl(${(h + 40) % 360} 70% 62%)`,
+      accent: stars >= 5 ? "#ffd700"
+        : `hsl(${(h + 180) % 360} 75% 58%)`,
+    };
+  }
+  function unlockedOutfits(save) {
+    return catalog().flatMap(c => c.items)
+      .filter(i => starsOf(save, i.name) >= 1)
+      .map(i => outfitFor(save, i.name));
+  }
+  function equippedOutfit(save, target = "player") {
+    const name = ensure(save)?.outfits?.equipped?.[target];
+    if (!name) return null;
+    const outfit = outfitFor(save, name);
+    return outfit?.unlocked ? outfit : null;
+  }
+  function equipOutfit(target, name) {
+    const g = G(); const s = g?.save;
+    if (!s || !OUTFIT_TARGETS.some(t => t.key === target)) return false;
+    const museum = ensure(s);
+    if (name == null || name === "") {
+      delete museum.outfits.equipped[target];
+    } else {
+      if (!outfitFor(s, name)?.unlocked) return false;
+      museum.outfits.equipped[target] = name;
+    }
+    g.persist?.();
+    g.logMessage?.(name
+      ? `${OUTFIT_TARGETS.find(t => t.key === target).label}が「${name}の着替え」に着替えた`
+      : `${OUTFIT_TARGETS.find(t => t.key === target).label}が普段の見た目に戻った`);
+    root.EFRHub?.render?.();
+    return true;
+  }
+  // 色違い切替。星3未満でも依頼報酬の色違い券で解放できる。
+  function toggleOutfitVariant(name) {
+    const g = G(); const s = g?.save;
+    if (!s) return false;
+    const museum = ensure(s);
+    const outfit = outfitFor(s, name);
+    if (!outfit?.unlocked) return false;
+    if (!outfit.variantUnlocked) {
+      if (museum.outfitVariantTokens <= 0) {
+        g.logMessage?.("色違いは星3つ、または依頼報酬の色違い券で解放できます");
+        return false;
+      }
+      museum.outfitVariantTokens -= 1;
+      if (!museum.outfits.variantUnlocked) {
+        museum.outfits.variantUnlocked = {};
+      }
+      museum.outfits.variantUnlocked[name] = true;
+    }
+    museum.outfits.variant[name] =
+      museum.outfits.variant[name] === 1 ? 0 : 1;
+    g.persist?.();
+    root.EFRHub?.render?.();
+    return true;
+  }
+  function grantVariantToken(amount = 1) {
+    const s = G()?.save;
+    if (!s) return false;
+    const museum = ensure(s);
+    museum.outfitVariantTokens += Math.max(0, Math.floor(amount) || 0);
+    return true;
+  }
   // 倉庫の品を1つ寄贈して展示する。品は消費される。
   function exhibit(name) {
     const g = G(); const s = g?.save;
@@ -286,6 +336,7 @@
       !isCollectionItem(it));
     if (idx < 0) return false;
     const item = stash[idx];
+    const starsBefore = starsOf(s, name);
     if (Number(item.amount || 1) > 1) item.amount -= 1;
     else stash.splice(idx, 1);
     const prev = museum.exhibited[name] || {};
@@ -296,7 +347,21 @@
     };
     const comp = completion(s);
     const notes = [];
-    // 星総数の報酬はきりあ未定。到達の記録だけ残し、報酬は出さない。
+    const starsAfter = starsOf(s, name);
+    if (starsBefore < 1 && starsAfter >= 1) {
+      notes.push(`着替え「${name}の着替え」を入手`);
+    }
+    if (starsBefore < 3 && starsAfter >= 3) {
+      notes.push(`「${name}の着替え」の色違い解放`);
+    }
+    if (starsBefore < 5 && starsAfter >= 5) {
+      notes.push(`「${name}の着替え」が飾り付きになった`);
+    }
+    root.EFRCommissions?.noteAction?.("museumDonate", 1);
+    if (starsAfter > starsBefore) {
+      root.EFRCommissions?.noteAction?.("museumStar",
+        starsAfter - starsBefore);
+    }
     for (const m of MILESTONES) {
       if (comp.rate >= m.rate && !museum.rewarded[m.title]) {
         museum.rewarded[m.title] = true;
@@ -323,6 +388,7 @@
   // 名前と星だけでいい、必要数は何分の何」)。セルはアイコン・
   // 名前・星5個・分数だけ。入手先ヒントはタップ詳細へ移す。
   const ui = { category: "all", filter: "all", selected: null,
+    outfitTarget: "player",
     view: (() => { try {
       return localStorage.getItem("efrMuseumView") === "grid"
         ? "grid" : "list";
@@ -367,7 +433,6 @@
     const stashNames = new Set((s.stash || [])
       .filter(it => !isCollectionItem(it)).map(it => it?.name));
     const pct = comp.total ? (comp.stars / comp.total * 100) : 0;
-    const next = nextReward(s);
     const cats = catalog();
     const catTabs = [{ key: "all", label: "全部" }, ...cats]
       .map(c => `<button type="button" class="efrMuseumTab${
@@ -449,7 +514,7 @@
       }).join("");
       return `<section class="hubSection">
         <h3>${esc(c.label)} ★${pc.shown}/${pc.total}</h3>
-        <div class="efrMuseumGrid view-${ui.view}">${cells}</div>
+        <div class="efrMuseumGrid ${ui.view === "grid" ? "view-grid" : "view-list"}">${cells}</div>
       </section>`;
     }).join("");
     let detail = "";
@@ -458,12 +523,47 @@
       if (item) detail =
         `<div class="efrMuseumModal">${detailHtml(item)}</div>`;
     }
-    return `<div class="hubSection efrMuseumHead">
+    const outfits = unlockedOutfits(s);
+    const targetTabs = OUTFIT_TARGETS.map(t =>
+      `<button type="button" class="efrMuseumTab${
+        ui.outfitTarget === t.key ? " active" : ""}"
+        data-action="museumOutfitTarget" data-key="${t.key}">${
+        esc(t.label)}</button>`).join("");
+    const equippedName =
+      ensure(s).outfits.equipped[ui.outfitTarget] || null;
+    const outfitCells = outfits.map(o => `
+      <div class="efrMuseumOutfit${equippedName === o.name ? " active" : ""}">
+        <span class="efrMuseumSwatches" aria-hidden="true">
+          <i style="background:${o.primary}"></i>
+          <i style="background:${o.secondary}"></i>
+          <i style="background:${o.accent}"></i>
+        </span>
+        <strong>${esc(o.label)}</strong>
+        <small>★${o.stars}${o.decorated ? "・飾り付き" : ""}${
+          o.variant ? "・色違い" : ""}</small>
+        <button type="button" class="efrMuseumDonate"
+          data-action="museumOutfitEquip" data-name="${esc(o.name)}">${
+          equippedName === o.name ? "着用中" : "着替える"}</button>
+        <button type="button" class="efrMuseumTab"
+          data-action="museumOutfitVariant" data-name="${esc(o.name)}">${
+          o.variantUnlocked ? "色違い切替"
+            : `色違い（券${ensure(s).outfitVariantTokens}）`}</button>
+      </div>`).join("");
+    const outfitSection = `<section class="hubSection efrMuseumOutfits">
+        <h3>着替え（${outfits.length}着）</h3>
+        <div class="efrMuseumTabs">${targetTabs}
+          <button type="button" class="efrMuseumTab"
+            data-action="museumOutfitEquip" data-name="">普段の見た目</button>
+        </div>
+        ${outfits.length
+          ? `<div class="efrMuseumOutfitGrid">${outfitCells}</div>`
+          : "<p>展示品を星1つにすると着替えが手に入ります。</p>"}
+      </section>`;
+    return outfitSection + `<div class="hubSection efrMuseumHead">
         <h3>博物館 ★${comp.stars}/${comp.total}</h3>
         <div class="efrMuseumBar"><span style="width:${
           Math.max(0.5, pct).toFixed(2)}%"></span></div>
-        ${next ? `<p class="efrMuseumNext">次の報酬「${esc(next.label)}」
-          まであと★${next.starsNeeded}</p>` : ""}
+        <p class="efrMuseumNext">星1つでその品の着替えを入手。星3つで色違い、星5つで飾り付き。</p>
         ${ensure(s).titles.length
           ? `<p>${ensure(s).titles.map(esc).join("・")}</p>` : ""}
         <div class="efrMuseumTabs">${catTabs}</div>
@@ -476,7 +576,8 @@
     unexhibitedInStash, exhibitedNames, categoryOf, MILESTONES,
     starsOf, isMaxed, maxedNames, totalStars, perStar, totalNeeded,
     neededForNext, donatedCount, MAX_STARS, DONATIONS_PER_STAR,
-    STAGE_MULT, REWARD_LADDER, claimableRewards, claimReward,
-    nextReward, isCollectionItem, recoverCollectionItems,
+    STAGE_MULT, OUTFIT_TARGETS, outfitFor, unlockedOutfits,
+    equippedOutfit, equipOutfit, toggleOutfitVariant,
+    grantVariantToken, isCollectionItem, recoverCollectionItems,
     handleAction, stageProgress };
 })();
