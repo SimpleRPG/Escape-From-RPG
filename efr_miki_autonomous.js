@@ -2836,9 +2836,11 @@
       const topBuys = buys.slice(0, 3);
       // 目的連鎖の今の一手に当たる購入は、上位3件から
       // 押し出されても候補に残す (不足素材・対象設計図)。
-      const purposeBuy = buys.find(cand => purposeBoostFor(cand));
-      if (purposeBuy && !topBuys.includes(purposeBuy)) {
-        topBuys.push(purposeBuy);
+      // 1件だけ残すと、別の目的購入 (装備素材等) が先に当たった時に
+      // 本命の不足素材 (2026-12-25実測: 工房の革) が候補から消えた。
+      for (const purposeBuy of buys.filter(cand =>
+          purposeBoostFor(cand))) {
+        if (!topBuys.includes(purposeBuy)) topBuys.push(purposeBuy);
       }
       // 生存準備の購入 (食料・飲料・武器なし時の武器) も落とさない。
       const survivalBuy = buys.find(cand => cand.survival);

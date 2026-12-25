@@ -480,7 +480,7 @@ check("shared stock counts toward partner need (no flooding)",
   src.includes("sharedByName") &&
   src.includes("既に共有倉庫にある分は相手不足から引く"));
 check("purpose buy survives top-three buy cut and funding route exists",
-  src.includes("const purposeBuy = buys.find") &&
+  src.includes("buys.filter(cand =>") &&
   src.includes("cash < 500 || fundingNeeded"));
 check("research chain includes facility level upgrade steps",
   src.includes("facilityLevelOk") &&
