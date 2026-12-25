@@ -5054,6 +5054,21 @@
     const p = g.player;
     const hpRatio = (p.hp ?? 100) / Math.max(1, p.maxHp || 100);
     raidTickCount++;
+    // 小窓が開いている間は意図して止まっている。戦利品の判明
+    // 待ち (25〜70tick) を位置凍結に数えると、回収のたびに
+    // 脱出判断へ切り替わって900tick保持され、探索が進まない
+    // (2026-12-25実測: ビービー inventory_close 899件・
+    // raid_stuck_extract 62件)。小窓中は錨を現在tickへ寄せる。
+    const panelOpenNow = typeof document !== "undefined" && (
+      ["lootPanel", "inventoryPanel"].some(id => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains("hidden");
+      }) ||
+      root.EFRMissions?.isModalOpen?.() ||
+      root.EFREvents?.isModalOpen?.());
+    if (panelOpenNow) {
+      raidPosAnchor = { x: p.x, y: p.y, tick: raidTickCount };
+    }
     // 位置凍結ウォッチドッグ (2026-12-24実測: みきが探索目標へ
     // 向かう途中で位置が5分以上不変、既存の詰まり検出は候補の
     // 入れ替わりで窓がリセットされ発火しなかった)。候補や目標に

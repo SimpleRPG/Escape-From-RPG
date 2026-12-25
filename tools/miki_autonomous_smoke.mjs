@@ -1136,5 +1136,12 @@ check("research chain includes facility level upgrade steps",
       c.survival));
 }
 
+// --- 故障注入: 小窓待ちを位置凍結に数えない (2026-12-25) ---
+// 戦利品小窓の判明待ち25〜70tickが30tick凍結判定に当たると
+// 回収のたび脱出判断900tick保持になる。配線の存在を名指しで見る。
+check("panel-open resets stuck anchor wiring present",
+  src.includes("panelOpenNow") &&
+  src.includes("小窓中は錨を現在tickへ寄せる"));
+
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
 process.exit(fail ? 1 : 0);
