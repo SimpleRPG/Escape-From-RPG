@@ -612,6 +612,9 @@ check("research chain includes facility level upgrade steps",
   check("shop/market buy candidates suppressed when stash cannot accept",
     src.includes("if (b.canAddStashItems && !b.canAddStashItems([p.item])) continue;") &&
     src.includes("if (b.canAddStashItems && !b.canAddStashItems([l.item])) continue;"));
+  check("craft candidate suppressed when stash cannot accept or queue full",
+    src.includes("if (b.canAddStashItems && !b.canAddStashItems([outputItem])) continue;") &&
+    src.includes("if ((b.craftingQueue?.() || []).length >= 20) continue;"));
   const stoneEntry = bw.A.sharedStorage().entries
     .find(e => e.name === "石材");
   check("shared take material conserves amount",

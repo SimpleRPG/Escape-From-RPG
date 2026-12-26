@@ -2073,6 +2073,12 @@
         outputItem = r.make();
         outputValue = Number(b.itemSellPrice?.(outputItem) || 0);
       } catch { continue; }
+      // 完成品が倉庫に入らない/製作キュー満杯なら作らない。
+      // 候補だけ出て投入・完成が失敗し続け最優先のまま焼き
+      // 続けた (2026-12-26実測: stash120満杯でナイフの
+      // キュー20件が詰まり生存クラフトが数十手ループ)。
+      if (b.canAddStashItems && !b.canAddStashItems([outputItem])) continue;
+      if ((b.craftingQueue?.() || []).length >= 20) continue;
       // 相手のために作る: 完成品が相手の装備更新になる/相手の
       // 不足素材になるなら底上げする (共有倉庫で渡す前提)。
       // 既に共有倉庫へ同じ品を入れている間は重ねて作らない。
