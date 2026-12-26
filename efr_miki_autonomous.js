@@ -790,6 +790,24 @@
     }
     return reserve;
   }
+  // 装備中の銃・弓の対応弾は生存確保分にする。確保分に入れて
+  // いなかったため、弾切れで買った矢を博物館へ展示しては
+  // 買い直す輪になった (2026-12-27実測: ビービー、窓内展示
+  // 86件の大半が矢)。購入単位12発の2回分を残し、余剰だけ
+  // 展示・共有・売却へ回す。
+  function survivalAmmoReserve() {
+    const g = G(); const reserve = {};
+    if (!g) return reserve;
+    const types = new Set([1, 2].map(s =>
+      g.save.equipment?.["weapon" + s]?.ammoType).filter(Boolean));
+    if (!types.size) return reserve;
+    for (const it of g.save.stash || []) {
+      if (it?.kind === "ammo" && types.has(it.ammoType) && it.name) {
+        reserve[it.name] = Math.max(reserve[it.name] || 0, 24);
+      }
+    }
+    return reserve;
+  }
   // 施設段は「Lv4へ強化する」1段に圧縮しない。次Lvの不足素材を
   // 集める段と、次Lvへ強化する段を残りLvぶん並べる。不足素材が
   // 無い形だと施設候補自体が出ず、購入・共有・探索のどれにも
@@ -1008,6 +1026,10 @@
         }
         for (const [name, count] of
             Object.entries(researchAvailableReserve())) {
+          reserve[name] = Math.max(reserve[name] || 0, count);
+        }
+        for (const [name, count] of
+            Object.entries(survivalAmmoReserve())) {
           reserve[name] = Math.max(reserve[name] || 0, count);
         }
         const facCand = ["research", "workshop", "workbench",
@@ -1428,6 +1450,10 @@
     // 研究可能な未解放レシピ分は最大で重ねる (二重に数えない)。
     for (const [name, count] of
         Object.entries(researchAvailableReserve())) {
+      reserve[name] = Math.max(reserve[name] || 0, count);
+    }
+    for (const [name, count] of
+        Object.entries(survivalAmmoReserve())) {
       reserve[name] = Math.max(reserve[name] || 0, count);
     }
     return reserve;

@@ -1154,5 +1154,9 @@ check("leftover inventory alone does not exempt stuck watchdog",
   src.includes("閉じ切れず残留") &&
   src.includes('getElementById("raidInspectBackdrop")'));
 
+check("equipped weapon ammo is survival reserve, not museum fodder",
+  src.includes("function survivalAmmoReserve()") &&
+  (src.match(/survivalAmmoReserve\(\)/g) || []).length >= 3 &&
+  src.includes("買った矢を博物館へ展示しては"));
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
 process.exit(fail ? 1 : 0);
