@@ -158,6 +158,15 @@
   const LIGHT_SIDEARM_NAMES=Object.freeze(
     ["ハンドガン","Glock 26","M1911","Glock 18"]);
 
+  // 以下2026-12-26表化: baseline後に増えた散在（inline 1→4）。
+  // 生存準備の門で探索より先に進める準備候補kind
+  // （efr_miki_autonomous.js）。
+  const SURVIVAL_PREP_KINDS=Object.freeze(
+    ["stash_consumable","equip","loadout_carry"]);
+  // 目標材料確保後に探索継続を止める対象kind（同上）。
+  const EXPLORE_CONTINUE_KINDS=Object.freeze(
+    ["collect","explore","mission_accept"]);
+
   // 博物館カテゴリ判定のkind集合（efr_museum.js、2026-12-24）。
   const MUSEUM_MAGIC_KINDS=Object.freeze(
     ["staff","spell","spellPart","behaviorPart"]);
@@ -221,7 +230,9 @@
     EVENT_ACTION_KINDS,
     BLEED_STOPPING_HEAL_NAMES,
     BLADE_WEAPON_CLASSES,
-    LIGHT_SIDEARM_NAMES
+    LIGHT_SIDEARM_NAMES,
+    SURVIVAL_PREP_KINDS,
+    EXPLORE_CONTINUE_KINDS
   };
 
   if(typeof window!=="undefined"){

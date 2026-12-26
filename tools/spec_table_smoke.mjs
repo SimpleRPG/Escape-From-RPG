@@ -95,6 +95,9 @@ const ORACLE = {
   BLADE_WEAPON_CLASSES: ["dagger", "sword", "axe", "spear", "katana",
     "greatsword", "special"],
   LIGHT_SIDEARM_NAMES: ["ハンドガン", "Glock 26", "M1911", "Glock 18"],
+  // 2026-12-26表化分（抽出前の散在集合そのまま）。
+  SURVIVAL_PREP_KINDS: ["stash_consumable", "equip", "loadout_carry"],
+  EXPLORE_CONTINUE_KINDS: ["collect", "explore", "mission_accept"],
 };
 const PROBES = [undefined, null, "", 0, 1, true, {}, [], "normal", "silver",
   "gold", "platinum", "military", "special", "unknown", "armor", "backpack",
@@ -150,6 +153,19 @@ for (const [name, oracle] of Object.entries(ORACLE)) {
   check("index.html loads efr_spec_tables.js before its users",
     tablePos >= 0 && tablePos < firstUserPos,
     `table=${tablePos} firstUser=${firstUserPos}`);
+  // 単体ハーネスも実ページと同じ読み込み順にする。表依存の所属判定が
+  // 増えた時、表なしハーネスは step で落ちる (2026-12-26
+  // miki_talk46_smoke が SURVIVAL_PREP_KINDS 表化で実測FAIL)。
+  const harnessDir = join(ROOT, "tools");
+  const badHarness = readdirSync(harnessDir)
+    .filter(f => f.endsWith("_smoke.mjs"))
+    .filter(f => {
+      const s = readFileSync(join(harnessDir, f), "utf8");
+      return s.includes("efr_miki_autonomous.js") &&
+        !s.includes("efr_spec_tables.js");
+    });
+  check("harnesses loading autonomous also load spec tables",
+    badHarness.length === 0, badHarness.join(","));
 }
 
 // --- 3. 散在ラチェット ---

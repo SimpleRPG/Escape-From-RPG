@@ -2135,6 +2135,7 @@
       out.push({
         id: "craft:" + r.name, kind: "craft", dur, ev,
         ...(survivalCraft ? { survival: true } : {}),
+        ...(firstCraft ? { firstCraft: true } : {}),
         label: `クラフト ${r.name} (+${Math.round(ev)})`,
         ...(survivalCraft
           ? { reason: "武器が無い。作ってから出撃する" }
@@ -2391,7 +2392,7 @@
                 weaponScore(it) > Math.min(
                   eq.weapon1 ? weaponScore(eq.weapon1) : 0,
                   eq.weapon2 ? weaponScore(eq.weapon2) : 0)) return false;
-            if (["head", "chest", "legs"].includes(slot) &&
+            if (window.EFRSpecTables.ARMOR_SLOTS.includes(slot) &&
                 armorScore(it) >
                   (eq[slot] ? armorScore(eq[slot]) : 0)) return false;
           }
@@ -4769,10 +4770,15 @@
     let purposeReadyGateApplied = false;
     if (chosen.kind === "explore_start" || chosen.kind === "wait" ||
         chosen.kind === "museum_exhibit") {
-      const ready = cands.filter(cand => cand.purpose &&
+      // 目標施設での初回クラフトも今の一手として扱う。ev560の
+      // 底上げだけでは、素材集め段の目的ブーストが乗った探索
+      // (450+最大180) に負け続け、工作台を建てても一度も作らず
+      // 探索を繰り返した (2026-12-26 wood_bootstrap_smoke FAIL)。
+      const ready = cands.filter(cand => cand.firstCraft ||
+        (cand.purpose &&
         cand.kind !== "museum_exhibit" &&
         (window.EFRSpecTables.PURPOSE_READY_KINDS_WITH_BUY || [])
-          .includes(cand.kind));
+          .includes(cand.kind)));
       if (ready.length) {
         chosen = ready.reduce((a, cand) =>
           cand.predicted > a.predicted ? cand : a);
@@ -4809,8 +4815,7 @@
         (!eqNow.weapon1 && !eqNow.weapon2);
       if (needPrep) {
         const prep = cands.filter(cand => cand.survival ||
-          ["stash_consumable", "equip", "loadout_carry"]
-            .includes(cand.kind));
+          window.EFRSpecTables.SURVIVAL_PREP_KINDS.includes(cand.kind));
         // 準備が要るのに候補ゼロで出撃する時は、候補一覧と
         // 店・市場の武器/素材在庫を記録する (2026-12-25不発火2件は
         // 候補一覧が無く原因を断定できなかった)。
@@ -6082,7 +6087,7 @@
     // 帰る側へ寄せる。攻撃・撤退・回復等の生存行動は止めない
     // (敵至近の一手の後に次tickで脱出へ戻る)。
     if (goalInLoot &&
-        ["collect", "explore", "mission_accept"].includes(chosen.kind)) {
+        window.EFRSpecTables.EXPLORE_CONTINUE_KINDS.includes(chosen.kind)) {
       const extractCand = cands.find(c => c.kind === "extract");
       if (extractCand) {
         chosen = extractCand;
