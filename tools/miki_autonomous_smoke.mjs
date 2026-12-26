@@ -1148,6 +1148,11 @@ check("research chain includes facility level upgrade steps",
 check("panel-open resets stuck anchor wiring present",
   src.includes("panelOpenNow") &&
   src.includes("小窓中は錨を現在tickへ寄せる"));
+check("leftover inventory alone does not exempt stuck watchdog",
+  src.includes('["lootPanel"].some') &&
+  !src.includes('["lootPanel", "inventoryPanel"]') &&
+  src.includes("閉じ切れず残留") &&
+  src.includes('getElementById("raidInspectBackdrop")'));
 
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
 process.exit(fail ? 1 : 0);

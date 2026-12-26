@@ -5080,8 +5080,14 @@
     // 脱出判断へ切り替わって900tick保持され、探索が進まない
     // (2026-12-25実測: ビービー inventory_close 899件・
     // raid_stuck_extract 62件)。小窓中は錨を現在tickへ寄せる。
+    // inventoryPanel単独の残留は意図した待ちではないので免除
+    // しない。免除すると閉じられない/開き直す小窓で位置凍結
+    // ウォッチドッグが毎tickリセットされ、脱出判断へ切り替わ
+    // らず無期限に停滞する (2026-12-26実測: ビービー25分
+    // inventory_close反復・脱出/steps不変)。戦利品待ちは
+    // lootPanel側で免除される。
     const panelOpenNow = typeof document !== "undefined" && (
-      ["lootPanel", "inventoryPanel"].some(id => {
+      ["lootPanel"].some(id => {
         const el = document.getElementById(id);
         return el && !el.classList.contains("hidden");
       }) ||
@@ -5296,8 +5302,15 @@
       const invEl = document.getElementById("inventoryPanel");
       if (invEl && !invEl.classList.contains("hidden")) {
         uiTap(document.getElementById("closeInventoryBtn"));
+        // 閉じるタップが効いていないのに閉じた扱いにしない。
+        // 残っていたら背景タップ (実UIの別経路) でも閉じを試す。
+        if (!invEl.classList.contains("hidden")) {
+          uiTap(document.getElementById("raidInspectBackdrop"));
+        }
         logEvent("inventory_close", {
-          reason: "戦利品を閉じた後に残ったインベントリ小窓を閉じる",
+          reason: "戦利品を閉じた後に残ったインベントリ小窓を閉じる" +
+            (invEl.classList.contains("hidden")
+              ? "" : " (閉じ切れず残留)"),
           confidence: 0.9, decidedBy: "scaffold" });
       }
     }
