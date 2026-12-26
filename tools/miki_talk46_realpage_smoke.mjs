@@ -46,7 +46,14 @@ async function face(profile) {
   await page.goto(
     `http://127.0.0.1:${port}/index.html?profile=${profile}`,
     { waitUntil: "domcontentloaded", timeout: 60000 });
-  await new Promise(r => setTimeout(r, 2500));
+  // 固定待ちだと高負荷時に初期化が間に合わず偽FAILになる
+  // (2026-12-26 全スモーク初回実走)。初期化完了を条件で待つ。
+  // 時間切れでも評価へ進み、FAILとして記録する (例外で落とさない)。
+  await page.waitForFunction(
+    () => window.EFRMikiAutonomous &&
+      typeof window.EFRMikiAutonomous.talk46Active === "boolean" &&
+      document.getElementById("status"),
+    { timeout: 60000, polling: 250 }).catch(() => {});
   const out = await page.evaluate(() => {
     const A = window.EFRMikiAutonomous;
     const before = { active: A?.talk46Active ?? null };

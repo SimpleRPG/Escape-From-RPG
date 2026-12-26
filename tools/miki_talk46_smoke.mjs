@@ -14,6 +14,11 @@ const check = (name, cond) => {
 };
 const src = readFileSync(
   new URL("../efr_miki_autonomous.js", import.meta.url), "utf8");
+// 実ページと同じ読み込み順 (spec tables → autonomous)。
+// 表依存の所属判定が増えると、表なしハーネスは step で落ちる
+// (2026-12-26 SURVIVAL_PREP_KINDS 表化で実測)。
+const tablesSrc = readFileSync(
+  new URL("../efr_spec_tables.js", import.meta.url), "utf8");
 
 function makeWorld(profile = "miki", pageSearch = null) {
   const messages = [];
@@ -42,6 +47,7 @@ function makeWorld(profile = "miki", pageSearch = null) {
   }
   window.window = window; window.globalThis = window;
   vm.createContext(window);
+  vm.runInContext(tablesSrc, window);
   vm.runInContext(src, window);
   return { A: window.EFRMikiAutonomous, messages, save };
 }
