@@ -4999,6 +4999,7 @@
   let raidPrevChoice = null; // 候補フリップ防止 {kind, tx, ty, ev}
   let raidSidestep = null; // 詰まり脱出の横移動 {until, dx, dy} (方向は固定、交互反転しない)
   let raidPanelTicks = 0, raidPanelIdle = 0, raidPanelLoot = -1; // 調査画面の待ち
+  let raidPanelCycle = null; // 同位置での戦利品小窓の開閉循環 {x,y,since}
   let raidCollectSince = null; // 同じ回収目標を追い始めた tick と回収数
   let raidPosAnchor = null; // 位置凍結ウォッチドッグ {x, y, tick}
   let raidStuckExtract = false; // 凍結したら脱出へ切り替える
@@ -5119,7 +5120,18 @@
       }) ||
       root.EFRMissions?.isModalOpen?.() ||
       root.EFREvents?.isModalOpen?.());
-    if (panelOpenNow) {
+    // 同じ場所で戦利品小窓の開閉が循環すると、免除が毎回錨を
+    // リセットして位置凍結が永遠に発火しない (2026-12-27実測:
+    // ビービー inventory_close 約18秒間隔で反復・脱出796のまま
+    // raidTicks 15550)。同位置の小窓循環が180tickを超えたら
+    // 免除を止め、強制的に閉じて脱出判断へ切り替える。
+    if (!raidPanelCycle ||
+        Math.hypot(p.x - raidPanelCycle.x, p.y - raidPanelCycle.y) > 25) {
+      raidPanelCycle = { x: p.x, y: p.y, since: raidTickCount };
+    }
+    const panelCycleStuck = panelOpenNow &&
+      raidTickCount - raidPanelCycle.since > 180;
+    if (panelOpenNow && !panelCycleStuck) {
       raidPosAnchor = { x: p.x, y: p.y, tick: raidTickCount };
     }
     // 位置凍結ウォッチドッグ (2026-12-24実測: みきが探索目標へ
@@ -5282,7 +5294,24 @@
             "自動回収を1G以上に設定");
         }
       }
-      if (raidPanelTicks > 70 || (raidPanelTicks > 25 && raidPanelIdle > 20)) {
+      if (panelCycleStuck) {
+        uiTap(document.getElementById("closeLootBtn"));
+        uiTap(document.getElementById("closeInventoryBtn"));
+        if (!document.getElementById("inventoryPanel")
+            ?.classList.contains("hidden")) {
+          uiTap(document.getElementById("raidInspectBackdrop"));
+        }
+        if (!raidStuckExtract) {
+          raidStuckExtract = true;
+          raidStuckExtractUntil = raidTickCount + 900;
+          raidNav = null; raidPrevChoice = null; raidAnchor = null;
+          logEvent("loot_panel_stuck", {
+            reason: "同位置で戦利品小窓の開閉が循環したため閉じて脱出へ切り替える",
+            confidence: 0.9, decidedBy: "scaffold" });
+        }
+        raidPanelTicks = 0; raidPanelIdle = 0; raidPanelLoot = -1;
+      } else if (raidPanelTicks > 70 ||
+          (raidPanelTicks > 25 && raidPanelIdle > 20)) {
         uiTap(document.getElementById("closeLootBtn"));
         raidPanelTicks = 0; raidPanelIdle = 0; raidPanelLoot = -1;
       }

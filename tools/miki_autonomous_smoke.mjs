@@ -1154,6 +1154,10 @@ check("leftover inventory alone does not exempt stuck watchdog",
   src.includes("閉じ切れず残留") &&
   src.includes('getElementById("raidInspectBackdrop")'));
 
+check("same-position loot panel cycle stops exempting stuck watchdog",
+  src.includes("panelCycleStuck") &&
+  src.includes("loot_panel_stuck") &&
+  src.includes("同位置で戦利品小窓の開閉が循環"));
 check("equipped weapon ammo is survival reserve, not museum fodder",
   src.includes("function survivalAmmoReserve()") &&
   (src.match(/survivalAmmoReserve\(\)/g) || []).length >= 3 &&
