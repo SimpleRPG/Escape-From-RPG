@@ -1162,5 +1162,8 @@ check("equipped weapon ammo is survival reserve, not museum fodder",
   src.includes("function survivalAmmoReserve()") &&
   (src.match(/survivalAmmoReserve\(\)/g) || []).length >= 3 &&
   src.includes("買った矢を博物館へ展示しては"));
+check("close-range attack without enemy damage counts as stuck",
+  src.includes('chosen.kind === "collect" || chosen.kind === "attack"') &&
+  src.includes("敵HPが減らない空振り攻撃に張り付き続けた"));
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
 process.exit(fail ? 1 : 0);

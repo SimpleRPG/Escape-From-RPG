@@ -6214,9 +6214,14 @@
       const enemyDamaged = chosen.kind === "attack" &&
         raidAnchor.enemyHp != null && raidAttackTarget &&
         raidAttackTarget.hp < raidAnchor.enemyHp;
+      // 至近の攻撃も対象にする: 距離24以下だと旧条件では詰まりに
+      // 数えられず、敵HPが減らない空振り攻撃に張り付き続けた
+      // (2026-12-28実測: ビービーが敵距離2・敵HP68/80不変のまま
+      // posAnchorAge414・raidTicks1527まで停滞)。敵HPが減っていれば
+      // enemyDamaged で窓がリセットされるので通常戦闘は止めない。
       if (tryingToMove && !enemyDamaged && moved < 25 &&
           (Math.hypot(chosen.tx - p.x, chosen.ty - p.y) > 24 ||
-           chosen.kind === "collect")) {
+           chosen.kind === "collect" || chosen.kind === "attack")) {
         raidAnchor.strikes++;
         raidNav = null;
         if (raidAnchor.strikes === 1 && !raidStuckExtract) {
