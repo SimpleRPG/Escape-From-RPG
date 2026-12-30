@@ -1165,5 +1165,8 @@ check("equipped weapon ammo is survival reserve, not museum fodder",
 check("close-range attack without enemy damage counts as stuck",
   src.includes('chosen.kind === "collect" || chosen.kind === "attack"') &&
   src.includes("敵HPが減らない空振り攻撃に張り付き続けた"));
+check("door interact is not hijacked by corpse/container loot panel",
+  src.includes("扉を開ける") &&
+  src.includes("横取りされて戦利品小窓が開き"));
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
 process.exit(fail ? 1 : 0);

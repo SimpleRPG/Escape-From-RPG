@@ -5088,7 +5088,20 @@
       const targetInside = tx > b.x && tx < b.x + b.w && ty > b.y && ty < b.y + b.h;
       const playerInside = p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h;
       if (targetInside === playerInside) continue;
-      try { g.refreshInteraction?.(); g.interact?.(); } catch { errors++; }
+      // interact は最寄り対象に当たる。扉の近くに死体/コンテナが
+      // あると横取りされて戦利品小窓が開き、閉じても脱出のたびに
+      // 開き直す輪になる (2026-12-30実測: みきが建物382の閉扉
+      // 40手前で interact対象「漁る」のまま脱出2298・steps不変で
+      // 45分停滞、inventory_close反復)。調べるボタンの表示が
+      // 「扉を開ける」の時だけ interact する。
+      try {
+        g.refreshInteraction?.();
+        const btn = typeof document !== "undefined"
+          ? document.getElementById("interactBtn") : null;
+        if (btn && (btn.textContent || "").includes("扉を開ける")) {
+          g.interact?.();
+        }
+      } catch { errors++; }
       return;
     }
   }
