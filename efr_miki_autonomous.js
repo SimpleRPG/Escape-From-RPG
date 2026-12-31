@@ -6217,12 +6217,12 @@
         raidExtractWatch = { exitId: chosen.exitId,
           bestDist: chosen.exitDist, tick: raidTickCount };
       } else if (raidTickCount - raidExtractWatch.tick >= 300 &&
-          chosen.exitDist > 52 && chosen.exitDist <= 400) {
+          chosen.exitDist > 52 && chosen.exitDist <= 160) {
         // 出口から遠い所で接近が進まないのは全出口共通の
         // 経路序盤の詰まりで、出口を外すと近い出口を捨てて
         // 遠い出口へ回る輪になる (2026-12-31実測: 近い夜間
         // 348を一度選んで1分で合図2448へ戻った)。外すのは
-        // 出口近傍を往復する元の場面だけに限る。
+        // 出口近傍160以内を往復する元の場面だけに限る。
         raidExitCooldown.set(chosen.exitId, raidTickCount + 900);
         raidExtractWatch = null;
         raidNav = null; raidPrevChoice = null; raidAnchor = null;

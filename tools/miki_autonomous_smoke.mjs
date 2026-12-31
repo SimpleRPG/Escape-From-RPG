@@ -1173,7 +1173,7 @@ check("hijacked door gets lateral re-approach, not endless pushing",
   src.includes("壁沿いにずれて寄り直す") &&
   src.includes("永久に開かない輪"));
 check("far exit is not cooled down for common path-start blockage",
-  src.includes("chosen.exitDist <= 400") &&
+  src.includes("chosen.exitDist <= 160") &&
   src.includes("近い出口を捨てて"));
 check("sidestep interleaves with nav following",
   src.includes("raidSidestepNextTick") &&
