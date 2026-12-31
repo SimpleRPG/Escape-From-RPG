@@ -1168,5 +1168,15 @@ check("close-range attack without enemy damage counts as stuck",
 check("door interact is not hijacked by corpse/container loot panel",
   src.includes("扉を開ける") &&
   src.includes("横取りされて戦利品小窓が開き"));
+check("hijacked door gets lateral re-approach, not endless pushing",
+  src.includes("raid_door_approach") &&
+  src.includes("壁沿いにずれて寄り直す") &&
+  src.includes("永久に開かない輪"));
+check("far exit is not cooled down for common path-start blockage",
+  src.includes("chosen.exitDist <= 400") &&
+  src.includes("近い出口を捨てて"));
+check("sidestep interleaves with nav following",
+  src.includes("raidSidestepNextTick") &&
+  src.includes("20tickは経路追従へ戻し"));
 console.log(`miki_autonomous_smoke: ${pass}/${pass + fail} PASS`);
 process.exit(fail ? 1 : 0);

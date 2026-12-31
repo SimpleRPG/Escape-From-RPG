@@ -5007,6 +5007,8 @@
   let raidExtractWatch = null; // 脱出口への接近が進まない検出 {exitId, bestDist, tick}
   const raidExitCooldown = new Map(); // 近づけない脱出口を一時的に外す
   let raidStuckDir = 0; // 凍結脱出の横移動方向 (8方向を回す)
+  let raidSidestepNextTick = 0; // 横移動の後は経路追従へ戻す間隔
+  let raidDoorApproach = null; // 横取り回避の扉への横ずらし接近 {until,x,y,doorKey,side}
 
   function navPathTo(p, tx, ty) {
     const grid = root.getEnemyNavigationGrid?.();
@@ -5094,16 +5096,27 @@
       // 40手前で interact対象「漁る」のまま脱出2298・steps不変で
       // 45分停滞、inventory_close反復)。調べるボタンの表示が
       // 「扉を開ける」の時だけ interact する。
+      let label = "";
       try {
         g.refreshInteraction?.();
         const btn = typeof document !== "undefined"
           ? document.getElementById("interactBtn") : null;
-        if (btn && (btn.textContent || "").includes("扉を開ける")) {
+        label = btn?.textContent || "";
+        if (label.includes("扉を開ける")) {
           g.interact?.();
+          return { cx, cy, opened: true, label };
         }
       } catch { errors++; }
-      return;
+      // 表示が「漁る/調べる」等のまま interact しないだけでは、
+      // 閉扉を押し続けて永久に開かない輪になる (2026-12-31実測:
+      // ビービーが建物34の南壁閉扉前で表示「漁る」のまま
+      // 脱出1638・steps9669が3窓不変、navIndex2固定)。
+      // 扉は最寄り判定で+16の後回しがあるため、死体/コンテナから
+      // 壁沿いに離れて扉中心へ寄り直す接近点を返す。
+      return { cx, cy, opened: false, label,
+        doorW: door.w, doorH: door.h, playerInside };
     }
+    return null;
   }
 
   /* ---------- 探索中: プレイヤーとして自分で動く ---------- */
@@ -5176,14 +5189,27 @@
       // 脱出方向も塞がれている場合に備え、8方向の横移動を
       // 8tickごとに回して抜け道を探す (プレイヤーの壁際操作と同等。
       // hiddenページではタイマーが間引かれ1tick約2秒になる実測)。
-      if (!raidSidestep || raidTickCount >= raidSidestep.until) {
+      if ((!raidSidestep || raidTickCount >= raidSidestep.until) &&
+          raidTickCount >= raidSidestepNextTick) {
+        // 横移動を切れ目なく回すと経路追従を上書きし続け、
+        // 錨の周りを往復するだけになる。8tick横へ逃げたら
+        // 20tickは経路追従へ戻し、見通しの効く方向を優先する。
         const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0],
           [-1, -1], [0, -1], [1, -1]];
-        const [sdx, sdy] = dirs[raidStuckDir % dirs.length];
+        let picked = null;
+        for (let k = 0; k < dirs.length; k++) {
+          const d = dirs[(raidStuckDir + k) % dirs.length];
+          const dl = Math.hypot(d[0], d[1]) || 1;
+          if (segmentClear(p, p.x + d[0] / dl * 50,
+              p.y + d[1] / dl * 50)) { picked = d; break; }
+        }
+        const [sdx, sdy] = picked ||
+          dirs[raidStuckDir % dirs.length];
         raidStuckDir++;
         const slen = Math.hypot(sdx, sdy) || 1;
         raidSidestep = { until: raidTickCount + 8,
           dx: sdx / slen, dy: sdy / slen };
+        raidSidestepNextTick = raidTickCount + 28;
       }
     }
     // コンテナ/死体の調査画面: 判明した品の自動回収を待ってから閉じる。
@@ -6191,23 +6217,67 @@
         raidExtractWatch = { exitId: chosen.exitId,
           bestDist: chosen.exitDist, tick: raidTickCount };
       } else if (raidTickCount - raidExtractWatch.tick >= 300 &&
-          chosen.exitDist > 52) {
+          chosen.exitDist > 52 && chosen.exitDist <= 400) {
+        // 出口から遠い所で接近が進まないのは全出口共通の
+        // 経路序盤の詰まりで、出口を外すと近い出口を捨てて
+        // 遠い出口へ回る輪になる (2026-12-31実測: 近い夜間
+        // 348を一度選んで1分で合図2448へ戻った)。外すのは
+        // 出口近傍を往復する元の場面だけに限る。
         raidExitCooldown.set(chosen.exitId, raidTickCount + 900);
         raidExtractWatch = null;
         raidNav = null; raidPrevChoice = null; raidAnchor = null;
         logEvent("raid_exit_cooldown", {
           reason: "脱出口へ300tick接近が進まないため別の出口へ切り替える",
           confidence: 0.9, decidedBy: "scaffold" });
+      } else if (raidTickCount - raidExtractWatch.tick >= 300) {
+        raidExtractWatch.tick = raidTickCount;
+        raidExtractWatch.bestDist = chosen.exitDist;
       }
     } else if (chosen.kind !== "extract") {
       raidExtractWatch = null;
     }
-    openDoorIfBlocking(p, chosen.tx, chosen.ty);
-    const steer = raidSidestep && raidTickCount < raidSidestep.until
-      ? { x: p.x + raidSidestep.dx * 70, y: p.y + raidSidestep.dy * 70 }
-      : chosen.kind === "retreat"
-        ? { x: chosen.tx, y: chosen.ty }
-        : steerTo(p, chosen.tx, chosen.ty);
+    const doorBlock = openDoorIfBlocking(p, chosen.tx, chosen.ty);
+    if (doorBlock && !doorBlock.opened) {
+      const doorKey = Math.round(doorBlock.cx) + "," +
+        Math.round(doorBlock.cy);
+      if (!raidDoorApproach || raidDoorApproach.doorKey !== doorKey ||
+          raidTickCount >= raidDoorApproach.until) {
+        // 壁沿いの横方向へずれて、横取り対象から離れてから
+        // 扉中心へ寄り直す。同じ扉で繰り返す時は反対側も試す。
+        const horizontal = doorBlock.doorW >= doorBlock.doorH;
+        const txv = horizontal ? 1 : 0, tyv = horizontal ? 0 : 1;
+        const hijackers = [
+          ...(g.enemies || []).filter(e => e.dead || e.hp <= 0),
+          ...(g.containers || []), ...(g.items || [])
+            .filter(it => !it.taken)
+        ].filter(o => Math.hypot(o.x - p.x, o.y - p.y) < 56);
+        let side = hijackers.length
+          ? (Math.sign((hijackers[0].x - doorBlock.cx) * txv +
+              (hijackers[0].y - doorBlock.cy) * tyv) >= 0 ? -1 : 1)
+          : 1;
+        if (raidDoorApproach?.doorKey === doorKey &&
+            raidTickCount - raidDoorApproach.until < 160) {
+          side = -raidDoorApproach.side;
+        }
+        const nx = horizontal ? 0 : (p.x < doorBlock.cx ? -1 : 1);
+        const ny = horizontal ? (p.y < doorBlock.cy ? -1 : 1) : 0;
+        raidDoorApproach = { until: raidTickCount + 16, doorKey, side,
+          x: doorBlock.cx + txv * side * 42 + nx * 20,
+          y: doorBlock.cy + tyv * side * 42 + ny * 20 };
+        raidSidestep = null;
+        logEvent("raid_door_approach", {
+          reason: "扉の横取り回避のため壁沿いにずれて寄り直す",
+          confidence: 0.85, decidedBy: "scaffold" });
+      }
+    } else if (doorBlock?.opened) raidDoorApproach = null;
+    const steer = raidDoorApproach &&
+        raidTickCount < raidDoorApproach.until
+      ? { x: raidDoorApproach.x, y: raidDoorApproach.y }
+      : raidSidestep && raidTickCount < raidSidestep.until
+        ? { x: p.x + raidSidestep.dx * 70, y: p.y + raidSidestep.dy * 70 }
+        : chosen.kind === "retreat"
+          ? { x: chosen.tx, y: chosen.ty }
+          : steerTo(p, chosen.tx, chosen.ty);
     let dx = steer.x - p.x, dy = steer.y - p.y;
     const len = Math.hypot(dx, dy) || 1;
     dx /= len; dy /= len;
