@@ -1267,5 +1267,117 @@
    "colors16": 17,
    "source": "miki spriteService（魔法概念: 型＋属性色＋印）"
   }
+ },
+ "char": {
+  "player_down": {
+   "jp": "主人公",
+   "source": "miki pixelPractice bin8147c（特徴を残す書き出し）",
+   "note": "候補。既定への差し替えは統合側で判定",
+   "verdict8146": "不可(実物目視: 平均縮小で顔・武器・形が潰れた)",
+   "verdict8147": "差し替え可",
+   "inserted": "assets/char/svgへ4方向入り（統合・配備は分担A判定）"
+  },
+  "enemy_raider_down": {
+   "jp": "襲撃者",
+   "source": "miki pixelPractice bin8147c（特徴を残す書き出し）",
+   "note": "候補。既定への差し替えは統合側で判定",
+   "verdict8146": "不可(実物目視: 平均縮小で顔・武器・形が潰れた)",
+   "verdict8147": "差し替え可",
+   "inserted": "assets/char/svgへ4方向入り（統合・配備は分担A判定）"
+  },
+  "enemy_rifle_down": {
+   "jp": "ライフル兵",
+   "source": "miki pixelPractice bin8147c（特徴を残す書き出し）",
+   "note": "候補。既定への差し替えは統合側で判定",
+   "verdict8146": "不可(実物目視: 平均縮小で顔・武器・形が潰れた)",
+   "verdict8147": "差し替え可",
+   "inserted": "assets/char/svgへ4方向入り（統合・配備は分担A判定）"
+  },
+  "enemy_scout_down": {
+   "jp": "偵察兵",
+   "source": "miki pixelPractice bin8147c（特徴を残す書き出し）",
+   "note": "候補。既定への差し替えは統合側で判定",
+   "verdict8146": "不可(実物目視: 平均縮小で顔・武器・形が潰れた)",
+   "verdict8147": "差し替え可",
+   "inserted": "assets/char/svgへ4方向入り（統合・配備は分担A判定）"
+  },
+  "enemy_sniper_down": {
+   "jp": "狙撃手",
+   "source": "miki pixelPractice bin8147c（特徴を残す書き出し）",
+   "note": "候補。既定への差し替えは統合側で判定",
+   "verdict8146": "不可(実物目視: 平均縮小で顔・武器・形が潰れた)",
+   "verdict8147": "差し替え可",
+   "inserted": "assets/char/svgへ4方向入り（統合・配備は分担A判定）"
+  },
+  "farmer_down": {
+   "jp": "農夫",
+   "source": "miki pixelPractice bin8147c（特徴を残す書き出し）",
+   "note": "候補。既定への差し替えは統合側で判定",
+   "verdict8146": "不可(実物目視: 平均縮小で顔・武器・形が潰れた)",
+   "verdict8147": "差し替え可",
+   "inserted": "候補置き場のみ"
+  },
+  "merchant_down": {
+   "jp": "商人",
+   "source": "miki pixelPractice bin8147c（特徴を残す書き出し）",
+   "note": "候補。既定への差し替えは統合側で判定",
+   "verdict8146": "不可(実物目視: 平均縮小で顔・武器・形が潰れた)",
+   "verdict8147": "差し替え可",
+   "inserted": "候補置き場のみ"
+  }
+ },
+ "building": {
+  "house": {
+   "jp": "家",
+   "source": "miki pixelPractice bin8147c（特徴を残す書き出し）",
+   "note": "候補。既定への差し替えは統合側で判定",
+   "verdict8146": "不可(実物目視: 平均縮小で顔・武器・形が潰れた)",
+   "verdict8147": "差し替え可",
+   "inserted": "候補置き場のみ"
+  },
+  "barn": {
+   "jp": "納屋",
+   "source": "miki pixelPractice bin8147c（特徴を残す書き出し）",
+   "note": "候補。既定への差し替えは統合側で判定",
+   "verdict8146": "不可(実物目視: 平均縮小で顔・武器・形が潰れた)",
+   "verdict8147": "差し替え可",
+   "inserted": "候補置き場のみ"
+  },
+  "hut": {
+   "jp": "小屋",
+   "source": "miki pixelPractice bin8147c（特徴を残す書き出し）",
+   "note": "候補。既定への差し替えは統合側で判定",
+   "verdict8146": "不可(実物目視: 平均縮小で顔・武器・形が潰れた)",
+   "verdict8147": "差し替え可",
+   "inserted": "候補置き場のみ"
+  },
+  "well": {
+   "jp": "井戸",
+   "source": "miki pixelPractice bin8147c（特徴を残す書き出し）",
+   "note": "候補。既定への差し替えは統合側で判定",
+   "verdict8146": "不可(実物目視: 平均縮小で顔・武器・形が潰れた)",
+   "verdict8147": "差し替え可",
+   "inserted": "候補置き場のみ"
+  },
+  "windmill": {
+   "jp": "風車",
+   "source": "miki pixelPractice bin8147c（特徴を残す書き出し）",
+   "note": "候補。既定への差し替えは統合側で判定",
+   "verdict8146": "不可(実物目視: 平均縮小で顔・武器・形が潰れた)",
+   "verdict8147": "差し替え可",
+   "inserted": "候補置き場のみ"
+  }
+ },
+ "efr_placement_8148": {
+  "note": "2027-01-02 実物判定（教師）。主人公・敵4種4方向は assets/char/svg へ配置済みで真横は横顔に修理。農夫・商人は正面のみ assets/char/svg へ配置（4方向とNPC描画配線は未了）。建物5種は assets/map/svg/building/props/prop_farm_*.svg へ配置（建物名との配線は未了）。",
+  "farmer": "pass（麦わら帽・オーバーオール・鍬が読める）",
+  "merchant": "borderline（大袋は読めるが顔が半分隠れる）",
+  "buildings": {
+   "house": "pass",
+   "barn": "pass",
+   "hut": "pass",
+   "well": "pass",
+   "windmill": "pass（羽根をX型に修理後）"
+  }
  }
 }
