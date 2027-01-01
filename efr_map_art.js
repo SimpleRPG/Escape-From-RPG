@@ -252,8 +252,24 @@
     "施設": "prop_facility.svg", "工場": "prop_factory.svg",
     "研究棟": "prop_lab.svg", "店舗": "prop_shop.svg",
     "住宅": "prop_home.svg", "格納庫": "prop_hangar.svg",
-    "診療所": "prop_clinic.svg", "管理棟": "prop_admin.svg"
+    "診療所": "prop_clinic.svg", "管理棟": "prop_admin.svg",
+    "納屋": "prop_farm_barn.svg", "農家屋": "prop_farm_house.svg",
+    "小屋": "prop_farm_hut.svg", "風車": "prop_farm_windmill.svg",
+    "井戸": "prop_farm_well.svg"
   };
+
+  // 畑エリアの建物は名前が汎用（倉庫・民家・施設・住宅）のため、
+  // エリアで農場絵へ寄せる。これが無いと農場建物5種は画面に出ない。
+  const FARM_AREA_PROP = {
+    "倉庫": "prop_farm_barn.svg", "民家": "prop_farm_house.svg",
+    "住宅": "prop_farm_hut.svg", "施設": "prop_farm_windmill.svg"
+  };
+  function propFileOf(building) {
+    if (building?.area === "畑" && FARM_AREA_PROP[building.name]) {
+      return FARM_AREA_PROP[building.name];
+    }
+    return THEME_PROP[building?.name] || "";
+  }
 
   function styleOf(building) {
     return THEME_STYLE[building?.name] || "modern";
@@ -319,11 +335,10 @@
     drawImg(ctx, `${dir}face_edge_right.svg`, b.x + b.w - 4 * DOT, faceY, 4, 25);
 
     // 屋根の小物（テーマ別／施錠区画は専用プロップ）
+    const propFile = propFileOf(b);
     const propPath =
-      kind === "locked"
-        ? `${dir}roof_prop_a.svg`
-        : PROP_DIR + (THEME_PROP[b.name] || "");
-    if (THEME_PROP[b.name] || kind === "locked") {
+      kind === "locked" ? `${dir}roof_prop_a.svg` : PROP_DIR + propFile;
+    if (propFile || kind === "locked") {
       drawImgC(
         ctx, propPath,
         b.x + b.w * (0.32 + 0.36 * hash2(b.id, 3, 31)),
@@ -421,6 +436,14 @@
     if (hash2(b.id, 9, 47) < 0.5) {
       const rubble = `${dir}rubble_${Math.floor(hash2(b.id, 10, 47) * 2) % 2}.svg`;
       drawImgC(ctx, rubble, b.x + b.w * (0.2 + 0.6 * hash2(b.id, 11, 47)), b.y + b.h + 3);
+    }
+
+    // 畑エリアの民家・住宅の脇に井戸と農夫を置く（見た目のみ。
+    // 当たり判定・調べる対象は増やさないのでタッチ操作は不変）。
+    if (kind !== "locked" && b.area === "畑" &&
+        (b.name === "民家" || b.name === "住宅")) {
+      drawImgC(ctx, `${PROP_DIR}prop_farm_well.svg`, b.x + b.w + 14, b.y + b.h - 12);
+      drawNpc(ctx, "farmer", b.x - 18, b.y + b.h - 16);
     }
 
     drawNamePlate(ctx, b);
@@ -714,6 +737,18 @@
     return true;
   }
 
+  // NPC（村人）は正面のみ。農夫・商人の絵はここが唯一の描画配線で、
+  // 商人は efr_events.js の行商人、農夫は畑エリア建物の脇から呼ばれる。
+  // 読めていない間は false を返し、呼び出し側が従来描画へ戻す。
+  function drawNpc(ctx, kind, x, y) {
+    if (kind !== "farmer" && kind !== "merchant") return false;
+    const path = `${CHAR_BASE}${kind}_down.svg`;
+    if (!ready(path)) return false;
+    drawCharShadow(ctx, x, y);
+    drawImgSized(ctx, path, x - CHAR_W / 2, y + 16 - CHAR_H, CHAR_W, CHAR_H);
+    return true;
+  }
+
   // 敵の実武器をアイコンで描く。アイコン未読込時はクラス別
   // シルエット（長さ・太さ・弓の弧）で代替する。
   function drawEnemyWeapon(ctx, enemy, angle) {
@@ -987,6 +1022,10 @@
     for (const key of Object.keys(THEME_PROP)) {
       paths.push(PROP_DIR + THEME_PROP[key]);
     }
+    for (const key of Object.keys(FARM_AREA_PROP)) {
+      paths.push(PROP_DIR + FARM_AREA_PROP[key]);
+    }
+    paths.push(`${PROP_DIR}prop_farm_well.svg`);
     paths.push(
       `${PROP_DIR}accent_clinic_cross.svg`,
       `${PROP_DIR}accent_garage_shutter.svg`,
@@ -1011,7 +1050,9 @@
       `${CHAR_BASE}corpse.svg`,
       `${CHAR_BASE}weapon_gun.svg`,
       `${CHAR_BASE}weapon_staff.svg`,
-      `${CHAR_BASE}weapon_blade.svg`
+      `${CHAR_BASE}weapon_blade.svg`,
+      `${CHAR_BASE}farmer_down.svg`,
+      `${CHAR_BASE}merchant_down.svg`
     );
 
     for (const p of paths) img(p);
@@ -1030,6 +1071,7 @@
     drawBushAt,
     drawMud,
     drawPlayer,
+    drawNpc,
     drawEnemy,
     drawGroundItem
   };

@@ -813,6 +813,16 @@
 
     if (state.merchant) {
       const { x, y } = state.merchant;
+      // 商人のドット絵が読めていればそちら、無ければ従来の三角＋「商」。
+      if (window.EFRMapArt?.drawNpc?.(ctx, "merchant", x, y)) {
+        ctx.save();
+        ctx.fillStyle = "#ffe9b0";
+        ctx.font = "bold 12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("商", x, y + 24);
+        ctx.restore();
+      } else {
       ctx.save();
       ctx.fillStyle = "rgba(146,104,43,.92)";
       ctx.beginPath();
@@ -827,6 +837,7 @@
       ctx.textBaseline = "middle";
       ctx.fillText("商", x, y + 14);
       ctx.restore();
+      }
     }
 
     if (state.survivor && (state.survivor.mode === "waiting" || state.survivor.mode === "following")) {
