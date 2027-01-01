@@ -9,11 +9,15 @@ const check = (n, ok) => { ok ? pass++ : fail++; console.log(ok ? "PASS" : "FAIL
 const html = readFileSync(join(ROOT, "art_preview.html"), "utf8");
 for (const f of ["farmer_down.svg", "merchant_down.svg", "prop_farm_barn.svg",
   "prop_farm_house.svg", "prop_farm_hut.svg", "prop_farm_windmill.svg", "prop_farm_well.svg",
-  "player_down.svg", "player_left.svg", "player_right.svg", "player_up.svg"])
+  "player_down.svg", "player_left.svg", "player_right.svg", "player_up.svg",
+  "farmer_left.svg", "farmer_right.svg", "farmer_up.svg",
+  "merchant_left.svg", "merchant_right.svg", "merchant_up.svg"])
   check(`preview lists ${f}`, html.includes(f));
 check("touch tabs for char/villager/building/pet",
   ["キャラ", "村人", "建物", "ペット"].every(t => html.includes(`"${t}"`)));
 check("direction buttons 前/左/右/後ろ", ["前", "左", "右", "後ろ"].every(t => html.includes(t)));
+check("prev/next big buttons", html.includes("前へ") && html.includes("次へ"));
+check("all-dirs view toggle", html.includes("4方向まとめて"));
 check("no keyboard requirement", !/keydown|keyup/.test(html));
 check("portrait viewport", html.includes("width=device-width"));
 check("index links to preview", readFileSync(join(ROOT, "index.html"), "utf8").includes("art_preview.html"));

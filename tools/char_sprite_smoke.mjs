@@ -24,8 +24,8 @@ function pixels(file) {
   }
   return px;
 }
-const SKIN = new Set(["#f0c8a0", "#f8d3b2", "#fee4c5", "#fcdbba", "#fcdebd", "#cc978a"]);
-for (const name of ["player", "enemy_raider", "enemy_scout", "enemy_rifle", "enemy_sniper"]) {
+const SKIN = new Set(["#f0c8a0", "#f8d3b2", "#fee4c5", "#fcdbba", "#fcdebd", "#cc978a", "#fee2c1", "#fee4c3", "#fee4c5"]);
+for (const name of ["player", "enemy_raider", "enemy_scout", "enemy_rifle", "enemy_sniper", "farmer", "merchant"]) {
   const dirs = {};
   for (const d of ["down", "left", "right", "up"]) {
     const f = `${name}_${d}.svg`;

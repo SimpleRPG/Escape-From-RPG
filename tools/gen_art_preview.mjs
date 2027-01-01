@@ -40,6 +40,9 @@ header{padding:10px 12px 4px;font-size:18px;font-weight:700}
 #stage{margin:4px 8px;border-radius:14px;min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:14px}
 #stage.grass{background:#7fae62}#stage.dirt{background:#a9825a}#stage.night{background:#232a3d}
 #big{image-rendering:pixelated}
+#all{display:none;gap:6px;flex-wrap:wrap;justify-content:center}
+#all figure{margin:0;text-align:center;font-size:13px;font-weight:700;text-shadow:0 1px 2px #0008}
+#all img{width:min(20vw,120px);image-rendering:pixelated;display:block}
 #name{font-size:17px;font-weight:700;text-shadow:0 1px 2px #0008}
 .ctl{display:flex;gap:6px;padding:6px 8px}
 #grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px 8px 28px}
@@ -50,17 +53,20 @@ a.back{display:block;margin:0 8px 24px;padding:14px;text-align:center;border-rad
 </style></head><body>
 <header>絵の確認（タッチで切り替え）</header>
 <nav id="tabs"></nav>
-<section id="stage" class="grass"><div id="name"></div><img id="big" alt=""></section>
+<section id="stage" class="grass"><div id="name"></div><img id="big" alt=""><div id="all"></div></section>
 <div class="ctl" id="dirCtl"></div>
 <div class="ctl">
-<button id="bgBtn">背景：草</button><button id="sizeBtn">大きさ：拡大</button>
+<button id="prevBtn">◀ 前へ</button><button id="nextBtn">次へ ▶</button>
+</div>
+<div class="ctl">
+<button id="bgBtn">背景：草</button><button id="sizeBtn">大きさ：拡大</button><button id="allBtn">4方向まとめて</button>
 </div>
 <main id="grid"></main>
 <a class="back" href="index.html">ゲームへ戻る</a>
 <script>
 const DATA=${JSON.stringify(data)};
 const DIRLABEL={down:"前",left:"左",right:"右",up:"後ろ"};
-let tab=Object.keys(DATA)[0], cur=null, dir="down", big=true;
+let tab=Object.keys(DATA)[0], cur=null, dir="down", big=true, showAll=false;
 const $=id=>document.getElementById(id);
 function renderTabs(){$("tabs").innerHTML="";for(const t of Object.keys(DATA)){
   const b=document.createElement("button");b.textContent=t;b.className=t===tab?"on":"";
@@ -76,11 +82,23 @@ function renderDirs(){$("dirCtl").innerHTML="";for(const d of Object.keys(DIRLAB
 function render(){renderTabs();renderGrid();renderDirs();
   $("name").textContent=cur.label+"（"+DIRLABEL[dir]+"）";
   const img=$("big");img.src=cur.dirs[dir];
-  img.style.width=big?"min(62vw,280px)":"64px";img.style.height="auto"}
+  img.style.width=big?"min(62vw,280px)":"64px";img.style.height="auto";
+  img.style.display=showAll?"none":"block";
+  const all=$("all");all.style.display=showAll?"flex":"none";all.innerHTML="";
+  if(showAll)for(const d of Object.keys(DIRLABEL)){if(!cur.dirs[d])continue;
+    const fig=document.createElement("figure");
+    fig.innerHTML='<img src="'+cur.dirs[d]+'" alt="">'+DIRLABEL[d];all.append(fig)}
+  $("allBtn").className=showAll?"on":""}
 const BGS=[["grass","草"],["dirt","土"],["night","夜"]];let bg=0;
 $("bgBtn").onclick=()=>{bg=(bg+1)%BGS.length;$("stage").className=BGS[bg][0];
   $("bgBtn").textContent="背景："+BGS[bg][1]};
 $("sizeBtn").onclick=()=>{big=!big;$("sizeBtn").textContent="大きさ："+(big?"拡大":"実寸寄り");render()};
+function step(n){const list=DATA[tab];let i=list.indexOf(cur);
+  cur=list[(i+n+list.length)%list.length];if(!cur.dirs[dir])dir="down";render();
+  window.scrollTo({top:0,behavior:"smooth"})}
+$("prevBtn").onclick=()=>step(-1);
+$("nextBtn").onclick=()=>step(1);
+$("allBtn").onclick=()=>{showAll=!showAll;render()};
 cur=DATA[tab][0];render();
 </script></body></html>
 `;

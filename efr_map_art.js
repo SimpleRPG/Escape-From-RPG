@@ -452,7 +452,7 @@
         (b.name === "民家" || b.name === "住宅")) {
       drawImgSized(ctx, `${PROP_DIR}prop_farm_well.svg`,
                    b.x + b.w + 14 - 64 / 3, b.y + b.h - 12 - 64 / 3, 128 / 3, 128 / 3);
-      drawNpc(ctx, "farmer", b.x - 18, b.y + b.h - 16);
+      drawNpc(ctx, "farmer", b.x - 18, b.y + b.h - 16, "right");
     }
 
     drawNamePlate(ctx, b);
@@ -746,12 +746,13 @@
     return true;
   }
 
-  // NPC（村人）は正面のみ。農夫・商人の絵はここが唯一の描画配線で、
-  // 商人は efr_events.js の行商人、農夫は畑エリア建物の脇から呼ばれる。
-  // 読めていない間は false を返し、呼び出し側が従来描画へ戻す。
-  function drawNpc(ctx, kind, x, y) {
+  // NPC（村人）は4方向。農夫・商人の絵はここが唯一の描画配線で、
+  // 商人は efr_events.js の行商人（正面）、農夫は畑エリア建物の脇（家向きの横）。
+  // 向きが不正なら正面へ戻す。読めていない間は false を返し、呼び出し側が従来描画へ戻す。
+  function drawNpc(ctx, kind, x, y, dir) {
     if (kind !== "farmer" && kind !== "merchant") return false;
-    const path = `${CHAR_BASE}${kind}_down.svg`;
+    if (!["down", "left", "right", "up"].includes(dir)) dir = "down";
+    const path = `${CHAR_BASE}${kind}_${dir}.svg`;
     if (!ready(path)) return false;
     drawCharShadow(ctx, x, y);
     drawImgSized(ctx, path, x - CHAR_W / 2, y + 16 - CHAR_H, CHAR_W, CHAR_H);
@@ -1060,8 +1061,8 @@
       `${CHAR_BASE}weapon_gun.svg`,
       `${CHAR_BASE}weapon_staff.svg`,
       `${CHAR_BASE}weapon_blade.svg`,
-      `${CHAR_BASE}farmer_down.svg`,
-      `${CHAR_BASE}merchant_down.svg`
+      ...["farmer", "merchant"].flatMap(kind =>
+        ["down", "left", "right", "up"].map(d => `${CHAR_BASE}${kind}_${d}.svg`))
     );
 
     for (const p of paths) img(p);

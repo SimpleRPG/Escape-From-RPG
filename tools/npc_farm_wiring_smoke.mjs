@@ -68,7 +68,7 @@ for (const name of ["倉庫", "民家", "住宅", "施設"]) {
   drawnPaths.forEach(p => seen.add(p));
 }
 for (const f of ["prop_farm_barn.svg", "prop_farm_house.svg", "prop_farm_hut.svg",
-                 "prop_farm_windmill.svg", "prop_farm_well.svg", "farmer_down.svg"]) {
+                 "prop_farm_windmill.svg", "prop_farm_well.svg", "farmer_right.svg"]) {
   check(`screen path includes ${f}`, [...seen].some(p => p.endsWith(f)),
     [...seen].join(","));
 }
@@ -85,8 +85,17 @@ check("non-farm warehouse keeps warehouse prop",
 // 商人はイベント描画から呼ばれる（配線の呼び出し側）
 const events = readFileSync(join(ROOT, "efr_events.js"), "utf8");
 check("events draw merchant via drawNpc", events.includes('drawNpc?.(ctx, "merchant"'));
-for (const f of ["assets/char/svg/farmer_down.svg", "assets/char/svg/merchant_down.svg"]) {
-  check(`${f} exists`, existsSync(join(ROOT, f)));
+for (const kind of ["farmer", "merchant"]) for (const d of ["down", "left", "right", "up"]) {
+  check(`assets/char/svg/${kind}_${d}.svg exists`,
+    existsSync(join(ROOT, `assets/char/svg/${kind}_${d}.svg`)));
+  drawnPaths.length = 0;
+  const ok = art.drawNpc(ctxStub, kind, 100, 100, d);
+  check(`drawNpc ${kind} ${d} draws`, ok && drawnPaths.some(p => p.endsWith(`${kind}_${d}.svg`)),
+    drawnPaths.join(","));
 }
+drawnPaths.length = 0;
+check("drawNpc bad dir falls back to down",
+  art.drawNpc(ctxStub, "farmer", 100, 100, "diagonal") &&
+  drawnPaths.some(p => p.endsWith("farmer_down.svg")), drawnPaths.join(","));
 console.log(`npc_farm_wiring_smoke: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
