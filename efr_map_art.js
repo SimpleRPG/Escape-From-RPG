@@ -339,11 +339,19 @@
     const propPath =
       kind === "locked" ? `${dir}roof_prop_a.svg` : PROP_DIR + propFile;
     if (propFile || kind === "locked") {
-      drawImgC(
-        ctx, propPath,
-        b.x + b.w * (0.32 + 0.36 * hash2(b.id, 3, 31)),
-        b.y + roofH * 0.4
-      );
+      if (kind !== "locked" && b.area === "畑" && propFile.startsWith("prop_farm_")) {
+        // 農場建物は屋根の小物(16ドット=画面32px)だと種類が読めない実測
+        // (2027-01-02 次便8150)。畑エリアだけ屋根中央に大きく描く。
+        const size = Math.max(48, Math.min(96, b.w * 0.4, roofH * 0.95));
+        drawImgSized(ctx, propPath, b.x + b.w / 2 - size / 2,
+                     b.y + roofH / 2 - size / 2, size, size);
+      } else {
+        drawImgC(
+          ctx, propPath,
+          b.x + b.w * (0.32 + 0.36 * hash2(b.id, 3, 31)),
+          b.y + roofH * 0.4
+        );
+      }
     }
 
     // 旧描画で id%3 の建物にあったルーン円の置き換え
@@ -442,7 +450,8 @@
     // 当たり判定・調べる対象は増やさないのでタッチ操作は不変）。
     if (kind !== "locked" && b.area === "畑" &&
         (b.name === "民家" || b.name === "住宅")) {
-      drawImgC(ctx, `${PROP_DIR}prop_farm_well.svg`, b.x + b.w + 14, b.y + b.h - 12);
+      drawImgSized(ctx, `${PROP_DIR}prop_farm_well.svg`,
+                   b.x + b.w + 14 - 64 / 3, b.y + b.h - 12 - 64 / 3, 128 / 3, 128 / 3);
       drawNpc(ctx, "farmer", b.x - 18, b.y + b.h - 16);
     }
 
